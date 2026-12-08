@@ -1,6 +1,6 @@
 # Catalog status
 
-Last refresh: 2026-12-08 (initial build)
-Components: 101
+Last refresh: 2026-12-08 15:38 UTC
+Components: 102
 
 Updated by the daily Refresh catalog workflow. A stale date here means the refresh is broken; the previously published catalog stays in place.

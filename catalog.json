@@ -1550,12 +1550,12 @@
       "title": "Paget96 Garage renderer",
       "description": "The GPU renderer of Paget96 Garage. Needed for every Garage app to work well: full screen, touch on every button, smooth 60 fps. Installed with any Garage app. It runs beside the Store's renderer and idrive7-renderd and takes nothing of theirs (its own socket, layers and touch). It also holds the rendered car that every Garage app draws (one copy for all apps).",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "artifact": {
-        "name": "p96-renderd@0.3.2.tgz",
-        "size": 54781577,
-        "sha256": "f75535d7d836a5236d1327a2a7dd7cc5c63ecae6879bcbc6c0d5afbe0521549e",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.2.tgz"
+        "name": "p96-renderd@0.3.3.tgz",
+        "size": 54782031,
+        "sha256": "4942bc018a4ecf4acab90cc688b700aa1c40a68abf9cea1b0152b1791f034e8c",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.3.tgz"
       },
       "requires": {
         "mgu-deploy": "0.6.1"
@@ -1570,22 +1570,23 @@
       "id": "p96_datalog",
       "kind": "app",
       "title": "Datalog",
-      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, dyno sheet, boost and wastegate, air, tyres, temperatures, run log and compare",
+      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.30",
+      "version": "1.3.75",
       "artifact": {
-        "name": "p96_datalog@1.3.30.tgz",
-        "size": 1275423,
-        "sha256": "1e997d3b31507744c943889753b839a6807fff7a536f31b3edf96f48106f7545",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.30.tgz"
+        "name": "p96_datalog@1.3.75.tgz",
+        "size": 1545445,
+        "sha256": "16ed141f52dd55c6c0b9bdb78b2fb60e8e4af502b664cd11ad9a7e22a161098c",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.75.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
@@ -1596,20 +1597,21 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.29",
+      "version": "1.2.69",
       "artifact": {
-        "name": "p96_exhaust@1.2.29.tgz",
-        "size": 1248352,
-        "sha256": "e89f2e79f4baae151a98e8ee80b6423a3278a3496f250fd5af985a92a52cbdcc",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.29.tgz"
+        "name": "p96_exhaust@1.2.69.tgz",
+        "size": 1502020,
+        "sha256": "ea2abcfef0cca7091ded5db3913cf28bca26b7e82e47876384bc59e257e41c13",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.69.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
@@ -1620,20 +1622,21 @@
       "title": "Health",
       "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.31",
+      "version": "1.3.75",
       "artifact": {
-        "name": "p96_health@1.3.31.tgz",
-        "size": 1272466,
-        "sha256": "03b769a2bf7d4dbb8154f3ccc26cc3bed0b2b06ad5a71aa19e52534c206c3a33",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.3.31.tgz"
+        "name": "p96_health@1.3.75.tgz",
+        "size": 1531529,
+        "sha256": "6faf266d46a98842e9c16dc0b95b9b4e62df18db2788790fe45fbafb7a64b28d",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.3.75.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
       "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
@@ -1644,15 +1647,15 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.15",
+      "version": "0.1.50",
       "artifact": {
-        "name": "p96_hud@0.1.15.tgz",
-        "size": 1212769,
-        "sha256": "7be2af0a46dc44856b48711409a58eb5d2aeb81d6339130be1edf6fa8c5ded2f",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.15.tgz"
+        "name": "p96_hud@0.1.50.tgz",
+        "size": 1461298,
+        "sha256": "1aeaac6de24755b413f5668d5805754717b77cd0af2198ffdc14e5f4443f12db",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.50.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -1669,24 +1672,51 @@
       "title": "Lights",
       "description": "The car's lights: any colour on the ambient light, light sequences and high beam flashes while parked",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.6.33",
+      "version": "0.6.72",
       "artifact": {
-        "name": "p96_lights@0.6.33.tgz",
-        "size": 1241885,
-        "sha256": "9342e30a6f44a5ae05069ec4aee6a10dc9e057435911f9e152bfb6e78dccac34",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights@0.6.33.tgz"
+        "name": "p96_lights@0.6.72.tgz",
+        "size": 1494495,
+        "sha256": "95346cb219f1017b0e8dc1413277281a9cf8b060416fa69193d7ca4587a6f8dc",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights@0.6.72.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "uninstallable": true,
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights.png",
       "iconSha256": "fc1f6820201af11481d7800945ef395dc3f8431f1176ce885ef3ff74a0965c0f"
+    },
+    {
+      "id": "p96_roadconditions",
+      "kind": "app",
+      "title": "Road Conditions",
+      "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
+      "author": "Danijel Markov (Paget96)",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "p96_roadconditions@1.0.1.tgz",
+        "size": 1436704,
+        "sha256": "c4c2c31afa6e76d7bf2a02fafd9d498aceb9314e03f9aa26a00ce49536fe7b59",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.1.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.3",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions.png",
+      "iconSha256": "7f8c1737b4666c568a64c17836c9fa911872bc219fd453f93bf6adefaca334b0"
     },
     {
       "id": "p96_standby",
@@ -1694,21 +1724,22 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.40",
+      "version": "1.1.75",
       "artifact": {
-        "name": "p96_standby@1.1.40.tgz",
-        "size": 1196935,
-        "sha256": "4a51f54a49203845fb0af27b484af2e0d9bea2f138aeee7a863a98ded6ae3f08",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.40.tgz"
+        "name": "p96_standby@1.1.75.tgz",
+        "size": 1443016,
+        "sha256": "a6e18bb87073a3b3319eb9ed2b817d00b6acba789fd74c718e92b5f0bdd0c523",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.75.tgz"
       },
       "requires": {
-        "p96-renderd": "0.3.2",
+        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "uninstallable": true,
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
