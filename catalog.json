@@ -1,0 +1,2181 @@
+{
+  "schema": 2,
+  "components": [
+    {
+      "id": "airplay-rx",
+      "kind": "tool",
+      "title": "AirPlay receiver",
+      "description": "Needed by the AirPlay app: receives the iPhone's screen (AirPlay screen mirroring).",
+      "author": "h4m4d",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "airplay-rx@1.0.0.tgz",
+        "size": 3313575,
+        "sha256": "b4ada38b813ee1e4f489583eb569d540db294ae2f466b30142136717aab5b36c",
+        "url": "https://github.com/noth4m4d/mgu-hamadstools/releases/download/catalog/airplay-rx%401.0.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "apm_airplay",
+      "kind": "app",
+      "title": "AirPlay",
+      "description": "Your iPhone's screen on the central display by AirPlay screen mirroring, parked only. Sound stays on Bluetooth. In Apps and Communication.",
+      "author": "h4m4d",
+      "version": "1.0.6",
+      "artifact": {
+        "name": "apm_airplay@1.0.6.tgz",
+        "size": 802852,
+        "sha256": "75a8f310aa5a62bc6bc64c6ced6cc5be6c8324f551284f3068119ef718a9402b",
+        "url": "https://github.com/noth4m4d/mgu-hamadstools/releases/download/catalog/apm_airplay%401.0.6.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "airplay-rx": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/apm_airplay.png",
+      "iconSha256": "a3d1714eb267dfdaa8eafeee8be77374fbe3f302f6d22ea8198c4c2cb77a539c"
+    },
+    {
+      "id": "aurelm-emby",
+      "kind": "tool",
+      "title": "Emby cast service",
+      "description": "For the app Emby: the head unit as a cast target in the Emby phone app (Emby's remote control, as Kodi's Emby add-on), and the film's player: the server sends H.264 up to 1080p with AAC or AC-3, decoded on the GPU into mgu-render's frame file (the app shows it while parked) and played into SmartXbar's CarLife input. Signs in once from the phone (a page on the car Wi-Fi, opened from the app's QR code); keeps only the access token. Its internet goes through mgu-uplink, as uid 13101 only; the player runs as nobody (as AirPlay Test's receiver).",
+      "author": "aurelmarius",
+      "version": "0.3.13",
+      "artifact": {
+        "name": "aurelm-emby@0.3.13.tgz",
+        "size": 912239,
+        "sha256": "9e2a10699ab44a4b6c013fcea0302a69b765b5248f139ed289f61fdbac2dadbe",
+        "url": "https://github.com/aurelmarius/bmw-test-apps/releases/download/catalog/aurelm-emby@0.3.13.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-uplink": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm-music",
+      "kind": "tool",
+      "title": "Music Assistant service",
+      "description": "For the app Music Assistant: the car as a Music Assistant player. Signs in once from the phone (a page on the car Wi-Fi, opened from the app's QR code) and keeps only a long-lived token. Browses the library and the recommendations over the server's API, and receives the music over Sendspin (Music Assistant's own protocol, through its authenticated /sendspin): Opus decoded by ma-player (libopus) into SmartXbar's CarLife input. 30 s of music are buffered (a gap in the mobile network goes unheard). Its internet goes through mgu-uplink, as uid 13106 only; the player runs as nobody.",
+      "author": "aurelmarius",
+      "version": "0.1.9",
+      "artifact": {
+        "name": "aurelm-music@0.1.9.tgz",
+        "size": 427717,
+        "sha256": "d40807876ba8d1e98514eaadc6083ada83193b8ef7799f8ea0959c3895b6780b",
+        "url": "https://github.com/aurelmarius/bmw-test-apps/releases/download/catalog/aurelm-music@0.1.9.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-uplink": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm-myairplay",
+      "kind": "tool",
+      "title": "myAirPlay service",
+      "description": "For the app myAirPlay: the AirPlay receiver \"BMW iDrive\" (UxPlay's protocol on the head unit). The iPhone's screen mirroring decoded on the GPU into mgu-render's frame file and its sound into SmartXbar's CarLife input; a video sent with the AirPlay button (YouTube) played by its own player from the internet (mgu-uplink, through a proxy running as uid 13102). Opens the firewall for its ports only while the receiver runs.",
+      "author": "aurelmarius",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "aurelm-myairplay@1.0.1.tgz",
+        "size": 3214981,
+        "sha256": "e9593c58d06e8d3b0d68f9ddbc431a14ed71066ef098cac30ba6dae809271b52",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm-myairplay@1.0.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-uplink": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm-tvhplayer",
+      "kind": "tool",
+      "title": "TVH Player service",
+      "description": "For the app TVH Player: Tvheadend's channels on the head unit. The channel comes with one of the server's transcoding profiles (mgu-hd, mgu-sd, mgu-low: H.264 deinterlaced by the server, AAC, MPEG-TS), is decoded on the GPU into mgu-render's frame file (the app shows it while parked) and played into SmartXbar's CarLife input. Signs in once from the phone (a page on the car Wi-Fi, opened from the app's QR code); keeps the server, the user and the password (root's, 0600). Its internet goes through mgu-uplink, as uid 13103 only; the player runs as nobody.",
+      "author": "aurelmarius",
+      "version": "1.0.2",
+      "artifact": {
+        "name": "aurelm-tvhplayer@1.0.2.tgz",
+        "size": 927711,
+        "sha256": "f1016ecd1b8b3a6a7582090899dc80a66f5c4b661b52f13e395a319ba0844899",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm-tvhplayer@1.0.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-uplink": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_apex_chase",
+      "kind": "app",
+      "title": "Apex Chase",
+      "description": "A maze chase in a city at night, drawn by the GPU renderer at 60 fps: the M car collects the fuel drops while four electric cars hunt it; a NITRO can drains their batteries. iDrive controller or swipes. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_apex_chase@1.0.0.tgz",
+        "size": 570128,
+        "sha256": "21c78f14db74f9e08210862fa16d100e9af010244933c769bb9083764267c02b",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_apex_chase@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_blackjack",
+      "kind": "app",
+      "title": "Blackjack",
+      "description": "Casino blackjack for play credits, drawn by the GPU renderer at 60 fps: a felt table with a leather rail, cards dealt from the shoe, chips, six decks, 3 to 2, double, split, insurance, a strategy hint, statistics. iDrive controller or touch. Parked only.",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "aurelm_blackjack@1.0.1.tgz",
+        "size": 573880,
+        "sha256": "128e7261e22a43d3d441c998a694a3891cc171cec16d20aa1740bcfd5b6c6fd5",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_blackjack@1.0.1.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_emby",
+      "kind": "app",
+      "title": "Emby",
+      "description": "The head unit as a cast target for the Emby phone app: sign in once from the phone (QR code), then choose \"BMW iDrive\" in Emby's cast menu. The film plays on the centre screen while parked, its sound on the car's speakers; pause, seek and stop from the phone. Needs the Emby cast service.",
+      "version": "0.3.14",
+      "artifact": {
+        "name": "aurelm_emby@0.3.14.tgz",
+        "size": 598309,
+        "sha256": "37e12d2394ad250ebf166d4016d18637834d6a73a2555225ba072d67c9da4fa3",
+        "url": "https://github.com/aurelmarius/bmw-test-apps/releases/download/catalog/aurelm_emby@0.3.14.tgz"
+      },
+      "requires": {
+        "aurelm-emby": "0.3.13"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/aurelm_emby.png",
+      "iconSha256": "9682cbd70243b5b0193c54d589a11a38ee4b81eaec07326a666eed140ce39918"
+    },
+    {
+      "id": "aurelm_engine_care",
+      "kind": "app",
+      "title": "Engine Care",
+      "description": "PHEV B48 operating hours, EV vs ICE split, cold hard starts, engine runs that never warm the oil, battery charge at engine starts and true oil degradation next to BMW CBS",
+      "version": "1.5.2",
+      "artifact": {
+        "name": "aurelm_engine_care@1.5.2.tgz",
+        "size": 570802,
+        "sha256": "f005b335d91355d9c8eb301d95cdf43d09333c95355a16fbe056e6737dcfad76",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm_engine_care@1.5.2.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/aurelm_engine_care.png",
+      "iconSha256": "e00267cdc7e01dd2d0af2da474ecd811e8725708e96c933786f5023a4802d60b"
+    },
+    {
+      "id": "aurelm_hybrid_cost",
+      "kind": "app",
+      "title": "Hybrid Cost",
+      "description": "PHEV running cost calculator: live electric vs petrol cost per 100 km in 11 currencies, dynamic torque split, trip savings and a price editor for fuel and electricity",
+      "version": "1.1.2",
+      "artifact": {
+        "name": "aurelm_hybrid_cost@1.1.2.tgz",
+        "size": 566753,
+        "sha256": "a4a92d1ec96d34ca497ccadc685e9f47c911880e06010ea79adb938bd820aae6",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm_hybrid_cost@1.1.2.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/aurelm_hybrid_cost.png",
+      "iconSha256": "37cc0d55a3ba679809bee3ad470d0d8a5693033f795736bb8c413105d0d8d290"
+    },
+    {
+      "id": "aurelm_lap_record",
+      "kind": "app",
+      "title": "Lap Record",
+      "description": "Time trial on a circuit seen from above, the camera on the car: the knob is the steering wheel, lap after lap against your best and its ghost, the gap live, sectors in purple, green and yellow. Two circuits, kerbs, gravel, tyre walls, grandstands, tyre smoke and marks. GPU renderer. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_lap_record@1.0.0.tgz",
+        "size": 574607,
+        "sha256": "f3923efc0a55b9b08a1feb34ff8583de2a320d64a6472e26ce6e37539bef0b31",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_lap_record@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_lucky_sevens",
+      "kind": "app",
+      "title": "Lucky Sevens",
+      "description": "A five reel slot machine for play credits, drawn by the GPU renderer at 60 fps: glossy symbols, reels that bounce to a stop, ten paylines, WILD, free spins, a progressive jackpot, statistics. iDrive controller or touch. Parked only.",
+      "version": "1.1.0",
+      "artifact": {
+        "name": "aurelm_lucky_sevens@1.1.0.tgz",
+        "size": 573862,
+        "sha256": "e5ab4ccce1f2f9159eaba91c251caa3c2485b4daf08ee812517000303557708a",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_lucky_sevens@1.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_music",
+      "kind": "app",
+      "title": "Music Assistant",
+      "description": "Your Music Assistant server in the car: the home page's recommendations with their covers, the library (playlists, albums, artists, radio, tracks), search, and what plays with its cover, its progress and what comes next. The music comes over Sendspin and plays on the car's speakers; skip on the steering wheel goes to the next or the previous track; the track shows on the instrument cluster. Sign in once from the phone (QR code). Needs the Music Assistant service.",
+      "version": "0.1.17",
+      "artifact": {
+        "name": "aurelm_music@0.1.17.tgz",
+        "size": 597652,
+        "sha256": "2a888a2e354c68adf0c55caeb73f95f0483a6f7390b5d493efba5c7af82e96f3",
+        "url": "https://github.com/aurelmarius/bmw-test-apps/releases/download/catalog/aurelm_music@0.1.17.tgz"
+      },
+      "requires": {
+        "aurelm-music": "0.1.9"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/aurelm_music.png",
+      "iconSha256": "89e420b4540245f1f70a78f46443e755c85af4070e52ee0e5cdd5fab697a1227"
+    },
+    {
+      "id": "aurelm_myairplay",
+      "kind": "app",
+      "title": "myAirPlay",
+      "description": "The head unit as an AirPlay receiver for an iPhone: screen mirroring on the centre screen with the sound on the car's speakers (also with wireless CarPlay connected), and videos sent with the AirPlay button (YouTube) played by the head unit itself, with their controls on the iDrive. The picture shows while parked. Needs the myAirPlay service.",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "aurelm_myairplay@1.0.1.tgz",
+        "size": 576952,
+        "sha256": "1ef5bb93b90506f7076f51109073735908d97519b218b0bd30be6af98500ef77",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm_myairplay@1.0.1.tgz"
+      },
+      "requires": {
+        "aurelm-myairplay": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/aurelm_myairplay.png",
+      "iconSha256": "eacf6d436d58a4113184b9b3b2306012cc5d52ec1d6c8d0f264371fbd00522bb"
+    },
+    {
+      "id": "aurelm_pinball",
+      "kind": "app",
+      "title": "M Pinball",
+      "description": "A pinball table on the circuit: wheels for bumpers, the CHICANE ramp, the PIT LANE, the M-POWER targets and SAFETY CAR MULTIBALL, seen in perspective with real ball physics; drawn by the GPU renderer at 60 fps. Flippers on the controller or a finger on each half of the table. Parked only.",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "aurelm_pinball@1.0.1.tgz",
+        "size": 577802,
+        "sha256": "3be0eccdcb00e908dc45d4c9597a56a3cd2e3be1a5d35218c2782aba8e50a374",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_pinball@1.0.1.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_pit_wall",
+      "kind": "app",
+      "title": "Pit Wall",
+      "description": "Break the advertising panels off the pit wall: a night race scene drawn by the GPU renderer at 60 fps, the ball on an M front wing, start lights, combos and power-ups. iDrive controller or touch. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_pit_wall@1.0.0.tgz",
+        "size": 565262,
+        "sha256": "63053576847bc45d1a76a43d77cc11cf33a7d1d4f64307eb8a48de6bc952de31",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_pit_wall@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_ridge_duel",
+      "kind": "app",
+      "title": "Ridge Duel",
+      "description": "Two armed cars on hills at dusk, a turn each: aim with the knob, hold for power, fire. Ground that shells bite into, wind, four kinds of shell, a rival aimed by the game. Your car: a sport sedan (agile) or a performance SUV (armoured), in your colour. GPU renderer. Parked only.",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "aurelm_ridge_duel@1.0.1.tgz",
+        "size": 577789,
+        "sha256": "2c6d8790aa914dd935f0d96035a2616b0317473d87f4797e591d1004a548bcc9",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_ridge_duel@1.0.1.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_snake",
+      "kind": "app",
+      "title": "Snake",
+      "description": "Snake on the central display, drawn by the GPU renderer at 60 fps: steer with the iDrive controller (push or turn) or swipe on the screen. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_snake@1.0.0.tgz",
+        "size": 557582,
+        "sha256": "bc2e4a76023e0b2a778e722d69aed4ad90a9b7eb21324d624f13fd54ef61c014",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_snake@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_solitaire",
+      "kind": "app",
+      "title": "Solitaire",
+      "description": "Klondike solitaire drawn by the GPU renderer at 60 fps: a felt card table, cards that fly, flip and bounce home. Tap or press for the best move, drag cards, draw one or three, undo, hint, auto finish, statistics. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_solitaire@1.0.0.tgz",
+        "size": 570552,
+        "sha256": "742ed7f80b4169341a68675aa226b445398f24898f39906f53e6358aae980c3e",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_solitaire@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_street_siege",
+      "kind": "app",
+      "title": "Street Siege",
+      "description": "Defend the M garage: cars storm the town by night and the M car stops them with its roof cannon. Five districts in turn (the yard, the docks, the warehouses, the parking, the scrapyard) laid out as mazes with wide streets: tyres, containers, warehouses, fences, pallets, wrecks, water, oil; power-ups; drawn by the GPU renderer at 60 fps. Parked only.",
+      "version": "1.1.0",
+      "artifact": {
+        "name": "aurelm_street_siege@1.1.0.tgz",
+        "size": 576692,
+        "sha256": "2963f545b959e9d009a68bb19edcf0ae0fce5b53cff3768f1341f4911d6fc49e",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_street_siege@1.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_track_defender",
+      "kind": "app",
+      "title": "Track Defender",
+      "description": "Arcade shooter on the central display, drawn by the GPU renderer at 60 fps: drones attack the track in waves, the M car shoots them down. iDrive controller or touch. Parked only.",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "aurelm_track_defender@1.0.0.tgz",
+        "size": 564807,
+        "sha256": "14f972b3cd7e41e0addff451164226b90cf25ff69f27a71d63b2449018dec378",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-games/9c7125cc83ad65dca839a5f9f01c56247679da8d/packages/aurelm_track_defender@1.0.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "aurelm_tvhplayer",
+      "kind": "app",
+      "title": "TVH Player",
+      "description": "Tvheadend's TV channels on the centre screen: sign in once from the phone (QR code), then Watch, Channel + / -, or the channel list over the picture. Skip < > on the steering wheel changes the channel. The picture shows while parked, the sound plays on the car's speakers. The server transcodes (profiles mgu-hd, mgu-sd, mgu-low: H.264 deinterlaced, AAC) and the profile goes down by itself when the internet is slow. Needs the TVH Player service.",
+      "version": "1.0.4",
+      "artifact": {
+        "name": "aurelm_tvhplayer@1.0.4.tgz",
+        "size": 611394,
+        "sha256": "0f11bc32acdb8fedf69f2534282a590aff35b2bfeee5de9f91c35dc1b68ec6e1",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm_tvhplayer@1.0.4.tgz"
+      },
+      "requires": {
+        "aurelm-tvhplayer": "1.0.2"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/aurelm_tvhplayer.png",
+      "iconSha256": "e58caa374e89c36706b63b11ea562c86fb7fa80f7ef42d01b10cd2ff049c55b8"
+    },
+    {
+      "id": "aurelm_wheel_heat",
+      "kind": "app",
+      "title": "Wheel Heating",
+      "description": "Steering wheel heating on/off from a favourite button: for a heated iDrive 8 (LCI) steering wheel without its own button, fitted to an iDrive 7 car",
+      "version": "1.0.6",
+      "artifact": {
+        "name": "aurelm_wheel_heat@1.0.6.tgz",
+        "size": 560882,
+        "sha256": "54cb1363d3a2d71d108f42b2e250a164537fe916434118f35bd14b532e85b840",
+        "url": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/packages/aurelm_wheel_heat@1.0.6.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/aurelmarius/bmw-apps/a95d5790f6f9a968ba9d9eb3d98a624a3a4ca755/aurelm_wheel_heat.png",
+      "iconSha256": "6438eafb37a036fc896dc49765c821760fd37a7fd5be52ca2cfbb11c1cc64920"
+    },
+    {
+      "id": "base-player-receiver",
+      "kind": "tool",
+      "title": "Base Player receiver",
+      "description": "UxPlay receiver, video and BMW audio output for Base Player",
+      "author": "Base Player",
+      "version": "0.2.1",
+      "artifact": {
+        "name": "base-player-receiver@0.2.1.tgz",
+        "size": 103331084,
+        "sha256": "3f93313111dace9c2ae397b88d27399736b8ae6e1d3f0875c909bddc3f5b2814",
+        "url": "https://github.com/alex-base-pr/base-player/releases/download/v0.2.1/base-player-receiver%400.2.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "base_player",
+      "kind": "app",
+      "title": "Base Player",
+      "description": "Phone screen and sound on iDrive 7: AirPlay for iPhone, DLNA for Android",
+      "author": "Base Player",
+      "version": "0.2.1",
+      "artifact": {
+        "name": "base_player@0.2.1.tgz",
+        "size": 1004841,
+        "sha256": "be4436aa1f442cb47ba8aee9e824430dd80fc13cccf00ea5368eeedbc07f618e",
+        "url": "https://github.com/alex-base-pr/base-player/releases/download/v0.2.1/base_player%400.2.1.tgz"
+      },
+      "requires": {
+        "base-player-receiver": "0.2.1",
+        "mgu-uplink": "0.7.3",
+        "mgu-render": "0.6.11",
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "bimmervision",
+      "kind": "app",
+      "title": "BimmerVision",
+      "description": "Continuous four-camera USB recording for iDrive 7 MGU with Surround View. Includes Google Drive Remote Backup over Wi-Fi, horn-triggered clip protection, and phone/computer playback with recorded telemetry. Back up selected recordings using your phone’s internet and view your saved BimmerVision backups at bimmervision.app. Direct capture performs no BMW Drive Recorder subscription check; a car without an entitlement has not yet been physically tested.",
+      "version": "0.2.78",
+      "artifact": {
+        "name": "bimmervision@0.2.78.tgz",
+        "size": 77544,
+        "sha256": "5bbe9f64203438249f850ec57556cf854b78eb3ecbe6e2a36d2c9db5b2bd175d",
+        "url": "https://github.com/Hexphase/BimmerVision/releases/download/v0.2.78/bimmervision@0.2.78.tgz"
+      },
+      "requires": {
+        "bimmervision-recorder": "0.2.78"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Hexphase/BimmerVision/releases/download/v0.2.78/store-icon.png",
+      "iconSha256": "2699dd3db86fef702d0889c7c6bd7b231bb62490898a257dc41113a48a158836"
+    },
+    {
+      "id": "bimmervision-recorder",
+      "kind": "tool",
+      "title": "BimmerVision Recorder",
+      "description": "Required recorder service for BimmerVision. Sets up this car automatically; never includes another car’s credentials.",
+      "version": "0.2.78",
+      "artifact": {
+        "name": "bimmervision-recorder@0.2.78.tgz",
+        "size": 3390563,
+        "sha256": "9aaa401a86ac55aa9959e6870ca65c3ddc89aaf1d3508f9c895422995cc72657",
+        "url": "https://github.com/Hexphase/BimmerVision/releases/download/v0.2.78/bimmervision-recorder@0.2.78.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.8.18",
+        "mgu-updater": "0.8.45",
+        "mgu-uplink": "0.7.12"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "carplay-map",
+      "kind": "tool",
+      "title": "CarPlay Map Producer",
+      "description": "Captures the CarPlay map stream and sends it to cluster-render for display on a compatible instrument cluster.",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "carplay-map@0.2.0.tgz",
+        "size": 32499,
+        "sha256": "d41df09a99c28aa3cec9f273b1c0e5ad289207930ae6e300c45aa00afedcd400",
+        "url": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/carplay-map%400.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.6.3",
+        "cluster-render": "0.2.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "cluster_metrics",
+      "kind": "app",
+      "title": "Cluster Metrics",
+      "description": "Real-time efficiency, HV battery %, powertrain temperatures, gear in D, full-wing Right-Wing Media/Charging/Trip widget, HUD turn-by-turn nav, and live DSC hydraulic brake indicator for BMW iDrive 7",
+      "author": "chyiz",
+      "version": "0.8.0",
+      "artifact": {
+        "name": "cluster_metrics@0.8.0.tgz",
+        "size": 2369409,
+        "sha256": "fdd9e18bf42d2ceed78245b076cbbc8daaa795e26037cee81cf6107dd640f99c",
+        "url": "https://github.com/chyiz/mgu-apps/releases/download/v0.8.0/cluster_metrics@0.8.0.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/chyiz/mgu-apps/releases/download/catalog/cluster_metrics.png",
+      "iconSha256": "518204a130ebce094cb9109e12288d35bde2c7cdcc1973f4b9a37700f3a5ea0f"
+    },
+    {
+      "id": "doodle-gpu",
+      "kind": "tool",
+      "title": "Doodle Jump GPU support",
+      "description": "Adds textured game scenes to the Store renderer",
+      "author": "kxrxh",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "doodle-gpu@1.0.0.tgz",
+        "size": 87513,
+        "sha256": "877fa863a352a59d29853423273b4291d80f36f8385801d98a10c7f5cc7e4a52",
+        "url": "https://github.com/kxrxh/doodle-jump-mgu/releases/download/v0.9.0/doodle-gpu@1.0.0.tgz"
+      },
+      "requires": {
+        "mgu-render": "0.6.23"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "dorin-ambient",
+      "kind": "tool",
+      "title": "Ambient Drive Service",
+      "description": "Aplică regulile de culoare și păstrează setările Ambient Drive între porniri. Componentă necesară aplicației Ambient Drive. Versiune de test.",
+      "author": "Dorin Dumitras",
+      "version": "0.2.5",
+      "artifact": {
+        "name": "dorin-ambient@0.2.5.tgz",
+        "size": 12663,
+        "sha256": "9309c3a657494888df6d0269758076b2a4b7885aeb89529de13bd1c2f9f7e162",
+        "url": "https://github.com/dorindumitras/ambient-drive/releases/download/catalog/dorin-ambient@0.2.5.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/dorindumitras/ambient-drive/releases/download/catalog/ambient-drive.png",
+      "iconSha256": "48372523397c31a145d63c9193622db096ffb07b8f18fe4d6034bd7d53f63609"
+    },
+    {
+      "id": "dorin_ambientdrive",
+      "kind": "app",
+      "title": "Ambient Drive",
+      "description": "Schimbă automat lumina ambientală după modul de condus. Culori independente pentru Sport, Sport Plus, Sport Individual, Comfort, Adaptive, Eco Pro, Eco Pro Individual și M/S. STANDARD păstrează culoarea curentă; setările sunt memorate. Widget Home cu modul, culoarea setată și starea automatizării. Versiune de test.",
+      "author": "Dorin Dumitras",
+      "version": "0.2.7",
+      "artifact": {
+        "name": "dorin_ambientdrive@0.2.7.tgz",
+        "size": 840428,
+        "sha256": "929f1ed79e42073448748b533cdb4c76a2876f19f11b490e1026d0533d68a8f6",
+        "url": "https://github.com/dorindumitras/ambient-drive/releases/download/catalog/dorin_ambientdrive@0.2.7.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "dorin-ambient": "0.2.5"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/dorindumitras/ambient-drive/releases/download/catalog/ambient-drive.png",
+      "iconSha256": "48372523397c31a145d63c9193622db096ffb07b8f18fe4d6034bd7d53f63609"
+    },
+    {
+      "id": "drake1804-ytplay",
+      "kind": "tool",
+      "title": "YouTube player",
+      "description": "Fetches and decodes YouTube video outside the app's limits, for the YouTube app; yt-dlp, QuickJS and ffmpeg",
+      "version": "0.1.16",
+      "artifact": {
+        "name": "drake1804-ytplay@0.1.16.tgz",
+        "size": 10005174,
+        "sha256": "97e38def7219c6ed4f360e83f94723c2c2af68b47470af68e943380108a75b93",
+        "url": "https://github.com/Drake1804/bube-releases/releases/download/catalog/drake1804-ytplay@0.1.16.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-render": "0.4.0",
+        "mgu-python": "1.0.0",
+        "mgu-uplink": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "drake1804_youtube",
+      "kind": "app",
+      "title": "Bube",
+      "description": "Search and watch YouTube at 720p on the centre screen. Sound is experimental and always on",
+      "version": "0.1.10",
+      "artifact": {
+        "name": "drake1804_youtube@0.1.10.tgz",
+        "size": 564961,
+        "sha256": "a9747b0560c6d0bf511de374893376dba9f4e191edf0579e38e23a08a54fc201",
+        "url": "https://github.com/Drake1804/bube-releases/releases/download/catalog/drake1804_youtube@0.1.10.tgz"
+      },
+      "build": "unit",
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-render": "0.4.0",
+        "drake1804-ytplay": "0.1.16"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "dwz_fullscreen_cluster",
+      "kind": "app",
+      "title": "ID7 Safe Map",
+      "description": "Independent iDrive 7 controls restricted to the native central map layer, preserving BMW instrument information. Stationary testing only.",
+      "version": "0.1.3",
+      "artifact": {
+        "name": "dwz_fullscreen_cluster@0.1.3.tgz",
+        "size": 95220,
+        "sha256": "46be4812ba5f6b54caf73c1419482a8fef41bf1811390e974f597cfad66e2dbc",
+        "url": "https://github.com/dwz365365/id7f/releases/download/dwz_fullscreen_cluster%400.1.3/dwz_fullscreen_cluster%400.1.3.tgz"
+      },
+      "build": "unit",
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "front-camera-cluster-helper",
+      "kind": "tool",
+      "title": "Night Vision cluster helper",
+      "description": "Mirrors BMW's protected Night Vision or parking-camera surface into the instrument cluster",
+      "version": "0.2.1",
+      "artifact": {
+        "name": "front-camera-cluster-helper@0.2.1.tgz",
+        "size": 4006,
+        "sha256": "394076ef83aa204b6902ee20afe9a839f19f67296a6c8b530885df6ae1e07dd4",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/front-camera-cluster-helper@0.2.1/front-camera-cluster-helper@0.2.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "cluster-render": "0.3.10"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "hook111",
+      "kind": "tool",
+      "title": "CarPlay cluster map (stream 111)",
+      "description": "EXPERIMENTAL. Preloads a hook into carplay 20.40.2 that adds CarPlay's second screen (stream 111, the phone's cluster map) and hands it out as H.264 on 127.0.0.1:6111, for Cast to cluster. Installs in mode off (answers as stock); hook111-arm.sh mode alt turns the second screen on. Armed per start; carplay starts stock after two failed starts. Streamed on one car by hand (0.0.6); this install from the Store is new.",
+      "version": "0.1.6",
+      "artifact": {
+        "name": "hook111@0.1.6.tgz",
+        "size": 43298,
+        "sha256": "3f5ec443495340f1d9c518b7657832fec347f1cb0a7e3bcbd58abf976474d2dd",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/hook111%400.1.6/hook111%400.1.6.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "hotspot-studio-helper",
+      "kind": "tool",
+      "title": "Hotspot Studio helper",
+      "description": "Shares the MGU LTE uplink with BMW's hotspot and provides a guarded single-client ENET gateway",
+      "version": "0.1.7",
+      "artifact": {
+        "name": "hotspot-studio-helper@0.1.7.tgz",
+        "size": 9437,
+        "sha256": "a2350a9d330008649f3cbe948f48d018be3a97f5cf179a5ab0305b1198ab135a",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot-studio-helper@0.1.7/hotspot-studio-helper@0.1.7.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "mgu-python": "1.0.2",
+        "mgu-uplink": "0.7.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "idv7lol",
+      "kind": "app",
+      "title": "idv7lol",
+      "description": "Your own layout on the whole instrument cluster: themes made with idv7lol Studio, drawn by the cluster itself",
+      "author": "ALMSTRA",
+      "version": "0.2.35",
+      "artifact": {
+        "name": "idv7lol@0.2.35.tgz",
+        "size": 2476008,
+        "sha256": "60dd51e6e364935878d3c5607ce35c2f48a32b70ac38179f1d6efa133b8474bb",
+        "url": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol%400.2.35.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.8.7",
+        "mgu-deploy": "0.8.27"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol.png",
+      "iconSha256": "bd5998c4316a0de0488888fcf66b0cfda5e08adf180c3394d033e0151309c7e6"
+    },
+    {
+      "id": "jap-moonride",
+      "kind": "tool",
+      "title": "Moonride streaming service",
+      "description": "Moonride's background service: pairing, launch, the H.264/HEVC decoder (Intel MSDK) into mgu-render, the car's speakers, USB pads",
+      "author": "JustAnotherPU",
+      "version": "0.3.4",
+      "artifact": {
+        "name": "jap-moonride@0.3.4.tgz",
+        "size": 588700,
+        "sha256": "ef426b9b367c170becf76899306d584d899e34be4ef879aee71de04898dd24fb",
+        "url": "https://github.com/JustAnotherPU/moonride/releases/download/catalog/jap-moonride@0.3.4.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "jap-node22": "22.23.4"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap-node22",
+      "kind": "tool",
+      "title": "Node.js 22",
+      "description": "Node.js 22 LTS for the background services of Moonride and RideTube (BMW's apps keep the system Node 8)",
+      "author": "JustAnotherPU",
+      "version": "22.23.4",
+      "artifact": {
+        "name": "jap-node22@22.23.4.tgz",
+        "size": 49203293,
+        "sha256": "c62a8e2a3803b858b4d1020cb19746c8bd9ae8b753145f80c5adf7d781692743",
+        "url": "https://github.com/JustAnotherPU/mgu-apps/releases/download/catalog/jap-node22@22.23.4.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap-ridetube-d",
+      "kind": "tool",
+      "title": "RideTube service",
+      "description": "The car side of RideTube, an unofficial client for YouTube: yt-dlp (from its official release, run in mgu-python) fetches as the daemon's own internet uid; search, feeds and thumbnails on the car (jap-node22); audio through the BMW MediaPlayer, video decoded by ytdec into the mgu-render video layer; TV device sign-in; controlled by the RideTube app over /run/jap-ridetube-d/ctl.sock",
+      "version": "0.5.12",
+      "artifact": {
+        "name": "jap-ridetube-d@0.5.12.tgz",
+        "size": 8916136,
+        "sha256": "02b7eb351a7ce39a8c3fb90f8f3613ee1219ec5c6fec049d78db4b69f03d21da",
+        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap-ridetube-d@0.5.12.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-python": "1.0.2",
+        "jap-node22": "22.23.4",
+        "mgu-render": "0.6.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap-ridewatch",
+      "kind": "tool",
+      "title": "RideWatch service",
+      "description": "The RideWatch app's background service: the stream and the events from your RideWatch server through a local SOCKS5 proxy, the H.264 decoder (Intel MSDK) into mgu-render",
+      "author": "JustAnotherPU",
+      "version": "0.3.2",
+      "artifact": {
+        "name": "jap-ridewatch@0.3.2.tgz",
+        "size": 387348,
+        "sha256": "be1111a4ade9e183d2b8e5221f84fb49d24e8aa49ecc56eb0a687dcb0a531515",
+        "url": "https://github.com/JustAnotherPU/ridewatch/releases/download/catalog/jap-ridewatch@0.3.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "jap-node22": "22.23.4"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap-waze-on-cluster",
+      "kind": "tool",
+      "title": "Waze HUD on cluster",
+      "description": "Shows the CarPlay or Android Auto map on the instrument cluster and Waze's next turn on BMW's own HUD arrows: a root helper applies the reversible carplay and aapd patches where each is supported, and the capture, running from boot, decodes the map's H.264 and draws it through the cluster renderer whenever the stream flows. Stays off while robertnisipeanu's Waze on cluster is installed",
+      "version": "1.2.0",
+      "artifact": {
+        "name": "jap-waze-on-cluster@1.2.0.tgz",
+        "size": 2590020,
+        "sha256": "4dcf84662057a4b137427b5bbfd8f437faf715c270562113b03effb61fe7cfb6",
+        "url": "https://github.com/JustAnotherPU/waze-hud/releases/download/jap-waze-on-cluster%401.2.0/jap-waze-on-cluster%401.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "cluster-render": "0.3.7"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap-wireproxy",
+      "kind": "tool",
+      "title": "wireproxy",
+      "description": "A client for the WireGuard® protocol to your own server (no account, no relay), with a SOCKS5 server on 127.0.0.1; picks the endpoint, MTU and TCP send buffer for home Wi-Fi or 5G; does nothing until you write its configuration (README)",
+      "author": "JustAnotherPU",
+      "version": "1.1.3",
+      "artifact": {
+        "name": "jap-wireproxy@1.1.3.tgz",
+        "size": 5025473,
+        "sha256": "616e0ae1d48df67724f3c82b5ddce8d60d5fd28c02a65a7a21154e780fc8be8c",
+        "url": "https://github.com/JustAnotherPU/mgu-apps/releases/download/catalog/jap-wireproxy@1.1.3.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "jap_moonride",
+      "kind": "app",
+      "title": "Moonride",
+      "description": "Moonlight game streaming from your PC (Sunshine / Apollo / Vibepollo) on the iDrive 7 screen, parked only by default. Needs a USB gamepad (XInput) or the touchscreen.",
+      "author": "JustAnotherPU",
+      "version": "0.3.4",
+      "artifact": {
+        "name": "jap_moonride@0.3.4.tgz",
+        "size": 1223456,
+        "sha256": "530bb9b0cb00c3f40726307d50305401fdc2ffc7a97ba1a296276d0e2f2d05a5",
+        "url": "https://github.com/JustAnotherPU/moonride/releases/download/catalog/jap_moonride@0.3.4.tgz"
+      },
+      "requires": {
+        "jap-moonride": "0.3.4",
+        "mgu-render": "0.6.8"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/JustAnotherPU/moonride/releases/download/catalog/jap_moonride.png",
+      "iconSha256": "02f6374c9ccf1bb0f3d2d40015900b4442d93885e7757e65989c69577fceef71"
+    },
+    {
+      "id": "jap_ridetube",
+      "kind": "app",
+      "title": "RideTube",
+      "description": "Video in the car: an unofficial client for YouTube. Your Home, Subscriptions, Watch later, History and playlists (signed in on the car), search, channels and chapters; the sound through the car's media player, the picture only while parked (a podcast view while driving). Needs the jap-ridetube-d tool.",
+      "version": "0.7.1",
+      "artifact": {
+        "name": "jap_ridetube@0.7.1.tgz",
+        "size": 3711741,
+        "sha256": "ca9166410f313ad3f161d4949ddfd2308ac691a9b9e809515e807623cce5380f",
+        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap_ridetube@0.7.1.tgz"
+      },
+      "requires": {
+        "jap-ridetube-d": "0.5.12",
+        "mgu-render": "0.6.11",
+        "mgu-inputgate": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap_ridetube.png",
+      "iconSha256": "afbf63c28de964d4f249f062bdbddf853fe1e676cc8d62f59028ea0f1c6a9876"
+    },
+    {
+      "id": "jap_ridewatch",
+      "kind": "app",
+      "title": "RideWatch",
+      "description": "Your UniFi Protect cameras on the iDrive 7 screen, parked only by default: the camera that matters big, the others beside it, a timeline of detections with their clips. Needs your own RideWatch server (Linux, ffmpeg) and a tunnel to it.",
+      "author": "JustAnotherPU",
+      "version": "0.3.2",
+      "artifact": {
+        "name": "jap_ridewatch@0.3.2.tgz",
+        "size": 1198526,
+        "sha256": "1aeffd39e93c0b2f0de57246852c8e8caa4c65a85db9cc16855416d2e35dbe87",
+        "url": "https://github.com/JustAnotherPU/ridewatch/releases/download/catalog/jap_ridewatch@0.3.2.tgz"
+      },
+      "requires": {
+        "jap-ridewatch": "0.3.2",
+        "mgu-render": "0.6.8"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/JustAnotherPU/ridewatch/releases/download/catalog/jap_ridewatch.png",
+      "iconSha256": "1b4c6c63e4cb78e4265de6bba0a5792a7fb81425f3082d69dc741b1c58319b99"
+    },
+    {
+      "id": "jap_sysmon",
+      "kind": "app",
+      "title": "iDrive Monitor",
+      "description": "The head unit's CPU, memory and graphics load, and a short pop-up when the iDrive runs short of them (CPU busy for 30 s, little free memory, apps near their memory cap). Starts with the head unit; no pop-up in reverse.",
+      "author": "JustAnotherPU",
+      "version": "1.0.6",
+      "artifact": {
+        "name": "jap_sysmon@1.0.6.tgz",
+        "size": 1127671,
+        "sha256": "8942dc1e87cf271eb07b028566c2c67fa947b546407727c3a3b464918b0d6114",
+        "url": "https://github.com/JustAnotherPU/mgu-apps/releases/download/catalog/jap_sysmon@1.0.6.tgz"
+      },
+      "requires": {
+        "mgu-render": "0.6.11",
+        "mgu-inputgate": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/JustAnotherPU/mgu-apps/releases/download/catalog/jap_sysmon.png",
+      "iconSha256": "a18bce2ddb06421caa29fcdd3fff0599819956e41eb7c9231f8e0adf653e16ef"
+    },
+    {
+      "id": "jap_waze_cluster",
+      "kind": "app",
+      "title": "Waze HUD",
+      "description": "Puts the CarPlay Waze map on the instrument cluster and Waze's turns on BMW's HUD: enable the patch from the HMI and the map follows CarPlay",
+      "version": "1.0.2",
+      "artifact": {
+        "name": "jap_waze_cluster@1.0.2.tgz",
+        "size": 51656,
+        "sha256": "a9c881818800ea79493237f3a88969edcae19db797bc7a18a9d903b5a0efd4bd",
+        "url": "https://github.com/JustAnotherPU/waze-hud/releases/download/jap_waze_cluster%401.0.2/jap_waze_cluster%401.0.2.tgz"
+      },
+      "build": "unit",
+      "requires": {
+        "jap-waze-on-cluster": "1.1.1"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "kxrxh_doodle_jump",
+      "kind": "app",
+      "title": "Doodle Jump",
+      "description": "Doodle Jump for MGU7",
+      "author": "kxrxh",
+      "version": "0.9.0",
+      "artifact": {
+        "name": "kxrxh_doodle_jump@0.9.0.tgz",
+        "size": 24956148,
+        "sha256": "c672603efd96172b5d6cc26d95de674c6fc0b5c74fa156145904dc0ee9294334",
+        "url": "https://github.com/kxrxh/doodle-jump-mgu/releases/download/v0.9.0/kxrxh_doodle_jump@0.9.0.tgz"
+      },
+      "requires": {
+        "mgu-render": "0.6.23",
+        "mgu-python": "1.0.3",
+        "doodle-gpu": "1.0.0"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/kxrxh/doodle-jump-mgu/releases/download/catalog/kxrxh_doodle_jump.png",
+      "iconSha256": "5eb833c388867f4d29701358f81687f6cf53a7140eb18376bdf491b679c7b581"
+    },
+    {
+      "id": "marku-home-bridge",
+      "kind": "tool",
+      "title": "X3 Home bridge",
+      "description": "Локальный bridge с pairing и запретом произвольных команд Home Assistant",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "marku-home-bridge@0.1.0.tgz",
+        "size": 17858,
+        "sha256": "4c7cd6ac623ba374b29bda9aa78a2f205263324b9880b39f5b3621830948f508",
+        "url": "https://github.com/istt1899/x3/releases/download/marku-home-bridge@0.1.0/marku-home-bridge@0.1.0.tgz"
+      },
+      "requires": {
+        "jap-node22": "22.23.4",
+        "mgu-deploy": "0.7.11",
+        "mgu-uplink": "0.7.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku-kaluga-cameras",
+      "kind": "tool",
+      "title": "Waze Strelka camera service",
+      "description": "Local Kaluga OSM camera snapshot, strict GPS diagnostics and optional verified-road camera alerts",
+      "version": "0.9.3",
+      "artifact": {
+        "name": "marku-kaluga-cameras@0.9.3.tgz",
+        "size": 1432329,
+        "sha256": "0e66e6458bfb0530b238cb8ed8fde7825447090c80eeafe9d94e92d3d0388902",
+        "url": "https://raw.githubusercontent.com/istt1899/x3/b3717281543afd48010584f7b6a3930d8f45ff1e/marku-kaluga-cameras%400.9.3.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.4.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_daily_hud",
+      "kind": "app",
+      "title": "Только важное",
+      "description": "Слой отклонений 12 В, шин и CBS на приборной панели/HUD с живым превью",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_daily_hud@0.2.0.tgz",
+        "size": 1278328,
+        "sha256": "590535861a44c8ecba5709ec0afe3e8aeae9ebbe0a5689012434d9640bcac577",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_daily_hud@0.2.0/marku_daily_hud@0.2.0.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.4.0",
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_kaluga_cameras",
+      "kind": "app",
+      "title": "Waze Стрелка",
+      "description": "Waze on Cluster с настройками карты, HUD, CarPlay, Android Auto и дополнительным разделом камер",
+      "version": "0.9.3",
+      "artifact": {
+        "name": "marku_kaluga_cameras@0.9.3.tgz",
+        "size": 153698,
+        "sha256": "7f272d64c221198b324bba6534efab4dc397e06dd59a861abf225b1d1cc463b6",
+        "url": "https://raw.githubusercontent.com/istt1899/x3/b3717281543afd48010584f7b6a3930d8f45ff1e/marku_kaluga_cameras%400.9.3.tgz"
+      },
+      "build": "unit",
+      "requires": {
+        "waze-on-cluster": "0.9.14",
+        "marku-kaluga-cameras": "0.9.3",
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/istt1899/bmw-kaluga-cameras/fab6a5d5af34af6b815bf84107e06eaedba9b877/marku_kaluga_cameras.png",
+      "iconSha256": "6afaa3655ab866b5f969685340d26b8774f1f72c32e30de275623119999b0dfd"
+    },
+    {
+      "id": "marku_x3_coding",
+      "kind": "app",
+      "title": "Bimmer Code",
+      "description": "Каталог 10 функций G01 и чтение доступных блоков; запись кодировок отключена",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_x3_coding@0.2.0.tgz",
+        "size": 1255225,
+        "sha256": "998f30b137e8420d42f1b828d33fc8ac955d11b38f65643b3391063a9451e5b7",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_x3_coding@0.2.0/marku_x3_coding@0.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_x3_health",
+      "kind": "app",
+      "title": "Здоровье X3",
+      "description": "Read-only приборная панель CBS, 12 В и блоков ECU: приборы, история снимков, отчёт",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_x3_health@0.2.0.tgz",
+        "size": 1279802,
+        "sha256": "9b78c7372b1be0c85a7f512b36b3b0f50e2d19215014f7cd6d32d24d27f8296f",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_x3_health@0.2.0/marku_x3_health@0.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_x3_home",
+      "kind": "app",
+      "title": "X3 ↔ Дом",
+      "description": "Разрешённые сцены Home Assistant кнопками на экране и ручная телеметрия через локальный bridge",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_x3_home@0.2.0.tgz",
+        "size": 1273540,
+        "sha256": "21ad6b721e2e86eab58ae8fc62db01a6242161c1e3133d1960716faaae89ee1e",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_x3_home@0.2.0/marku_x3_home@0.2.0.tgz"
+      },
+      "requires": {
+        "marku-home-bridge": "0.1.0",
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_x3_trips",
+      "kind": "app",
+      "title": "Поездки и расходы",
+      "description": "Локальные поездки, категории, топливо, итоги за период и CSV без геолокации",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_x3_trips@0.2.0.tgz",
+        "size": 1275932,
+        "sha256": "07308f173d1a26fb6bed6597f244635c3de01eabca9d14fef57874ed352570d2",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_x3_trips@0.2.0/marku_x3_trips@0.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "marku_x3_warm",
+      "kind": "app",
+      "title": "Тёплый старт",
+      "description": "Приборы прогрева масла/ОЖ, кольцо готовности и рекомендация климата без записи в блоки",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "marku_x3_warm@0.2.0.tgz",
+        "size": 1274529,
+        "sha256": "c7677bc4708aabc181b97448431d37e608489fac0da660d5a89f6054bca19710",
+        "url": "https://github.com/istt1899/x3/releases/download/marku_x3_warm@0.2.0/marku_x3_warm@0.2.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "mdq_carlink",
+      "kind": "app",
+      "title": "CarLink (experimental)",
+      "description": "Experimental. The next turn from HudHud or Google Maps on your phone, in the middle of the instrument cluster and as a home-screen widget, sent by the CarLink phone app. With the car on the phone's hotspot (the Store's Wi-Fi uplink), the car calls the phone; on the car's Wi-Fi or USB tethering, the phone calls the car. Demo shows it without the phone. Needs cluster-render from the robertnisipeanu/idrive-apps source.",
+      "author": "7amoody1985",
+      "version": "0.1.4",
+      "artifact": {
+        "name": "mdq_carlink@0.1.4.tgz",
+        "size": 900818,
+        "sha256": "c2e65a2f6ba71643e9f4e3b670462ab2a3f72b9f4e31ae35d8c50996e4d268ad",
+        "url": "https://github.com/7amoody1985/mgu-apps-lab/releases/download/catalog/mdq_carlink@0.1.4.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/mdq_carlink.png",
+      "iconSha256": "c588cb54d16397e778750c3e3c268b508cb2aef59a417c6d114fc02d3f33bf69"
+    },
+    {
+      "id": "mgu-browser",
+      "kind": "tool",
+      "title": "Browser runtime (experimental)",
+      "author": "Leon Pllana",
+      "version": "0.16.1",
+      "artifact": {
+        "name": "mgu-browser@0.16.1.tgz",
+        "size": 406404,
+        "sha256": "dac91634fe5ff877913b66add4205895a86f90800d48e8a9897c6cd75cf157aa",
+        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.16.1/mgu-browser%400.16.1.tgz"
+      },
+      "requires": {
+        "mgu-browser-engine": "0.1.0",
+        "mgu-uplink": "0.7.3",
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "mgu-browser-engine",
+      "kind": "tool",
+      "title": "Browser Chromium engine (experimental)",
+      "author": "Leon Pllana",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "mgu-browser-engine@0.1.0.tgz",
+        "size": 181048639,
+        "sha256": "0b6a73c964354214262d01f2d9bec2d0ab253cac8d27de04708912e804ef0874",
+        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.10.0/mgu-browser-engine%400.1.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "mgu-fscpatch",
+      "kind": "tool",
+      "title": "FSC patch service",
+      "description": "FSC verifier patch service.",
+      "author": "Noahbg",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "mgu-fscpatch@1.0.0.tgz",
+        "size": 2972631,
+        "sha256": "3e41c277163870763145db98778826489d098e4ec6db70128077fd506ba301d9",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mgu-fscpatch@1.0.0.tgz"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "mgu-deploy": "0.3.2"
+      },
+      "optional": true,
+      "uninstallable": true
+    },
+    {
+      "id": "mgu-obd-adapter",
+      "kind": "tool",
+      "title": "OBD Bridge service",
+      "description": "BM3 diagnostic protocol bridge on the existing car hotspot.",
+      "author": "Noahbg",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "mgu-obd-adapter@1.0.0.tgz",
+        "size": 3053739,
+        "sha256": "9ad6e8eeb79494e00e0576b4b2c8e271021d3f894dfb3c3db54a2ddb44664cbf",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mgu-obd-adapter@1.0.0.tgz"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "mgu-deploy": "0.4.0"
+      },
+      "optional": true,
+      "uninstallable": true
+    },
+    {
+      "id": "mgu-render-id7-touch",
+      "kind": "tool",
+      "title": "Full-width touch",
+      "description": "Lets full-screen apps (RideTube, Moonride) use the screen's left edge: both renderers get the whole screen as their touch area, so a tap on the strip where the back arrow usually is reaches the app instead of closing it. Leave such an app with the BACK or MENU button. Other apps keep the back arrow. Removing it takes effect at the next start of the head unit.",
+      "version": "1.4.0",
+      "artifact": {
+        "name": "mgu-render-id7-touch@1.4.0.tgz",
+        "size": 3499,
+        "sha256": "74606000de4c70b4e81c72f39bfc7ff5d96b89cc22706e02d8fcb2bcd612df84",
+        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/mgu-render-id7-touch@1.4.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "mgu_browser",
+      "kind": "app",
+      "title": "Browser (experimental)",
+      "description": "Experimental iDrive browser with BMW audio integration and support for an owner-provided CDM; hardware/provider qualification remains required.",
+      "author": "Leon Pllana",
+      "version": "0.16.1",
+      "artifact": {
+        "name": "mgu_browser@0.16.1.tgz",
+        "size": 1906908,
+        "sha256": "893d78ec509168b6efe922955943aaaa1125a3b07a8cecd00ea4248e4a3ae7ad",
+        "url": "https://github.com/pllanaio/mgu-browser/releases/download/v0.16.1/mgu_browser%400.16.1.tgz"
+      },
+      "requires": {
+        "mgu-browser": "0.16.1",
+        "mgu-browser-engine": "0.1.0",
+        "mgu-uplink": "0.7.3",
+        "mgu-render": "0.6.11",
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "mlurker-hud-signals",
+      "kind": "tool",
+      "title": "HUD signals",
+      "description": "Car’s turn and blind spot warning signals on the head-up display (HUD).",
+      "version": "0.5.0",
+      "artifact": {
+        "name": "mlurker-hud-signals@0.5.0.tgz",
+        "size": 928271,
+        "sha256": "3a89d02849c16ebef781b55212c3c332f69f640b0e4aa24d5695d4e4c6e2a43e",
+        "url": "https://github.com/mlurker/bmw-idrive7-apps/releases/download/catalog/mlurker-hud-signals@0.5.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "cluster-render": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/mlurker/bmw-idrive7-apps/releases/download/catalog/mlurker-hud-signals.png",
+      "iconSha256": "1293dd07cc1a02e7a5c6bdb9f65be16451eff89d84d09d718209356315132ce5"
+    },
+    {
+      "id": "noahg_fscpatcher",
+      "kind": "app",
+      "title": "FSC Patch",
+      "description": "Patch or restore the FSC verifier.",
+      "author": "Noahbg",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "noahg_fscpatcher@1.0.0.tgz",
+        "size": 763022,
+        "sha256": "1ee1df8a9c182d53a462da62e76834609c62b71b0b52e50cc691880cf3b8164f",
+        "url": "https://raw.githubusercontent.com/Noahbg/mgu-apps/3853c99c99c1e610ae0dee3547a1429b0c097300/apps/noahg_fscpatcher/prebuilt/noahg_fscpatcher@1.0.0.tgz"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "mgu-fscpatch": "1.0.0"
+      }
+    },
+    {
+      "id": "noahg_obdbridge",
+      "kind": "app",
+      "title": "OBD Bridge",
+      "description": "BM3 diagnostic protocol bridge over the car hotspot.",
+      "author": "Noahbg",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "noahg_obdbridge@1.0.0.tgz",
+        "size": 768977,
+        "sha256": "ec2f6a4d2eaab992589a5dde9191bd350e6ef6b01a7a0f91d14a265fd8efadc7",
+        "url": "https://raw.githubusercontent.com/Noahbg/mgu-apps/3853c99c99c1e610ae0dee3547a1429b0c097300/apps/noahg_obdbridge/prebuilt/noahg_obdbridge@1.0.0.tgz"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "mgu-obd-adapter": "1.0.0"
+      }
+    },
+    {
+      "id": "oussem-browser",
+      "kind": "tool",
+      "title": "YouTube browser companion (experimental)",
+      "description": "Chromium companion and private display for idrive-apps. Hardware validation required.",
+      "version": "0.1.2",
+      "artifact": {
+        "name": "oussem-browser@0.1.2.tgz",
+        "size": 144532349,
+        "sha256": "82bd6c801bd035c8e3d09f75de72540bd2677523ccb85388711ca4e9b2ac9860",
+        "url": "https://github.com/Oussemf/idrive-apps/releases/download/browser-0.1.2/oussem-browser@0.1.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.6.9"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "oussem_youtube",
+      "kind": "app",
+      "title": "YouTube (experimental)",
+      "description": "YouTube client with automatically detected browser companion (experimental).",
+      "version": "0.2.2",
+      "artifact": {
+        "name": "oussem_youtube@0.2.2.tgz",
+        "size": 945264,
+        "sha256": "17113ee2f534542c647ff9e33e6d8d2fab052126fa5ae6234d3c43e6f8e8d622",
+        "url": "https://github.com/Oussemf/idrive-apps/releases/download/browser-0.1.2/oussem_youtube@0.2.2.tgz"
+      },
+      "requires": {
+        "oussem-browser": "0.1.2",
+        "mgu-render": "0.6.19"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "p96-renderd",
+      "kind": "tool",
+      "title": "Paget96 Garage renderer",
+      "description": "The GPU renderer of Paget96 Garage. Needed for every Garage app to work well: full screen, touch on every button, smooth 60 fps. Installed with any Garage app. It runs beside the Store's renderer and idrive7-renderd and takes nothing of theirs (its own socket, layers and touch). It also holds the rendered car that every Garage app draws (one copy for all apps).",
+      "author": "Danijel Markov (Paget96)",
+      "version": "0.3.2",
+      "artifact": {
+        "name": "p96-renderd@0.3.2.tgz",
+        "size": 54781577,
+        "sha256": "f75535d7d836a5236d1327a2a7dd7cc5c63ecae6879bcbc6c0d5afbe0521549e",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.6.1"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ]
+    },
+    {
+      "id": "p96_datalog",
+      "kind": "app",
+      "title": "Datalog",
+      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, dyno sheet, boost and wastegate, air, tyres, temperatures, run log and compare",
+      "author": "Danijel Markov (Paget96)",
+      "version": "1.3.30",
+      "artifact": {
+        "name": "p96_datalog@1.3.30.tgz",
+        "size": 1275423,
+        "sha256": "1e997d3b31507744c943889753b839a6807fff7a536f31b3edf96f48106f7545",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.30.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
+      "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
+    },
+    {
+      "id": "p96_exhaust",
+      "kind": "app",
+      "title": "Exhaust",
+      "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
+      "author": "Danijel Markov (Paget96)",
+      "version": "1.2.29",
+      "artifact": {
+        "name": "p96_exhaust@1.2.29.tgz",
+        "size": 1248352,
+        "sha256": "e89f2e79f4baae151a98e8ee80b6423a3278a3496f250fd5af985a92a52cbdcc",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.29.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
+      "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
+    },
+    {
+      "id": "p96_health",
+      "kind": "app",
+      "title": "Health",
+      "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
+      "author": "Danijel Markov (Paget96)",
+      "version": "1.3.31",
+      "artifact": {
+        "name": "p96_health@1.3.31.tgz",
+        "size": 1272466,
+        "sha256": "03b769a2bf7d4dbb8154f3ccc26cc3bed0b2b06ad5a71aa19e52534c206c3a33",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.3.31.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
+      "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
+    },
+    {
+      "id": "p96_hud",
+      "kind": "app",
+      "title": "HUD",
+      "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
+      "author": "Danijel Markov (Paget96)",
+      "version": "0.1.15",
+      "artifact": {
+        "name": "p96_hud@0.1.15.tgz",
+        "size": 1212769,
+        "sha256": "7be2af0a46dc44856b48711409a58eb5d2aeb81d6339130be1edf6fa8c5ded2f",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.15.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
+      "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
+    },
+    {
+      "id": "p96_lights",
+      "kind": "app",
+      "title": "Lights",
+      "description": "The car's lights: any colour on the ambient light, light sequences and high beam flashes while parked",
+      "author": "Danijel Markov (Paget96)",
+      "version": "0.6.33",
+      "artifact": {
+        "name": "p96_lights@0.6.33.tgz",
+        "size": 1241885,
+        "sha256": "9342e30a6f44a5ae05069ec4aee6a10dc9e057435911f9e152bfb6e78dccac34",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights@0.6.33.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights.png",
+      "iconSha256": "fc1f6820201af11481d7800945ef395dc3f8431f1176ce885ef3ff74a0965c0f"
+    },
+    {
+      "id": "p96_standby",
+      "kind": "app",
+      "title": "Standby",
+      "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today",
+      "author": "Danijel Markov (Paget96)",
+      "version": "1.1.40",
+      "artifact": {
+        "name": "p96_standby@1.1.40.tgz",
+        "size": 1196935,
+        "sha256": "4a51f54a49203845fb0af27b484af2e0d9bea2f138aeee7a863a98ded6ae3f08",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.40.tgz"
+      },
+      "requires": {
+        "p96-renderd": "0.3.2",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
+      "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
+    },
+    {
+      "id": "pllana-airplay-receiver",
+      "kind": "tool",
+      "title": "PllanaCast for BMW Empfänger",
+      "description": "UxPlay receiver, video and BMW audio output for PllanaCast for BMW",
+      "author": "Leon Pllana IT-Solutions",
+      "version": "0.6.3",
+      "artifact": {
+        "name": "pllana-airplay-receiver@0.6.3.tgz",
+        "size": 103292035,
+        "sha256": "0733409fa78c203d61cbdf01db78ad3125971b7547f13ccf26998ea563827057",
+        "url": "https://github.com/pllanaio/bmw-airplay/releases/download/v0.6.3/pllana-airplay-receiver%400.6.3.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "pllana_airplay",
+      "kind": "app",
+      "title": "PllanaCast for BMW",
+      "description": "iPhone screen mirroring and YouTube/AirPlay video on the iDrive display with BMW audio",
+      "author": "Leon Pllana IT-Solutions",
+      "version": "0.6.3",
+      "artifact": {
+        "name": "pllana_airplay@0.6.3.tgz",
+        "size": 1021214,
+        "sha256": "8f29a8db1923613afcfbac337ebfa37814f5e26a03427f9a1de958a267438525",
+        "url": "https://github.com/pllanaio/bmw-airplay/releases/download/v0.6.3/pllana_airplay%400.6.3.tgz"
+      },
+      "requires": {
+        "pllana-airplay-receiver": "0.6.3",
+        "mgu-uplink": "0.7.3",
+        "mgu-render": "0.6.11",
+        "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "rear_comfort",
+      "kind": "app",
+      "title": "Rear Comfort",
+      "description": "G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment",
+      "author": "alexp50",
+      "version": "0.5.6",
+      "artifact": {
+        "name": "rear_comfort@0.5.6.tgz",
+        "size": 5364694,
+        "sha256": "bf0b26e94063d453076638507089990021094c87211aec195c78904792f1254d",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/rear_comfort@0.5.6/rear_comfort@0.5.6.tgz"
+      },
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/rear_comfort.png",
+      "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
+    },
+    {
+      "id": "remote-telemetry-bridge",
+      "kind": "tool",
+      "title": "Remote telemetry bridge",
+      "description": "Publishes parked-car telemetry, warm-up, trips, health and service data and executes authenticated climate commands through mgu-uplink",
+      "version": "0.3.0",
+      "artifact": {
+        "name": "remote-telemetry-bridge@0.3.0.tgz",
+        "size": 17661,
+        "sha256": "390701235ad4094d792da2dd92f7dd82f403471292d5a78c2f64ef4a5525f1d7",
+        "url": "https://raw.githubusercontent.com/alexp50/bmw-apps/main/packages/remote-telemetry-bridge@0.3.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "mgu-uplink": "0.7.3",
+        "vehicle_health": "0.1.9"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "sideways",
+      "kind": "app",
+      "title": "Sideways",
+      "description": "Live drift angle, chained scoring up to x6, replays with a freestyle camera, videos of your drifts on your phone and a worldwide leaderboard.",
+      "author": "jarnesence",
+      "version": "0.6.6",
+      "artifact": {
+        "name": "sideways@0.6.6.tgz",
+        "size": 2614965,
+        "sha256": "13534b386d83bd81ffe973c7e70e8a910e9d37d6a5afe899611815e7989b739b",
+        "url": "https://github.com/idrive-labs/mgu-apps/releases/download/catalog/sideways@0.6.6.tgz"
+      },
+      "requires": {
+        "mgu-render": "0.3.1"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://raw.githubusercontent.com/idrive-labs/mgu-apps/c3e0cc34c65d38e2eb1b251c0c8463ddb73b35c9/sideways.png",
+      "iconSha256": "6e9247721abc304184949b1893e7cd255136096d077d2077b1a9468d52a752a1"
+    },
+    {
+      "id": "vehicle-network-observer",
+      "kind": "tool",
+      "title": "Vehicle network observer",
+      "description": "Creates the passive network inventory consumed by the Vehicle Network app",
+      "version": "0.1.2",
+      "artifact": {
+        "name": "vehicle-network-observer@0.1.2.tgz",
+        "size": 5887,
+        "sha256": "216a50ffbe3e5b64524b7a2bb89a752a0f30aea197493455028236f9e690a715",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/vehicle-network-observer@0.1.2/vehicle-network-observer@0.1.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "mgu-python": "1.0.2"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-bus",
+      "kind": "tool",
+      "title": "Vizualyse bus",
+      "description": "EXPERIMENTAL. The shared bus the Vizualyse tools use to ask each other to switch things off while they need the car's resources (Steam pauses Cast's cluster and HUD video while a game runs). Mosquitto 2.0.21 (MQTT) on a Unix socket only root's tools can reach; no network listener. Installed with the tools that use it; about 0.2 MB.",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "vizualyse-bus@0.1.0.tgz",
+        "size": 122314,
+        "sha256": "37c0ea1f62d208f08f8c12cce310596f8809f4bda926f2d5d5321ad85f0ebb4a",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-bus%400.1.0/vizualyse-bus%400.1.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-cast",
+      "kind": "tool",
+      "title": "Cast to cluster",
+      "description": "Plays a stream URL from your phone on the instrument cluster, the HUD or the media console, with its sound through the speakers: scan the QR code, paste a URL, pick where it goes. With hook111 armed, also CarPlay's own second screen (its cluster map) on the cluster or the HUD. Controlled by touch on the central screen too, parked or driving, where mgu-render is installed",
+      "version": "0.4.1",
+      "artifact": {
+        "name": "vizualyse-cast@0.4.1.tgz",
+        "size": 30059154,
+        "sha256": "cc08afd33d7ea50210a022cf0001be9a088331c0d3ce59ee12023a349eee500a",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-cast%400.4.1/vizualyse-cast%400.4.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "cluster-render": "0.4.2",
+        "mgu-python": "1.0.0",
+        "mgu-uplink": "0.7.0",
+        "vizualyse-bus": "0.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-chromium",
+      "kind": "tool",
+      "title": "Browser",
+      "description": "EXPERIMENTAL. A web browser (Chromium 156) running on the car, with WebGL 2, WebGPU (on the CPU; WebGL on the car's own GPU driver in an experimental GPU mode) and WebAssembly JSPI, shown on the central screen while parked and driven by touch, with its controls on a touch screen, parked or driving (Show on the screen, Back, Reload, Home, the resolution, GPU and game mode). Type addresses on the phone page: scan the QR code on the Browser app's touch screen or iDrive page. About 181 MB to download, 420 MB on the unit.",
+      "version": "0.3.1",
+      "artifact": {
+        "name": "vizualyse-chromium@0.3.1.tgz",
+        "size": 188979233,
+        "sha256": "0a5cc143c962357203271ddc938f7311bf4eda8cf584ce363839e56c3992279e",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-chromium%400.3.1/vizualyse-chromium%400.3.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-python": "1.0.0",
+        "mgu-render": "0.6.11",
+        "vizualyse-bus": "0.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-cluster",
+      "kind": "tool",
+      "title": "Cluster themes",
+      "description": "EXPERIMENTAL, NOT YET TRIED ON A CAR. Whole-cluster themes drawn over the instrument cluster through cluster-render's panel target, under the car's own warning lights: eight families (G20 inspired 1 and 2, LCI inspired 1 and 2, Three-dial 1 and 2, Performance 1 and 2), each a Sport and a Comfort theme switched by the drive mode. Drawn by small shaders on the cluster with textures sent once (about 1.7-3.1 MB at start), so only a few KB/s of numbers cross the link while driving. Readings the car does not give show as --. Chosen on the central screen by touch, with a preview of each theme and a 10 s try on the cluster while parked (the Cluster themes iDrive app). About 12 MB.",
+      "version": "0.4.1",
+      "artifact": {
+        "name": "vizualyse-cluster@0.4.1.tgz",
+        "size": 10991905,
+        "sha256": "44516f46fdd41d6bd743d69e8087c7756b52981dc47538b1cc680c90124d10b1",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-cluster%400.4.1/vizualyse-cluster%400.4.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-python": "1.0.0",
+        "mgu-render": "0.6.11",
+        "cluster-render": "0.5.4"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-moonlight",
+      "kind": "tool",
+      "title": "Moonlight",
+      "description": "EXPERIMENTAL. Streams games from a PC running Sunshine (GameStream) to the central screen (or the cluster or the HUD) while parked, decoded on the car's GPU, with the sound through the speakers and game controllers (a wired Xbox 360-style USB pad, or the phone as a pad; no Bluetooth pads). Pair the PC and pick a game on the phone page: scan the QR code on the iDrive Moonlight page.",
+      "version": "0.3.1",
+      "artifact": {
+        "name": "vizualyse-moonlight@0.3.1.tgz",
+        "size": 943274,
+        "sha256": "46f8ea10449243586f2285eca6b108550a9cfbac4daa6d6a7f5597399cd69ee0",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-moonlight%400.3.1/vizualyse-moonlight%400.3.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "cluster-render": "0.4.2",
+        "mgu-python": "1.0.0",
+        "mgu-render": "0.6.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse-steam",
+      "kind": "tool",
+      "title": "Steam",
+      "version": "0.4.0",
+      "artifact": {
+        "name": "vizualyse-steam@0.4.0.tgz",
+        "size": 531211774,
+        "sha256": "3719af147d3d2209f9e5fa93de0993a3c95f8df9ccc2f5f7e990c6d227f5eeb6",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse-steam%400.4.0/vizualyse-steam%400.4.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "mgu-python": "1.0.0",
+        "mgu-render": "0.6.11",
+        "vizualyse-bus": "0.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse_cast",
+      "kind": "app",
+      "title": "Cast",
+      "description": "Cast to cluster: shows the phone link and QR code for the cast service, its status, and replays the last stream on the cluster, the HUD or the media console",
+      "version": "0.4.1",
+      "artifact": {
+        "name": "vizualyse_cast@0.4.1.tgz",
+        "size": 43105,
+        "sha256": "fa406e6218e4f0da6f10c3d5268c9fabb42e8e76eebda823c3403f3729761987",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse_cast%400.4.1/vizualyse_cast%400.4.1.tgz"
+      },
+      "requires": {
+        "vizualyse-cast": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse_chromium",
+      "kind": "app",
+      "title": "Browser",
+      "description": "Browser: shows the phone link and QR code for the vizualyse-chromium web browser, what its GPU offers (WebGPU, WebGL 2, JSPI), and shows or hides the browser on the central screen",
+      "version": "0.3.1",
+      "artifact": {
+        "name": "vizualyse_chromium@0.3.1.tgz",
+        "size": 45464,
+        "sha256": "f6a9beea16936f94612de398b21051aa644eba4a7c598e6b7cddb33c06872d38",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse_chromium%400.3.1/vizualyse_chromium%400.3.1.tgz"
+      },
+      "requires": {
+        "vizualyse-chromium": "0.3.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "vizualyse_steam",
+      "kind": "app",
+      "title": "Steam",
+      "description": "Steam: plays Windows games from your Steam library on the car (the vizualyse-steam tool), shows the phone link and QR code for signing in and installing, and shows or hides the game on the central screen",
+      "version": "0.2.1",
+      "artifact": {
+        "name": "vizualyse_steam@0.2.1.tgz",
+        "size": 42638,
+        "sha256": "18b00da11c10fa19b548e871ef542b9786eee22ccd6bddd3b9f61339d77d801a",
+        "url": "https://github.com/Vizualyse/idrive-apps/releases/download/vizualyse_steam%400.2.1/vizualyse_steam%400.2.1.tgz"
+      },
+      "requires": {
+        "vizualyse-steam": "0.3.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "waze-hud-control",
+      "kind": "tool",
+      "title": "Waze HUD controller",
+      "description": "Applies and persists the Waze HUD geometry selected in the Waze HUD app",
+      "version": "0.3.0",
+      "artifact": {
+        "name": "waze-hud-control@0.3.0.tgz",
+        "size": 3201,
+        "sha256": "26f324ccfa58f42a17b78c11321bd9413c5fb83c71f5d46dff44195fbc764f57",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/waze-hud-control@0.3.0/waze-hud-control@0.3.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11",
+        "cluster-render": "0.3.10",
+        "waze-on-cluster": "0.8.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "wazecard",
+      "kind": "tool",
+      "title": "Waze Cards service",
+      "description": "Needed by the Waze Cards app: draws Waze's cards or map on the instrument cluster.",
+      "author": "h4m4d",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "wazecard@1.0.0.tgz",
+        "size": 12552,
+        "sha256": "c424d80f4103a2973d41f6bff08fbe7979f1cc528cfcfcf69f7aa52e6d7a028d",
+        "url": "https://github.com/noth4m4d/mgu-hamadstools/releases/download/catalog/wazecard%401.0.0.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "cluster-render": "0.3.10"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "wzc_wazecards",
+      "kind": "app",
+      "title": "Waze Cards",
+      "description": "Waze's turn and arrival cards, or Waze's map, on the instrument cluster while Waze guides in CarPlay.",
+      "author": "h4m4d",
+      "version": "1.0.1",
+      "artifact": {
+        "name": "wzc_wazecards@1.0.1.tgz",
+        "size": 801428,
+        "sha256": "88c2db9b826fa0cdfe75db67708fef18a78e658e70f422ae69aaeff05f3440d5",
+        "url": "https://github.com/noth4m4d/mgu-hamadstools/releases/download/catalog/wzc_wazecards%401.0.1.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "wazecard": "1.0.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/wzc_wazecards.png",
+      "iconSha256": "c588cb54d16397e778750c3e3c268b508cb2aef59a417c6d114fc02d3f33bf69"
+    },
+    {
+      "id": "xdrive_offroad_pro",
+      "kind": "app",
+      "title": "Terrain Monitor",
+      "description": "xDrive Offroad Pro — офроуд-монитор: рельеф, сцепление, подвеска, системы, камеры. Только чтение данных автомобиля; неподтверждённые сигналы — «нет данных».",
+      "version": "0.1.3",
+      "artifact": {
+        "name": "xdrive_offroad_pro@0.1.3.tgz",
+        "size": 3941906,
+        "sha256": "f8f5d068b32b4b43cc8b83de134aa3147fc69ed8f803c169cd415e32f1f0aadd",
+        "url": "https://github.com/usbkrapal/xdrive-offroad-pro/releases/download/v0.1.3/xdrive_offroad_pro@0.1.3.tgz"
+      },
+      "requires": {
+        "mgu-render": "0.6.21",
+        "mgu-deploy": "0.8.19",
+        "xop-camera-bridge": "0.1.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/usbkrapal/xdrive-offroad-pro/releases/download/v0.1.3/icon.png",
+      "iconSha256": "9b3e186947227df14746680a628082b3499b30d4bf6dbe6ca156eaa627050ac9"
+    },
+    {
+      "id": "xop-camera-bridge",
+      "kind": "tool",
+      "title": "Terrain Monitor: камеры",
+      "description": "Мост камер Terrain Monitor: по запросу страницы «Камеры» запускает приёмник xop-camrx (передняя, левая, правая) и останавливает его. Только чтение видеопотока.",
+      "version": "0.1.3",
+      "artifact": {
+        "name": "xop-camera-bridge@0.1.3.tgz",
+        "size": 12295,
+        "sha256": "57df2988604618f1f7c39f8689615df85b1c5f5d0883f46923aa31c4837f6562",
+        "url": "https://github.com/usbkrapal/xdrive-offroad-pro/releases/download/v0.1.3/xop-camera-bridge@0.1.3.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.8.19",
+        "xop-camrx": "0.1.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "xop-camrx",
+      "kind": "tool",
+      "title": "Terrain Monitor: приёмник камер",
+      "description": "Приёмник камер для Terrain Monitor (GPL-3.0-or-later): принимает поток камер как ещё один получатель и отдаёт переднюю, левую и правую в рендерер. Запускается мостом xop-camera-bridge.",
+      "version": "0.1.3",
+      "artifact": {
+        "name": "xop-camrx@0.1.3.tgz",
+        "size": 264748,
+        "sha256": "7af9f7140cef78c0dfd1ec7760afe8f8a78cc1f1e0c3c3629bc2dfe9b7903080",
+        "url": "https://github.com/usbkrapal/xdrive-offroad-pro/releases/download/v0.1.3/xop-camrx@0.1.3.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.8.19"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    }
+  ]
+}
