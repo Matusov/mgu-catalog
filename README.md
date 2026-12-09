@@ -32,11 +32,20 @@ Filtered out: iDrive 8 only components, and ids owned by the MGU Store default
 sources (mgu-store, idrive7-apps, idrive-apps, car-apps, idrive7-system-monitor),
 which are already in the car. `requires` still resolves against those defaults.
 
-Not included, because they publish source code only and build on the head unit
-(add those repositories directly in the car, by branch, if you want them):
-clucraft/jellyfin-idrive, markoni1408/mgu-e39-m5-cluster,
-markoni1408/mgu-homeassistant, pinguinooo/idrive7-apps, Zakh294/bmw-sugar-apps,
-eroobeeroo/idrive7-apps, benspa900/mon-vitals-idrive7, DanielZagaynov/idrive-apps.
+Repo-tree-only sources are built or packed by the generator and hosted on
+this repo's `catalog` release: DanielZagaynov/idrive-apps (unit source
+packages plus its AirPlay tool), clucraft/jellyfin-idrive (Drivefin),
+markoni1408/mgu-e39-m5-cluster and mgu-homeassistant, the adam_* apps from
+pinguinooo/idrive7-apps, and eroobeeroo/idrive7-apps. Script-build apps are
+built with each upstream's own App Kit build script; the oap-sdk module is
+left out of the package, so the head unit generates it from its donor as
+mgu-store's publishing docs describe.
+
+Not included: Zakh294/bmw-sugar-apps (its build step reads the head unit's
+interface catalog, so an off-car build would ship degraded), benspa900/
+mon-vitals-idrive7 (experimental cluster-render), and pinguinooo's
+jap_ridetube fork (same id as JustAnotherPU/ridetube). Add those
+repositories directly in the car, by branch, if you want them.
 
 ## Maintenance
 
@@ -51,7 +60,7 @@ To add a new upstream source, add it to `sources.json` in priority order.
 
 This repo is only a list. Every app and tool belongs to its author and keeps its
 own license; catalog entries link to the authors' own release assets, except the
-two Noahbg tools noted above, which are repacked byte-for-byte from upstream
-prebuilt files so the Store can install them. Nothing here is affiliated with or
+repo-tree components noted above, which are built or packed from upstream
+source so the Store can install them. Nothing here is affiliated with or
 supported by BMW AG. Some apps can modify head-unit or vehicle data: read each
 app's documentation before installing.

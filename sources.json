@@ -1,1 +1,189 @@
-{"catalog_feeds":[{"repo":"JustAnotherPU/mgu-apps"},{"repo":"JustAnotherPU/ridetube"},{"repo":"JustAnotherPU/ridewatch"},{"repo":"JustAnotherPU/moonride"},{"repo":"JustAnotherPU/waze-hud"},{"repo":"ALMSTRA/idv7lol"},{"repo":"dwz365365/id7f"},{"repo":"Paget96/Paget96-Garage"},{"note":"Third-party aggregator with pinned snapshots; lowest priority, direct upstream always wins.","repo":"tiraUnderCode23/AQ_MGU"}],"comment":"Upstream catalog feeds in priority order: direct upstream first, aggregators last. First occurrence of an id wins. Add new sources here; the daily workflow does the rest.","exclude_ids":["ambient_config","app-privacy","brake_test","car_vitals","cluster-render","doom","draggy","dtc_scanner","dyno","edrive","gforce","idrive7-renderd","iteriodev-comfort","iteriodev-drplay","iteriodev-overlays","iteriodev-screencast","iteriodev-tailscale","iteriodev-turnview","iteriodev_ambient","iteriodev_cardash","iteriodev_draggy","iteriodev_dtcscan","iteriodev_edrive","iteriodev_liveadjust","iteriodev_overlays","iteriodev_seats","iteriodev_service","iteriodev_sysmonitor","iteriodev_tailscale","iteriodev_turnview","live_adjustments","live_data","mgu-deploy","mgu-inputgate","mgu-python","mgu-render","mgu-updater","mgu-uplink","oap-driverecorder-next","redline","robertn_store","robertn_waze_cluster","service","sys_monitor","warmup","waze-on-cluster","zf8hp"],"exclude_note":"Ids owned by the MGU Store default sources (mgu-store, idrive7-apps, idrive-apps, car-apps, idrive7-system-monitor). They are already in the car; re-listing them here would create duplicate or stale copies.","noahbg":{"note":"Repo-tree source. Apps ship committed prebuilt .tgz files (listed by raw URL pinned to commit). Tools ship prebuilt folders; generate.py packs them into tool-kit .tgz files hosted on this repo's catalog release.","repo":"Noahbg/mgu-apps"}}
+{
+  "catalog_feeds": [
+    {
+      "repo": "JustAnotherPU/mgu-apps"
+    },
+    {
+      "repo": "JustAnotherPU/ridetube"
+    },
+    {
+      "repo": "JustAnotherPU/ridewatch"
+    },
+    {
+      "repo": "JustAnotherPU/moonride"
+    },
+    {
+      "repo": "JustAnotherPU/waze-hud"
+    },
+    {
+      "repo": "ALMSTRA/idv7lol"
+    },
+    {
+      "repo": "dwz365365/id7f"
+    },
+    {
+      "repo": "Paget96/Paget96-Garage"
+    },
+    {
+      "note": "Third-party aggregator with pinned snapshots; lowest priority, direct upstream always wins.",
+      "repo": "tiraUnderCode23/AQ_MGU"
+    }
+  ],
+  "comment": "Upstream catalog feeds in priority order: direct upstream first, aggregators last. First occurrence of an id wins. Add new sources here; the daily workflow does the rest.",
+  "exclude_ids": [
+    "adam_shiftlights",
+    "adam_vitals",
+    "airplay-rx",
+    "ambient_config",
+    "apm_airplay",
+    "app-privacy",
+    "brake_test",
+    "car_vitals",
+    "carplay-map",
+    "cluster-render",
+    "doom",
+    "draggy",
+    "drake1804-ytplay",
+    "drake1804_youtube",
+    "dtc_scanner",
+    "dyno",
+    "edrive",
+    "edrive2",
+    "front-camera-cluster-helper",
+    "gforce",
+    "hook111",
+    "idrive7-renderd",
+    "iteriodev-comfort",
+    "iteriodev-drplay",
+    "iteriodev-overlays",
+    "iteriodev-screencast",
+    "iteriodev-tailscale",
+    "iteriodev-turnview",
+    "iteriodev_ambient",
+    "iteriodev_cardash",
+    "iteriodev_draggy",
+    "iteriodev_dtcscan",
+    "iteriodev_edrive",
+    "iteriodev_liveadjust",
+    "iteriodev_overlays",
+    "iteriodev_seats",
+    "iteriodev_service",
+    "iteriodev_sysmonitor",
+    "iteriodev_tailscale",
+    "iteriodev_turnview",
+    "jap_sysmon",
+    "live_adjustments",
+    "live_data",
+    "marku-home-bridge",
+    "marku-kaluga-cameras",
+    "marku_daily_hud",
+    "marku_kaluga_cameras",
+    "marku_x3_coding",
+    "marku_x3_health",
+    "marku_x3_home",
+    "marku_x3_trips",
+    "marku_x3_warm",
+    "mgu-browser",
+    "mgu-browser-engine",
+    "mgu-deploy",
+    "mgu-inputgate",
+    "mgu-python",
+    "mgu-render",
+    "mgu-updater",
+    "mgu-uplink",
+    "mgu_browser",
+    "oap-driverecorder-next",
+    "oussem-browser",
+    "oussem_youtube",
+    "p96_lights",
+    "pllana-airplay-receiver",
+    "pllana_airplay",
+    "redline",
+    "remote-telemetry-bridge",
+    "robertn_store",
+    "robertn_waze_cluster",
+    "service",
+    "sys_monitor",
+    "vehicle-network-observer",
+    "vizualyse-cluster",
+    "vizualyse-moonlight",
+    "warmup",
+    "waze-on-cluster",
+    "wazecard",
+    "wzc_wazecards",
+    "zf8hp"
+  ],
+  "exclude_note": "Ids owned by the MGU Store default sources (mgu-store, idrive7-apps, idrive-apps, car-apps, idrive7-system-monitor). They are already in the car; re-listing them here would create duplicate or stale copies.",
+  "noahbg": {
+    "note": "Repo-tree source. Apps ship committed prebuilt .tgz files (listed by raw URL pinned to commit). Tools ship prebuilt folders; generate.py packs them into tool-kit .tgz files hosted on this repo's catalog release.",
+    "repo": "Noahbg/mgu-apps"
+  },
+  "repo_tree_sources": [
+    {
+      "repo": "DanielZagaynov/idrive-apps",
+      "author": "DanielZagaynov",
+      "unit_apps": [
+        "daniel_hello",
+        "daniel_themes",
+        "daniel_lanehop"
+      ],
+      "tools": [],
+      "note": "build:unit source packages packed as-is; daniel_parkvideo not in upstream mgu-repo.json; daniel_airplay + daniel-airplay dropped Dec 8 as AirPlay duplicate of aurelm_myairplay."
+    },
+    {
+      "repo": "clucraft/jellyfin-idrive",
+      "author": "clucraft",
+      "script_apps": [
+        "clucraft_jellyfin"
+      ],
+      "tools": [
+        "native/clucraft-jellyfin"
+      ]
+    },
+    {
+      "repo": "markoni1408/mgu-e39-m5-cluster",
+      "author": "markoni1408",
+      "script_apps": [
+        "apex_dash"
+      ]
+    },
+    {
+      "repo": "markoni1408/mgu-homeassistant",
+      "author": "markoni1408",
+      "script_apps": [
+        "mdev_homeassistant"
+      ]
+    },
+    {
+      "repo": "pinguinooo/idrive7-apps",
+      "author": "pinguinooo",
+      "script_apps": [
+        "adam_carlogs",
+        "adam_mtrack"
+      ],
+      "tools": [
+        "native/adam-carlogs-d"
+      ],
+      "note": "jap_ridetube fork left out (id collision); adam_vitals/adam_shiftlights dropped Dec 8 as duplicates of default car_vitals/redline.",
+      "app_requires": {
+        "adam_carlogs": {
+          "adam-carlogs-d": "0.1.0"
+        }
+      }
+    },
+    {
+      "repo": "eroobeeroo/idrive7-apps",
+      "author": "eroobeeroo",
+      "script_apps": [
+        "cluster_info",
+        "light_show"
+      ],
+      "note": "edrive2 dropped Dec 8 as duplicate of default edrive."
+    }
+  ],
+  "repo_tree_excluded": {
+    "Zakh294/bmw-sugar-apps": "Build step reads the head unit SOME/IP catalog to find position/speed-limit sources; an off-car build ships without them, so dex_drive/speedcam_ua/dex-drive-d stay repo-tree only.",
+    "benspa900/mon-vitals-idrive7": "Experimental cluster-render release must not be ingested; left out entirely."
+  },
+  "duplicate_exclude_note": "Curated Dec 8 2026 after Alex reported duplication vs defaults. Removed clear functional duplicates, keeping direct upstream / most complete implementation: apm_airplay (AirPlay duplicate of aurelm_myairplay); airplay-rx (companion of apm_airplay); pllana_airplay (AirPlay duplicate of aurelm_myairplay); pllana-airplay-receiver (companion of pllana_airplay); mgu_browser (Browser duplicate of vizualyse_chromium (experimental)); mgu-browser (companion of mgu_browser); mgu-browser-engine (companion of mgu_browser); drake1804_youtube (YouTube duplicate of jap_ridetube); drake1804-ytplay (companion of drake1804_youtube); oussem_youtube (YouTube duplicate of jap_ridetube); oussem-browser (companion of oussem_youtube); wzc_wazecards (Waze cluster duplicate of default Maps on cluster / jap_waze_cluster); wazecard (companion of wzc_wazecards); marku_kaluga_cameras (Waze cluster duplicate (Russian, Kaluga cameras)); marku-kaluga-cameras (companion of marku_kaluga_cameras); jap_sysmon (duplicate of default sys_monitor System Monitor); edrive2 (duplicate of default edrive (X5 PHEV setup)); adam_vitals (duplicate of default car_vitals M Vitals + warmup); adam_shiftlights (duplicate of default redline shift lights); p96_lights (ambient colour duplicate of default ambient_config / iteriodev_ambient); hook111 (CarPlay cluster map duplicate of default waze-on-cluster (experimental)); carplay-map (CarPlay map producer duplicate of default waze-on-cluster); front-camera-cluster-helper (duplicate of default iteriodev_turnview Turn View); vizualyse-moonlight (Moonlight duplicate of jap_moonride); vizualyse-cluster (cluster themes duplicate of daniel_themes/idv7lol, experimental not tried on a car); remote-telemetry-bridge (orphan tool, requires vehicle_health which is in no source); vehicle-network-observer (orphan tool, its Vehicle Network app is in no source); marku_x3_coding (Russian G01 X3 coding catalog, duplicates service/coding functions); marku_x3_health (Russian X3 health duplicate of default service); marku_x3_trips (Russian X3 trips, niche duplicate trip computer in default live_data); marku_daily_hud (Russian X3 HUD duplicate of default service/vitals); marku_x3_warm (Russian X3 warm-up duplicate of default warmup); marku_x3_home (Russian X3 Home Assistant duplicate of mdev_homeassistant); marku-home-bridge (companion of marku_x3_home). Also daniel_airplay + daniel-airplay removed from repo_tree_sources (AirPlay duplicate of aurelm_myairplay)."
+}
