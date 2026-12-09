@@ -31,8 +31,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "adam_carlogs@0.1.0.tgz",
-        "size": 840221,
-        "sha256": "856c8ff92bb2713fa58c32e69724549541858bc2607be54347e8a15a08f2f09b",
+        "size": 840234,
+        "sha256": "2154c5c28de79f43013ff7518c0edd5cf21c08daa71d3532b26b980a8548e952",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_carlogs@0.1.0.tgz"
       },
       "mguHmi": [
@@ -53,8 +53,8 @@
       "version": "0.1.7",
       "artifact": {
         "name": "adam_mtrack@0.1.7.tgz",
-        "size": 936731,
-        "sha256": "3392ea2ea82a1060138fa5eaaa9091c905c1d7288b9ea0c4bcd27dfdd637ace3",
+        "size": 936739,
+        "sha256": "8c25d892829e1669609a9647b927c90ba831319e8e4d5c84a2f82c00e16756ca",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.7.tgz"
       },
       "mguHmi": [
@@ -74,8 +74,8 @@
       "version": "1.2.0",
       "artifact": {
         "name": "apex_dash@1.2.0.tgz",
-        "size": 1110616,
-        "sha256": "f26253d62fdafa09588110486aca7ef6c26c644b3dd9d06bc5a820a1d2447095",
+        "size": 1110611,
+        "sha256": "ae8911afa8267baa0f26168b9e8bad46421144175537fc31a059aefbf1138b4a",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/apex_dash@1.2.0.tgz"
       },
       "mguHmi": [
@@ -622,8 +622,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "clucraft_jellyfin@0.1.0.tgz",
-        "size": 1052285,
-        "sha256": "225752f152eefb2f2fdf39874fbb17717fdadcec3465bad09ca77d399fd034b1",
+        "size": 1052292,
+        "sha256": "1605cf691361d0493201c0ef02500cedeffeaf725a08af9f5f0231ef009f0063",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/clucraft_jellyfin@0.1.0.tgz"
       },
       "mguHmi": [
@@ -796,8 +796,8 @@
       "version": "1.6.11",
       "artifact": {
         "name": "cluster_info@1.6.11.tgz",
-        "size": 833778,
-        "sha256": "633d9ae59f38bf51c9b0dd6e45c7172d024719f67e776fca7af1b99ff5ad30c1",
+        "size": 833789,
+        "sha256": "32d38f176c54b4c87c6b0326d8f84390f390ee0492a75adef37e266ab87d99b1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.6.11.tgz"
       },
       "mguHmi": [
@@ -1344,8 +1344,8 @@
       "version": "0.5.2",
       "artifact": {
         "name": "light_show@0.5.2.tgz",
-        "size": 833125,
-        "sha256": "c883fe88183765f5ae1717a3debeaec1f2434d3d4e4bdd501a34fcde95aac551",
+        "size": 833131,
+        "sha256": "6fc9e4005099059a316691144ba0d81f8e2d5a04c189e7cd0054e8c7f3610f00",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.2.tgz"
       },
       "mguHmi": [
@@ -1365,8 +1365,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "mdev_homeassistant@0.1.0.tgz",
-        "size": 973228,
-        "sha256": "8eb5eb2e5dbb0a6b155129b5d007d41c719e6640d525e6d8bfca45b6f00fdddc",
+        "size": 973226,
+        "sha256": "8ac342b31c939b03c729fb14f9599a0f881110e73cbc615db55b73efd773178c",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mdev_homeassistant@0.1.0.tgz"
       },
       "mguHmi": [
