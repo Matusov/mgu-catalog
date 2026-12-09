@@ -18,6 +18,9 @@ Alternatively add the catalog address directly:
 `generate.py` merges the upstream catalogs listed in `sources.json`, in priority
 order (direct upstream first, aggregators last; first occurrence of an id wins):
 
+- Hyperionism/idrive7-cockpit-plus (Cockpit+, full screen cluster map).
+  First priority: its cluster-render, waze-on-cluster and Maps on cluster
+  versions win, per the author's single source warning for those ids
 - JustAnotherPU/mgu-apps, ridetube, ridewatch, moonride, waze-hud
 - ALMSTRA/idv7lol
 - dwz365365/id7f
@@ -31,6 +34,8 @@ order (direct upstream first, aggregators last; first occurrence of an id wins):
 Filtered out: iDrive 8 only components, and ids owned by the MGU Store default
 sources (mgu-store, idrive7-apps, idrive-apps, car-apps, idrive7-system-monitor),
 which are already in the car. `requires` still resolves against those defaults.
+Exception: cluster-render, waze-on-cluster and robertn_waze_cluster are carried
+here at Cockpit+ versions so this catalog is the single source for them.
 
 Repo-tree-only sources are built or packed by the generator and hosted on
 this repo's `catalog` release: DanielZagaynov/idrive-apps (unit source
