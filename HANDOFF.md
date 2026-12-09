@@ -23,7 +23,7 @@ overwritten by CI**. Append, don't rewrite history.
 
 ## Open questions
 
-- `clucraft-jellyfin` and `clucraft_jellyfin` both resolve to Drivefin — merge or intentional (app vs service)?
+- ~~Drivefin duplicate IDs~~ — **decided 2026-12-09: leave both** (Alex). Do not merge.
 - **Car setup:** do NOT add the Hyperionism source directly; our catalog already carries those components.
 
 ## Change log
