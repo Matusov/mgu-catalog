@@ -30,6 +30,8 @@ jobs:
             echo "Components: $count"
             echo
             echo "Updated by the daily Refresh catalog workflow. A stale date here means the refresh is broken; the previously published catalog stays in place."
+            echo
+            echo "Session notes and open questions: [HANDOFF.md](./HANDOFF.md)"
           } > STATUS.md
       - name: Commit catalog and status
         run: |
