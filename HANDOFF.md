@@ -6,8 +6,8 @@ overwritten by CI**. Append, don't rewrite history.
 
 ## Current state (verified by Claw)
 
-- **Verified:** 2026-12-08 19:26 EST by Claw via `gh` (repo clone + `catalog.json` parse)
-- **Components:** 102
+- **Verified:** 2026-12-09 06:01 EST by Claw via `gh` (repo clone + release asset parse)
+- **Components:** **88** (was 83; +Cockpit+ cluster map set)
 - **Sources:** `sources.json` → `catalog_feeds`, `noahbg`, `exclude_ids`, `exclude_note`
 - **Refresh:** `.github/workflows/refresh.yml`, daily at **12:17 UTC** (`cron: "17 12 * * *"`), plus `workflow_dispatch`
 - **Publish:** `catalog.json` + `dist/*.tgz` uploaded to the `catalog` release (that's what the car reads)
@@ -23,9 +23,12 @@ overwritten by CI**. Append, don't rewrite history.
 
 ## Open questions
 
-- Is the 102-component count expected, or did an upstream feed drop entries? (initial commit said 101)
-- Should `exclude_ids` grow to cover dupe/abandoned entries, or stay minimal?
+- `clucraft-jellyfin` and `clucraft_jellyfin` both resolve to Drivefin — merge or intentional (app vs service)?
+- **Car setup:** do NOT add the Hyperionism source directly; our catalog already carries those components.
 
 ## Change log
+
+- **2026-12-09 06:01** — 88 components live; `id7_cockpit_plus` (Cockpit+ 0.9.26, KOMBI4+HUD FullView) confirmed in the `catalog` release.
+- **2026-12-09 01:19** — 83 components (repo-tree sources, duplicate apps removed).
 
 - **2026-12-08 19:26** — Claw created this file and pointed `STATUS.md` at it (workflow change so the pointer survives regeneration).
