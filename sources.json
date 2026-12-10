@@ -29,6 +29,10 @@
       "repo": "Paget96/Paget96-Garage"
     },
     {
+      "note": "CarTV live TV/IPTV/Jellyfin, added Dec 10 2026 at Alex request (Adrian Vasile). Needs mgu-inputgate from default cauliflowermossgrape source.",
+      "repo": "adivro-hub/cartv"
+    },
+    {
       "note": "Third-party aggregator with pinned snapshots; lowest priority, direct upstream always wins.",
       "repo": "tiraUnderCode23/AQ_MGU"
     }
@@ -184,6 +188,14 @@
       "script_apps": [
         "cluster_info",
         "light_show"
+      ]
+    },
+    {
+      "author": "adivro-hub",
+      "note": "Cluster Threeads theme, added Dec 10 2026 at Alex request. Early, tested on G05 X5 diesel. May conflict with Cockpit+.",
+      "repo": "adivro-hub/cluster-threeads",
+      "script_apps": [
+        "threeads_cluster"
       ]
     }
   ]
