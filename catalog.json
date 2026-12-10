@@ -10,8 +10,8 @@
       "version": "0.2.0",
       "artifact": {
         "name": "adam-carlogs-d@0.2.0.tgz",
-        "size": 51508,
-        "sha256": "886b96c0d62fbd4a734e2973bda8b12178aa0f41aab658d81cac7d1629f599a6",
+        "size": 51893,
+        "sha256": "a972b4fce8ec29855ceb7324a6f81bc6f720b8970de2e9935aa822cb91fce8a1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam-carlogs-d@0.2.0.tgz"
       },
       "mguHmi": [
@@ -31,8 +31,8 @@
       "version": "0.2.0",
       "artifact": {
         "name": "adam_carlogs@0.2.0.tgz",
-        "size": 840347,
-        "sha256": "8feaac0c17641fcb891d44585e53061188d5bb61bae624c294384785ef7d0377",
+        "size": 840332,
+        "sha256": "3d1cc0d1cad7918b38ad193dd76bdd12592f34a1330d8c9ed78e49555f881e25",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_carlogs@0.2.0.tgz"
       },
       "mguHmi": [
@@ -51,8 +51,8 @@
       "version": "0.1.7",
       "artifact": {
         "name": "adam_mtrack@0.1.7.tgz",
-        "size": 936739,
-        "sha256": "8c25d892829e1669609a9647b927c90ba831319e8e4d5c84a2f82c00e16756ca",
+        "size": 936731,
+        "sha256": "3392ea2ea82a1060138fa5eaaa9091c905c1d7288b9ea0c4bcd27dfdd637ace3",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.7.tgz"
       },
       "mguHmi": [
@@ -68,8 +68,8 @@
       "version": "1.2.0",
       "artifact": {
         "name": "apex_dash@1.2.0.tgz",
-        "size": 1110611,
-        "sha256": "ae8911afa8267baa0f26168b9e8bad46421144175537fc31a059aefbf1138b4a",
+        "size": 1110616,
+        "sha256": "f26253d62fdafa09588110486aca7ef6c26c644b3dd9d06bc5a820a1d2447095",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/apex_dash@1.2.0.tgz"
       },
       "mguHmi": [
@@ -594,8 +594,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "clucraft-jellyfin@0.1.0.tgz",
-        "size": 1164045,
-        "sha256": "b292dcde0ea248557f66d95bf2675fd3ff8072b4c1fb724144f034dfb8f21418",
+        "size": 1165234,
+        "sha256": "5577cf72b314cdd64d76bf8c56d2575d9903b853e49cf22a8cf6a8afd2f58975",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/clucraft-jellyfin@0.1.0.tgz"
       },
       "mguHmi": [
@@ -616,8 +616,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "clucraft_jellyfin@0.1.0.tgz",
-        "size": 1052292,
-        "sha256": "1605cf691361d0493201c0ef02500cedeffeaf725a08af9f5f0231ef009f0063",
+        "size": 1052285,
+        "sha256": "225752f152eefb2f2fdf39874fbb17717fdadcec3465bad09ca77d399fd034b1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/clucraft_jellyfin@0.1.0.tgz"
       },
       "mguHmi": [
@@ -790,8 +790,8 @@
       "version": "1.6.11",
       "artifact": {
         "name": "cluster_info@1.6.11.tgz",
-        "size": 833789,
-        "sha256": "32d38f176c54b4c87c6b0326d8f84390f390ee0492a75adef37e266ab87d99b1",
+        "size": 833778,
+        "sha256": "633d9ae59f38bf51c9b0dd6e45c7172d024719f67e776fca7af1b99ff5ad30c1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.6.11.tgz"
       },
       "mguHmi": [
@@ -1338,8 +1338,8 @@
       "version": "0.5.2",
       "artifact": {
         "name": "light_show@0.5.2.tgz",
-        "size": 833131,
-        "sha256": "6fc9e4005099059a316691144ba0d81f8e2d5a04c189e7cd0054e8c7f3610f00",
+        "size": 833125,
+        "sha256": "c883fe88183765f5ae1717a3debeaec1f2434d3d4e4bdd501a34fcde95aac551",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.2.tgz"
       },
       "mguHmi": [
@@ -1359,8 +1359,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "mdev_homeassistant@0.1.0.tgz",
-        "size": 973226,
-        "sha256": "8ac342b31c939b03c729fb14f9599a0f881110e73cbc615db55b73efd773178c",
+        "size": 973228,
+        "sha256": "8eb5eb2e5dbb0a6b155129b5d007d41c719e6640d525e6d8bfca45b6f00fdddc",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mdev_homeassistant@0.1.0.tgz"
       },
       "mguHmi": [
@@ -1550,12 +1550,12 @@
       "title": "Datalog",
       "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.105",
+      "version": "1.3.122",
       "artifact": {
-        "name": "p96_datalog@1.3.105.tgz",
-        "size": 1631117,
-        "sha256": "92bf06838308ffceea12f3a6f7dcc921b3d7477531e654535dbf60d547063999",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.105.tgz"
+        "name": "p96_datalog@1.3.122.tgz",
+        "size": 1642119,
+        "sha256": "0f42b13b666dddf8b8976ee616150f260b3ae249d7a96b155e7c8460e3bbb6f9",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.122.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1576,12 +1576,12 @@
       "title": "Electric",
       "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.69",
+      "version": "0.1.83",
       "artifact": {
-        "name": "p96_electric@0.1.69.tgz",
-        "size": 1487848,
-        "sha256": "cedec32449bd32ef6e38c90deb0e32ed847f99d706545f9f67bdf6aecc7d2d0c",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.69.tgz"
+        "name": "p96_electric@0.1.83.tgz",
+        "size": 1496813,
+        "sha256": "431171199ef4e10097bb0ea8be3000da3ad61f87e89d6336c2adeef3532abce5",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.83.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1602,12 +1602,12 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.97",
+      "version": "1.2.113",
       "artifact": {
-        "name": "p96_exhaust@1.2.97.tgz",
-        "size": 1521925,
-        "sha256": "a7f01b314387678afeca824cd26757e1696d2d526e2588d01b6bcc7cef05bb53",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.97.tgz"
+        "name": "p96_exhaust@1.2.113.tgz",
+        "size": 1530851,
+        "sha256": "67e55bb21e6f5a8a8063e4c97fb780657b9bd15b6034fe9480b7d149268f330d",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.113.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1628,12 +1628,12 @@
       "title": "Health",
       "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.4.6",
+      "version": "1.4.25",
       "artifact": {
-        "name": "p96_health@1.4.6.tgz",
-        "size": 1564351,
-        "sha256": "8489df8f29dc9d08561b0d262b5b592f2f26c39146013ce6ac9d85fe5e0cc4a5",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.6.tgz"
+        "name": "p96_health@1.4.25.tgz",
+        "size": 1574091,
+        "sha256": "c2902517d59d4380680fd6a8b713594ed3c085b97df176f69ad641a7f3bb4ba0",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.25.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1654,12 +1654,12 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.78",
+      "version": "0.1.95",
       "artifact": {
-        "name": "p96_hud@0.1.78.tgz",
-        "size": 1492450,
-        "sha256": "bca90e31954af0d8df811ec7aee343591be4759397c80f56007f339b6e70a620",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.78.tgz"
+        "name": "p96_hud@0.1.95.tgz",
+        "size": 1512513,
+        "sha256": "df1fe78b173d0d257ae366770004d8815298376933cc91e62feb8b2453ace1fb",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.95.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1681,12 +1681,12 @@
       "title": "Road Conditions",
       "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.23",
+      "version": "1.0.31",
       "artifact": {
-        "name": "p96_roadconditions@1.0.23.tgz",
-        "size": 1452034,
-        "sha256": "948e195df68b00b2d6325d7bf6bf3da72cc1fc2ea4d918b46501ee2d83642be7",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.23.tgz"
+        "name": "p96_roadconditions@1.0.31.tgz",
+        "size": 1463134,
+        "sha256": "fae9be9b0c8551b06bdd7605fe32851b180702a1a4625c4c684f111236f2285d",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.31.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1708,12 +1708,12 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.102",
+      "version": "1.1.115",
       "artifact": {
-        "name": "p96_standby@1.1.102.tgz",
-        "size": 1473349,
-        "sha256": "285907bb6ea7e3a886049387cd7b8915d2c3f96356f0c4c597c07ca9a21dd12c",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.102.tgz"
+        "name": "p96_standby@1.1.115.tgz",
+        "size": 1483042,
+        "sha256": "ee09ff51643f49cc20a0925ea483eb8628c9ee8ebf7c499107f6fcb9115c35d6",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.115.tgz"
       },
       "build": "unit",
       "requires": {

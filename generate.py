@@ -121,25 +121,32 @@ def pack_tool_kit(prebuilt_dir, component, out_path):
     component.json at the root, payload files under files/, systemd
     units and dropins under units/.
     """
-    members = []  # (arcname, source path, mode)
-    members.append(("component.json", os.path.join(prebuilt_dir, "component.json"), 0o644))
+    members = []  # (arcname, data bytes, mode)
+    # The head unit requires a sha256 for every payload file in
+    # component.json; some upstream repos omit them (clucraft-jellyfin,
+    # adam-carlogs-d), so compute and inject them here.
+    component = json.loads(json.dumps(component))
     for f in component.get("files", []):
-        src = os.path.join(prebuilt_dir, f["path"])
+        src = os.path.join(prebuilt_dir, f.get("from") or f["path"])
         with open(src, "rb") as fh:
-            digest = hashlib.sha256(fh.read()).hexdigest()
+            data = fh.read()
+        digest = hashlib.sha256(data).hexdigest()
         if f.get("sha256") and digest != f["sha256"]:
             raise SystemExit(f"{component['id']}: sha256 mismatch for {f['path']}")
-        members.append((f"files/{f['path']}", src, int(f.get("mode", "0644"), 8)))
+        f["sha256"] = digest
+        members.append((f"files/{f['path']}", data, int(f.get("mode", "0644"), 8)))
+    members.append(("component.json",
+                    (json.dumps(component, indent=2, ensure_ascii=False) + "\n").encode(),
+                    0o644))
     for group in ("units", "dropins"):
         for unit in component.get(group, []):
             src_rel = unit.get("from") or f"units/{unit['name']}"
-            members.append((f"units/{unit['name']}", os.path.join(prebuilt_dir, src_rel), 0o644))
+            with open(os.path.join(prebuilt_dir, src_rel), "rb") as fh:
+                members.append((f"units/{unit['name']}", fh.read(), 0o644))
     buf = io.BytesIO()
     with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as tar:
-            for arcname, src, mode in sorted(members):
-                with open(src, "rb") as fh:
-                    data = fh.read()
+            for arcname, data, mode in sorted(members):
                 info = tarfile.TarInfo(arcname)
                 info.size = len(data)
                 info.mode = mode
