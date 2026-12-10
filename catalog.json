@@ -1985,8 +1985,8 @@
       "version": "0.20.5",
       "artifact": {
         "name": "threeads_cluster@0.20.5.tgz",
-        "size": 2497986,
-        "sha256": "8707fcdc46527635e908738ed2cb4625ef857b55add8a256b47f2eaa1c263bd9",
+        "size": 2497983,
+        "sha256": "cab96efd35e5f3914e20f75462ee0743df6702d09509e58181af0b3799b14372",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.20.5.tgz"
       },
       "mguHmi": [
