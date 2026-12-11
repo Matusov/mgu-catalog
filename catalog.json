@@ -31,8 +31,8 @@
       "version": "0.2.0",
       "artifact": {
         "name": "adam_carlogs@0.2.0.tgz",
-        "size": 840347,
-        "sha256": "8feaac0c17641fcb891d44585e53061188d5bb61bae624c294384785ef7d0377",
+        "size": 843215,
+        "sha256": "5d0ea66f0867c4e3d1b32559fdedc68ce9dee8c7854b0ccf1db70dae383210e0",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_carlogs@0.2.0.tgz"
       },
       "mguHmi": [
@@ -48,12 +48,12 @@
       "title": "M Track Cluster",
       "description": "An M Track style cover on the instrument cluster in Sport+: bar tachs to 7,000 rpm, gear and mph, side panels, shift-light slats. Off until you turn it on",
       "author": "pinguinooo",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "artifact": {
-        "name": "adam_mtrack@0.1.7.tgz",
-        "size": 936739,
-        "sha256": "8c25d892829e1669609a9647b927c90ba831319e8e4d5c84a2f82c00e16756ca",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.7.tgz"
+        "name": "adam_mtrack@0.1.8.tgz",
+        "size": 940937,
+        "sha256": "83dad289dd4b075eb151d1f732d381c4b4072030d7b859c174192f3830cb0bcb",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.8.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1578,8 +1578,8 @@
       "version": "0.3.7",
       "artifact": {
         "name": "p96-renderd@0.3.7.tgz",
-        "size": 65307623,
-        "sha256": "b5fc7367aaf0eb4c9aacccc9be2c032734985f3d1b8782b1e91e13c16a9b9bf8",
+        "size": 65308053,
+        "sha256": "f268a4656aa07fb7330fcfbbc465b258e97d43d1a04cf2efe66d13abc3191893",
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.7.tgz"
       },
       "requires": {
@@ -1597,12 +1597,12 @@
       "title": "Datalog",
       "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.128",
+      "version": "1.3.132",
       "artifact": {
-        "name": "p96_datalog@1.3.128.tgz",
-        "size": 1644216,
-        "sha256": "43fc1a7c3a9e814a436e566944bfbd967b64dd21abb103ad186db9c9441277bd",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.128.tgz"
+        "name": "p96_datalog@1.3.132.tgz",
+        "size": 1649878,
+        "sha256": "67fbbb9c4dddbddab1e9fe2d06c70824c6e8e6a93f7e942bcc9c135cef1053de",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.132.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1623,12 +1623,12 @@
       "title": "Electric",
       "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.86",
+      "version": "0.1.89",
       "artifact": {
-        "name": "p96_electric@0.1.86.tgz",
-        "size": 1498489,
-        "sha256": "87a1cce7f0240aaa2b12e50d1c8eb3fa3825ae3e66d1b1cb90bcbe7df4f4f970",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.86.tgz"
+        "name": "p96_electric@0.1.89.tgz",
+        "size": 1500735,
+        "sha256": "ff70981ccdfefabc6deb06d50ca3a8b73ffe498b10241fa882105368af4267d0",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.89.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1649,12 +1649,12 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.116",
+      "version": "1.2.119",
       "artifact": {
-        "name": "p96_exhaust@1.2.116.tgz",
-        "size": 1532293,
-        "sha256": "5eea76199a2b9d658481952f61483d974199191c8c27d66959d590e2974ea1d4",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.116.tgz"
+        "name": "p96_exhaust@1.2.119.tgz",
+        "size": 1534648,
+        "sha256": "da95b8012d5c5996b70844ae872f8df4dbd0cfe56a0ee3c6027c3fe6072bdfec",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.119.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1675,12 +1675,12 @@
       "title": "Health",
       "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.4.30",
+      "version": "1.4.35",
       "artifact": {
-        "name": "p96_health@1.4.30.tgz",
-        "size": 1576157,
-        "sha256": "167111a2bfdb34ed8c5b1fb7a0060af3dd3b935e0aa4cd4173278e4677b98af4",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.30.tgz"
+        "name": "p96_health@1.4.35.tgz",
+        "size": 1578092,
+        "sha256": "1401ae1dccf8abaf0972efbd3f8e8352074d812c8216f5254e89dfdb3789b5a1",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.35.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1701,12 +1701,12 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.101",
+      "version": "0.1.110",
       "artifact": {
-        "name": "p96_hud@0.1.101.tgz",
-        "size": 1514951,
-        "sha256": "07d650d93b4fdf1e889385113143d3dac5d52b5e35bc02d593fe359f1085b588",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.101.tgz"
+        "name": "p96_hud@0.1.110.tgz",
+        "size": 1525096,
+        "sha256": "ab76737d782eaab81164da3f2cae5e4ff8bf1ae5ccf3b89e87a352fe8924c6a2",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.110.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1728,12 +1728,12 @@
       "title": "Road Conditions",
       "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.32",
+      "version": "1.0.34",
       "artifact": {
-        "name": "p96_roadconditions@1.0.32.tgz",
-        "size": 1464306,
-        "sha256": "d0238427aaeb92f18e5d2dc797e8b7e89db60cf1febd9f1420450eb7bd0140bc",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.32.tgz"
+        "name": "p96_roadconditions@1.0.34.tgz",
+        "size": 1465735,
+        "sha256": "68bf75b35939d0064e043160437483be18efe258b58c7dc2c6c768ba5863b58c",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.34.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1755,12 +1755,12 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.116",
+      "version": "1.1.119",
       "artifact": {
-        "name": "p96_standby@1.1.116.tgz",
-        "size": 1484352,
-        "sha256": "58d0f0ef05f3d68a0043d726b8089619b29a9af05dacb194464e8c1aabded6f2",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.116.tgz"
+        "name": "p96_standby@1.1.119.tgz",
+        "size": 1486752,
+        "sha256": "82747467cbb2e6db216c4c4f284065376ab5eb7b5c862da6df6e2cac87ec5ab1",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.119.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1982,12 +1982,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.20.5",
+      "version": "0.20.6",
       "artifact": {
-        "name": "threeads_cluster@0.20.5.tgz",
+        "name": "threeads_cluster@0.20.6.tgz",
         "size": 2497983,
-        "sha256": "cab96efd35e5f3914e20f75462ee0743df6702d09509e58181af0b3799b14372",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.20.5.tgz"
+        "sha256": "5e521c04abbe00b25a3e7b52e2a5c7593b7f8c685243acfe48f7af88c2cc0931",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.20.6.tgz"
       },
       "mguHmi": [
         "ID7"
