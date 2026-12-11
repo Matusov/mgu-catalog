@@ -31,8 +31,8 @@
       "version": "0.2.0",
       "artifact": {
         "name": "adam_carlogs@0.2.0.tgz",
-        "size": 843215,
-        "sha256": "5d0ea66f0867c4e3d1b32559fdedc68ce9dee8c7854b0ccf1db70dae383210e0",
+        "size": 843208,
+        "sha256": "0ade01a263b2525be83bae6582767aa690ec1a2adff136549d672c90aad3179a",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_carlogs@0.2.0.tgz"
       },
       "mguHmi": [
@@ -52,7 +52,7 @@
       "artifact": {
         "name": "adam_mtrack@0.1.8.tgz",
         "size": 940937,
-        "sha256": "83dad289dd4b075eb151d1f732d381c4b4072030d7b859c174192f3830cb0bcb",
+        "sha256": "0e4a0eb8ffbe154010cb4118bb093efc86428b1527da6cb6191f77b698ab8d67",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.8.tgz"
       },
       "mguHmi": [
@@ -68,8 +68,8 @@
       "version": "1.2.0",
       "artifact": {
         "name": "apex_dash@1.2.0.tgz",
-        "size": 1110611,
-        "sha256": "ae8911afa8267baa0f26168b9e8bad46421144175537fc31a059aefbf1138b4a",
+        "size": 1110616,
+        "sha256": "f26253d62fdafa09588110486aca7ef6c26c644b3dd9d06bc5a820a1d2447095",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/apex_dash@1.2.0.tgz"
       },
       "mguHmi": [
@@ -501,12 +501,12 @@
       "kind": "tool",
       "title": "CarTV service",
       "description": "The car side of CarTV: live TV from the user's own sources (M3U playlists and HLS streams added from the phone; none bundled), live channels of the user's Xtream Codes account (apxt.py), films and series from the user's own Jellyfin server (apjf.py: the server converts them to H.264), and videos sent from a phone on the hotspot (apimport.py); the sound through the BMW MediaPlayer, the picture decoded by ytdec into the mgu-render video layer (parked only, unless the app's Video while driving); controlled by the CarTV app over /run/av-cartv-d/ctl.sock. Forked from RideTube (GPL-3.0)",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "artifact": {
-        "name": "av-cartv-d@0.3.1.tgz",
-        "size": 1205014,
-        "sha256": "cfd34e03d62351b665f8605d6f512d8676f0e446d45bbd5f558e5b5ff3ef1d46",
-        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av-cartv-d@0.3.1.tgz"
+        "name": "av-cartv-d@0.3.2.tgz",
+        "size": 1205120,
+        "sha256": "fdb32b4a26ad1433616aee619869a74eb94ca877fb933724db78d6441a422ced",
+        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av-cartv-d@0.3.2.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.0",
@@ -532,7 +532,7 @@
         "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av_cartv@0.3.1.tgz"
       },
       "requires": {
-        "av-cartv-d": "0.3.1",
+        "av-cartv-d": "0.3.2",
         "mgu-render": "0.6.11",
         "mgu-inputgate": "1.0.0"
       },
@@ -663,8 +663,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "clucraft_jellyfin@0.1.0.tgz",
-        "size": 1052292,
-        "sha256": "1605cf691361d0493201c0ef02500cedeffeaf725a08af9f5f0231ef009f0063",
+        "size": 1052285,
+        "sha256": "225752f152eefb2f2fdf39874fbb17717fdadcec3465bad09ca77d399fd034b1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/clucraft_jellyfin@0.1.0.tgz"
       },
       "mguHmi": [
@@ -837,8 +837,8 @@
       "version": "1.6.11",
       "artifact": {
         "name": "cluster_info@1.6.11.tgz",
-        "size": 833789,
-        "sha256": "32d38f176c54b4c87c6b0326d8f84390f390ee0492a75adef37e266ab87d99b1",
+        "size": 833778,
+        "sha256": "633d9ae59f38bf51c9b0dd6e45c7172d024719f67e776fca7af1b99ff5ad30c1",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.6.11.tgz"
       },
       "mguHmi": [
@@ -1176,12 +1176,12 @@
       "kind": "tool",
       "title": "RideTube service",
       "description": "The car side of RideTube, an unofficial client for YouTube: yt-dlp (from its official release, run in mgu-python) fetches as the daemon's own internet uid; search, feeds and thumbnails on the car (jap-node22); audio through the BMW MediaPlayer, video decoded by ytdec into the mgu-render video layer; TV device sign-in; controlled by the RideTube app over /run/jap-ridetube-d/ctl.sock",
-      "version": "0.5.12",
+      "version": "0.5.13",
       "artifact": {
-        "name": "jap-ridetube-d@0.5.12.tgz",
-        "size": 8916136,
-        "sha256": "02b7eb351a7ce39a8c3fb90f8f3613ee1219ec5c6fec049d78db4b69f03d21da",
-        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap-ridetube-d@0.5.12.tgz"
+        "name": "jap-ridetube-d@0.5.13.tgz",
+        "size": 8916434,
+        "sha256": "0a8982fff1ba9eaca758ee3932fdd69f69057637221835f1d5fc66473ecaf1b0",
+        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap-ridetube-d@0.5.13.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.0",
@@ -1288,15 +1288,15 @@
       "kind": "app",
       "title": "RideTube",
       "description": "Video in the car: an unofficial client for YouTube. Your Home, Subscriptions, Watch later, History and playlists (signed in on the car), search, channels and chapters; the sound through the car's media player, the picture only while parked (a podcast view while driving). Needs the jap-ridetube-d tool.",
-      "version": "0.7.1",
+      "version": "0.7.2",
       "artifact": {
-        "name": "jap_ridetube@0.7.1.tgz",
-        "size": 3711741,
-        "sha256": "ca9166410f313ad3f161d4949ddfd2308ac691a9b9e809515e807623cce5380f",
-        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap_ridetube@0.7.1.tgz"
+        "name": "jap_ridetube@0.7.2.tgz",
+        "size": 3717882,
+        "sha256": "9fae2869eafedd1aa045528a43253d375bee452061ea4a4ae1652c2383e683c5",
+        "url": "https://github.com/JustAnotherPU/ridetube/releases/download/catalog/jap_ridetube@0.7.2.tgz"
       },
       "requires": {
-        "jap-ridetube-d": "0.5.12",
+        "jap-ridetube-d": "0.5.13",
         "mgu-render": "0.6.11",
         "mgu-inputgate": "1.0.0"
       },
@@ -1385,8 +1385,8 @@
       "version": "0.5.2",
       "artifact": {
         "name": "light_show@0.5.2.tgz",
-        "size": 833131,
-        "sha256": "6fc9e4005099059a316691144ba0d81f8e2d5a04c189e7cd0054e8c7f3610f00",
+        "size": 833125,
+        "sha256": "c883fe88183765f5ae1717a3debeaec1f2434d3d4e4bdd501a34fcde95aac551",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.2.tgz"
       },
       "mguHmi": [
@@ -1406,8 +1406,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "mdev_homeassistant@0.1.0.tgz",
-        "size": 973226,
-        "sha256": "8ac342b31c939b03c729fb14f9599a0f881110e73cbc615db55b73efd773178c",
+        "size": 973228,
+        "sha256": "8eb5eb2e5dbb0a6b155129b5d007d41c719e6640d525e6d8bfca45b6f00fdddc",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mdev_homeassistant@0.1.0.tgz"
       },
       "mguHmi": [
@@ -1575,12 +1575,12 @@
       "title": "Paget96 Garage renderer",
       "description": "The GPU renderer of Paget96 Garage. Needed for every Garage app to work well: full screen, touch on every button, smooth 60 fps. Installed with any Garage app. It runs beside the Store's renderer and idrive7-renderd and takes nothing of theirs (its own socket, layers and touch). It also holds the rendered car that every Garage app draws (one copy for all apps).",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.3.7",
+      "version": "0.3.8",
       "artifact": {
-        "name": "p96-renderd@0.3.7.tgz",
-        "size": 65308053,
-        "sha256": "f268a4656aa07fb7330fcfbbc465b258e97d43d1a04cf2efe66d13abc3191893",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.7.tgz"
+        "name": "p96-renderd@0.3.8.tgz",
+        "size": 65308325,
+        "sha256": "b037357619e3290bf73444809fcee2faaa573a91e5dda9ed19067936d4e8df37",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.8.tgz"
       },
       "requires": {
         "mgu-deploy": "0.6.1"
@@ -1589,7 +1589,8 @@
       "mguHmi": [
         "ID7",
         "ID8"
-      ]
+      ],
+      "highest": "0.3.8"
     },
     {
       "id": "p96_datalog",
@@ -1597,16 +1598,16 @@
       "title": "Datalog",
       "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.132",
+      "version": "1.3.162",
       "artifact": {
-        "name": "p96_datalog@1.3.132.tgz",
-        "size": 1649878,
-        "sha256": "67fbbb9c4dddbddab1e9fe2d06c70824c6e8e6a93f7e942bcc9c135cef1053de",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.132.tgz"
+        "name": "p96_datalog@1.3.162.tgz",
+        "size": 1675979,
+        "sha256": "6bb856d0c0c0f84babe95f82329578de1353a46545d50992615cce70681ee1a4",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.162.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1614,6 +1615,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "1.3.162",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
     },
@@ -1623,16 +1625,16 @@
       "title": "Electric",
       "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.89",
+      "version": "0.1.105",
       "artifact": {
-        "name": "p96_electric@0.1.89.tgz",
-        "size": 1500735,
-        "sha256": "ff70981ccdfefabc6deb06d50ca3a8b73ffe498b10241fa882105368af4267d0",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.89.tgz"
+        "name": "p96_electric@0.1.105.tgz",
+        "size": 1514066,
+        "sha256": "883afc7f343e75b6d9c66af2c1bef9c2352bdfeebe062bb203d7d1fbe897594a",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.105.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1640,6 +1642,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "0.1.105",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric.png",
       "iconSha256": "c0cfa5969b1c9495ed59b92b8f98a93f59ef6b81bcbd51f77446dcc8aeb8e3d2"
     },
@@ -1649,16 +1652,16 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.119",
+      "version": "1.2.139",
       "artifact": {
-        "name": "p96_exhaust@1.2.119.tgz",
-        "size": 1534648,
-        "sha256": "da95b8012d5c5996b70844ae872f8df4dbd0cfe56a0ee3c6027c3fe6072bdfec",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.119.tgz"
+        "name": "p96_exhaust@1.2.139.tgz",
+        "size": 1551346,
+        "sha256": "1a6a32c4092d0389fbe9d0c725948471985b555aa949bcafb41efa286a416000",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.139.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1666,6 +1669,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "1.2.139",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
     },
@@ -1675,16 +1679,16 @@
       "title": "Health",
       "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.4.35",
+      "version": "1.4.64",
       "artifact": {
-        "name": "p96_health@1.4.35.tgz",
-        "size": 1578092,
-        "sha256": "1401ae1dccf8abaf0972efbd3f8e8352074d812c8216f5254e89dfdb3789b5a1",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.35.tgz"
+        "name": "p96_health@1.4.64.tgz",
+        "size": 1610069,
+        "sha256": "3cf94e51365a5810d5b4549ac33bbb23e925a47f6468e4bbe4ba220475d8bba7",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.64.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1692,6 +1696,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "1.4.64",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
       "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
     },
@@ -1701,24 +1706,26 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.110",
+      "version": "0.1.135",
       "artifact": {
-        "name": "p96_hud@0.1.110.tgz",
-        "size": 1525096,
-        "sha256": "ab76737d782eaab81164da3f2cae5e4ff8bf1ae5ccf3b89e87a352fe8924c6a2",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.110.tgz"
+        "name": "p96_hud@0.1.135.tgz",
+        "size": 1546068,
+        "sha256": "f834a88926bd425c986fddf4cd5b0e9e7bbea786ab8b21fc6243597a5eb602df",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.135.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
-        "mgu-inputgate": "1.1.0"
+        "mgu-inputgate": "1.1.0",
+        "cluster-render": "0.8.18"
       },
       "uninstallable": true,
       "mguHmi": [
         "ID7",
         "ID8"
       ],
+      "highest": "0.1.135",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
@@ -1728,16 +1735,16 @@
       "title": "Road Conditions",
       "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.34",
+      "version": "1.0.48",
       "artifact": {
-        "name": "p96_roadconditions@1.0.34.tgz",
-        "size": 1465735,
-        "sha256": "68bf75b35939d0064e043160437483be18efe258b58c7dc2c6c768ba5863b58c",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.34.tgz"
+        "name": "p96_roadconditions@1.0.48.tgz",
+        "size": 1478692,
+        "sha256": "ebaacef8e360c21d99a1505bbc2cdc4e808022d67ce047695c0ebe4c503a6b40",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.48.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -1746,6 +1753,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "1.0.48",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions.png",
       "iconSha256": "7f8c1737b4666c568a64c17836c9fa911872bc219fd453f93bf6adefaca334b0"
     },
@@ -1755,16 +1763,16 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.119",
+      "version": "1.1.135",
       "artifact": {
-        "name": "p96_standby@1.1.119.tgz",
-        "size": 1486752,
-        "sha256": "82747467cbb2e6db216c4c4f284065376ab5eb7b5c862da6df6e2cac87ec5ab1",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.119.tgz"
+        "name": "p96_standby@1.1.135.tgz",
+        "size": 1500218,
+        "sha256": "e9879c4f31cf3b28351322c831bcc7acad79be207b8ea9e5a24907e3866ea2a2",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.135.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -1773,6 +1781,7 @@
         "ID7",
         "ID8"
       ],
+      "highest": "1.1.135",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
@@ -1982,12 +1991,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.20.6",
+      "version": "0.22.14",
       "artifact": {
-        "name": "threeads_cluster@0.20.6.tgz",
-        "size": 2497983,
-        "sha256": "5e521c04abbe00b25a3e7b52e2a5c7593b7f8c685243acfe48f7af88c2cc0931",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.20.6.tgz"
+        "name": "threeads_cluster@0.22.14.tgz",
+        "size": 2656584,
+        "sha256": "450a40eb656e3a33ea24e1aa35e5abd09678de2313234032680694132b89c9fa",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.14.tgz"
       },
       "mguHmi": [
         "ID7"
