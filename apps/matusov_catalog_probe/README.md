@@ -1,6 +1,6 @@
 # Catalog Probe
 
-Read-only diagnostic MGU app for iDrive 7, version 0.1.3. Reads
+Read-only diagnostic MGU app for iDrive 7, version 0.1.4. Reads
 `/etc/oap/someip/someip-interfaces.json` on the head unit and lists
 interface names matching message, sms, telephony, phone, notification,
 carplay, bluetooth, communication, office, or map, with attributes,

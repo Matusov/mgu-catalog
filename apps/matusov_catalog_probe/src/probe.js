@@ -1,227 +1,235 @@
 'use strict';
 /**
- * Catalog Probe 0.1.3: read-only diagnostic with on-screen debugging.
- * Reads the head unit SOME/IP catalog
- * /etc/oap/someip/someip-interfaces.json and lists interface names
- * matching message/sms/telephony/phone/notification/carplay/bluetooth/
- * communication/office/map. No internet, no writes, no vehicle signals
- * declared beyond the proven starter manifest. Based on DanielZagaynov
- * daniel_hello starter (MIT) and Alvis1337/mgu-ethanol catalog pattern.
+ * Catalog Probe 0.1.4: read-only diagnostic, hello-shaped.
+ * 0.1.0-0.1.3 black screened in car. 0.1.4 removes every difference
+ * from the daniel_hello starter that is not needed: single module
+ * (logic inlined, no second linked module), no process.on handlers,
+ * empty config/base.json, working-app limits, ID7 and ID8 screens,
+ * fresh UUIDs, new loggingId. Flow follows hello.js exactly:
+ * initialized -> setup -> register entry -> initialized() -> render
+ * -> open last entry. Catalog read starts after the page opens.
  * Node 8 only.
- *
- * Debug design (0.1.0 was a black screen, 0.1.1 unconfirmed in car):
- * page 1 is always a DEBUG page (version, step reached, path, size,
- * total, matches, timestamp, error code/message/stack, ASCII, truncated);
- * the status line on every page shows version + step (+ error code).
- * Results follow the debug page; Prev/Next page through both. Every
- * callback is wrapped and uncaughtException/unhandledRejection render
- * the debug page instead of dying to a black screen. The static screen
- * text also carries the version, so even a failure before JS renders
- * leaves something photographable.
  */
-const fs = require('fs');
 const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
-const logic = require('./probe_logic.js');
+const fs = require('fs');
 
 const logger = logging.getSDKLogger();
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const CATALOG_PATH = '/etc/oap/someip/someip-interfaces.json';
 const MAIN = 'ST_Catalogprobe_Main';
-const PAGE = 3;
 const C = { status: 'catalogprobeStatus', prev: 'catalogprobePrev', next: 'catalogprobeNext' };
+const ID8_MARKER = 'catalogprobeHmiID8';
+const BUTTON_CELL = { ID7: 'Text', ID8: 'PrimaryText' };
 const FOREGROUND_REASONS = ['ENTRY_POINT', 'LUM', 'BOOKMARK', 'START_WIDGET', 'TRIGGER_HMI', 'SPEECH_COMMAND'];
 const PRESS_DEDUPE_MS = 400;
-const OPEN_TIMEOUT_MS = 3000;
+const PAGE = 3;
 
 function isTrue(raw) { return raw === true || raw === 'true' || raw === 1 || raw === '1'; }
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function nowText() {
-    try {
-        const d = new Date();
-        return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
-    } catch (e) { return '-'; }
+    var d = new Date();
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
 }
 function errInfo(err) {
     if (!err) return { code: '-', message: 'unknown error', stack: '' };
-    return {
-        code: err.code || err.name || '-',
-        message: logic.trunc(err.message || String(err), 200),
-        stack: logic.trunc(err.stack || '', 270)
-    };
+    return { code: err.code || err.name || '-',
+        message: trunc(err.message || String(err), 160),
+        stack: trunc(err.stack || '', 220) };
 }
 
-let app = null;
-function fatal(err, where) {
-    try { logger.error('probe fatal (' + where + '): ' + (err && err.message)); } catch (e) {}
-    try { if (app) app._fail(err, where); } catch (e) {}
+var KEYWORDS = ['message','sms','telephony','phone','notification','carplay','bluetooth','communication','office'];
+function matches(name) {
+    var n = String(name).toLowerCase();
+    for (var i = 0; i < KEYWORDS.length; i++) {
+        if (n.indexOf(KEYWORDS[i]) >= 0) return true;
+    }
+    // MAP as a word segment only, avoid matching "map" inside other words badly:
+    // interface names are dotted/camelCase; check .map / Map segment
+    if (/(^|[._])map([._]|$)/i.test(name) || /MessageAccess/.test(name)) return true;
+    return false;
 }
-process.on('uncaughtException', (err) => fatal(err, 'uncaught'));
-process.on('unhandledRejection', (err) => fatal(err, 'unhandledRejection'));
+function namesOf(x) {
+    if (!x) return [];
+    if (Array.isArray(x)) return x.map(function(e){ return e && typeof e==='object' ? e.name : e; }).filter(Boolean);
+    return Object.keys(x);
+}
+function probeCatalog(db) {
+    var ifs = (db && db.interfaces) || {};
+    var ids = (db && db.instanceIDs) || {};
+    var all = Object.keys(ifs).sort();
+    var hits = all.filter(matches);
+    var lines = [];
+    hits.forEach(function(name){
+        var t = ifs[name] || {};
+        var inst = Object.keys(ids[name] || {}).join(',');
+        lines.push(name);
+        var detail = [];
+        var attrs = namesOf(t.attributes || t.fields || t.properties);
+        var methods = namesOf(t.methods);
+        var events = namesOf(t.events || t.broadcasts);
+        if (attrs.length) detail.push('attr: ' + attrs.join(' '));
+        if (methods.length) detail.push('meth: ' + methods.join(' '));
+        if (events.length) detail.push('evt: ' + events.join(' '));
+        if (inst) detail.push('inst: ' + inst);
+        if (detail.length) lines.push('  ' + detail.join(' | '));
+    });
+    return { total: all.length, hits: hits, lines: lines };
+}
+
+/* ---- on-screen debug formatting (ASCII only, each line <= 90 chars) ---- */
+function ascii(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/[\r\n\t]/g, ' ').replace(/[^\x20-\x7E]/g, '?');
+}
+function trunc(s, n) {
+    s = ascii(s).replace(/\s+/g, ' ');
+    return s.length > n ? s.slice(0, n - 3) + '...' : s;
+}
+/* Split text into at most maxLines lines of at most width chars. */
+function wrap(s, width, maxLines) {
+    var text = ascii(s).replace(/\s+/g, ' ').replace(/^ | $/g, '');
+    var out = [];
+    while (text.length && out.length < maxLines) {
+        if (text.length <= width) { out.push(text); break; }
+        if (out.length === maxLines - 1) { out.push(trunc(text, width)); break; }
+        out.push(text.slice(0, width));
+        text = text.slice(width);
+    }
+    return out;
+}
+function num(v) { return (v === undefined || v === null || v === '') ? '-' : String(v); }
+/*
+ * state: {version, step, reached[], path, size, chars, total, matchCount,
+ *         time, error} where error is null or {code, message, stack}.
+ * Returns exactly 8 lines: one full debug page. Results follow on later
+ * pages, so page 1 is always the photograph-this debug page.
+ */
+function debugLines(state) {
+    var s = state || {};
+    var err = s.error || null;
+    var lines = [];
+    lines.push(trunc('DEBUG v' + num(s.version) + ' step=' + num(s.step) +
+        ' time=' + num(s.time), 90));
+    lines.push(trunc('reached: ' + ((s.reached && s.reached.length) ?
+        s.reached.join('>') : '-'), 90));
+    lines.push(trunc('path: ' + num(s.path), 90));
+    lines.push(trunc('size=' + num(s.size) + ' chars=' + num(s.chars) +
+        ' total=' + num(s.total) + ' matches=' + num(s.matchCount), 90));
+    if (!err) {
+        lines.push('error: none');
+        lines.push(s.step === 'matches' ?
+            'OK. Press Next for matching interfaces.' :
+            'Working... if this page stops changing, photograph it.');
+        lines.push('Prev/Next page through debug + results.');
+        lines.push('Uninstall Catalog Probe when done.');
+    } else {
+        lines.push(trunc('error code=' + num(err.code) + ' ' + num(err.message), 90));
+        var stack = wrap(err.stack || err.message || '', 90, 3);
+        for (var i = 0; i < 3; i++) lines.push(stack[i] || '');
+    }
+    return lines.slice(0, 8);
+}
+function statusLine(state, page, pages) {
+    var s = state || {};
+    var head = 'Probe ' + num(s.version) + ' step=' + num(s.step);
+    if (s.error) head += ' ERROR ' + num(s.error.code);
+    else if (s.total !== undefined && s.total !== null) {
+        head += ' ' + s.total + ' ifaces, ' + num(s.matchCount) + ' matches';
+    }
+    return trunc(head + '  page ' + page + '/' + pages, 90);
+}
 
 class Probe extends OnlineApp {
     constructor() {
         super();
         this._page = 0;
         this._resultLines = [];
+        this._hmi = 'ID7';
         this._main = null;
         this._components = {};
         this._actionById = {};
         this._lastPress = {};
         this._stopping = null;
         this._reading = false;
-        this._ready = false;
-        this._pendingUuid = null;
-        this._dbg = {
-            version: VERSION, step: 'entry', reached: ['entry'],
-            path: CATALOG_PATH, size: null, chars: null,
-            total: null, matchCount: null, time: nowText(), error: null
-        };
+        this._dbg = { version: VERSION, step: 'entry', reached: ['entry'],
+            path: CATALOG_PATH, size: null, chars: null, total: null,
+            matchCount: null, time: nowText(), error: null };
+
         this.on('initialized', () => {
             this._step('initialized');
-            Promise.resolve()
-                .then(() => this._setup())
-                .catch((err) => this._fail(err, 'setup'));
+            this._setup().catch((err) => this._fail(err, 'setup'));
         });
         this.on('shutdown', (reason) => this._stop(reason));
-        this.on('error', (err) => {
-            try { logger.warn('OnlineApp error: ' + (err && err.message)); } catch (e) {}
-            // Do not blank a working screen for a non-fatal SDK error;
-            // record it on the debug page only if nothing else failed.
-            if (!this._dbg.error && this._dbg.step !== 'matches') this._fail(err, 'sdk-error');
-        });
-        this.on('entryPointExecute', (uuid) => {
-            this._step('entry-exec');
-            if (!this._ready) { this._pendingUuid = uuid; return; }
-            this._open(uuid)
-                .then(() => this._readCatalog())
-                .catch((err) => this._fail(err, 'entry-exec'));
-        });
+        this.on('error', (err) => logger.warn('OnlineApp error: ' + (err && err.message)));
+        this.on('entryPointExecute', (uuid) => this._open(uuid));
     }
 
-    /* Record a reached step and repaint the debug page (unless the user
-     * is paging through results after a successful read). */
     _step(step) {
-        try {
-            this._dbg.step = step;
-            if (this._dbg.reached.indexOf(step) < 0) this._dbg.reached.push(step);
-            this._dbg.time = nowText();
-            if (step !== 'matches' || !this._resultLines.length) this._page = 0;
-            this._render();
-        } catch (e) { try { logger.warn('step render: ' + e.message); } catch (e2) {} }
+        this._dbg.step = step;
+        if (this._dbg.reached.indexOf(step) < 0) this._dbg.reached.push(step);
+        this._dbg.time = nowText();
+        this._render();
     }
 
     _fail(err, where) {
         try {
-            if (this._stopping) return;
             this._dbg.error = errInfo(err);
-            if (where && this._dbg.reached.indexOf(where) < 0) {
-                this._dbg.reached.push(where);
-            }
+            if (where && this._dbg.reached.indexOf(where) < 0) this._dbg.reached.push(where);
             this._dbg.time = nowText();
             this._page = 0;
-            try { logger.warn('probe failed at ' + this._dbg.step + ': ' + this._dbg.error.message); } catch (e) {}
+            logger.warn('probe failed at ' + this._dbg.step + ': ' + this._dbg.error.message);
             this._render();
         } catch (e) { try { logger.error('fail render: ' + e.message); } catch (e2) {} }
-    }
-
-    _readCatalog() {
-        if (this._reading || this._stopping) return;
-        this._reading = true;
-        const self = this;
-        try {
-            this._dbg.error = null;
-            this._step('stat');
-            fs.stat(CATALOG_PATH, function (statErr, st) {
-                try {
-                    if (statErr) { self._reading = false; self._fail(statErr, 'stat-failed'); return; }
-                    self._dbg.size = st && st.size;
-                    self._step('read');
-                    fs.readFile(CATALOG_PATH, 'utf8', function (err, txt) {
-                        try {
-                            if (err) { self._reading = false; self._fail(err, 'read-failed'); return; }
-                            self._dbg.chars = txt ? txt.length : 0;
-                            self._step('parse');
-                            // Let the debug page paint before the parse.
-                            setTimeout(function () {
-                                try {
-                                    const db = JSON.parse(txt);
-                                    txt = null;
-                                    const r = logic.probeCatalog(db);
-                                    self._dbg.total = r.total;
-                                    self._dbg.matchCount = r.hits.length;
-                                    self._resultLines = r.lines.length ? r.lines :
-                                        ['No matching interfaces found.'];
-                                    self._reading = false;
-                                    self._page = 0;
-                                    self._step('matches');
-                                    try { logger.info('probe: ' + r.total + ' interfaces, ' + r.hits.length + ' matches'); } catch (e) {}
-                                } catch (e) {
-                                    self._reading = false;
-                                    self._fail(e, 'parse-failed');
-                                }
-                            }, 50);
-                        } catch (e) { self._reading = false; self._fail(e, 'read-callback'); }
-                    });
-                } catch (e) { self._reading = false; self._fail(e, 'stat-callback'); }
-            });
-        } catch (e) { this._reading = false; this._fail(e, 'read-start'); }
     }
 
     _setup() {
         logger.info('probe ' + this.getAppId() + ' ' + VERSION + ' starting');
         if (!this.rhmiApplication) {
-            this._fail(new Error('no rhmiApplication'), 'no-rhmi');
             return this.initialized();
         }
         const rhmi = this.rhmiApplication;
-        // Bind components and paint the debug page first, before any
-        // entry-point registration that could hang or throw.
+        this._main = rhmi.getByName(MAIN);
+        if (!this._main) {
+            return Promise.reject(new Error('uiDescription has no ' + MAIN));
+        }
+        this._hmi = rhmi.getByName(ID8_MARKER) ? 'ID8' : 'ID7';
         Object.keys(C).forEach((key) => {
             const name = C[key];
-            try { this._components[name] = rhmi.getByName(name); } catch (e) { this._components[name] = null; }
+            this._components[name] = rhmi.getByName(name);
             if (!this._components[name]) logger.warn(name + ' not found in uiDescription');
         });
-        this._main = rhmi.getByName(MAIN);
         this._bind(C.prev, () => { if (this._page > 0) this._page--; this._render(); });
         this._bind(C.next, () => {
             if ((this._page + 1) * PAGE < this._allLines().length) this._page++;
             this._render();
         });
         rhmi.on('userEvent', (ev) => {
-            try {
-                const entry = ev && ev.eventType === 'ACTION' && this._actionById[Number(ev.sourceId)];
-                if (entry) this._press(entry.name, entry.handler);
-            } catch (e) { this._fail(e, 'userEvent'); }
+            const entry = ev && ev.eventType === 'ACTION' && this._actionById[Number(ev.sourceId)];
+            if (entry) this._press(entry.name, entry.handler);
         });
         rhmi.on('restoreHmi', () => this._render());
-        if (this._main) {
-            this._main.on('visible', (ev) => {
-                try { if (isTrue(ev && ev.visible)) this._render(); } catch (e) {}
-            });
-        }
+        this._main.on('visible', (ev) => {
+            if (isTrue(ev && ev.visible)) this._render();
+        });
         this._step('ui');
-        if (!this._main) throw new Error('uiDescription has no ' + MAIN);
         const foreground = this._startedForeground();
         return this._registerEntryPoint()
-            .then(() => { this._step('entry-reg'); if (foreground) this.registerActive(); return this.initialized(); })
             .then(() => {
-                this._ready = true;
+                this._step('entry-reg');
+                if (foreground) this.registerActive();
+                return this.initialized();
+            })
+            .then(() => {
                 this._render();
-                const last = this._pendingUuid ||
-                    (this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid());
-                this._pendingUuid = null;
-                const opened = last ? this._open(last) : Promise.resolve();
-                return opened.then(() => { this._readCatalog(); });
+                const last = this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid();
+                return last ? this._open(last) : undefined;
             });
     }
 
     _startedForeground() {
-        try {
-            const data = this.getVisibilityData && this.getVisibilityData();
-            const reason = (data && data.reason) || this.startReason;
-            return FOREGROUND_REASONS.indexOf(reason) >= 0;
-        } catch (e) { return false; }
+        const data = this.getVisibilityData && this.getVisibilityData();
+        const reason = (data && data.reason) || this.startReason;
+        return FOREGROUND_REASONS.indexOf(reason) >= 0;
     }
 
     _registerEntryPoint() {
@@ -239,21 +247,43 @@ class Probe extends OnlineApp {
     _open(uuid) {
         if (this._stopping || !this.rhmiApplication || !uuid) return Promise.resolve();
         this._render();
-        let opened;
-        try {
-            opened = Promise.resolve(this.rhmiApplication.openEntryState(uuid));
-        } catch (err) {
-            this._fail(err, 'open-threw');
-            return Promise.resolve();
-        }
-        // Never let a hung openEntryState block the read/debug page.
-        const timeout = new Promise((resolve) => setTimeout(() => {
-            try { logger.warn('openEntryState timed out, continuing'); } catch (e) {}
-            resolve();
-        }, OPEN_TIMEOUT_MS));
-        return Promise.race([opened, timeout])
-            .then(() => { this._step('ui-open'); })
-            .catch((err) => { this._fail(err, 'open-failed'); });
+        return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
+            .then(() => { this._step('ui-open'); this._readCatalog(); })
+            .catch((err) => this._fail(err, 'open-failed'));
+    }
+
+    _readCatalog() {
+        if (this._reading || this._stopping) return;
+        this._reading = true;
+        const self = this;
+        this._dbg.error = null;
+        this._step('stat');
+        fs.stat(CATALOG_PATH, function (statErr, st) {
+            if (statErr) { self._reading = false; self._fail(statErr, 'stat-failed'); return; }
+            self._dbg.size = st && st.size;
+            self._step('read');
+            fs.readFile(CATALOG_PATH, 'utf8', function (err, txt) {
+                if (err) { self._reading = false; self._fail(err, 'read-failed'); return; }
+                self._dbg.chars = txt ? txt.length : 0;
+                self._step('parse');
+                setTimeout(function () {
+                    try {
+                        const db = JSON.parse(txt);
+                        txt = null;
+                        const r = probeCatalog(db);
+                        self._dbg.total = r.total;
+                        self._dbg.matchCount = r.hits.length;
+                        self._resultLines = r.lines.length ? r.lines : ['No matching interfaces.'];
+                        self._reading = false;
+                        self._page = 0;
+                        self._step('matches');
+                    } catch (e) {
+                        self._reading = false;
+                        self._fail(e, 'parse-failed');
+                    }
+                }, 50);
+            });
+        });
     }
 
     _bind(name, handler) {
@@ -264,17 +294,13 @@ class Probe extends OnlineApp {
     }
 
     _press(name, handler) {
-        try {
-            const now = Date.now();
-            if (now - (this._lastPress[name] || 0) < PRESS_DEDUPE_MS) return;
-            this._lastPress[name] = now;
-            handler();
-        } catch (err) { this._fail(err, 'press-' + name); }
+        const now = Date.now();
+        if (now - (this._lastPress[name] || 0) < PRESS_DEDUPE_MS) return;
+        this._lastPress[name] = now;
+        try { handler(); } catch (err) { this._fail(err, 'press-' + name); }
     }
 
-    _allLines() {
-        return logic.debugLines(this._dbg).concat(this._resultLines);
-    }
+    _allLines() { return debugLines(this._dbg).concat(this._resultLines); }
 
     _render() {
         try {
@@ -283,28 +309,24 @@ class Probe extends OnlineApp {
             if (this._page >= pages) this._page = pages - 1;
             if (this._page < 0) this._page = 0;
             const body = lines.slice(this._page * PAGE, this._page * PAGE + PAGE)
-                .map((l) => logic.trunc(l, 72)).join('\n');
-            this._write(C.status,
-                logic.statusLine(this._dbg, this._page + 1, pages) + '\n' + body);
-            this._write(C.prev, 'Prev');
-            this._write(C.next, 'Next');
+                .map((l) => trunc(l, 60)).join('\n');
+            this._write(C.status, 'Text',
+                trunc(statusLine(this._dbg, this._page + 1, pages), 60) + '\n' + body);
+            this._write(C.prev, BUTTON_CELL[this._hmi], 'Prev');
+            this._write(C.next, BUTTON_CELL[this._hmi], 'Next');
         } catch (e) { try { logger.warn('render: ' + e.message); } catch (e2) {} }
     }
 
-    _write(name, text) {
+    _write(name, cell, text) {
         const comp = this._components[name];
         if (!comp) return;
-        try {
-            Promise.resolve(comp.setValue(0, 'Text', text, 'Text'))
-                .catch((err) => { try { logger.warn('write ' + name + ' failed: ' + (err && err.message)); } catch (e) {} });
-        } catch (err) {
-            try { logger.warn('write ' + name + ' threw: ' + (err && err.message)); } catch (e) {}
-        }
+        Promise.resolve(comp.setValue(0, cell, text, 'Text'))
+            .catch((err) => logger.warn('write ' + name + ' failed: ' + (err && err.message)));
     }
 
     _stop(reason) {
         if (this._stopping) return this._stopping;
-        try { logger.info('probe shutting down (' + reason + ')'); } catch (e) {}
+        logger.info('probe shutting down (' + reason + ')');
         this._stopping = Promise.resolve()
             .then(() => this.destroyBundles().catch((err) => logger.info('destroyBundles: ' + (err && err.message))))
             .then(() => process.exit(0));
@@ -312,9 +334,7 @@ class Probe extends OnlineApp {
     }
 }
 
-try {
-    app = new Probe();
-    app.start().catch((err) => fatal(err, 'start'));
-} catch (err) {
-    fatal(err, 'construct');
-}
+const app = new Probe();
+app.start().catch((err) => {
+    logger.error('probe failed to start: ' + (err && err.message));
+});

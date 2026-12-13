@@ -1,11 +1,10 @@
 {
   "schema": 1,
   "id": "matusov_catalog_probe",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "tree": "package",
   "modules": [
-    "src/probe.js",
-    "src/probe_logic.js"
+    "src/probe.js"
   ],
   "sdk": [
     "oap-sdk/src/core/OnlineApp.js",

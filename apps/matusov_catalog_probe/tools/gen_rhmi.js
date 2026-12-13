@@ -65,7 +65,7 @@ const TITLE = 'Catalog Probe';      // the tile's and the main page's title (SID
 
 const STATES = [
     state(1, 'ST_Catalogprobe_Main', 10, TITLE, null, [
-        text(20, 'catalogprobeStatus', 'Probe 0.1.3 loading'),
+        text(20, 'catalogprobeStatus', 'Probe 0.1.4 loading'),
         button(21, 'catalogprobePrev', 'Prev'),
         button(22, 'catalogprobeNext', 'Next')
     ])
@@ -77,7 +77,7 @@ function statesFor(hmi) {
     }
     const states = STATES.map((s) => Object.assign({}, s, { parent: null }));
     states[0] = Object.assign({}, states[0], { components: states[0].components.concat([
-        Object.assign(label(70, 'probeHmiID8'), { visible: 0 })]) });
+        Object.assign(label(70, 'catalogprobeHmiID8'), { visible: 0 })]) });
     return states;
 }
 
@@ -145,7 +145,7 @@ function uiDescription(hmi) {
 /* The words behind every string id. */
 function english() {
     const out = { SID_TEMP_EMPTY: '', [`${PREFIX}TITLE`]: TITLE };
-    ['ID7'].forEach((hmi) => statesFor(hmi).forEach((s) => {
+    ['ID7', 'ID8'].forEach((hmi) => statesFor(hmi).forEach((s) => {
         [s.title].concat(s.components.map((c) => c.text)).filter(Boolean)
             .forEach((t) => { out[sid(t)] = t; });
     }));
@@ -156,7 +156,7 @@ function english() {
 const LANGUAGES = ['en_GB', 'en_US'];
 
 function write() {
-    ['ID7'].forEach((hmi) => {
+    ['ID7', 'ID8'].forEach((hmi) => {
         fs.mkdirSync(DIR(hmi), { recursive: true });
         fs.writeFileSync(path.join(DIR(hmi), 'application.xml'), xml(hmi));
         fs.writeFileSync(path.join(DIR(hmi), 'uiDescription.json'), JSON.stringify(uiDescription(hmi), null, 2) + '\n');
@@ -168,7 +168,7 @@ function write() {
 
 if (require.main === module) {
     write();
-    console.log('wrote rhmiData uiDescriptions (ID7) and texts');
+    console.log('wrote rhmiData uiDescriptions (ID7, ID8) and texts');
 }
 
 module.exports = { write, statesFor, DIR };
