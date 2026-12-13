@@ -65,8 +65,9 @@ const TITLE = 'Catalog Probe';      // the tile's and the main page's title (SID
 
 const STATES = [
     state(1, 'ST_Probe_Main', 10, TITLE, null, [
-        text(20, 'probeStatus', 'Catalog Probe loading'),
-        label(21, 'probeLine0', 'Please wait'), label(22, 'probeLine1'),
+        text(20, 'probeStatus', 'Probe 0.1.2 step=static'),
+        label(21, 'probeLine0', 'DEBUG v0.1.2: static screen, JS not rendered yet'),
+        label(22, 'probeLine1', 'If stuck here, photograph this screen'),
         label(23, 'probeLine2'), label(24, 'probeLine3'),
         label(25, 'probeLine4'), label(26, 'probeLine5'),
         label(27, 'probeLine6'), label(28, 'probeLine7'),

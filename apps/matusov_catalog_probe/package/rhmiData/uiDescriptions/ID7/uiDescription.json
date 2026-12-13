@@ -39,7 +39,7 @@
           "rows": [
             {
               "Text": {
-                "value": "SID_PROBE_CATALOG_PROBE_LOADING",
+                "value": "SID_PROBE_PROBE_0_1_2_STEP_STATIC",
                 "type": "StringId"
               }
             }
@@ -61,7 +61,7 @@
           "rows": [
             {
               "Text": {
-                "value": "SID_PROBE_PLEASE_WAIT",
+                "value": "SID_PROBE_DEBUG_V0_1_2_STATIC_SCREEN_JS_NOT_RENDERED_YET",
                 "type": "StringId"
               }
             }
@@ -83,8 +83,8 @@
           "rows": [
             {
               "Text": {
-                "value": "",
-                "type": "Text"
+                "value": "SID_PROBE_IF_STUCK_HERE_PHOTOGRAPH_THIS_SCREEN",
+                "type": "StringId"
               }
             }
           ]

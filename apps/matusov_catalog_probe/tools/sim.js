@@ -1,54 +1,39 @@
 'use strict';
 /**
- * Runs src/hello.js on the desktop against a stand-in for the oap-sdk and
- * the HMI, for iDrive 7 and iDrive 8: starts the app, taps the tile, presses
- * "Press me" three times (once delivered twice, as the HMI can) and Reset,
- * and prints what the page shows after each step.
+ * Runs src/probe.js on the desktop against a stand-in for the oap-sdk,
+ * the ID7 HMI (built from this app's uiDescription.json), and a fake
+ * /etc/oap/someip/someip-interfaces.json. Checks the DEBUG page, status
+ * line, and Prev/Next paging. It is NOT BMW's SDK: it checks logic and
+ * screen names, not how the real HMI behaves.
  *
- * The stand-in is built from this app's own uiDescription.json: a write to
- * a cell the component's widget does not have (Text on iDrive 8's button,
- * say) fails, as it would on the car. It is NOT BMW's SDK: it checks your
- * logic and your screen names, not how the real HMI behaves.
- *
- *   node tools/sim.js            both head units
- *   node tools/sim.js --hmi ID8  one
+ *   node tools/sim.js                 catalog read succeeds
+ *   PROBE_SIM_FAIL=1 node tools/sim.js  catalog file missing (ENOENT page)
  */
 const fs = require('fs');
 const path = require('path');
-const cp = require('child_process');
 const EventEmitter = require('events');
 const Module = require('module');
 
 const APP = path.join(__dirname, '..');
-const args = process.argv.slice(2);
-const hmiArg = args[args.indexOf('--hmi') + 1];
-
-if (args.indexOf('--hmi') < 0) {
-    let failed = false;
-    ['ID7', 'ID8'].forEach((hmi) => {
-        const r = cp.spawnSync(process.execPath, [__filename, '--hmi', hmi], { stdio: 'inherit' });
-        failed = failed || r.status !== 0;
-    });
-    process.exitCode = failed ? 1 : 0;
-    return;
-}
-
+const FAIL = process.env.PROBE_SIM_FAIL === '1';
 const manifest = JSON.parse(fs.readFileSync(path.join(APP, 'mgu-app.json'), 'utf8'));
 const pkgDir = path.join(APP, manifest.tree);
 const appDescription = JSON.parse(fs.readFileSync(path.join(pkgDir, 'rhmiData', 'application.json'), 'utf8'));
-const ui = JSON.parse(fs.readFileSync(path.join(pkgDir, 'rhmiData', 'uiDescriptions', hmiArg, 'uiDescription.json'), 'utf8'));
+const ui = JSON.parse(fs.readFileSync(path.join(pkgDir, 'rhmiData', 'uiDescriptions', 'ID7', 'uiDescription.json'), 'utf8'));
 const texts = JSON.parse(fs.readFileSync(path.join(pkgDir, 'rhmiData', 'variantGroups', 'Common', 'texts', 'en_GB.json'), 'utf8'));
 
 const problems = [];
 const log = [];
 const logger = {
-    info: (m) => log.push(`info  ${m}`), warn: (m) => { log.push(`warn  ${m}`); problems.push(m); },
-    error: (m) => { log.push(`error ${m}`); problems.push(m); }, debug: () => {}
+    info: (m) => log.push('info  ' + m),
+    warn: (m) => log.push('warn  ' + m),
+    error: (m) => { log.push('error ' + m); problems.push(m); },
+    debug: () => {}
 };
 
-/* ---- the HMI stand-in ---- */
+/* ---- HMI stand-in ---- */
 const byName = {};
-const shown = {};          // component name -> { cell: text }
+const shown = {};
 Object.keys(ui.containers).forEach((cid) => {
     const c = ui.containers[cid];
     const state = new EventEmitter();
@@ -67,32 +52,28 @@ Object.keys(ui.containers).forEach((cid) => {
             else if (v.type === 'Text') shown[desc.name][cell] = v.value;
         });
         comp.setValue = (r, cell, value) => {
-            if (r !== 0) return Promise.reject(new Error(`row ${r}: the component has one row`));
+            if (r !== 0) return Promise.reject(new Error('row ' + r + ': one row only'));
             if (!Object.prototype.hasOwnProperty.call(row, cell)) {
-                return Promise.reject(new Error(`${desc.name} (${desc.type}) has no cell ${cell} on ${hmiArg}`));
+                return Promise.reject(new Error(desc.name + ' has no cell ' + cell));
             }
             shown[desc.name][cell] = value;
             return Promise.resolve();
         };
-        comp.setProperty = () => Promise.resolve();
         byName[desc.name] = comp;
     });
 });
-
 const rhmi = new EventEmitter();
-let openState = null;
 const entryStates = {};
 rhmi.getByName = (name) => byName[name] || null;
 rhmi.mapEntryState = (uuid, state) => { entryStates[uuid] = state; return Promise.resolve(); };
 rhmi.openEntryState = (uuid) => {
     const state = entryStates[uuid];
-    if (!state) return Promise.reject(new Error(`no state mapped to entry point ${uuid}`));
-    openState = state;
+    if (!state) return Promise.reject(new Error('no state mapped to ' + uuid));
     state.emit('visible', { visible: true });
     return Promise.resolve();
 };
 
-/* ---- the oap-sdk stand-in ---- */
+/* ---- oap-sdk + fs stand-ins ---- */
 let availability = null;
 let initializedCalled = false;
 class OnlineApp extends EventEmitter {
@@ -106,7 +87,7 @@ class OnlineApp extends EventEmitter {
     initialized() { initializedCalled = true; return Promise.resolve(); }
     getAppId() { return manifest.id; }
     registerActive() {}
-    getLastExecutedEntryPointUuid() { return null; }
+    getLastExecutedEntryPointUuid() { return appDescription.application.entryPoints[0].uuid; }
     destroyBundles() { return Promise.resolve(); }
     getEntryPoints() {
         return appDescription.application.entryPoints.map((d) => ({
@@ -116,81 +97,95 @@ class OnlineApp extends EventEmitter {
         }));
     }
 }
+const sample = JSON.stringify({
+    interfaces: {
+        'de.bmw.example.MessageAccess': { methods: ['getMessages'] },
+        'de.bmw.example.CarPlayManager': { attributes: ['projectedGuidanceActive'] },
+        'de.bmw.body.Light': {}
+    },
+    instanceIDs: { 'de.bmw.example.MessageAccess': { '1': {} } }
+});
+const fakeFs = {
+    stat: (p, cb) => setImmediate(() => FAIL ?
+        cb(Object.assign(new Error("ENOENT: no such file, stat '" + p + "'"), { code: 'ENOENT' })) :
+        cb(null, { size: sample.length })),
+    readFile: (p, enc, cb) => setImmediate(() => cb(null, sample))
+};
 const stubs = {
     'oap-sdk/src/core/OnlineApp.js': OnlineApp,
-    'oap-sdk/src/logging/logging': { getSDKLogger: () => logger }
+    'oap-sdk/src/logging/logging': { getSDKLogger: () => logger },
+    fs: fakeFs
 };
 const load = Module._load;
 Module._load = function (request) {
     if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
-    if (/^oap-sdk/.test(request)) throw new Error(`sim.js has no stand-in for ${request}: add it to stubs`);
+    if (/^oap-sdk/.test(request)) throw new Error('sim has no stand-in for ' + request);
     return load.apply(this, arguments);
 };
-let now = 1e6;
-Date.now = () => now;
 
-/* ---- the run ---- */
-const settle = () => new Promise((r) => setTimeout(r, 10));
+/* ---- run ---- */
+const settle = () => new Promise((r) => setTimeout(r, 120));
+const text = (name) => (shown[name] || {}).Text;
 const page = (title) => {
-    const lines = [];
-    Object.keys(ui.containers).forEach((cid) => {
-        const c = ui.containers[cid];
-        if (!openState || c.name !== openState.name) return;
-        Object.keys(c.components).forEach((id) => {
-            const d = c.components[id];
-            if (d.properties.Visible && d.properties.Visible.value === 0) return;
-            const cells = shown[d.name];
-            const t = cells.Text !== undefined ? cells.Text : cells.PrimaryText;
-            lines.push(`    ${d.type.padEnd(7)} ${d.name.padEnd(28)} ${JSON.stringify(t)}`);
-        });
+    console.log('  ' + title);
+    console.log('    status   ' + JSON.stringify(text('probeStatus')));
+    for (let i = 0; i < 8; i++) {
+        console.log('    line' + i + '    ' + JSON.stringify(text('probeLine' + i)));
+    }
+};
+const expectContains = (name, needle) => {
+    const got = text(name) || '';
+    if (got.indexOf(needle) < 0) problems.push(name + ' is ' + JSON.stringify(got) + ', expected to contain ' + JSON.stringify(needle));
+};
+let pressAt = 0;
+const press = (name) => {
+    // probe dedupes presses within 400ms of wall time; sim presses are
+    // sequential user actions, so wait past the window in real time.
+    return new Promise((r) => setTimeout(r, 450)).then(() => {
+        byName[name].emit('action', { row: 0 });
+        return settle();
     });
-    console.log(`  ${title}\n${lines.join('\n')}`);
 };
-const press = (name, twice) => {
-    now += 1000;
-    byName[name].emit('action', { row: 0 });
-    if (twice) rhmi.emit('userEvent', { eventType: 'ACTION', sourceId: byName[name].getId(), parameterMap: {} });
-};
-const expect = (name, cell, want) => {
-    const got = shown[name] && shown[name][cell];
-    if (got !== want) problems.push(`${name}.${cell} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
-};
-const btn = hmiArg === 'ID8' ? 'PrimaryText' : 'Text';
 
-console.log(`${manifest.id} on ${hmiArg}`);
+console.log(manifest.id + '@' + manifest.version + ' sim ID7' + (FAIL ? ' (missing catalog)' : ''));
 require(path.join(APP, manifest.modules[0]));
 settle()
     .then(() => {
-        if (!initializedCalled) problems.push('the app never called initialized()');
-        if (availability !== 'ENABLED') problems.push(`the tile is ${availability}, not ENABLED`);
-        const ep = appDescription.application.entryPoints[0];
-        // the app opened its page itself (start reason ENTRY_POINT); a tile press does it again
-        return Promise.resolve(rhmi.openEntryState(ep.uuid)).then(settle);
+        if (!initializedCalled) problems.push('initialized() never called');
+        if (availability !== 'ENABLED') problems.push('tile is ' + availability + ', not ENABLED');
+        page('after start (DEBUG page)');
+        expectContains('probeStatus', 'Probe ' + manifest.version);
+        expectContains('probeLine0', 'DEBUG v' + manifest.version);
+        expectContains('probeLine1', 'reached: entry');
+        expectContains('probeLine2', '/etc/oap/someip/someip-interfaces.json');
+        if (FAIL) {
+            expectContains('probeStatus', 'ERROR ENOENT');
+            expectContains('probeLine4', 'error code=ENOENT');
+            return null;
+        }
+        expectContains('probeStatus', 'step=matches');
+        expectContains('probeStatus', '3 ifaces, 2 matches');
+        expectContains('probeLine3', 'total=3 matches=2');
+        expectContains('probeLine4', 'error: none');
+        return press('probeNext').then(() => {
+            page('after Next (results)');
+            expectContains('probeStatus', 'page 2/');
+            const all = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => text('probeLine' + i)).join('\n');
+            if (all.indexOf('MessageAccess') < 0) problems.push('results page lacks MessageAccess: ' + all);
+            return press('probePrev');
+        }).then(() => {
+            page('after Prev (DEBUG page again)');
+            expectContains('probeStatus', 'page 1/');
+            expectContains('probeLine0', 'DEBUG');
+        });
     })
     .then(() => {
-        page('tile pressed');
-        expect('helloStatus', 'Text', 'Hello from your own app!');
-        press('helloCount', true);
-        press('helloCount');
-        press('helloCount');
-        return settle();
-    })
-    .then(() => {
-        page('"Press me" pressed 3 times (the first delivered twice)');
-        expect('helloStatus', 'Text', 'Pressed 3 times');
-        expect('helloCount', btn, 'Press me (3)');
-        press('helloReset');
-        return settle();
-    })
-    .then(() => {
-        page('Reset pressed');
-        expect('helloStatus', 'Text', 'Hello from your own app!');
-        expect('helloCount', btn, 'Press me');
         if (problems.length) {
-            console.log(log.map((l) => `    ${l}`).join('\n'));
-            console.error(problems.map((p) => `  FAIL ${p}`).join('\n'));
+            console.log(log.map((l) => '    ' + l).join('\n'));
+            console.error(problems.map((p) => '  FAIL ' + p).join('\n'));
             process.exitCode = 1;
         } else {
-            console.log('  ok\n');
+            console.log('  ok');
         }
-    });
+    })
+    .catch((e) => { console.error('  FAIL sim threw: ' + e.stack); process.exitCode = 1; });

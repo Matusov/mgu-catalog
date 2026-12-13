@@ -2,8 +2,9 @@
   "SID_TEMP_EMPTY": "",
   "SID_PROBE_TITLE": "Catalog Probe",
   "SID_PROBE_CATALOG_PROBE": "Catalog Probe",
-  "SID_PROBE_CATALOG_PROBE_LOADING": "Catalog Probe loading",
-  "SID_PROBE_PLEASE_WAIT": "Please wait",
+  "SID_PROBE_PROBE_0_1_2_STEP_STATIC": "Probe 0.1.2 step=static",
+  "SID_PROBE_DEBUG_V0_1_2_STATIC_SCREEN_JS_NOT_RENDERED_YET": "DEBUG v0.1.2: static screen, JS not rendered yet",
+  "SID_PROBE_IF_STUCK_HERE_PHOTOGRAPH_THIS_SCREEN": "If stuck here, photograph this screen",
   "SID_PROBE_PREV": "Prev",
   "SID_PROBE_NEXT": "Next"
 }
