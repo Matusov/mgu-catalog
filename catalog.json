@@ -31,8 +31,8 @@
       "version": "0.2.0",
       "artifact": {
         "name": "adam_carlogs@0.2.0.tgz",
-        "size": 843215,
-        "sha256": "5d0ea66f0867c4e3d1b32559fdedc68ce9dee8c7854b0ccf1db70dae383210e0",
+        "size": 843197,
+        "sha256": "8300096a4de8c91b17f325263380a154d9a437dd71306a504d8533b046705e90",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_carlogs@0.2.0.tgz"
       },
       "mguHmi": [
@@ -51,8 +51,8 @@
       "version": "0.1.8",
       "artifact": {
         "name": "adam_mtrack@0.1.8.tgz",
-        "size": 940937,
-        "sha256": "83dad289dd4b075eb151d1f732d381c4b4072030d7b859c174192f3830cb0bcb",
+        "size": 940926,
+        "sha256": "fd2548e54a21f8ea9cb5f2e804450cf7893e3bf9d5f98fde9873f1c667e79d74",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/adam_mtrack@0.1.8.tgz"
       },
       "mguHmi": [
@@ -68,8 +68,8 @@
       "version": "1.2.0",
       "artifact": {
         "name": "apex_dash@1.2.0.tgz",
-        "size": 1110611,
-        "sha256": "ae8911afa8267baa0f26168b9e8bad46421144175537fc31a059aefbf1138b4a",
+        "size": 1110596,
+        "sha256": "bb8c5a9f678ff25e9271438193667c4f3155ac1a8df361b7e5c8649e894e5d71",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/apex_dash@1.2.0.tgz"
       },
       "mguHmi": [
@@ -663,8 +663,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "clucraft_jellyfin@0.1.0.tgz",
-        "size": 1052292,
-        "sha256": "1605cf691361d0493201c0ef02500cedeffeaf725a08af9f5f0231ef009f0063",
+        "size": 1052276,
+        "sha256": "ac8beb2199a0ca0b813e37df4634997373f23f113e5455cd28ec01edbd3d9d66",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/clucraft_jellyfin@0.1.0.tgz"
       },
       "mguHmi": [
@@ -832,14 +832,14 @@
       "id": "cluster_info",
       "kind": "app",
       "title": "Cluster Info",
-      "description": "A small panel of up to three live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature) over the Waze map in the cluster or on the HUD, and turn signal arrows on the HUD",
+      "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), and turn signal arrows on the HUD",
       "author": "eroobeeroo",
-      "version": "1.6.11",
+      "version": "1.8.0",
       "artifact": {
-        "name": "cluster_info@1.6.11.tgz",
-        "size": 833789,
-        "sha256": "32d38f176c54b4c87c6b0326d8f84390f390ee0492a75adef37e266ab87d99b1",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.6.11.tgz"
+        "name": "cluster_info@1.8.0.tgz",
+        "size": 837319,
+        "sha256": "b45005de4fe1e80ed6699f5c6b5518915244570d18e54bd65246c681b7594be3",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.8.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1385,8 +1385,8 @@
       "version": "0.5.2",
       "artifact": {
         "name": "light_show@0.5.2.tgz",
-        "size": 833131,
-        "sha256": "6fc9e4005099059a316691144ba0d81f8e2d5a04c189e7cd0054e8c7f3610f00",
+        "size": 833112,
+        "sha256": "6a5ac04773d0cdac79c5274f81ced880f53f0acb97d1ce7f85173c8a70d0ac5a",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.2.tgz"
       },
       "mguHmi": [
@@ -1398,22 +1398,21 @@
       }
     },
     {
-      "id": "matusov_catalog_probe",
+      "id": "matusov_hello_probe",
       "kind": "app",
-      "title": "Catalog Probe",
-      "description": "Catalog Probe diagnostic",
+      "title": "Hello Probe",
+      "description": "Minimal render test: one static screen saying HELLO PROBE v1. No file reading, no network, no vehicle signals. Uninstall after testing.",
       "author": "Matusov",
-      "version": "0.1.4",
+      "version": "1.0.0",
       "artifact": {
-        "name": "matusov_catalog_probe@0.1.4.tgz",
-        "size": 18780,
-        "sha256": "8c28f747e04f0a0333cf7da2fcb37d525c2d6ab947d4ea47f3d18ce2323eafba",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_catalog_probe@0.1.4.tgz"
+        "name": "matusov_hello_probe@1.0.0.tgz",
+        "size": 797015,
+        "sha256": "c5c135456503a222572b9116149ce8724eb2d00f1852e0b7bb5e6683a14bdbb0",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@1.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
-      ],
-      "build": "unit"
+      ]
     },
     {
       "id": "mdev_homeassistant",
@@ -1424,8 +1423,8 @@
       "version": "0.1.0",
       "artifact": {
         "name": "mdev_homeassistant@0.1.0.tgz",
-        "size": 973226,
-        "sha256": "8ac342b31c939b03c729fb14f9599a0f881110e73cbc615db55b73efd773178c",
+        "size": 973211,
+        "sha256": "986255824063fd132c3ca5c1d2d3ff716ccdc9ee7b8a0b918a5147219a9ee0fd",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mdev_homeassistant@0.1.0.tgz"
       },
       "mguHmi": [
@@ -2009,12 +2008,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.22.16",
+      "version": "0.22.17",
       "artifact": {
-        "name": "threeads_cluster@0.22.16.tgz",
-        "size": 4765279,
-        "sha256": "b2f782070c408e29399181dbb77d806c312f5af02ddaae3e1cb16c17e3d3617d",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.16.tgz"
+        "name": "threeads_cluster@0.22.17.tgz",
+        "size": 4769251,
+        "sha256": "c87fb18db4ee475b281c90c8340c049930284d768872759b9c790f10bccad146",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.17.tgz"
       },
       "mguHmi": [
         "ID7"

@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -443,9 +444,16 @@ def add_repo_tree_sources(sources, merged, exclude_ids):
 def add_local_apps(sources, merged, exclude_ids):
     """Pack first-party apps kept in this repo under apps/<id>/.
 
-    Unit source packages (mgu-app.json at root), hosted on the catalog
-    release like repo-tree unit apps. Added Dec 12 2026 for Catalog
-    Probe, a read-only SOME/IP catalog diagnostic.
+    Two build paths:
+      * build="kit"  — App Kit script build, same path as repo_tree
+        script_apps (proven by Drivefin / adam_mtrack): clone the kit
+        repo, copy the app folder into clone/apps/<id>, stub oap-sdk,
+        run kit/tools/build.py, then repack the result.
+      * default (unit) — pack the folder as a unit source package whose
+        mgu-app.json sits at the root.
+
+    Added Dec 12 2026 for the probe diagnostics; kit path added Dec 13
+    2026 for Hello Probe after the unit path rendered blank in the car.
     """
     dist = os.path.join(ROOT, "dist")
     os.makedirs(dist, exist_ok=True)
@@ -454,6 +462,43 @@ def add_local_apps(sources, merged, exclude_ids):
         if cid in merged or cid in exclude_ids:
             raise SystemExit(f"{cid}: id collision, refusing to publish")
         folder = os.path.join(ROOT, cfg["path"])
+        if cfg.get("build") == "kit":
+            kit_repo = cfg.get("kit_repo")
+            if not kit_repo:
+                raise SystemExit(f"{cid}: build=kit requires kit_repo")
+            with open(os.path.join(folder, "app.json")) as fh:
+                spec = json.load(fh)
+            if spec.get("id", cid) != cid:
+                raise SystemExit(f"{cid}: app.json id mismatch")
+            version = spec["version"]
+            with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                clone = os.path.join(tmp, "kit")
+                subprocess.run(
+                    ["git", "clone", "-q", "--depth", "1",
+                     f"https://github.com/{kit_repo}.git", clone], check=True)
+                shutil.copytree(folder, os.path.join(clone, "apps", cid))
+                sdk = os.path.join(clone, "oap-sdk")
+                os.makedirs(sdk, exist_ok=True)
+                with open(os.path.join(sdk, "index.js"), "w") as fh:
+                    fh.write("module.exports = {};\n")
+                with open(os.path.join(sdk, "package.json"), "w") as fh:
+                    fh.write('{"name": "oap-sdk", "version": "0.0.0"}\n')
+                subprocess.run(
+                    [sys.executable, "kit/tools/build.py", cid],
+                    cwd=clone, check=True, timeout=600,
+                    capture_output=True, text=True)
+                built = os.path.join(clone, "dist", f"{cid}@{version}.tgz")
+                if not os.path.exists(built):
+                    raise SystemExit(f"{cid}: kit build produced no {built}")
+                name = f"{cid}@{version}.tgz"
+                size, digest = repack_built_app(
+                    built, cid, version, os.path.join(dist, name))
+            merged[cid] = hosted_entry(
+                cid, "app", cfg.get("title") or spec.get("title"),
+                spec.get("description", ""), cfg.get("author", "Matusov"),
+                version, name, size, digest, {})
+            print(f"local app {cid} {version} built with kit {kit_repo}")
+            continue
         with open(os.path.join(folder, "mgu-app.json")) as fh:
             manifest = json.load(fh)
         if manifest.get("id") != cid:

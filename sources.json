@@ -201,11 +201,13 @@
   ],
   "local_apps": [
     {
-      "id": "matusov_catalog_probe",
-      "path": "apps/matusov_catalog_probe",
-      "title": "Catalog Probe",
+      "id": "matusov_hello_probe",
+      "path": "apps/matusov_hello_probe",
+      "title": "Hello Probe",
       "author": "Matusov",
-      "note": "Read-only diagnostic added Dec 12 2026: lists SOME/IP interfaces matching message/phone/carplay keywords. Uninstall after use."
+      "build": "kit",
+      "kit_repo": "clucraft/jellyfin-idrive",
+      "note": "Rebuilt from scratch Dec 13 2026 after Catalog Probe blank screen through 0.1.4. Static HELLO PROBE v1 screen only, new icon. Supersedes matusov_catalog_probe, removed from catalog."
     }
   ]
 }

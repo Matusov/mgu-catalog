@@ -1,0 +1,18 @@
+{
+  "id": "matusov_hello_probe",
+  "title": "Hello Probe",
+  "description": "Minimal render test: one static screen saying HELLO PROBE v1. No file reading, no network, no vehicle signals. Uninstall after testing.",
+  "version": "1.0.0",
+  "vendor": "custom",
+  "loggingId": "MHPR",
+  "mguHmi": ["ID7"],
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Hello Probe",
+      "buttons": [["BTN_OK", "OK"]]
+    }
+  ],
+  "settings": []
+}
