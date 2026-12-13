@@ -39,7 +39,7 @@
           "rows": [
             {
               "Text": {
-                "value": "SID_PROBE_CATALOG_PROBE",
+                "value": "SID_PROBE_CATALOG_PROBE_LOADING",
                 "type": "StringId"
               }
             }
@@ -61,8 +61,8 @@
           "rows": [
             {
               "Text": {
-                "value": "",
-                "type": "Text"
+                "value": "SID_PROBE_PLEASE_WAIT",
+                "type": "StringId"
               }
             }
           ]

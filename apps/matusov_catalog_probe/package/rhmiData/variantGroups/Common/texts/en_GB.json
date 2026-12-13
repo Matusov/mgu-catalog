@@ -2,6 +2,8 @@
   "SID_TEMP_EMPTY": "",
   "SID_PROBE_TITLE": "Catalog Probe",
   "SID_PROBE_CATALOG_PROBE": "Catalog Probe",
+  "SID_PROBE_CATALOG_PROBE_LOADING": "Catalog Probe loading",
+  "SID_PROBE_PLEASE_WAIT": "Please wait",
   "SID_PROBE_PREV": "Prev",
   "SID_PROBE_NEXT": "Next"
 }
