@@ -1,6 +1,6 @@
 {
   "name": "matusov_catalog_probe",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Read-only diagnostic: lists SOME/IP interfaces matching message/phone/carplay keywords from the head unit catalog",
   "private": false,
   "main": "javascript/runner.js",

@@ -128,10 +128,7 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 const text = (name) => (shown[name] || {}).Text;
 const page = (title) => {
     console.log('  ' + title);
-    console.log('    status   ' + JSON.stringify(text('probeStatus')));
-    for (let i = 0; i < 8; i++) {
-        console.log('    line' + i + '    ' + JSON.stringify(text('probeLine' + i)));
-    }
+    console.log('    status   ' + JSON.stringify(text('catalogprobeStatus')));
 };
 const expectContains = (name, needle) => {
     const got = text(name) || '';
@@ -154,29 +151,34 @@ settle()
         if (!initializedCalled) problems.push('initialized() never called');
         if (availability !== 'ENABLED') problems.push('tile is ' + availability + ', not ENABLED');
         page('after start (DEBUG page)');
-        expectContains('probeStatus', 'Probe ' + manifest.version);
-        expectContains('probeLine0', 'DEBUG v' + manifest.version);
-        expectContains('probeLine1', 'reached: entry');
-        expectContains('probeLine2', '/etc/oap/someip/someip-interfaces.json');
+        expectContains('catalogprobeStatus', 'Probe ' + manifest.version);
+        expectContains('catalogprobeStatus', 'DEBUG v' + manifest.version);
+        expectContains('catalogprobeStatus', 'reached: entry');
+        expectContains('catalogprobeStatus', 'someip-interfaces.json');
         if (FAIL) {
-            expectContains('probeStatus', 'ERROR ENOENT');
-            expectContains('probeLine4', 'error code=ENOENT');
-            return null;
+            expectContains('catalogprobeStatus', 'ERROR ENOENT');
+            return press('catalogprobeNext').then(() => {
+                page('after Next (error detail)');
+                expectContains('catalogprobeStatus', 'error code=ENOENT');
+            });
         }
-        expectContains('probeStatus', 'step=matches');
-        expectContains('probeStatus', '3 ifaces, 2 matches');
-        expectContains('probeLine3', 'total=3 matches=2');
-        expectContains('probeLine4', 'error: none');
-        return press('probeNext').then(() => {
-            page('after Next (results)');
-            expectContains('probeStatus', 'page 2/');
-            const all = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => text('probeLine' + i)).join('\n');
-            if (all.indexOf('MessageAccess') < 0) problems.push('results page lacks MessageAccess: ' + all);
-            return press('probePrev');
+        expectContains('catalogprobeStatus', 'step=matches');
+        expectContains('catalogprobeStatus', '3 ifaces, 2 matches');
+        return press('catalogprobeNext').then(() => {
+            page('after Next (debug detail)');
+            expectContains('catalogprobeStatus', 'page 2/');
+            expectContains('catalogprobeStatus', 'total=3 matches=2');
+            expectContains('catalogprobeStatus', 'error: none');
+            return press('catalogprobeNext');
         }).then(() => {
-            page('after Prev (DEBUG page again)');
-            expectContains('probeStatus', 'page 1/');
-            expectContains('probeLine0', 'DEBUG');
+            page('after Next (results)');
+            expectContains('catalogprobeStatus', 'page 3/');
+            expectContains('catalogprobeStatus', 'CarPlayManager');
+            return press('catalogprobePrev');
+        }).then(() => press('catalogprobePrev')).then(() => {
+            page('after Prev x2 (DEBUG page again)');
+            expectContains('catalogprobeStatus', 'page 1/');
+            expectContains('catalogprobeStatus', 'DEBUG');
         });
     })
     .then(() => {

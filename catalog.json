@@ -1403,12 +1403,12 @@
       "title": "Catalog Probe",
       "description": "Read-only diagnostic: lists SOME/IP interfaces matching message/phone/carplay keywords from the head unit catalog",
       "author": "Matusov",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "artifact": {
-        "name": "matusov_catalog_probe@0.1.2.tgz",
-        "size": 19918,
-        "sha256": "d141f5b53505905f6610223d899399054736cbc65cfbeadcbafbe068bacab705",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_catalog_probe@0.1.2.tgz"
+        "name": "matusov_catalog_probe@0.1.3.tgz",
+        "size": 19473,
+        "sha256": "87d9e1fd3853e7b4b629203e9bac10fecda3ff9dc5d935cb44d949b6e7e1ba88",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_catalog_probe@0.1.3.tgz"
       },
       "mguHmi": [
         "ID7"

@@ -3,11 +3,11 @@
   "containers": {
     "1": {
       "type": "state",
-      "name": "ST_Probe_Main",
+      "name": "ST_Catalogprobe_Main",
       "components": {
         "10": {
           "type": "title",
-          "name": "ST_Probe_Main_Title",
+          "name": "ST_Catalogprobe_Main_Title",
           "properties": {
             "Visible": {
               "value": 1,
@@ -25,7 +25,7 @@
         },
         "20": {
           "type": "label",
-          "name": "probeStatus",
+          "name": "catalogprobeStatus",
           "properties": {
             "Visible": {
               "value": 1,
@@ -39,191 +39,15 @@
           "rows": [
             {
               "Text": {
-                "value": "SID_PROBE_PROBE_0_1_2_STEP_STATIC",
+                "value": "SID_PROBE_PROBE_0_1_3_LOADING",
                 "type": "StringId"
               }
             }
           ]
         },
         "21": {
-          "type": "label",
-          "name": "probeLine0",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "SID_PROBE_DEBUG_V0_1_2_STATIC_SCREEN_JS_NOT_RENDERED_YET",
-                "type": "StringId"
-              }
-            }
-          ]
-        },
-        "22": {
-          "type": "label",
-          "name": "probeLine1",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "SID_PROBE_IF_STUCK_HERE_PHOTOGRAPH_THIS_SCREEN",
-                "type": "StringId"
-              }
-            }
-          ]
-        },
-        "23": {
-          "type": "label",
-          "name": "probeLine2",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "24": {
-          "type": "label",
-          "name": "probeLine3",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "25": {
-          "type": "label",
-          "name": "probeLine4",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "26": {
-          "type": "label",
-          "name": "probeLine5",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "27": {
-          "type": "label",
-          "name": "probeLine6",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "28": {
-          "type": "label",
-          "name": "probeLine7",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "29": {
           "type": "button",
-          "name": "probePrev",
+          "name": "catalogprobePrev",
           "properties": {
             "Visible": {
               "value": 1,
@@ -243,9 +67,9 @@
             }
           ]
         },
-        "30": {
+        "22": {
           "type": "button",
-          "name": "probeNext",
+          "name": "catalogprobeNext",
           "properties": {
             "Visible": {
               "value": 1,

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Catalog Probe 0.1.2: read-only diagnostic with on-screen debugging.
+ * Catalog Probe 0.1.3: read-only diagnostic with on-screen debugging.
  * Reads the head unit SOME/IP catalog
  * /etc/oap/someip/someip-interfaces.json and lists interface names
  * matching message/sms/telephony/phone/notification/carplay/bluetooth/
@@ -25,12 +25,11 @@ const logging = require('oap-sdk/src/logging/logging');
 const logic = require('./probe_logic.js');
 
 const logger = logging.getSDKLogger();
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const CATALOG_PATH = '/etc/oap/someip/someip-interfaces.json';
-const MAIN = 'ST_Probe_Main';
-const PAGE = 8;
-const C = { status: 'probeStatus', prev: 'probePrev', next: 'probeNext' };
-for (let i = 0; i < PAGE; i++) C['line' + i] = 'probeLine' + i;
+const MAIN = 'ST_Catalogprobe_Main';
+const PAGE = 3;
+const C = { status: 'catalogprobeStatus', prev: 'catalogprobePrev', next: 'catalogprobeNext' };
 const FOREGROUND_REASONS = ['ENTRY_POINT', 'LUM', 'BOOKMARK', 'START_WIDGET', 'TRIGGER_HMI', 'SPEECH_COMMAND'];
 const PRESS_DEDUPE_MS = 400;
 const OPEN_TIMEOUT_MS = 3000;
@@ -71,6 +70,8 @@ class Probe extends OnlineApp {
         this._lastPress = {};
         this._stopping = null;
         this._reading = false;
+        this._ready = false;
+        this._pendingUuid = null;
         this._dbg = {
             version: VERSION, step: 'entry', reached: ['entry'],
             path: CATALOG_PATH, size: null, chars: null,
@@ -91,6 +92,7 @@ class Probe extends OnlineApp {
         });
         this.on('entryPointExecute', (uuid) => {
             this._step('entry-exec');
+            if (!this._ready) { this._pendingUuid = uuid; return; }
             this._open(uuid)
                 .then(() => this._readCatalog())
                 .catch((err) => this._fail(err, 'entry-exec'));
@@ -204,8 +206,11 @@ class Probe extends OnlineApp {
         return this._registerEntryPoint()
             .then(() => { this._step('entry-reg'); if (foreground) this.registerActive(); return this.initialized(); })
             .then(() => {
+                this._ready = true;
                 this._render();
-                const last = this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid();
+                const last = this._pendingUuid ||
+                    (this.getLastExecutedEntryPointUuid && this.getLastExecutedEntryPointUuid());
+                this._pendingUuid = null;
                 const opened = last ? this._open(last) : Promise.resolve();
                 return opened.then(() => { this._readCatalog(); });
             });
@@ -277,10 +282,10 @@ class Probe extends OnlineApp {
             const pages = Math.max(1, Math.ceil(lines.length / PAGE));
             if (this._page >= pages) this._page = pages - 1;
             if (this._page < 0) this._page = 0;
-            this._write(C.status, logic.statusLine(this._dbg, this._page + 1, pages));
-            for (let i = 0; i < PAGE; i++) {
-                this._write(C['line' + i], logic.trunc(lines[this._page * PAGE + i] || '', 90));
-            }
+            const body = lines.slice(this._page * PAGE, this._page * PAGE + PAGE)
+                .map((l) => logic.trunc(l, 72)).join('\n');
+            this._write(C.status,
+                logic.statusLine(this._dbg, this._page + 1, pages) + '\n' + body);
             this._write(C.prev, 'Prev');
             this._write(C.next, 'Next');
         } catch (e) { try { logger.warn('render: ' + e.message); } catch (e2) {} }

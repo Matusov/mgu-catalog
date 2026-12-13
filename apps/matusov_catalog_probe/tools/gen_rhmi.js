@@ -64,15 +64,10 @@ function state(id, name, titleId, title, parent, components) {
 const TITLE = 'Catalog Probe';      // the tile's and the main page's title (SID_HELLO_TITLE)
 
 const STATES = [
-    state(1, 'ST_Probe_Main', 10, TITLE, null, [
-        text(20, 'probeStatus', 'Probe 0.1.2 step=static'),
-        label(21, 'probeLine0', 'DEBUG v0.1.2: static screen, JS not rendered yet'),
-        label(22, 'probeLine1', 'If stuck here, photograph this screen'),
-        label(23, 'probeLine2'), label(24, 'probeLine3'),
-        label(25, 'probeLine4'), label(26, 'probeLine5'),
-        label(27, 'probeLine6'), label(28, 'probeLine7'),
-        button(29, 'probePrev', 'Prev'),
-        button(30, 'probeNext', 'Next')
+    state(1, 'ST_Catalogprobe_Main', 10, TITLE, null, [
+        text(20, 'catalogprobeStatus', 'Probe 0.1.3 loading'),
+        button(21, 'catalogprobePrev', 'Prev'),
+        button(22, 'catalogprobeNext', 'Next')
     ])
 ];
 
@@ -150,7 +145,7 @@ function uiDescription(hmi) {
 /* The words behind every string id. */
 function english() {
     const out = { SID_TEMP_EMPTY: '', [`${PREFIX}TITLE`]: TITLE };
-    ['ID7', 'ID8'].forEach((hmi) => statesFor(hmi).forEach((s) => {
+    ['ID7'].forEach((hmi) => statesFor(hmi).forEach((s) => {
         [s.title].concat(s.components.map((c) => c.text)).filter(Boolean)
             .forEach((t) => { out[sid(t)] = t; });
     }));
@@ -161,7 +156,7 @@ function english() {
 const LANGUAGES = ['en_GB', 'en_US'];
 
 function write() {
-    ['ID7', 'ID8'].forEach((hmi) => {
+    ['ID7'].forEach((hmi) => {
         fs.mkdirSync(DIR(hmi), { recursive: true });
         fs.writeFileSync(path.join(DIR(hmi), 'application.xml'), xml(hmi));
         fs.writeFileSync(path.join(DIR(hmi), 'uiDescription.json'), JSON.stringify(uiDescription(hmi), null, 2) + '\n');
@@ -173,7 +168,7 @@ function write() {
 
 if (require.main === module) {
     write();
-    console.log('wrote rhmiData uiDescriptions (ID7, ID8) and texts');
+    console.log('wrote rhmiData uiDescriptions (ID7) and texts');
 }
 
 module.exports = { write, statesFor, DIR };
