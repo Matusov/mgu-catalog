@@ -440,6 +440,36 @@ def add_repo_tree_sources(sources, merged, exclude_ids):
             print(f"  {added} added")
 
 
+def add_local_apps(sources, merged, exclude_ids):
+    """Pack first-party apps kept in this repo under apps/<id>/.
+
+    Unit source packages (mgu-app.json at root), hosted on the catalog
+    release like repo-tree unit apps. Added Dec 12 2026 for Catalog
+    Probe, a read-only SOME/IP catalog diagnostic.
+    """
+    dist = os.path.join(ROOT, "dist")
+    os.makedirs(dist, exist_ok=True)
+    for cfg in sources.get("local_apps", []):
+        cid = cfg["id"]
+        if cid in merged or cid in exclude_ids:
+            raise SystemExit(f"{cid}: id collision, refusing to publish")
+        folder = os.path.join(ROOT, cfg["path"])
+        with open(os.path.join(folder, "mgu-app.json")) as fh:
+            manifest = json.load(fh)
+        if manifest.get("id") != cid:
+            raise SystemExit(f"{cid}: mgu-app.json id mismatch")
+        version = manifest["version"]
+        with open(os.path.join(folder, "package", "package.json")) as fh:
+            pkg = json.load(fh)
+        name = f"{cid}@{version}.tgz"
+        size, digest = pack_folder(folder, os.path.join(dist, name))
+        merged[cid] = hosted_entry(
+            cid, "app", cfg.get("title") or cid, pkg.get("description", ""),
+            cfg.get("author", "Matusov"), version, name, size, digest,
+            {"build": "unit"})
+        print(f"local app {cid} {version} packed")
+
+
 def main():
     with open(os.path.join(ROOT, "sources.json")) as fh:
         sources = json.load(fh)
@@ -448,6 +478,7 @@ def main():
     if sources.get("noahbg"):
         add_noahbg(sources, merged)
     add_repo_tree_sources(sources, merged, exclude_ids)
+    add_local_apps(sources, merged, exclude_ids)
     components = [merged[cid] for cid in sorted(merged)]
     # Duplicate guard (Dec 8 2026): no two components of the same kind may
     # share a normalized title, and every requirement must resolve to this

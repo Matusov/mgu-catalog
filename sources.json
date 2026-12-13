@@ -198,5 +198,14 @@
         "threeads_cluster"
       ]
     }
+  ],
+  "local_apps": [
+    {
+      "id": "matusov_catalog_probe",
+      "path": "apps/matusov_catalog_probe",
+      "title": "Catalog Probe",
+      "author": "Matusov",
+      "note": "Read-only diagnostic added Dec 12 2026: lists SOME/IP interfaces matching message/phone/carplay keywords. Uninstall after use."
+    }
   ]
 }
