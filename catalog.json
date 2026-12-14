@@ -834,12 +834,12 @@
       "title": "Cluster Info",
       "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), and turn signal arrows on the HUD",
       "author": "eroobeeroo",
-      "version": "1.8.0",
+      "version": "1.8.3",
       "artifact": {
-        "name": "cluster_info@1.8.0.tgz",
-        "size": 837331,
-        "sha256": "c2e668afa24d1f2a7190642835cd8a1472a832622be9f0bb0c1ab182c9ee8f06",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.8.0.tgz"
+        "name": "cluster_info@1.8.3.tgz",
+        "size": 838373,
+        "sha256": "10ad94ef897bbd098809c21300c2dcc95849cede85e7244405f18a6873fe5640",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.8.3.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1382,12 +1382,12 @@
       "title": "Light Show",
       "description": "Flash the exterior lamps in patterns through the body controller's lamp test functions: emergency patterns (wig-wag and more, on lamps that are normally off while driving) and light shows. A lamp check finds which lamps the car lets the app switch.",
       "author": "eroobeeroo",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "artifact": {
-        "name": "light_show@0.5.2.tgz",
-        "size": 833131,
-        "sha256": "6fc9e4005099059a316691144ba0d81f8e2d5a04c189e7cd0054e8c7f3610f00",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.2.tgz"
+        "name": "light_show@0.5.3.tgz",
+        "size": 833814,
+        "sha256": "9975e2bfc339f7d873bb62b067d66647fec2021e4e61aa717e1d0f03588f632f",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/light_show@0.5.3.tgz"
       },
       "mguHmi": [
         "ID7"
