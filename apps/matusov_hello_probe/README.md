@@ -21,3 +21,8 @@ v3.0.0 Dec 14, 2026: v2 matched member names, ~800 interfaces / 46 pages
 in car. v3 matches interface name only with tight terms, grouped
 MESSAGES / CARPLAY / NOTIFICATIONS / PHONE / OTHER, summary first page,
 big type, relevant members only, full match names logged.
+
+v4.0.0 Dec 14, 2026: Alex rejected paging. All matches on ONE 1200x520
+page, two columns (MESSAGES+CARPLAY | PHONE+NOTIFICATIONS+OTHER), smaller
+text, middle-truncated names preserving suffix, inst + relevant members
+per entry, single OK button, no PREV/NEXT. One photo captures everything.

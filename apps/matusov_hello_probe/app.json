@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Read-only diagnostic v3: short filtered list of message, CarPlay, notification and phone SOME/IP interfaces by name only, grouped, big type for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
-  "version": "3.0.0",
+  "description": "Read-only diagnostic v4: ALL message, CarPlay, notification and phone SOME/IP interface matches on ONE page, two columns, smaller text for a single photo. No pages. No network, no vehicle signals, no writes. Uninstall after testing.",
+  "version": "4.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -15,12 +15,8 @@
       "title": "Hello Probe",
       "buttons": [
         [
-          "BTN_PREV",
-          "PREV"
-        ],
-        [
-          "BTN_NEXT",
-          "NEXT"
+          "BTN_OK",
+          "OK"
         ]
       ]
     }
