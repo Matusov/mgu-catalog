@@ -1401,14 +1401,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Read-only diagnostic v3: short filtered list of message, CarPlay, notification and phone SOME/IP interfaces by name only, grouped, big type for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
+      "description": "Read-only diagnostic v4: ALL message, CarPlay, notification and phone SOME/IP interface matches on ONE page, two columns, smaller text for a single photo. No pages. No network, no vehicle signals, no writes. Uninstall after testing.",
       "author": "Matusov",
-      "version": "3.0.0",
+      "version": "4.0.0",
       "artifact": {
-        "name": "matusov_hello_probe@3.0.0.tgz",
-        "size": 798038,
-        "sha256": "ef84d9df3ae8e3853daa5deb696bc3d3fbbe48d8019c318f799532fe80873e0d",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@3.0.0.tgz"
+        "name": "matusov_hello_probe@4.0.0.tgz",
+        "size": 798443,
+        "sha256": "cceefdd9f7dc4867025001ab5b05ae2a53d546fa1ba5e83f9364fab1cc19348b",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@4.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
