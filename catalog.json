@@ -1401,14 +1401,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Minimal render test: one static screen saying HELLO PROBE v1. No file reading, no network, no vehicle signals. Uninstall after testing.",
+      "description": "Read-only diagnostic v2: scans head unit SOME/IP catalog for message, phone, CarPlay and notification interfaces, paged for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
       "author": "Matusov",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "artifact": {
-        "name": "matusov_hello_probe@1.0.0.tgz",
-        "size": 797022,
-        "sha256": "94e049ca5c5cf1d03b23d6532558e506d417b5ceaa1f4463242c72fe5f72a4bc",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@1.0.0.tgz"
+        "name": "matusov_hello_probe@2.0.0.tgz",
+        "size": 797823,
+        "sha256": "2f8e0f2c13d009f9ec22be44b8b41b2a840aed28bb0aff6313e16eadc9c577be",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@2.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -2008,12 +2008,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.22.17",
+      "version": "0.22.18",
       "artifact": {
-        "name": "threeads_cluster@0.22.17.tgz",
-        "size": 4769269,
-        "sha256": "013e132ae93aee123076d2fb824efad5dd68741085374e3aaafa6a019ef79cd0",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.17.tgz"
+        "name": "threeads_cluster@0.22.18.tgz",
+        "size": 4770077,
+        "sha256": "3dafcbea6e263ef73917701eff8f03ff5e7838cf39c27de8fc6e752036ef2992",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.18.tgz"
       },
       "mguHmi": [
         "ID7"
