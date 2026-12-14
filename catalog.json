@@ -504,8 +504,8 @@
       "version": "0.3.2",
       "artifact": {
         "name": "av-cartv-d@0.3.2.tgz",
-        "size": 1205120,
-        "sha256": "fdb32b4a26ad1433616aee619869a74eb94ca877fb933724db78d6441a422ced",
+        "size": 1205123,
+        "sha256": "7d903816e343a2d27fb7b7032293498f86276ed35f9398150745a1d610a0825a",
         "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av-cartv-d@0.3.2.tgz"
       },
       "requires": {
@@ -524,12 +524,12 @@
       "kind": "app",
       "title": "CarTV",
       "description": "CarTV in the car: live TV from your own sources (M3U playlists and HLS streams added from your phone) and your Xtream Codes IPTV account, films and series from your own Jellyfin server, and videos sent from your phone; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). No sources are included. Needs the av-cartv-d tool.",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "artifact": {
-        "name": "av_cartv@0.3.1.tgz",
-        "size": 2332805,
-        "sha256": "4138698a892527bee65683db5e31dee70d0852ce529c95decd729ca2038335bd",
-        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av_cartv@0.3.1.tgz"
+        "name": "av_cartv@0.3.2.tgz",
+        "size": 2333559,
+        "sha256": "0adeadbf83d41dac4621f041cc6e1210e5fa237e31addfbccc4b527d2ed56d5e",
+        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av_cartv@0.3.2.tgz"
       },
       "requires": {
         "av-cartv-d": "0.3.2",
@@ -1401,14 +1401,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Read-only diagnostic v2: scans head unit SOME/IP catalog for message, phone, CarPlay and notification interfaces, paged for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
+      "description": "Read-only diagnostic v3: short filtered list of message, CarPlay, notification and phone SOME/IP interfaces by name only, grouped, big type for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
       "author": "Matusov",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "artifact": {
-        "name": "matusov_hello_probe@2.0.0.tgz",
-        "size": 797823,
-        "sha256": "2f8e0f2c13d009f9ec22be44b8b41b2a840aed28bb0aff6313e16eadc9c577be",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@2.0.0.tgz"
+        "name": "matusov_hello_probe@3.0.0.tgz",
+        "size": 798038,
+        "sha256": "ef84d9df3ae8e3853daa5deb696bc3d3fbbe48d8019c318f799532fe80873e0d",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@3.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
