@@ -1,17 +1,28 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Minimal render test: one static screen saying HELLO PROBE v1. No file reading, no network, no vehicle signals. Uninstall after testing.",
-  "version": "1.0.0",
+  "description": "Read-only diagnostic v2: scans head unit SOME/IP catalog for message, phone, CarPlay and notification interfaces, paged for photos. No network, no vehicle signals, no writes. Uninstall after testing.",
+  "version": "2.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
-  "mguHmi": ["ID7"],
+  "mguHmi": [
+    "ID7"
+  ],
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
       "title": "Hello Probe",
-      "buttons": [["BTN_OK", "OK"]]
+      "buttons": [
+        [
+          "BTN_PREV",
+          "PREV"
+        ],
+        [
+          "BTN_NEXT",
+          "NEXT"
+        ]
+      ]
     }
   ],
   "settings": []
