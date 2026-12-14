@@ -16,3 +16,8 @@ fields, methods, events and broadcasts, paged with PREV/NEXT for photos.
 No network, no vehicle signals, no writes. Purpose: find whether iDrive
 exposes a local text/notification source usable with wireless CarPlay.
 Uninstall after testing.
+
+v3.0.0 Dec 14, 2026: v2 matched member names, ~800 interfaces / 46 pages
+in car. v3 matches interface name only with tight terms, grouped
+MESSAGES / CARPLAY / NOTIFICATIONS / PHONE / OTHER, summary first page,
+big type, relevant members only, full match names logged.
