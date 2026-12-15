@@ -131,11 +131,10 @@
   "repo_tree_sources": [
     {
       "author": "DanielZagaynov",
-      "note": "build:unit source packages packed as-is; daniel_parkvideo not in upstream mgu-repo.json; daniel_airplay + daniel-airplay dropped Dec 8 as AirPlay duplicate of aurelm_myairplay.",
+      "note": "build:unit source packages packed as-is; daniel_parkvideo not in upstream mgu-repo.json; daniel_airplay + daniel-airplay dropped Dec 8 as AirPlay duplicate of aurelm_myairplay; daniel_hello removed Dec 15 2026 at Alex request, confusing Hello sample in car.",
       "repo": "DanielZagaynov/idrive-apps",
       "tools": [],
       "unit_apps": [
-        "daniel_hello",
         "daniel_themes",
         "daniel_lanehop"
       ]
