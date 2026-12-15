@@ -1385,12 +1385,12 @@
       "title": "Hello Probe",
       "description": "Last 5 messages from the Mac mini relay: who, what, when, iMessage and SMS. Page 2 keeps the native iDrive queryMessages test. Read only.",
       "author": "Matusov",
-      "version": "8.0.0",
+      "version": "8.1.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.0.0.tgz",
-        "size": 804313,
-        "sha256": "2e3ba52e3c4273201a9e1e1a26b72008713e3bd7ccd3bd991b6182138fb57880",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.0.0.tgz"
+        "name": "matusov_hello_probe@8.1.0.tgz",
+        "size": 805564,
+        "sha256": "ee6f117e3500b54f3a983d701458ea4f56d06dea591f78a224a68c3c09a6a42e",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.1.0.tgz"
       },
       "mguHmi": [
         "ID7"
