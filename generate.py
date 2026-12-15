@@ -444,16 +444,12 @@ def add_repo_tree_sources(sources, merged, exclude_ids):
 def add_local_apps(sources, merged, exclude_ids):
     """Pack first-party apps kept in this repo under apps/<id>/.
 
-    Two build paths:
-      * build="kit"  — App Kit script build, same path as repo_tree
-        script_apps (proven by Drivefin / adam_mtrack): clone the kit
-        repo, copy the app folder into clone/apps/<id>, stub oap-sdk,
-        run kit/tools/build.py, then repack the result.
-      * default (unit) — pack the folder as a unit source package whose
-        mgu-app.json sits at the root.
-
-    Added Dec 12 2026 for the probe diagnostics; kit path added Dec 13
-    2026 for Hello Probe after the unit path rendered blank in the car.
+    Two kinds, hosted on the catalog release:
+    - build "unit": source package (mgu-app.json at root), packed as-is.
+    - build "kit": App Kit app (app.json + main.js + icon.png), built with
+      the proven kit from cfg["kit_repo"] (same path as script-build apps:
+      stub oap-sdk in, real SDK stripped out). Added Dec 13 2026 for Hello
+      Probe after the unit-built Catalog Probe showed a blank screen.
     """
     dist = os.path.join(ROOT, "dist")
     os.makedirs(dist, exist_ok=True)
@@ -463,16 +459,14 @@ def add_local_apps(sources, merged, exclude_ids):
             raise SystemExit(f"{cid}: id collision, refusing to publish")
         folder = os.path.join(ROOT, cfg["path"])
         if cfg.get("build") == "kit":
-            kit_repo = cfg.get("kit_repo")
-            if not kit_repo:
-                raise SystemExit(f"{cid}: build=kit requires kit_repo")
             with open(os.path.join(folder, "app.json")) as fh:
                 spec = json.load(fh)
-            if spec.get("id", cid) != cid:
+            if spec.get("id") != cid:
                 raise SystemExit(f"{cid}: app.json id mismatch")
             version = spec["version"]
+            kit_repo = cfg.get("kit_repo", "clucraft/jellyfin-idrive")
             with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-                clone = os.path.join(tmp, "kit")
+                clone = os.path.join(tmp, "repo")
                 subprocess.run(
                     ["git", "clone", "-q", "--depth", "1",
                      f"https://github.com/{kit_repo}.git", clone], check=True)
@@ -489,15 +483,28 @@ def add_local_apps(sources, merged, exclude_ids):
                     capture_output=True, text=True)
                 built = os.path.join(clone, "dist", f"{cid}@{version}.tgz")
                 if not os.path.exists(built):
-                    raise SystemExit(f"{cid}: kit build produced no {built}")
+                    raise SystemExit(f"{cid}: build produced no {built}")
                 name = f"{cid}@{version}.tgz"
                 size, digest = repack_built_app(
                     built, cid, version, os.path.join(dist, name))
+            extra = {}
+            icon_src = os.path.join(folder, spec.get("icon") or "icon.png")
+            if os.path.exists(icon_src):
+                # Store list icon comes from the catalog entry, not the
+                # package. Point it at the repo icon.png (raw URL).
+                icon_name = f"{cid}.png"
+                with open(icon_src, "rb") as fh:
+                    icon_data = fh.read()
+                with open(os.path.join(dist, icon_name), "wb") as fh:
+                    fh.write(icon_data)
+                extra["icon"] = (f"https://raw.githubusercontent.com/{SELF_REPO}/"
+                                 f"main/{cfg['path']}/icon.png")
+                extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
             merged[cid] = hosted_entry(
-                cid, "app", cfg.get("title") or spec.get("title"),
+                cid, "app", cfg.get("title") or spec.get("title") or cid,
                 spec.get("description", ""), cfg.get("author", "Matusov"),
-                version, name, size, digest, {})
-            print(f"local app {cid} {version} built with kit {kit_repo}")
+                version, name, size, digest, extra)
+            print(f"local kit app {cid} {version} built")
             continue
         with open(os.path.join(folder, "mgu-app.json")) as fh:
             manifest = json.load(fh)

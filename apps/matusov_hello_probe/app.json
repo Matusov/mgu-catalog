@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Read-only diagnostic v6: messages only, straight to showing actual texts in the app. Calls messaging.Message queryMessages read only, watches recentSMSRecipients, listens messageChangeEvent, shows sender body time if returned else exact error or shape. Page 2 catalog details. No send delete or mark read. Uninstall after testing.",
-  "version": "6.0.0",
+  "description": "Read-only diagnostic v7: messages only, straight to showing actual texts in the app. Reads queryMessages 5 member input spec from the car catalog, builds the argument, calls it read only, shows sender body time if returned else exact error. Page 2 input spec. No send delete or mark read. Uninstall after testing.",
+  "version": "7.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -47,5 +47,6 @@
       ],
       "_optional": "EWS availability check only"
     }
-  }
+  },
+  "icon": "icon.png"
 }

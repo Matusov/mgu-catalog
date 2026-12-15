@@ -53,3 +53,15 @@ watches recentSMSRecipients, listens messageChangeEvent and requeries,
 shows sender/body/time if returned else exact error/shape. Page 2 raw
 messaging.Message def, messagingtypes interfaces, EWS availability.
 No send/delete/mark read, no cluster, no radio art.
+
+v7.0.0 Dec 15, 2026: v6 photos received. Provider available, fields
+empty, queryMessages({}) FAILED Object contains 0 members when 5
+expected, {maxCount:20} and {limit:20} FAILED 1 member when 5 expected.
+So queryMessages takes a 5 member struct. v7 reads the method input
+spec at runtime from the app generated SOME/IP config, else the master
+catalog, displays it compactly on page 2, builds the argument with
+read only defaults by field name and type (count like 20, others
+0/false/empty/list), tries spec, count=0, and type=1 variants only on
+failure, shows sender/body/time or exact errors. Icon fix: catalog
+entry now carries icon (raw repo icon.png URL) and iconSha256, the package already contained the icon but
+the Store list had none to show.

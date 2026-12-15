@@ -1,5 +1,5 @@
 'use strict';
-/* Hello Probe v6: messages only, straight to showing actual texts.
+/* Hello Probe v7: messages only, straight to showing actual texts.
    v5 result Dec 15 2026: EWS getAllMessages FAILED service unavailable.
    messaging.Message inst=1 is the phone SMS path: fields
    outboxState/recentEMailRecipients/recentSMSRecipients all carry getter
@@ -21,14 +21,10 @@ const MSG_IFACE = 'de.bmw.infotainment.connectivity.messaging.Message';
 const MSG_INST = '1';
 const EWS_IFACE = 'de.bmw.infotainment.ews.messageservice.EWSMessageService';
 const EWS_INST = 'MessageService_1';
-// Best evidenced first: catalog shows no argument metadata for
-// queryMessages, so {} first. Fallbacks only if the call itself fails
-// with an argument shaped error, never on service unavailable.
-const QUERY_ATTEMPTS = [
-    { label: 'queryMessages({})', args: {} },
-    { label: 'queryMessages({maxCount:20})', args: { maxCount: 20 } },
-    { label: 'queryMessages({limit:20})', args: { limit: 20 } }
-];
+// v6 proved queryMessages takes a struct of exactly 5 members:
+// {} -> 0 members when 5 expected, {maxCount:20} -> 1 when 5 expected.
+// v7 reads the method input spec from the car catalog at runtime and
+// builds the 5 member argument from field names and types.
 
 function trunc(s, max) {
     s = String(s == null ? '' : s);
@@ -118,10 +114,120 @@ function fieldSummary(label, value) {
     }
     return label + ': ' + trunc(jsonOf(value), 96);
 }
+
+// --- queryMessages input spec, read from the car at runtime ---
+function memberList(spec) {
+    if (!spec || typeof spec !== 'object') return [];
+    const raw = spec.inputs || spec.input || spec.params || spec.parameters ||
+        spec.members || spec.fields || spec.arguments || spec.args;
+    if (Array.isArray(raw)) return raw.map(function (e, i) {
+        return (e && typeof e === 'object') ? Object.assign({ name: e.name || ('arg' + i) }, e)
+            : { name: String(e) };
+    });
+    if (raw && typeof raw === 'object') return Object.keys(raw).map(function (k) {
+        const v = raw[k];
+        return (v && typeof v === 'object') ? Object.assign({ name: k }, v) : { name: k, type: v };
+    });
+    return [];
+}
+function findMethodSpec(db, cfg) {
+    const sources = [];
+    if (cfg) sources.push(['app config', cfg]);
+    const def = db && db.interfaces && db.interfaces[MSG_IFACE];
+    if (def) sources.push(['master catalog', def]);
+    for (let i = 0; i < sources.length; i++) {
+        const d = sources[i][1];
+        const m = d.methods && (Array.isArray(d.methods)
+            ? d.methods.find(function (e) { return e && e.name === 'queryMessages'; })
+            : d.methods.queryMessages);
+        if (m && memberList(m).length) return { source: sources[i][0], spec: m, inputs: memberList(m) };
+        if (m && !sources.methodOnly) sources.methodOnly = { source: sources[i][0], spec: m, inputs: [] };
+    }
+    return sources.methodOnly || null;
+}
+function resolveType(db, ref, depth) {
+    if (!ref || depth > 4 || !db) return null;
+    const pools = [db.interfaces, db.types, db.dataTypes, db.datatypes, db.structs, db];
+    for (let i = 0; i < pools.length; i++) {
+        if (pools[i] && pools[i][ref] && typeof pools[i][ref] === 'object') return pools[i][ref];
+    }
+    const short = String(ref).split('.').pop();
+    const keys = Object.keys(db.interfaces || {});
+    for (let i = 0; i < keys.length; i++) {
+        if (keys[i].split('.').pop() === short) return db.interfaces[keys[i]];
+    }
+    return null;
+}
+function defaultValue(db, member, depth) {
+    depth = depth || 0;
+    const name = String(member.name || '');
+    const ref = member.dataRef || member.typeRef || member.ref || '';
+    const type = String(member.type || member.dataType || ref || '').toLowerCase();
+    const resolved = resolveType(db, ref || member.type, depth);
+    const nested = memberList(member).length ? memberList(member)
+        : (resolved ? memberList(resolved) : []);
+    if (/list|array|vector|set/.test(type) || member.isArray || member.array) return [];
+    if (nested.length && depth < 3 && !/string|int|bool|float|double|enum/.test(type)) {
+        const obj = {};
+        nested.forEach(function (m) { obj[m.name] = defaultValue(db, m, depth + 1); });
+        return obj;
+    }
+    if (/bool/.test(type)) return false;
+    if (/string|char|text|name|address|number$|phone/.test(type) && !/int|uint|long|short|byte/.test(type)) return '';
+    if (/float|double/.test(type)) return 0;
+    if (/enum/.test(type) || (resolved && (resolved.values || resolved.enumerators))) {
+        const vals = (resolved && (resolved.values || resolved.enumerators)) || member.values || [];
+        const first = Array.isArray(vals) ? vals[0] : Object.keys(vals)[0];
+        if (first && typeof first === 'object') return first.value != null ? first.value : 0;
+        return first != null && !isNaN(Number(first)) ? Number(first) : 0;
+    }
+    // numeric and unknown: count like fields ask for a page of texts
+    if (/count|limit|max|size|amount|quantity|num/.test(name.toLowerCase())) return 20;
+    return 0;
+}
+function buildQuery(db, cfg) {
+    const found = findMethodSpec(db, cfg);
+    if (!found || !found.inputs.length) {
+        return { found: found, args: null, specLines: [
+            'queryMessages input spec: NOT FOUND in ' + (found ? found.source : 'catalog or app config'),
+            'v6 error said exactly 5 members expected. Raw method logged.'
+        ] };
+    }
+    const args = {};
+    const specLines = ['queryMessages inputs (' + found.inputs.length + ') from ' + found.source + ':'];
+    found.inputs.forEach(function (m) {
+        args[m.name] = defaultValue(db, m, 0);
+        specLines.push('  ' + m.name + ' : ' +
+            trunc(String(m.dataRef || m.type || m.dataType || '?'), 52) +
+            ' = ' + trunc(jsonOf(args[m.name]), 34));
+    });
+    return { found: found, args: args, specLines: specLines };
+}
+function queryVariants(args) {
+    // Evidenced variants only: the spec built object, then the same with
+    // count like numbers zeroed (some services read 0 as all), then with
+    // enum like small ints bumped to 1 if the first two are rejected.
+    const out = [{ label: 'queryMessages(spec)', args: args }];
+    const zeroed = JSON.parse(JSON.stringify(args));
+    let changed = false;
+    Object.keys(zeroed).forEach(function (k) {
+        if (/count|limit|max|size/i.test(k) && zeroed[k] === 20) { zeroed[k] = 0; changed = true; }
+    });
+    if (changed) out.push({ label: 'queryMessages(spec count=0)', args: zeroed });
+    const bumped = JSON.parse(JSON.stringify(args));
+    changed = false;
+    Object.keys(bumped).forEach(function (k) {
+        if (/type|filter|mode|kind|category|folder|source/i.test(k) && bumped[k] === 0) {
+            bumped[k] = 1; changed = true;
+        }
+    });
+    if (changed) out.push({ label: 'queryMessages(spec type=1)', args: bumped });
+    return out;
+}
 function scanCatalog(log) {
     let db;
     try { db = JSON.parse(fs.readFileSync(CATALOG, 'utf8')); }
-    catch (e) { return { error: 'Cannot read catalog: ' + String(e && e.message || e), lines: [] }; }
+    catch (e) { return { error: 'Cannot read catalog: ' + String(e && e.message || e), lines: [], db: null }; }
     const ifs = db.interfaces || {};
     const lines = [];
     const msgDef = ifs[MSG_IFACE];
@@ -147,12 +253,12 @@ function scanCatalog(log) {
     });
     if (typeNames.length > 14) lines.push('… +' + (typeNames.length - 14) + ' more type interfaces in log');
     try {
-        log.info('hello probe v6 catalog msg raw ' + jsonOf(msgDef || null));
+        log.info('hello probe v7 catalog msg raw ' + jsonOf(msgDef || null));
         typeNames.forEach(function (k) {
-            log.info('hello probe v6 type ' + k + ' ' + trunc(jsonOf(ifs[k]), 1400));
+            log.info('hello probe v7 type ' + k + ' ' + trunc(jsonOf(ifs[k]), 1400));
         });
     } catch (e) {}
-    return { lines: lines };
+    return { lines: lines, db: db };
 }
 function layout(state, page) {
     const items = [];
@@ -160,7 +266,7 @@ function layout(state, page) {
     function add(text, x, y, size, color, bold) {
         items.push({ text: String(text), x: x, y: Math.min(y, H - 6), size: size, color: color, bold: !!bold });
     }
-    add('HELLO PROBE v6  page ' + page + '/2', 20, 40, 32, '#ffffff', true);
+    add('HELLO PROBE v7  page ' + page + '/2', 20, 40, 32, '#ffffff', true);
     add(page === 1 ? 'Photo this page. NEXT PAGE only if asked.' : 'Catalog details. BACK PAGE returns.',
         500, 40, 20, '#8fd3ff');
     let y = 74;
@@ -182,7 +288,7 @@ function layout(state, page) {
     } else {
         line('EWS provider available=' + state.ewsAvailable + '  (v5 getAllMessages: service unavailable)', 19, '#8fd3ff');
         if (state.catalogError) line(state.catalogError, 19, '#ff8080');
-        state.catalogLines.slice(0, 16).forEach(function (l) { line(l, 17, '#ffffff'); });
+        state.specLines.concat(state.catalogLines).slice(0, 16).forEach(function (l) { line(l, 17, '#ffffff'); });
     }
     return items;
 }
@@ -191,21 +297,22 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v6 starting');
+            log.info('hello probe v7 starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
                 queryOk: false, queryLines: ['queryMessages not run yet'],
                 fields: {}, eventLine: 'messageChangeEvent: waiting',
                 ewsAvailable: 'unknown',
-                catalogLines: catalog.lines || [], catalogError: catalog.error || null
+                catalogLines: catalog.lines || [], catalogError: catalog.error || null,
+                specLines: ['queryMessages input spec: reading'], queryArgs: null
             };
             let page = 1, dirty = true, proxy = null, querying = false;
             function logJson(tag, value) {
                 try {
                     const raw = jsonOf(value);
                     for (let i = 0; i < raw.length; i += 1400) {
-                        log.info('hello probe v6 ' + tag + ' ' + i + ' ' + raw.slice(i, i + 1400));
+                        log.info('hello probe v7 ' + tag + ' ' + i + ' ' + raw.slice(i, i + 1400));
                     }
                 } catch (e) {}
             }
@@ -219,15 +326,29 @@ if (mgu && Canvas) {
                     if (!proxy) proxy = await ctx.signals.proxy(MSG_IFACE, MSG_INST);
                     state.available = proxy && proxy.isAvailable ? !!proxy.isAvailable() : 'unknown';
                     const attemptLines = [];
-                    for (let i = 0; i < QUERY_ATTEMPTS.length; i++) {
-                        const a = QUERY_ATTEMPTS[i];
+                    let cfg = null;
+                    try { cfg = ctx.signals.loadConfig(MSG_IFACE); } catch (e) {}
+                    const built = buildQuery(catalog.db, cfg);
+                    state.specLines = built.specLines;
+                    logJson('query spec', built.found && built.found.spec);
+                    logJson('query args', built.args);
+                    if (!built.args) {
+                        state.queryOk = false;
+                        state.queryLines = built.specLines.concat(['Photo page 2 for the spec.']);
+                        state.status = 'done ' + new Date().toTimeString().slice(0, 8);
+                        querying = false; dirty = true; return;
+                    }
+                    attemptLines.push('args ' + trunc(jsonOf(built.args), 92));
+                    const attempts = queryVariants(built.args);
+                    for (let i = 0; i < attempts.length; i++) {
+                        const a = attempts[i];
                         const t0 = Date.now();
                         try {
                             const value = await ctx.signals.call(proxy, 'queryMessages', a.args, 5000);
                             const raw = jsonOf(value);
                             logJson('query ' + a.label, value);
                             if (/error|fail|not.?accepted|invalid|unavailable/i.test(raw) &&
-                                extractMessages(value).length === 0 && i < QUERY_ATTEMPTS.length - 1 &&
+                                extractMessages(value).length === 0 && i < attempts.length - 1 &&
                                 !/unavailable/i.test(raw)) {
                                 attemptLines.push(a.label + ' -> ' + trunc(raw, 84));
                                 continue;
@@ -252,9 +373,9 @@ if (mgu && Canvas) {
                         } catch (e) {
                             const msg = String(e && e.message || e);
                             attemptLines.push(a.label + ' FAILED ' + (Date.now() - t0) + 'ms: ' + trunc(msg, 76));
-                            log.info('hello probe v6 query failed ' + a.label + ' ' + msg);
+                            log.info('hello probe v7 query failed ' + a.label + ' ' + msg);
                             if (/unavailable|not available|no provider/i.test(msg)) break;
-                            if (i === QUERY_ATTEMPTS.length - 1) {
+                            if (i === attempts.length - 1) {
                                 state.queryOk = false;
                                 state.queryLines = attemptLines;
                             }
@@ -266,7 +387,7 @@ if (mgu && Canvas) {
                 } catch (e) {
                     state.queryOk = false;
                     state.queryLines = ['proxy FAILED: ' + trunc(String(e && e.message || e), 96)];
-                    log.info('hello probe v6 proxy failed ' + String(e && e.message || e));
+                    log.info('hello probe v7 proxy failed ' + String(e && e.message || e));
                 }
                 state.status = 'done ' + new Date().toTimeString().slice(0, 8);
                 querying = false;
@@ -343,5 +464,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { layout, extractMessages, shapeSummary, fieldSummary, wrap };
+    module.exports = { layout, extractMessages, shapeSummary, fieldSummary, wrap, buildQuery, queryVariants, defaultValue, memberList };
 }
