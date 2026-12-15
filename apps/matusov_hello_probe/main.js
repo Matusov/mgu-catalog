@@ -41,11 +41,14 @@ function relayLookup(host, options, cb) {
 }
 function relayGet(base, path, token) {
     return new Promise(function (resolve, reject) {
-        const u = new URL(base + path);
-        const lib = u.protocol === 'https:' ? https : http;
+        // Car JS runtime has no URL global (v8.0.0 error Dec 15 2026).
+        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(base + path);
+        if (!m) return reject(new Error('bad relay address'));
+        const isHttps = m[1] === 'https';
+        const lib = isHttps ? https : http;
         const req = lib.request({
-            method: 'GET', host: u.hostname, port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80),
-            path: u.pathname + u.search, lookup: relayLookup,
+            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
+            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: relayLookup,
             headers: token ? { Authorization: 'Bearer ' + token } : {}
         }, function (res) {
             let buf = '';
