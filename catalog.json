@@ -1401,18 +1401,20 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Read-only diagnostic v6: messages only, straight to showing actual texts in the app. Calls messaging.Message queryMessages read only, watches recentSMSRecipients, listens messageChangeEvent, shows sender body time if returned else exact error or shape. Page 2 catalog details. No send delete or mark read. Uninstall after testing.",
+      "description": "Read-only diagnostic v7: messages only, straight to showing actual texts in the app. Reads queryMessages 5 member input spec from the car catalog, builds the argument, calls it read only, shows sender body time if returned else exact error. Page 2 input spec. No send delete or mark read. Uninstall after testing.",
       "author": "Matusov",
-      "version": "6.0.0",
+      "version": "7.0.0",
       "artifact": {
-        "name": "matusov_hello_probe@6.0.0.tgz",
-        "size": 800546,
-        "sha256": "95a320b3c8b0250ae3af45584916ff4931b2ed741f36858c110b00437db24a3d",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@6.0.0.tgz"
+        "name": "matusov_hello_probe@7.0.0.tgz",
+        "size": 802493,
+        "sha256": "4c223e98417026e0b7f30ea07285c7d54cda0ce964d0d18debee251446e64fe7",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@7.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
-      ]
+      ],
+      "icon": "https://raw.githubusercontent.com/Matusov/mgu-catalog/main/apps/matusov_hello_probe/icon.png",
+      "iconSha256": "a4b924b8c269643144f39be5941aed0be9764e1f19ef559bfcb1971a53632e04"
     },
     {
       "id": "mdev_homeassistant",
