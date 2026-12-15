@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Read-only diagnostic v5: messages only, straight to the end test. Page 1 live read-only getAllMessages call plus full messaging.Message member details; page 2 EWSMessageService and both EwsMessageForwarder interfaces, full members. Two photos max. No writes, no delete/markRead/send. Uninstall after testing.",
-  "version": "5.0.0",
+  "description": "Read-only diagnostic v6: messages only, straight to showing actual texts in the app. Calls messaging.Message queryMessages read only, watches recentSMSRecipients, listens messageChangeEvent, shows sender body time if returned else exact error or shape. Page 2 catalog details. No send delete or mark read. Uninstall after testing.",
+  "version": "6.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -20,19 +20,32 @@
         ],
         [
           "BTN_OK",
-          "RETRY LIVE"
+          "RETRY QUERY"
         ]
       ]
     }
   ],
   "settings": [],
   "signals": {
+    "de.bmw.infotainment.connectivity.messaging.Message": {
+      "_instances": "1",
+      "_methods": [
+        "queryMessages"
+      ],
+      "_broadcasts": [
+        "messageChangeEvent"
+      ],
+      "_optional": "the live read only text message test",
+      "recentSMSRecipients": "rs",
+      "recentEMailRecipients": "rs",
+      "outboxState": "rs"
+    },
     "de.bmw.infotainment.ews.messageservice.EWSMessageService": {
       "_instances": "MessageService_1",
       "_methods": [
         "getAllMessages"
       ],
-      "_optional": "the live read-only message test"
+      "_optional": "EWS availability check only"
     }
   }
 }

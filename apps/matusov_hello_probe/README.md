@@ -38,3 +38,18 @@ getAllMessages: prebuilt catalog packages get no fit_to_unit on the car,
 so declaring fields with unknown getter/notifier access (recentSMSRecipients,
 ewsMessage) or the truncated query method name could refuse install.
 NEXT PAGE toggles pages, RETRY LIVE reruns the call. No writes ever.
+
+v6.0.0 Dec 15, 2026: v5 photos received. EWS getAllMessages FAILED
+service unavailable in 99ms. messaging.Message inst=1 members=9:
+outboxState [G1 N32769 S17], recentEMailRecipients [G2 N32770 S18],
+recentSMSRecipients [G3 N32771 S19], deleteMessages 7, markMessagesRead
+5, queryAbort 9, queryMessages 6 reliable, sendMessage 8,
+messageChangeEvent 32772. EWS members confirmed; forwarders NOT FOUND
+under v5 lookup names, secondary. v6 declares queryMessages,
+messageChangeEvent broadcast, and the three fields rs (getter and
+notifier ids proven in v5 photo), calls queryMessages read only
+({} first, maxCount/limit fallbacks only on argument shaped failure),
+watches recentSMSRecipients, listens messageChangeEvent and requeries,
+shows sender/body/time if returned else exact error/shape. Page 2 raw
+messaging.Message def, messagingtypes interfaces, EWS availability.
+No send/delete/mark read, no cluster, no radio art.
