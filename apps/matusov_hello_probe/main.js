@@ -73,8 +73,10 @@ function fmtWhen(epoch) {
     return d.toDateString() === now.toDateString() ? hm
         : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
 }
-let mgu = null, Canvas = null;
-try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; } catch (e) { /* local test */ }
+let mgu = null, Canvas = null, pngDecode = null;
+try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; pngDecode = require('./kit/png').decode; } catch (e) { /* local test */ }
+let bgImage = null;
+try { if (pngDecode) bgImage = pngDecode(Buffer.from(require('./bg'), 'base64')); } catch (e) { bgImage = null; }
 
 const CATALOG = '/etc/oap/someip/someip-interfaces.json';
 const MSG_IFACE = 'de.bmw.infotainment.connectivity.messaging.Message';
@@ -360,7 +362,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v8 starting');
+            log.info('hello probe v8.3 bmw glass starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
@@ -562,17 +564,28 @@ if (mgu && Canvas) {
                     });
                     return cv;
                 }
-                // iOS Messages look: dark, green icon, gray/blue bubbles.
-                cv.clear('#0b0b0f');
-                rr(28, 22, 54, 54, 14, '#34c759');
-                txt('...', 55, 62, 30, '#ffffff', true, 'center');
-                txt('Messages', 98, 62, 38, '#ffffff', true);
-                txt(state.relayStatus || '', 1172, 58, 19, '#8e8e93', false, 'right');
-                cv.fillRect(28, 92, 1144, 1, '#2c2c2e');
-                // 5 fixed 82px rows from y=100 end at 510, inside 520.
+                // BMW dark glass: baked dark wallpaper, frosted bubbles, M stripe.
+                cv.clear('#05070d');
+                if (bgImage && cv.drawImage) {
+                    try { cv.drawImage(bgImage.data, bgImage.w, bgImage.h, 0, 0, 1200, 520); } catch (e) {}
+                } else if (cv.gradientRect) {
+                    cv.gradientRect(0, 0, 1200, 520, [[0, '#0a1224'], [0.55, '#05070d'], [1, '#0d1b33']]);
+                }
+                cv.fillRect(0, 0, 1200, 520, '#00000066');
+                // floating glass header pill with M stripe
+                rr(28, 16, 1144, 68, 34, '#ffffff1f');
+                if (cv.strokeRoundRect) { try { cv.strokeRoundRect(28, 16, 1144, 68, 34, 1, '#ffffff55'); } catch (e) {} }
+                cv.fillRect(44, 28, 7, 44, '#51a7d5');
+                cv.fillRect(53, 28, 7, 44, '#1c2f6e');
+                cv.fillRect(62, 28, 7, 44, '#e22739');
+                rr(82, 28, 44, 44, 13, '#34c759');
+                txt('...', 104, 60, 26, '#ffffff', true, 'center');
+                txt('Messages', 140, 62, 36, '#ffffff', true);
+                disc(1006, 50, 7, '#30d158');
+                txt(state.relayStatus || 'Live', 1024, 58, 18, '#c7d2e8', false);
                 let y = 100;
                 if (state.relayError) {
-                    rr(90, y + 30, 1020, 118, 24, '#2c2c2e');
+                    rr(90, y + 30, 1020, 118, 24, '#ffffff22');
                     wrap(state.relayError, 82, 3).forEach(function (l, i) {
                         txt(l, 126, y + 76 + i * 28, 21, '#ffd60a');
                     });
@@ -580,28 +593,32 @@ if (mgu && Canvas) {
                 }
                 const msgs = (state.relayMessages || []).slice(0, 5).reverse();
                 if (!msgs.length) {
-                    txt('Loading your messages...', 600, 290, 26, '#8e8e93', false, 'center');
+                    txt('Loading your messages...', 600, 290, 26, '#c7d2e8', false, 'center');
                     return cv;
                 }
                 const palette = ['#0a84ff', '#bf5af2', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff'];
                 msgs.forEach(function (m) {
-                    const lines = wrap(m.what || '', 66, 2);
-                    const bh = 12 + lines.length * 23;
+                    const lines = wrap(m.what || '', 62, 2);
+                    const bh = 14 + lines.length * 23;
                     const who = trunc(m.who || 'Unknown', 30);
                     let hash = 0;
                     for (let i = 0; i < who.length; i++) hash += who.charCodeAt(i);
                     if (m.from_me) {
                         txt('You   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
-                            1140, y + 16, 17, '#aeaeb2', true, 'right');
-                        rr(430, y + 22, 742, bh, 18, '#0a84ff');
-                        lines.forEach(function (l, i) { txt(l, 462, y + 46 + i * 23, 21, '#ffffff'); });
+                            1076, y + 16, 17, '#c7d2e8', true, 'right');
+                        rr(430, y + 22, 646, bh, 20, '#0a5cffdd');
+                        if (cv.strokeRoundRect) { try { cv.strokeRoundRect(430, y + 22, 646, bh, 20, 1, '#ffffff66'); } catch (e) {} }
+                        lines.forEach(function (l, i) { txt(l, 462, y + 47 + i * 23, 21, '#ffffff'); });
+                        disc(1128, y + 44, 24, '#0a84ff');
+                        txt('A', 1128, y + 52, 22, '#ffffff', true, 'center');
                     } else {
-                        disc(58, y + 40, 22, palette[hash % palette.length]);
-                        txt(who.slice(0, 1).toUpperCase(), 58, y + 48, 21, '#ffffff', true, 'center');
+                        disc(58, y + 44, 24, palette[hash % palette.length]);
+                        txt(who.slice(0, 1).toUpperCase(), 58, y + 52, 22, '#ffffff', true, 'center');
                         txt(who + '   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
-                            100, y + 16, 17, '#aeaeb2', true);
-                        rr(100, y + 22, 760, bh, 18, '#26262b');
-                        lines.forEach(function (l, i) { txt(l, 132, y + 46 + i * 23, 21, '#ffffff'); });
+                            100, y + 16, 17, '#c7d2e8', true);
+                        rr(100, y + 22, 720, bh, 20, '#ffffff26');
+                        if (cv.strokeRoundRect) { try { cv.strokeRoundRect(100, y + 22, 720, bh, 20, 1, '#ffffff44'); } catch (e) {} }
+                        lines.forEach(function (l, i) { txt(l, 132, y + 47 + i * 23, 21, '#ffffff'); });
                     }
                     y += 82;
                 });
