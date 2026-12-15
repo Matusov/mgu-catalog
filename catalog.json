@@ -901,24 +901,6 @@
       }
     },
     {
-      "id": "daniel_hello",
-      "kind": "app",
-      "title": "daniel_hello",
-      "description": "A starter app: one page with a status line, a counter button and a reset button",
-      "author": "DanielZagaynov",
-      "version": "0.1.0",
-      "artifact": {
-        "name": "daniel_hello@0.1.0.tgz",
-        "size": 15674,
-        "sha256": "867cc0d0b9fa915e1fa30bc5e25b5a010f028c2ce5454c0f282b2d90ce55cd06",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/daniel_hello@0.1.0.tgz"
-      },
-      "mguHmi": [
-        "ID7"
-      ],
-      "build": "unit"
-    },
-    {
       "id": "daniel_lanehop",
       "kind": "app",
       "title": "Lane Hop",
@@ -1401,14 +1383,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Read-only diagnostic v7: messages only, straight to showing actual texts in the app. Reads queryMessages 5 member input spec from the car catalog, builds the argument, calls it read only, shows sender body time if returned else exact error. Page 2 input spec. No send delete or mark read. Uninstall after testing.",
+      "description": "Last 5 messages from the Mac mini relay: who, what, when, iMessage and SMS. Page 2 keeps the native iDrive queryMessages test. Read only.",
       "author": "Matusov",
-      "version": "7.0.0",
+      "version": "8.0.0",
       "artifact": {
-        "name": "matusov_hello_probe@7.0.0.tgz",
-        "size": 802493,
-        "sha256": "4c223e98417026e0b7f30ea07285c7d54cda0ce964d0d18debee251446e64fe7",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@7.0.0.tgz"
+        "name": "matusov_hello_probe@8.0.0.tgz",
+        "size": 804313,
+        "sha256": "2e3ba52e3c4273201a9e1e1a26b72008713e3bd7ccd3bd991b6182138fb57880",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.0.0.tgz"
       },
       "mguHmi": [
         "ID7"
