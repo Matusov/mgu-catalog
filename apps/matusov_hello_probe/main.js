@@ -1,5 +1,6 @@
 'use strict';
-/* Hello Probe v7: messages only, straight to showing actual texts.
+/* Hello Probe v8: page 1 last 5 messages from Mac mini relay (who/what/when),
+   page 2 native queryMessages test kept from v7.
    v5 result Dec 15 2026: EWS getAllMessages FAILED service unavailable.
    messaging.Message inst=1 is the phone SMS path: fields
    outboxState/recentEMailRecipients/recentSMSRecipients all carry getter
@@ -13,6 +14,62 @@
    interfaces + EWS availability, so one photo set decides next step.
    Never send/delete/mark read. No cluster, no radio art. */
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const dns = require('dns');
+const net = require('net');
+// Relay: LAN first (pairing + fetch at home), Funnel HTTPS anywhere.
+// Token is paired over home LAN once and stored in app settings;
+// it is never in this repo or package.
+const RELAY_LAN = 'http://192.168.1.177:8791';
+const RELAY_FUNNEL = 'https://alexs-mac-mini.tail079e4.ts.net/bmwmsg';
+function relayLookup(host, options, cb) {
+    if (typeof options === 'function') { cb = options; options = {}; }
+    if (net.isIP(host)) return cb(null, host, net.isIP(host));
+    let servers = [];
+    try {
+        const lease = JSON.parse(fs.readFileSync('/run/mgu-uplink/lease.json', 'utf8'));
+        servers = (lease.dns || []).filter(function (x) { return net.isIPv4(x); });
+    } catch (e) {}
+    if (!servers.length) return dns.lookup(host, { family: 4 }, cb);
+    const r = new dns.Resolver();
+    r.setServers(servers);
+    r.resolve4(host, function (err, addrs) {
+        if (err || !addrs || !addrs.length) return cb(err || new Error('no address for ' + host));
+        cb(null, addrs[0], 4);
+    });
+}
+function relayGet(base, path, token) {
+    return new Promise(function (resolve, reject) {
+        const u = new URL(base + path);
+        const lib = u.protocol === 'https:' ? https : http;
+        const req = lib.request({
+            method: 'GET', host: u.hostname, port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80),
+            path: u.pathname + u.search, lookup: relayLookup,
+            headers: token ? { Authorization: 'Bearer ' + token } : {}
+        }, function (res) {
+            let buf = '';
+            res.setEncoding('utf8');
+            res.on('data', function (d) { buf += d; if (buf.length > 65536) req.abort(); });
+            res.on('end', function () {
+                let v = null;
+                try { v = JSON.parse(buf); } catch (e) {}
+                if (res.statusCode >= 200 && res.statusCode < 300 && v) resolve(v);
+                else reject(new Error('HTTP ' + res.statusCode + ' ' + trunc(buf, 60)));
+            });
+        });
+        req.setTimeout(6000, function () { req.abort(); reject(new Error('timeout 6s')); });
+        req.on('error', reject);
+        req.end();
+    });
+}
+function fmtWhen(epoch) {
+    const d = new Date(epoch * 1000);
+    const now = new Date();
+    const hm = d.toTimeString().slice(0, 5);
+    return d.toDateString() === now.toDateString() ? hm
+        : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+}
 let mgu = null, Canvas = null;
 try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; } catch (e) { /* local test */ }
 
@@ -253,9 +310,9 @@ function scanCatalog(log) {
     });
     if (typeNames.length > 14) lines.push('… +' + (typeNames.length - 14) + ' more type interfaces in log');
     try {
-        log.info('hello probe v7 catalog msg raw ' + jsonOf(msgDef || null));
+        log.info('hello probe v8 catalog msg raw ' + jsonOf(msgDef || null));
         typeNames.forEach(function (k) {
-            log.info('hello probe v7 type ' + k + ' ' + trunc(jsonOf(ifs[k]), 1400));
+            log.info('hello probe v8 type ' + k + ' ' + trunc(jsonOf(ifs[k]), 1400));
         });
     } catch (e) {}
     return { lines: lines, db: db };
@@ -266,8 +323,8 @@ function layout(state, page) {
     function add(text, x, y, size, color, bold) {
         items.push({ text: String(text), x: x, y: Math.min(y, H - 6), size: size, color: color, bold: !!bold });
     }
-    add('HELLO PROBE v7  page ' + page + '/2', 20, 40, 32, '#ffffff', true);
-    add(page === 1 ? 'Photo this page. NEXT PAGE only if asked.' : 'Catalog details. BACK PAGE returns.',
+    add('MESSAGES v8  page ' + page + '/2', 20, 40, 32, '#ffffff', true);
+    add(page === 1 ? 'Last 5 from Mac mini. REFRESH updates.' : 'Native iDrive test. BACK returns.',
         500, 40, 20, '#8fd3ff');
     let y = 74;
     function line(text, size, color, bold) {
@@ -275,17 +332,20 @@ function layout(state, page) {
         add(trunc(text, Math.floor(1160 / (size * 0.54))), 20, y, size, color || '#ffffff', bold);
     }
     if (page === 1) {
-        line('TEXTS IN APP TEST  messaging.Message queryMessages  read only', 22, '#2ea6ff', true);
-        line('provider available=' + state.available + '  ' + state.status, 19, '#8fd3ff');
-        state.queryLines.slice(0, 11).forEach(function (l) {
-            line(l, 20, state.queryOk ? '#9fe8a9' : '#ffd27f');
+        line('LAST 5 MESSAGES  ' + state.relayStatus, 22, '#2ea6ff', true);
+        if (state.relayError) wrap(state.relayError, 104, 3).forEach(function (l) { line(l, 20, '#ffd27f'); });
+        (state.relayMessages || []).slice(0, 5).forEach(function (m) {
+            line(fmtWhen(m.when) + '  ' + trunc(m.who, 34) + '  [' + (m.service || '') + ']', 20, '#8fd3ff', true);
+            wrap(m.what, 76, 2).forEach(function (l) { line('   ' + l, 21, '#ffffff'); });
         });
-        y += 4;
-        line(fieldSummary('recentSMSRecipients', state.fields.recentSMSRecipients), 19, '#ffffff');
-        line(fieldSummary('recentEMailRecipients', state.fields.recentEMailRecipients), 19, '#cccccc');
-        line(fieldSummary('outboxState', state.fields.outboxState), 19, '#cccccc');
-        line(state.eventLine, 19, '#8fd3ff');
+        if (!state.relayMessages || !state.relayMessages.length) {
+            if (!state.relayError) line('Loading…', 21, '#ffffff');
+        }
     } else {
+        line('NATIVE queryMessages  provider available=' + state.available + '  ' + state.status, 20, '#2ea6ff', true);
+        state.queryLines.slice(0, 8).forEach(function (l) {
+            line(l, 19, state.queryOk ? '#9fe8a9' : '#ffd27f');
+        });
         line('EWS provider available=' + state.ewsAvailable + '  (v5 getAllMessages: service unavailable)', 19, '#8fd3ff');
         if (state.catalogError) line(state.catalogError, 19, '#ff8080');
         state.specLines.concat(state.catalogLines).slice(0, 16).forEach(function (l) { line(l, 17, '#ffffff'); });
@@ -297,7 +357,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v7 starting');
+            log.info('hello probe v8 starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
@@ -305,14 +365,15 @@ if (mgu && Canvas) {
                 fields: {}, eventLine: 'messageChangeEvent: waiting',
                 ewsAvailable: 'unknown',
                 catalogLines: catalog.lines || [], catalogError: catalog.error || null,
-                specLines: ['queryMessages input spec: reading'], queryArgs: null
+                specLines: ['queryMessages input spec: reading'], queryArgs: null,
+                relayMessages: [], relayStatus: 'starting', relayError: null
             };
             let page = 1, dirty = true, proxy = null, querying = false;
             function logJson(tag, value) {
                 try {
                     const raw = jsonOf(value);
                     for (let i = 0; i < raw.length; i += 1400) {
-                        log.info('hello probe v7 ' + tag + ' ' + i + ' ' + raw.slice(i, i + 1400));
+                        log.info('hello probe v8 ' + tag + ' ' + i + ' ' + raw.slice(i, i + 1400));
                     }
                 } catch (e) {}
             }
@@ -373,7 +434,7 @@ if (mgu && Canvas) {
                         } catch (e) {
                             const msg = String(e && e.message || e);
                             attemptLines.push(a.label + ' FAILED ' + (Date.now() - t0) + 'ms: ' + trunc(msg, 76));
-                            log.info('hello probe v7 query failed ' + a.label + ' ' + msg);
+                            log.info('hello probe v8 query failed ' + a.label + ' ' + msg);
                             if (/unavailable|not available|no provider/i.test(msg)) break;
                             if (i === attempts.length - 1) {
                                 state.queryOk = false;
@@ -387,7 +448,7 @@ if (mgu && Canvas) {
                 } catch (e) {
                     state.queryOk = false;
                     state.queryLines = ['proxy FAILED: ' + trunc(String(e && e.message || e), 96)];
-                    log.info('hello probe v7 proxy failed ' + String(e && e.message || e));
+                    log.info('hello probe v8 proxy failed ' + String(e && e.message || e));
                 }
                 state.status = 'done ' + new Date().toTimeString().slice(0, 8);
                 querying = false;
@@ -443,6 +504,38 @@ if (mgu && Canvas) {
             } catch (e) {
                 state.ewsAvailable = 'proxy failed';
             }
+            let relayBusy = false;
+            async function fetchRelay() {
+                if (relayBusy) return;
+                relayBusy = true;
+                try {
+                    let token = null;
+                    try { token = ctx.settings.get('relayToken'); } catch (e) {}
+                    if (!token) {
+                        const pair = await relayGet(RELAY_LAN, '/pair', null);
+                        token = pair.token;
+                        try { ctx.settings.set('relayToken', token); } catch (e) {}
+                    }
+                    let data = null, via = 'home LAN', lastErr = null;
+                    try { data = await relayGet(RELAY_LAN, '/messages', token); }
+                    catch (e) {
+                        lastErr = e;
+                        try { data = await relayGet(RELAY_FUNNEL, '/messages', token); via = 'internet'; }
+                        catch (e2) { lastErr = e2; }
+                    }
+                    if (!data) throw lastErr || new Error('relay unreachable');
+                    state.relayMessages = data.messages || [];
+                    state.relayError = null;
+                    state.relayStatus = 'via ' + via + '  ' + new Date().toTimeString().slice(0, 8);
+                } catch (e) {
+                    state.relayError = 'Relay error: ' + String(e && e.message || e) +
+                        '  (first open must be on home Wi-Fi to pair; car needs Store uplink online)';
+                    state.relayStatus = 'error ' + new Date().toTimeString().slice(0, 8);
+                    log.info('hello probe v8 relay failed ' + String(e && e.message || e));
+                }
+                relayBusy = false;
+                dirty = true;
+            }
             function draw() {
                 const cv = new Canvas(1200, 520);
                 cv.clear('#000000');
@@ -458,8 +551,10 @@ if (mgu && Canvas) {
                 await ctx.ui.image('MAIN_GFX', draw());
             });
             ctx.ui.onClick('BTN_NEXT', () => { page = page === 1 ? 2 : 1; dirty = true; });
-            ctx.ui.onClick('BTN_OK', () => { runQuery(); });
-            setTimeout(runQuery, 900);
+            ctx.ui.onClick('BTN_OK', () => { if (page === 1) fetchRelay(); else runQuery(); });
+            setTimeout(fetchRelay, 600);
+            setInterval(fetchRelay, 5000);
+            setTimeout(runQuery, 2500);
         }
     });
 }

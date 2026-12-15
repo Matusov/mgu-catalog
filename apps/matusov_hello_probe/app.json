@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Read-only diagnostic v7: messages only, straight to showing actual texts in the app. Reads queryMessages 5 member input spec from the car catalog, builds the argument, calls it read only, shows sender body time if returned else exact error. Page 2 input spec. No send delete or mark read. Uninstall after testing.",
-  "version": "7.0.0",
+  "description": "Last 5 messages from the Mac mini relay: who, what, when, iMessage and SMS. Page 2 keeps the native iDrive queryMessages test. Read only.",
+  "version": "8.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -16,11 +16,11 @@
       "buttons": [
         [
           "BTN_NEXT",
-          "NEXT PAGE"
+          "NATIVE TEST"
         ],
         [
           "BTN_OK",
-          "RETRY QUERY"
+          "REFRESH"
         ]
       ]
     }
