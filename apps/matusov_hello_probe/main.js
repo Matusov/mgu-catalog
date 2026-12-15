@@ -569,7 +569,8 @@ if (mgu && Canvas) {
                 txt('Messages', 98, 62, 38, '#ffffff', true);
                 txt(state.relayStatus || '', 1172, 58, 19, '#8e8e93', false, 'right');
                 cv.fillRect(28, 92, 1144, 1, '#2c2c2e');
-                let y = 108;
+                // 5 fixed 82px rows from y=100 end at 510, inside 520.
+                let y = 100;
                 if (state.relayError) {
                     rr(90, y + 30, 1020, 118, 24, '#2c2c2e');
                     wrap(state.relayError, 82, 3).forEach(function (l, i) {
@@ -584,24 +585,25 @@ if (mgu && Canvas) {
                 }
                 const palette = ['#0a84ff', '#bf5af2', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff'];
                 msgs.forEach(function (m) {
-                    const lines = wrap(m.what || '', 62, 2);
-                    const bh = 34 + lines.length * 27;
+                    const lines = wrap(m.what || '', 66, 2);
+                    const bh = 12 + lines.length * 23;
                     const who = trunc(m.who || 'Unknown', 30);
                     let hash = 0;
                     for (let i = 0; i < who.length; i++) hash += who.charCodeAt(i);
                     if (m.from_me) {
-                        rr(430, y, 742, bh, 22, '#0a84ff');
-                        lines.forEach(function (l, i) { txt(l, 462, y + 34 + i * 27, 23, '#ffffff'); });
-                        txt(fmtWhen(m.when), 1140, y + bh + 20, 17, '#8e8e93', false, 'right');
+                        txt('You   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
+                            1140, y + 16, 17, '#aeaeb2', true, 'right');
+                        rr(430, y + 22, 742, bh, 18, '#0a84ff');
+                        lines.forEach(function (l, i) { txt(l, 462, y + 46 + i * 23, 21, '#ffffff'); });
                     } else {
-                        disc(58, y + 28, 26, palette[hash % palette.length]);
-                        txt(who.slice(0, 1).toUpperCase(), 58, y + 38, 24, '#ffffff', true, 'center');
+                        disc(58, y + 40, 22, palette[hash % palette.length]);
+                        txt(who.slice(0, 1).toUpperCase(), 58, y + 48, 21, '#ffffff', true, 'center');
                         txt(who + '   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
-                            100, y + 18, 19, '#aeaeb2', true);
-                        rr(100, y + 26, 760, bh - 12, 22, '#26262b');
-                        lines.forEach(function (l, i) { txt(l, 132, y + 58 + i * 27, 23, '#ffffff'); });
+                            100, y + 16, 17, '#aeaeb2', true);
+                        rr(100, y + 22, 760, bh, 18, '#26262b');
+                        lines.forEach(function (l, i) { txt(l, 132, y + 46 + i * 23, 21, '#ffffff'); });
                     }
-                    y += bh + 26;
+                    y += 82;
                 });
                 return cv;
             }
