@@ -362,7 +362,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v8.4 cabin list widgets starting');
+            log.info('hello probe v8.5 fullscreen internet tap starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
@@ -522,11 +522,11 @@ if (mgu && Canvas) {
                         token = pair.token;
                         try { ctx.settings.set('relayToken', token); } catch (e) {}
                     }
-                    let data = null, via = 'home LAN', lastErr = null;
-                    try { data = await relayGet(RELAY_LAN, '/messages', token); }
+                    let data = null, via = 'internet', lastErr = null;
+                    try { data = await relayGet(RELAY_FUNNEL, '/messages', token); }
                     catch (e) {
                         lastErr = e;
-                        try { data = await relayGet(RELAY_FUNNEL, '/messages', token); via = 'internet'; }
+                        try { data = await relayGet(RELAY_LAN, '/messages', token); via = 'home LAN'; }
                         catch (e2) { lastErr = e2; }
                     }
                     if (!data) throw lastErr || new Error('relay unreachable');
@@ -552,7 +552,7 @@ if (mgu && Canvas) {
                     state.relayStatus = 'via ' + via + '  ' + new Date().toTimeString().slice(0, 8);
                 } catch (e) {
                     state.relayError = 'Relay error: ' + String(e && e.message || e) +
-                        '  (first open must be on home Wi-Fi to pair; car needs Store uplink online)';
+                        '  (Store Wi-Fi/uplink must be Online; first open on home Wi-Fi pairs)';
                     state.relayOk = false;
                     state.relayStatus = 'error ' + new Date().toTimeString().slice(0, 8);
                     log.info('hello probe v8 relay failed ' + String(e && e.message || e));
@@ -560,8 +560,19 @@ if (mgu && Canvas) {
                 relayBusy = false;
                 dirty = true;
             }
+            let FS = null;
+            try { FS = require('./kit/fullscreen'); FS.setup(ctx); } catch (e) {}
             function draw() {
-                const cv = new Canvas(1200, 520);
+                const cv = ctx.canvas ? ctx.canvas(1600, 520) : new Canvas(1600, 520);
+                const SX = 1600 / 1200;
+                const _text = cv.text.bind(cv), _fill = cv.fillRect.bind(cv);
+                cv.text = function (s2, x, y, size, color, o) { _text(s2, x * SX, y, Math.round(size * 1.15), color, o); };
+                cv.fillRect = function (x, y, w, h, c) { _fill(x * SX, y, w * SX, h, c); };
+                if (cv.roundRect) { const _rr = cv.roundRect.bind(cv); cv.roundRect = function (x, y, w, h, r, c) { _rr(x * SX, y, w * SX, h, r, c); }; }
+                if (cv.strokeRoundRect) { const _sr = cv.strokeRoundRect.bind(cv); cv.strokeRoundRect = function (x, y, w, h, r, lw, c) { _sr(x * SX, y, w * SX, h, r, lw, c); }; }
+                if (cv.circle) { const _ci = cv.circle.bind(cv); cv.circle = function (x, y, r, c) { _ci(x * SX, y, r, c); }; }
+                if (cv.gradientRect) { const _gr = cv.gradientRect.bind(cv); cv.gradientRect = function (x, y, w, h, g) { _gr(x * SX, y, w * SX, h, g); }; }
+                if (cv.drawImage) { const _di = cv.drawImage.bind(cv); cv.drawImage = function (d, w, h, x, y, dw, dh) { _di(d, w, h, x * SX, y, dw * SX, dh); }; }
                 function txt(s2, x, y, size, color, bold, align) {
                     cv.text(String(s2), x, y, size, color,
                         { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
@@ -622,6 +633,9 @@ if (mgu && Canvas) {
                     txt(trunc(c.preview || '', 46), 106, y + 58, 18, '#d5dcef', false);
                     txt(fmtWhen(c.when), 660, y + 30, 16, '#c7d2e8', false, 'right');
                     txt('>', 682, y + 46, 26, '#c7d2e8', false, 'center');
+                    if (FS) FS.button(cv, 'row' + i, 20 * SX, y, 680 * SX, 72, function () {
+                        selected = i; openThread = true; dirty = true; fetchRelay();
+                    }, { r: 20, slop: 4 });
                     y += 82;
                 });
                 // right: widgets by default, thread when open
@@ -646,6 +660,9 @@ if (mgu && Canvas) {
                     rr(724, 88, 456, 418, 24, '#ffffff14'); stroke(724, 88, 456, 418, 24, '#ffffff44');
                     rr(744, 104, 150, 40, 20, '#ffffff26'); stroke(744, 104, 150, 40, 20, '#ffffff55');
                     txt('< Widgets', 819, 131, 19, '#64d2ff', true, 'center');
+                    if (FS) FS.button(cv, 'widgets', 744 * SX, 104, 150 * SX, 40, function () {
+                        openThread = false; dirty = true;
+                    }, { r: 20, slop: 8 });
                     const who = trunc(c.who || 'Unknown', 18);
                     disc(928, 124, 24, colorFor(who));
                     txt(who.slice(0, 1).toUpperCase(), 928, 132, 22, '#ffffff', true, 'center');
@@ -666,7 +683,7 @@ if (mgu && Canvas) {
                         my += bh + 12;
                     });
                 }
-                txt(openThread ? 'NEXT person   OPEN/BACK widgets' : 'NEXT person   OPEN conversation',
+                txt(openThread ? 'Tap Widgets to go back' : 'Tap a person to open',
                     20, 512, 15, '#aebbd6', false);
                 return cv;
             }

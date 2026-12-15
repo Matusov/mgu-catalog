@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Messages from the Mac mini relay in BMW dark glass over a cabin wallpaper: conversation list with widgets (clock, real Evesham weather, relay status), OPEN shows the thread, OPEN/BACK returns to widgets. Read only.",
-  "version": "8.4.0",
+  "description": "Messages from the Mac mini relay in BMW dark glass over a cabin wallpaper, full screen with tap: conversation list with widgets (clock, real Evesham weather, relay status), tap a person for the thread, Widgets button returns. Read only. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
+  "version": "8.5.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -22,7 +22,8 @@
           "BTN_OK",
           "OPEN / BACK"
         ]
-      ]
+      ],
+      "fullscreen": true
     }
   ],
   "settings": [],
@@ -48,5 +49,6 @@
       "_optional": "EWS availability check only"
     }
   },
-  "icon": "icon.png"
+  "icon": "icon.png",
+  "internet": true
 }
