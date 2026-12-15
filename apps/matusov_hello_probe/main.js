@@ -541,10 +541,67 @@ if (mgu && Canvas) {
             }
             function draw() {
                 const cv = new Canvas(1200, 520);
-                cv.clear('#000000');
-                cv.fillRect(0, 0, 1200, 8, '#2ea6ff');
-                layout(state, page).forEach(function (it) {
-                    cv.text(it.text, it.x, it.y, it.size, it.color, { font: it.bold ? 'bold' : 'label', literal: true });
+                function txt(s, x, y, size, color, bold, align) {
+                    cv.text(String(s), x, y, size, color,
+                        { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
+                }
+                function rr(x, y, w, h, r, color) {
+                    if (cv.roundRect) { try { cv.roundRect(x, y, w, h, r, color); return; } catch (e) {} }
+                    cv.fillRect(x + r, y, w - 2 * r, h, color);
+                    cv.fillRect(x, y + r, w, h - 2 * r, color);
+                }
+                function disc(cx, cy, r, color) {
+                    if (cv.circle) { try { cv.circle(cx, cy, r, color); return; } catch (e) {} }
+                    rr(cx - r, cy - r, 2 * r, 2 * r, r, color);
+                }
+                if (page !== 1) {
+                    cv.clear('#000000');
+                    cv.fillRect(0, 0, 1200, 8, '#2ea6ff');
+                    layout(state, page).forEach(function (it) {
+                        txt(it.text, it.x, it.y, it.size, it.color, it.bold);
+                    });
+                    return cv;
+                }
+                // iOS Messages look: dark, green icon, gray/blue bubbles.
+                cv.clear('#0b0b0f');
+                rr(28, 22, 54, 54, 14, '#34c759');
+                txt('...', 55, 62, 30, '#ffffff', true, 'center');
+                txt('Messages', 98, 62, 38, '#ffffff', true);
+                txt(state.relayStatus || '', 1172, 58, 19, '#8e8e93', false, 'right');
+                cv.fillRect(28, 92, 1144, 1, '#2c2c2e');
+                let y = 108;
+                if (state.relayError) {
+                    rr(90, y + 30, 1020, 118, 24, '#2c2c2e');
+                    wrap(state.relayError, 82, 3).forEach(function (l, i) {
+                        txt(l, 126, y + 76 + i * 28, 21, '#ffd60a');
+                    });
+                    return cv;
+                }
+                const msgs = (state.relayMessages || []).slice(0, 5).reverse();
+                if (!msgs.length) {
+                    txt('Loading your messages...', 600, 290, 26, '#8e8e93', false, 'center');
+                    return cv;
+                }
+                const palette = ['#0a84ff', '#bf5af2', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff'];
+                msgs.forEach(function (m) {
+                    const lines = wrap(m.what || '', 62, 2);
+                    const bh = 34 + lines.length * 27;
+                    const who = trunc(m.who || 'Unknown', 30);
+                    let hash = 0;
+                    for (let i = 0; i < who.length; i++) hash += who.charCodeAt(i);
+                    if (m.from_me) {
+                        rr(430, y, 742, bh, 22, '#0a84ff');
+                        lines.forEach(function (l, i) { txt(l, 462, y + 34 + i * 27, 23, '#ffffff'); });
+                        txt(fmtWhen(m.when), 1140, y + bh + 20, 17, '#8e8e93', false, 'right');
+                    } else {
+                        disc(58, y + 28, 26, palette[hash % palette.length]);
+                        txt(who.slice(0, 1).toUpperCase(), 58, y + 38, 24, '#ffffff', true, 'center');
+                        txt(who + '   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
+                            100, y + 18, 19, '#aeaeb2', true);
+                        rr(100, y + 26, 760, bh - 12, 22, '#26262b');
+                        lines.forEach(function (l, i) { txt(l, 132, y + 58 + i * 27, 23, '#ffffff'); });
+                    }
+                    y += bh + 26;
                 });
                 return cv;
             }
