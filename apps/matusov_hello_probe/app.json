@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Last 5 messages from the Mac mini relay in BMW dark glass: baked dark BMW wallpaper, frosted bubbles, M stripe. Page 2 keeps native queryMessages test. Read only.",
-  "version": "8.3.0",
+  "description": "Messages from the Mac mini relay in BMW dark glass over a cabin wallpaper: conversation list with widgets (clock, real Evesham weather, relay status), OPEN shows the thread, OPEN/BACK returns to widgets. Read only.",
+  "version": "8.4.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -16,11 +16,11 @@
       "buttons": [
         [
           "BTN_NEXT",
-          "NATIVE TEST"
+          "NEXT"
         ],
         [
           "BTN_OK",
-          "REFRESH"
+          "OPEN / BACK"
         ]
       ]
     }

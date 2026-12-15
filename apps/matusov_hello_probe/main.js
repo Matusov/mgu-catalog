@@ -362,7 +362,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v8.3 bmw glass starting');
+            log.info('hello probe v8.4 cabin list widgets starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
@@ -371,9 +371,10 @@ if (mgu && Canvas) {
                 ewsAvailable: 'unknown',
                 catalogLines: catalog.lines || [], catalogError: catalog.error || null,
                 specLines: ['queryMessages input spec: reading'], queryArgs: null,
-                relayMessages: [], relayStatus: 'starting', relayError: null
+                relayMessages: [], conversations: [], weather: null, relayStatus: 'starting', relayError: null, relayOk: false
             };
             let page = 1, dirty = true, proxy = null, querying = false;
+            let selected = 0, openThread = false;
             function logJson(tag, value) {
                 try {
                     const raw = jsonOf(value);
@@ -530,11 +531,29 @@ if (mgu && Canvas) {
                     }
                     if (!data) throw lastErr || new Error('relay unreachable');
                     state.relayMessages = data.messages || [];
+                    state.conversations = data.conversations || [];
+                    if (!state.conversations.length && state.relayMessages.length) {
+                        // Older relay without conversations: group last messages by person.
+                        const byWho = {};
+                        state.relayMessages.slice().reverse().forEach(function (m) {
+                            const who = m.from_me ? 'Me' : (m.who || 'Unknown');
+                            if (!byWho[who]) byWho[who] = { who: who, service: m.service || '', messages: [] };
+                            byWho[who].messages.push(m);
+                        });
+                        state.conversations = Object.keys(byWho).map(function (k) {
+                            const c = byWho[k], last = c.messages[c.messages.length - 1];
+                            c.preview = last.what; c.when = last.when; return c;
+                        }).sort(function (a, b) { return b.when - a.when; });
+                    }
+                    state.weather = data.weather || null;
+                    state.relayOk = true;
+                    if (selected >= state.conversations.length) selected = 0;
                     state.relayError = null;
                     state.relayStatus = 'via ' + via + '  ' + new Date().toTimeString().slice(0, 8);
                 } catch (e) {
                     state.relayError = 'Relay error: ' + String(e && e.message || e) +
                         '  (first open must be on home Wi-Fi to pair; car needs Store uplink online)';
+                    state.relayOk = false;
                     state.relayStatus = 'error ' + new Date().toTimeString().slice(0, 8);
                     log.info('hello probe v8 relay failed ' + String(e && e.message || e));
                 }
@@ -543,8 +562,8 @@ if (mgu && Canvas) {
             }
             function draw() {
                 const cv = new Canvas(1200, 520);
-                function txt(s, x, y, size, color, bold, align) {
-                    cv.text(String(s), x, y, size, color,
+                function txt(s2, x, y, size, color, bold, align) {
+                    cv.text(String(s2), x, y, size, color,
                         { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
                 }
                 function rr(x, y, w, h, r, color) {
@@ -552,76 +571,103 @@ if (mgu && Canvas) {
                     cv.fillRect(x + r, y, w - 2 * r, h, color);
                     cv.fillRect(x, y + r, w, h - 2 * r, color);
                 }
+                function stroke(x, y, w, h, r, color) {
+                    if (cv.strokeRoundRect) { try { cv.strokeRoundRect(x, y, w, h, r, 1, color); } catch (e) {} }
+                }
                 function disc(cx, cy, r, color) {
                     if (cv.circle) { try { cv.circle(cx, cy, r, color); return; } catch (e) {} }
                     rr(cx - r, cy - r, 2 * r, 2 * r, r, color);
                 }
-                if (page !== 1) {
-                    cv.clear('#000000');
-                    cv.fillRect(0, 0, 1200, 8, '#2ea6ff');
-                    layout(state, page).forEach(function (it) {
-                        txt(it.text, it.x, it.y, it.size, it.color, it.bold);
-                    });
-                    return cv;
-                }
-                // BMW dark glass: baked dark wallpaper, frosted bubbles, M stripe.
                 cv.clear('#05070d');
                 if (bgImage && cv.drawImage) {
                     try { cv.drawImage(bgImage.data, bgImage.w, bgImage.h, 0, 0, 1200, 520); } catch (e) {}
                 } else if (cv.gradientRect) {
                     cv.gradientRect(0, 0, 1200, 520, [[0, '#0a1224'], [0.55, '#05070d'], [1, '#0d1b33']]);
                 }
-                cv.fillRect(0, 0, 1200, 520, '#00000066');
-                // floating glass header pill with M stripe
-                rr(28, 16, 1144, 68, 34, '#ffffff1f');
-                if (cv.strokeRoundRect) { try { cv.strokeRoundRect(28, 16, 1144, 68, 34, 1, '#ffffff55'); } catch (e) {} }
-                cv.fillRect(44, 28, 7, 44, '#51a7d5');
-                cv.fillRect(53, 28, 7, 44, '#1c2f6e');
-                cv.fillRect(62, 28, 7, 44, '#e22739');
-                rr(82, 28, 44, 44, 13, '#34c759');
-                txt('...', 104, 60, 26, '#ffffff', true, 'center');
-                txt('Messages', 140, 62, 36, '#ffffff', true);
-                disc(1006, 50, 7, '#30d158');
-                txt(state.relayStatus || 'Live', 1024, 58, 18, '#c7d2e8', false);
-                let y = 100;
-                if (state.relayError) {
-                    rr(90, y + 30, 1020, 118, 24, '#ffffff22');
-                    wrap(state.relayError, 82, 3).forEach(function (l, i) {
-                        txt(l, 126, y + 76 + i * 28, 21, '#ffd60a');
-                    });
+                cv.fillRect(0, 0, 1200, 520, '#00000055');
+                const now = new Date();
+                const clock = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                // glass header, M stripe
+                rr(20, 14, 1160, 60, 30, '#ffffff1f'); stroke(20, 14, 1160, 60, 30, '#ffffff55');
+                cv.fillRect(36, 26, 6, 36, '#51a7d5'); cv.fillRect(44, 26, 6, 36, '#1c2f6e'); cv.fillRect(52, 26, 6, 36, '#e22739');
+                rr(68, 24, 40, 40, 12, '#34c759'); txt('...', 88, 54, 24, '#ffffff', true, 'center');
+                txt('Messages', 122, 56, 32, '#ffffff', true);
+                disc(1018, 44, 7, state.relayOk ? '#30d158' : '#ffd60a');
+                txt(clock + (state.relayOk ? '  Live' : '  Relay offline'), 1036, 52, 19, '#e6ecf8', true);
+                const convs = (state.conversations || []).slice(0, 5);
+                if (state.relayError && !convs.length) {
+                    rr(90, 180, 1020, 118, 24, '#ffffff22');
+                    wrap(state.relayError, 82, 3).forEach(function (l, i) { txt(l, 126, 226 + i * 28, 21, '#ffd60a'); });
                     return cv;
                 }
-                const msgs = (state.relayMessages || []).slice(0, 5).reverse();
-                if (!msgs.length) {
-                    txt('Loading your messages...', 600, 290, 26, '#c7d2e8', false, 'center');
+                if (!convs.length) {
+                    txt('Loading your messages...', 600, 290, 26, '#e6ecf8', false, 'center');
                     return cv;
                 }
                 const palette = ['#0a84ff', '#bf5af2', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff'];
-                msgs.forEach(function (m) {
-                    const lines = wrap(m.what || '', 62, 2);
-                    const bh = 14 + lines.length * 23;
-                    const who = trunc(m.who || 'Unknown', 30);
-                    let hash = 0;
-                    for (let i = 0; i < who.length; i++) hash += who.charCodeAt(i);
-                    if (m.from_me) {
-                        txt('You   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
-                            1076, y + 16, 17, '#c7d2e8', true, 'right');
-                        rr(430, y + 22, 646, bh, 20, '#0a5cffdd');
-                        if (cv.strokeRoundRect) { try { cv.strokeRoundRect(430, y + 22, 646, bh, 20, 1, '#ffffff66'); } catch (e) {} }
-                        lines.forEach(function (l, i) { txt(l, 462, y + 47 + i * 23, 21, '#ffffff'); });
-                        disc(1128, y + 44, 24, '#0a84ff');
-                        txt('A', 1128, y + 52, 22, '#ffffff', true, 'center');
-                    } else {
-                        disc(58, y + 44, 24, palette[hash % palette.length]);
-                        txt(who.slice(0, 1).toUpperCase(), 58, y + 52, 22, '#ffffff', true, 'center');
-                        txt(who + '   ' + fmtWhen(m.when) + (m.service ? '   ' + m.service : ''),
-                            100, y + 16, 17, '#c7d2e8', true);
-                        rr(100, y + 22, 720, bh, 20, '#ffffff26');
-                        if (cv.strokeRoundRect) { try { cv.strokeRoundRect(100, y + 22, 720, bh, 20, 1, '#ffffff44'); } catch (e) {} }
-                        lines.forEach(function (l, i) { txt(l, 132, y + 47 + i * 23, 21, '#ffffff'); });
-                    }
+                function colorFor(who) {
+                    let h = 0; for (let i = 0; i < who.length; i++) h += who.charCodeAt(i);
+                    return palette[h % palette.length];
+                }
+                // left: conversation list
+                let y = 88;
+                convs.forEach(function (c, i) {
+                    const sel = i === selected;
+                    rr(20, y, 680, 72, 20, sel ? '#0a84ff59' : '#ffffff1c');
+                    stroke(20, y, 680, 72, 20, sel ? '#0a84ff' : '#ffffff44');
+                    const who = trunc(c.who || 'Unknown', 30);
+                    disc(64, y + 36, 26, colorFor(who));
+                    txt(who.slice(0, 1).toUpperCase(), 64, y + 45, 24, '#ffffff', true, 'center');
+                    txt(who, 106, y + 30, 23, '#ffffff', true);
+                    txt(trunc(c.preview || '', 46), 106, y + 58, 18, '#d5dcef', false);
+                    txt(fmtWhen(c.when), 660, y + 30, 16, '#c7d2e8', false, 'right');
+                    txt('>', 682, y + 46, 26, '#c7d2e8', false, 'center');
                     y += 82;
                 });
+                // right: widgets by default, thread when open
+                if (!openThread) {
+                    const dateLine = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+                    const cards = [
+                        [clock, dateLine],
+                        state.weather ? [state.weather.temp_f + '°', (state.weather.place || '') + ' ' + (state.weather.condition || '')]
+                                      : ['--°', 'Weather unavailable'],
+                        ['Messages', convs.length + ' conversations'],
+                        [state.relayOk ? 'Live' : 'Offline', 'Mac mini relay']
+                    ];
+                    let wy = 88;
+                    cards.forEach(function (card) {
+                        rr(724, wy, 456, 96, 24, '#ffffff1f'); stroke(724, wy, 456, 96, 24, '#ffffff44');
+                        txt(card[0], 752, wy + 48, 36, '#ffffff', true);
+                        txt(card[1], 752, wy + 78, 18, '#c7d2e8', false);
+                        wy += 108;
+                    });
+                } else {
+                    const c = convs[selected] || convs[0];
+                    rr(724, 88, 456, 418, 24, '#ffffff14'); stroke(724, 88, 456, 418, 24, '#ffffff44');
+                    rr(744, 104, 150, 40, 20, '#ffffff26'); stroke(744, 104, 150, 40, 20, '#ffffff55');
+                    txt('< Widgets', 819, 131, 19, '#64d2ff', true, 'center');
+                    const who = trunc(c.who || 'Unknown', 18);
+                    disc(928, 124, 24, colorFor(who));
+                    txt(who.slice(0, 1).toUpperCase(), 928, 132, 22, '#ffffff', true, 'center');
+                    txt(who, 962, 122, 23, '#ffffff', true);
+                    txt(c.service || '', 962, 146, 15, '#c7d2e8', false);
+                    const msgs = (c.messages || []).slice(-5);
+                    let my = 166;
+                    msgs.forEach(function (m) {
+                        const lines = wrap(m.what || '', 30, 2);
+                        const bh = 16 + lines.length * 22;
+                        if (m.from_me) {
+                            rr(872, my, 288, bh, 20, '#0a5cffdd'); stroke(872, my, 288, bh, 20, '#ffffff55');
+                            lines.forEach(function (l, i) { txt(l, 894, my + 26 + i * 22, 19, '#ffffff'); });
+                        } else {
+                            rr(744, my, 330, bh, 20, '#ffffff26'); stroke(744, my, 330, bh, 20, '#ffffff44');
+                            lines.forEach(function (l, i) { txt(l, 766, my + 26 + i * 22, 19, '#ffffff'); });
+                        }
+                        my += bh + 12;
+                    });
+                }
+                txt(openThread ? 'NEXT person   OPEN/BACK widgets' : 'NEXT person   OPEN conversation',
+                    20, 512, 15, '#aebbd6', false);
                 return cv;
             }
             ctx.loop('MAIN', 2, async () => {
@@ -629,8 +675,12 @@ if (mgu && Canvas) {
                 dirty = false;
                 await ctx.ui.image('MAIN_GFX', draw());
             });
-            ctx.ui.onClick('BTN_NEXT', () => { page = page === 1 ? 2 : 1; dirty = true; });
-            ctx.ui.onClick('BTN_OK', () => { if (page === 1) fetchRelay(); else runQuery(); });
+            ctx.ui.onClick('BTN_NEXT', () => {
+                const n = (state.conversations || []).length;
+                if (n) selected = (selected + 1) % Math.min(n, 5);
+                dirty = true;
+            });
+            ctx.ui.onClick('BTN_OK', () => { openThread = !openThread; dirty = true; fetchRelay(); });
             setTimeout(fetchRelay, 600);
             setInterval(fetchRelay, 5000);
             setTimeout(runQuery, 2500);
