@@ -26,3 +26,15 @@ v4.0.0 Dec 14, 2026: Alex rejected paging. All matches on ONE 1200x520
 page, two columns (MESSAGES+CARPLAY | PHONE+NOTIFICATIONS+OTHER), smaller
 text, middle-truncated names preserving suffix, inst + relevant members
 per entry, single OK button, no PREV/NEXT. One photo captures everything.
+
+v5.0.0 Dec 15, 2026: v4 photo received (689 interfaces, 16 matches).
+Alex: messages only, one or two detail pages, straight to testing actual
+texts, show in app before cluster. Page 1: LIVE TEST read-only
+EWSMessageService.getAllMessages() (instance MessageService_1) result,
+plus full messaging.Message members. Page 2: EWSMessageService and both
+EwsMessageForwarder interfaces, full members with kind/access/type/params
+as the catalog holds them; full raw JSON logged. Manifest declares only
+getAllMessages: prebuilt catalog packages get no fit_to_unit on the car,
+so declaring fields with unknown getter/notifier access (recentSMSRecipients,
+ewsMessage) or the truncated query method name could refuse install.
+NEXT PAGE toggles pages, RETRY LIVE reruns the call. No writes ever.

@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "Hello Probe",
-  "description": "Read-only diagnostic v4: ALL message, CarPlay, notification and phone SOME/IP interface matches on ONE page, two columns, smaller text for a single photo. No pages. No network, no vehicle signals, no writes. Uninstall after testing.",
-  "version": "4.0.0",
+  "description": "Read-only diagnostic v5: messages only, straight to the end test. Page 1 live read-only getAllMessages call plus full messaging.Message member details; page 2 EWSMessageService and both EwsMessageForwarder interfaces, full members. Two photos max. No writes, no delete/markRead/send. Uninstall after testing.",
+  "version": "5.0.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -15,11 +15,24 @@
       "title": "Hello Probe",
       "buttons": [
         [
+          "BTN_NEXT",
+          "NEXT PAGE"
+        ],
+        [
           "BTN_OK",
-          "OK"
+          "RETRY LIVE"
         ]
       ]
     }
   ],
-  "settings": []
+  "settings": [],
+  "signals": {
+    "de.bmw.infotainment.ews.messageservice.EWSMessageService": {
+      "_instances": "MessageService_1",
+      "_methods": [
+        "getAllMessages"
+      ],
+      "_optional": "the live read-only message test"
+    }
+  }
 }

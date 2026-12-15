@@ -207,7 +207,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v4.0.0 Dec 14 2026: all matches on one page, two columns, no paging (Alex request). Read-only SOME/IP catalog scan. Same App Kit script-build path as v1."
+      "note": "v5.0.0 Dec 15 2026: messages only, two pages, live read-only getAllMessages test plus full member details for messaging.Message, EWSMessageService, both EwsMessageForwarders (Alex request). Same App Kit script-build path as v1."
     }
   ]
 }
