@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Messages from the Mac mini relay, iPad style split view dark teal glass full screen with tap: conversation list left, thread right always visible, quick reply and dictate bars visual only. Read only. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
-  "version": "8.7.0",
+  "description": "Read only messages from the Mac mini relay. Split view: recent chats left, thread right, group sender names, unread counts. Tap a chat or use PREV/NEXT, OPEN expands the thread, REFRESH reloads. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
+  "version": "8.8.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -15,40 +15,27 @@
       "title": "BMW Messages",
       "buttons": [
         [
+          "BTN_PREV",
+          "PREV"
+        ],
+        [
           "BTN_NEXT",
           "NEXT"
         ],
         [
           "BTN_OK",
-          "OPEN / BACK"
+          "OPEN"
+        ],
+        [
+          "BTN_REFRESH",
+          "REFRESH"
         ]
       ],
       "fullscreen": true
     }
   ],
   "settings": [],
-  "signals": {
-    "de.bmw.infotainment.connectivity.messaging.Message": {
-      "_instances": "1",
-      "_methods": [
-        "queryMessages"
-      ],
-      "_broadcasts": [
-        "messageChangeEvent"
-      ],
-      "_optional": "the live read only text message test",
-      "recentSMSRecipients": "rs",
-      "recentEMailRecipients": "rs",
-      "outboxState": "rs"
-    },
-    "de.bmw.infotainment.ews.messageservice.EWSMessageService": {
-      "_instances": "MessageService_1",
-      "_methods": [
-        "getAllMessages"
-      ],
-      "_optional": "EWS availability check only"
-    }
-  },
+  "signals": {},
   "icon": "icon.png",
   "internet": true
 }
