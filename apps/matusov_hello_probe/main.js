@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.13.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.14.0 - dark glass design Dec 16 2026 (Alex mockup).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
    /avatar 96x96 circle-alpha RGBA in slots 9100..9111, initials fallback.
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
@@ -271,7 +271,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.13.0 starting');
+            log.info('bmw messages 8.14.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -471,7 +471,9 @@ if (mgu && Canvas) {
                 const avatar = function (cx, cy, r, who, avatarId) {
                     const av = avatarId ? avatarSlots[avatarId] : null;
                     if (av && av.slot && cv.image) {
-                        // Relay image is circle-alpha: square draw, corners clear.
+                        // Dark backing disc: light contact photos washed out
+                        // against stone bg in car photo. Circle-alpha on top.
+                        disc(cx, cy, r, '#232936');
                         cv.image(av.slot, cx - r, cy - r, 2 * r, 2 * r);
                         return;
                     }
@@ -479,20 +481,7 @@ if (mgu && Canvas) {
                     disc(cx, cy, r, colorFor(who));
                     txt(who.slice(0, 1).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center');
                 };
-                // top bar: name left, clock center, real temp + live right
-                txt('BMW Messages', left + 6, top + 26, 22, '#e8edf5', true);
-                txt(fmtClock(), (left + right) / 2, top + 26, 22, '#ffffff', true, 'center');
-                let rx = right;
-                if (state.weather && state.weather.temp_f != null) {
-                    const tempTxt = state.weather.temp_f + 'F';
-                    txt(tempTxt, rx, top + 26, 20, '#d8e0ec', false, 'right');
-                    rx -= Math.round(tempTxt.length * 12) + 18;
-                }
-                const liveTxt = state.relayOk ? 'Live' : 'Offline';
-                txt(liveTxt, rx, top + 26, 19, '#c9d1dd', false, 'right');
-                disc(rx - Math.round(liveTxt.length * 10.5) - 12, top + 19, 5, state.relayOk ? '#30d158' : '#ff453a');
-
-                const panelY = top + 38, panelH = bottom - panelY;
+                const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 if (!all.length) {
                     rr(left, panelY, right - left, panelH, 22, '#12151b7a');
                     const msg = state.error || 'Loading your messages...';
@@ -523,7 +512,7 @@ if (mgu && Canvas) {
                         if (FS) FS.button(cv, 'filter' + f[0], fx, panelY + 52, w, 30, function () {
                             state.filter = f[0]; state.listTop = 0; state.note = null;
                             requestRender();
-                        }, { r: 15, slop: 4 });
+                        }, { r: 15, slop: 0 });
                         fx += w + 10;
                     });
                     const rowsTop = panelY + 94;
@@ -543,13 +532,13 @@ if (mgu && Canvas) {
                             cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
                         }
                         if (c.unread) disc(left + 22, y + rowH / 2, 5, '#0a84ff');
-                        avatar(left + 56, y + rowH / 2, 20, c.who, c.avatar_id);
+                        avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
                         txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
                         txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
                         txt(trunc(c.preview, 38), left + 88, y + Math.round(rowH * 0.76), 15, '#8e96a6', false);
                         if (FS) FS.button(cv, 'row' + c.id, left + 10, y + 2, listW - 20, rowH - 4, function () {
                             select(all.indexOf(c));
-                        }, { r: 16, slop: 4 });
+                        }, { r: 16, slop: 0 });
                     }
                     if (state.note || state.error) txt(state.note || state.error,
                         left + 22, panelY + panelH - 12, 14, '#ffd60a', false);
@@ -562,7 +551,7 @@ if (mgu && Canvas) {
                 const sub = [c.service, c.group ? 'group' : ''].filter(Boolean).join('  ');
                 const drawThreadHeader = function () {
                     rr(threadX + 8, panelY + 8, threadW - 16, headH, 16, '#1c212bb8');
-                    avatar(threadX + 44, panelY + 8 + headH / 2, 22, c.who, c.avatar_id);
+                    avatar(threadX + 46, panelY + 8 + headH / 2, 23, c.who, c.avatar_id);
                     txt(trunc(c.who, state.expanded ? 44 : 30), threadX + 78, panelY + 36, 21, '#ffffff', true);
                     txt(sub, threadX + 78, panelY + 56, 14, '#8e96a6', false);
                     const expLabel = state.expanded ? 'Split' : 'Expand';
@@ -570,7 +559,7 @@ if (mgu && Canvas) {
                     txt(expLabel, threadX + threadW - 60, panelY + 45, 15, '#d8e0ec', false, 'center');
                     if (FS) FS.button(cv, 'threadHead', threadX + 8, panelY + 8, threadW - 16, headH, function () {
                         state.expanded = !state.expanded; requestRender();
-                    }, { r: 16, slop: 4 });
+                    }, { r: 16, slop: 0 });
                 };
                 // Header drawn once, after bubbles + clip mask below.
                 // bubbles
@@ -638,7 +627,7 @@ if (mgu && Canvas) {
                     } else {
                         if (b.showName) txt(trunc(m.who, 30), innerX + 6, my + 14, 14, '#64d2ff', true);
                         const by = my + (b.showName ? 20 : 0);
-                        rr(innerX, by, bw, b.bh - (b.showName ? 20 : 0), 18, '#252b36e6');
+                        rr(innerX, by, bw, b.bh - (b.showName ? 20 : 0), 18, '#22262ef2');
                         if (m.photo_id) drawPhoto(innerX + 12, by + 10, Math.min(300, bw - 24));
                         b.lines.forEach(function (l, i) { txt(l, innerX + 18, by + (m.photo_id ? 142 : 30) + i * 24, 18, '#ffffff'); });
                         txt(timeTxt, innerX + bw - 14, by + (b.bh - (b.showName ? 20 : 0)) - 10, 13, '#8e96a6', false, 'right');
@@ -660,7 +649,7 @@ if (mgu && Canvas) {
                     if (FS) FS.button(cv, 'threadOlder', threadX + threadW - 128, availTop + 6, 104, 30, function () {
                         state.scrollY = Math.min(state.maxScrollY, state.scrollY + Math.round(availH * 0.5));
                         requestRender();
-                    }, { r: 15, slop: 6 });
+                    }, { r: 15, slop: 0 });
                 }
                 if (state.scrollY > 0) {
                     rr(threadX + threadW - 128, availBottom - 36, 104, 30, 15, '#232936e6');
@@ -668,7 +657,7 @@ if (mgu && Canvas) {
                     if (FS) FS.button(cv, 'threadNewer', threadX + threadW - 128, availBottom - 36, 104, 30, function () {
                         state.scrollY = Math.max(0, state.scrollY - Math.round(availH * 0.5));
                         requestRender();
-                    }, { r: 17, slop: 6 });
+                    }, { r: 17, slop: 0 });
                 }
                 if (state.expanded && (state.note || state.error))
                     txt(state.note || state.error, threadX + 24, panelY + panelH - 12, 14, '#ffd60a', false);
@@ -690,7 +679,6 @@ if (mgu && Canvas) {
             });
             setTimeout(fetchRelay, 400);
             setInterval(fetchRelay, 5000);
-            let lastMin = new Date().getMinutes(); setInterval(function () { const m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; requestRender(); } }, 5000);
         }
     });
 }
