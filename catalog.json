@@ -1073,7 +1073,7 @@
         "cockpit-fullview": "1.1.0"
       },
       "uninstallable": true,
-      "icon": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus.png",
+      "icon": "https://raw.githubusercontent.com/Hyperionism/idrive7-cockpit-plus/8459ae5f1b70a024cd96aac607f3f5432899b3e4/apps/id7_cockpit_plus/icon.png",
       "iconSha256": "86f776718f7ac82e6c6732f4a4c2a4cb3c7bc35af8db55645ed32400b5356e8a"
     },
     {
