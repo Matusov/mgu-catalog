@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..8d65fbb 100644
+index a72b03a..e99e278 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..8d65fbb 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.33",
++  "version": "0.9.34",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -137,7 +137,7 @@ index a72b03a..8d65fbb 100644
 +  "internet": true
  }
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..0f8ca35 100644
+index 7de9f75..643be5d 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -177,6 +177,15 @@ index 7de9f75..0f8ca35 100644
          },
          tick(nowMs, forceUi) {
              const now = typeof nowMs === 'number' ? nowMs : Date.now();
+@@ -226,7 +236,7 @@ function createBackgroundRuntime(bg) {
+             renderer.render(model, settings.values, now);
+             const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
+             syncLaneAnimTimer(animating);
+-            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
++            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
+             if (typeof state.onUiTick === 'function') {
+                 state.onUiTick(model, now, Boolean(forceUi));
+             }
 @@ -244,6 +254,7 @@ function createBackgroundRuntime(bg) {
              }
              syncLaneAnimTimer(false);
@@ -185,7 +194,25 @@ index 7de9f75..0f8ca35 100644
              hub.stop();
              renderer.close();
          },
-@@ -339,6 +350,8 @@ function createBackgroundRuntime(bg) {
+@@ -308,10 +319,16 @@ function createBackgroundRuntime(bg) {
+         const now = Date.now();
+         try {
+             if (settings.get('enabled') === false) return;
++            if (renderer._lastMessagesCtx && renderer._lastMessagesCtx.page === 'messages' &&
++                typeof renderer.renderMessagesFast === 'function') {
++                renderer.renderMessagesFast(messagesTracker.snapshot(now), settings.values, now);
++                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
++                return;
++            }
+             if (hub.mediaTracker && typeof renderer.renderMediaFast === 'function') {
+                 const snap = hub.mediaTracker.snapshot(now, Boolean(settings.get('demoMode')));
+                 const handled = renderer.renderMediaFast(snap, settings.values, now);
+-                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
++                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
+                 if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
+                     renderer._lastMediaCtx.page === 'media') {
+                     return;
+@@ -339,6 +356,8 @@ function createBackgroundRuntime(bg) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -194,7 +221,7 @@ index 7de9f75..0f8ca35 100644
      hub.syncDemand(settings.values, { diagVisible: false });
  
      settings.onChange(() => {
-@@ -352,6 +365,7 @@ function createBackgroundRuntime(bg) {
+@@ -352,6 +371,7 @@ function createBackgroundRuntime(bg) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
@@ -202,7 +229,7 @@ index 7de9f75..0f8ca35 100644
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
-@@ -558,6 +572,7 @@ mgu.run({
+@@ -558,6 +578,7 @@ mgu.run({
  
              const rwParts = [];
              if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
@@ -210,7 +237,7 @@ index 7de9f75..0f8ca35 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -690,6 +705,19 @@ mgu.run({
+@@ -690,6 +711,19 @@ mgu.run({
                  mdTrack
              );
  
@@ -231,7 +258,7 @@ index 7de9f75..0f8ca35 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..e969de1 100644
+index 4fbec9c..ee951c1 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -36,6 +36,7 @@ function sourceLabelForInstance(inst) {
@@ -252,7 +279,50 @@ index 4fbec9c..e969de1 100644
      };
      list.sort((a, b) => rank(a) - rank(b));
      return list.slice(0, 10);
-@@ -560,6 +562,7 @@ class MediaTracker {
+@@ -408,30 +410,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+  * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
+  * from start -> end -> start with ease-in-out pauses at both ends.
+  */
+-function computeTitleMarquee(cv, title, maxW, sizes, minSize, elapsedMs) {
++function computeTitleMarquee(cv, title, maxW, sizes, minSize, elapsedMs, opts) {
++    const o = opts || {};
++    const fontOpts = { font: o.font || 'bold' };
+     const szList = Array.isArray(sizes) && sizes.length ? sizes : [38, 35, 32];
+     const minSz = minSize || szList[szList.length - 1] || 32;
+-    const clean = cleanMediaText(String(title || ''), 220);
++    const clean = cleanMediaText(String(title || ''), o.maxLen || 220);
+     if (!clean) return { text: '', size: szList[0], scrolling: false, offsetPx: 0, overflow: 0, textW: 0 };
+ 
+     for (let i = 0; i < szList.length; i++) {
+         const sz = szList[i];
+-        const w = cv.textWidth(clean, sz, BOLD_OPTS);
++        const w = cv.textWidth(clean, sz, fontOpts);
+         if (w <= maxW) {
+             return { text: clean, size: sz, scrolling: false, offsetPx: 0, overflow: 0, textW: w };
+         }
+     }
+ 
+-    const textW = cv.textWidth(clean, minSz, BOLD_OPTS);
++    const textW = cv.textWidth(clean, minSz, fontOpts);
+     const overflow = Math.max(0, Math.ceil(textW - maxW));
+     if (overflow <= 2) {
+         return { text: clean, size: minSz, scrolling: false, offsetPx: 0, overflow: 0, textW };
+     }
+ 
+-    const START_HOLD_MS = 750;
+-    const END_HOLD_MS = 950;
+-    const fwdMs = Math.max(900, Math.round((overflow / 75) * 1000));
+-    const backMs = Math.max(700, Math.round((overflow / 95) * 1000));
++    const START_HOLD_MS = typeof o.startHoldMs === 'number' ? o.startHoldMs : 750;
++    const END_HOLD_MS = typeof o.endHoldMs === 'number' ? o.endHoldMs : 950;
++    const fwdPxPerSec = typeof o.forwardPxPerSec === 'number' && o.forwardPxPerSec > 0 ? o.forwardPxPerSec : 75;
++    const backPxPerSec = typeof o.backPxPerSec === 'number' && o.backPxPerSec > 0 ? o.backPxPerSec : 95;
++    const fwdMs = Math.max(900, Math.round((overflow / fwdPxPerSec) * 1000));
++    const backMs = Math.max(700, Math.round((overflow / backPxPerSec) * 1000));
+     const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
+     const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
+ 
+@@ -560,6 +566,7 @@ class MediaTracker {
          this._hmiEmptyTimer = null;
          this._everActive = false;
          this._chunkState = null; // { id, totalSize, buf, written }
@@ -260,7 +330,7 @@ index 4fbec9c..e969de1 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -1074,9 +1077,35 @@ class MediaTracker {
+@@ -1074,9 +1081,35 @@ class MediaTracker {
          }
      }
  
@@ -297,7 +367,7 @@ index 4fbec9c..e969de1 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1613,6 +1642,7 @@ class MediaTracker {
+@@ -1613,6 +1646,7 @@ class MediaTracker {
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
              rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
@@ -305,7 +375,7 @@ index 4fbec9c..e969de1 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1731,9 +1761,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +1765,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -319,7 +389,7 @@ index 4fbec9c..e969de1 100644
      if (!enabled.length) return 'off';
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..a8dca16
+index 0000000..d656a79
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
 @@ -0,0 +1,229 @@
@@ -376,7 +446,7 @@ index 0000000..a8dca16
 +        return {
 +            sender: trunc(c.sender || c.who || 'Unknown', 34),
 +            time: fmtTime(c.time || c.when, nowMs),
-+            preview: trunc(c.preview || '', 90),
++            preview: trunc(c.preview || '', 180),
 +            service: trunc(c.service || '', 16),
 +            group: Boolean(c.group),
 +            avatarId: c.avatar_id ? String(c.avatar_id) : '',
@@ -553,10 +623,22 @@ index 0000000..a8dca16
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, POLL_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..273ccc9 100644
+index c4199eb..cba0a91 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -1440,6 +1440,7 @@ class OverlayRenderer {
+@@ -1072,6 +1072,11 @@ class OverlayRenderer {
+         this.nativeMapZoomPct = 140;
+         this._writtenNativeZoom = null;
+         this.mediaMarqueeActive = false;
++        this.messagesMarqueeActive = false;
++        this._messagesMarqueeKey = '';
++        this._messagesMarqueeSinceMs = 0;
++        this._messagesPageActive = false;
++        this._lastMessagesCtx = null;
+         this._marqueeCv = null;
+         this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
+         this.layoutStore = new LayoutStore(o.layoutPath);
+@@ -1440,6 +1445,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -564,97 +646,222 @@ index c4199eb..273ccc9 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -2164,6 +2165,14 @@ class OverlayRenderer {
+@@ -1619,6 +1625,11 @@ class OverlayRenderer {
+         const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
+         const rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
+             : (activeAlert ? 'tpms' : resolveRightWidgetPage(s, media, isCharging, this._bcBase));
++        if (rightWidgetPage !== 'messages') {
++            this.messagesMarqueeActive = false;
++            this._messagesPageActive = false;
++            this._lastMessagesCtx = null;
++        }
+ 
+         let hero;
+         let heroCol;
+@@ -2120,6 +2131,11 @@ class OverlayRenderer {
+             }
+ 
+             // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
++            if (rightWidgetPage !== 'messages') {
++                this.messagesMarqueeActive = false;
++                this._messagesPageActive = false;
++                this._lastMessagesCtx = null;
++            }
+             if (rightWidgetPage !== 'off') {
+                 const rwRect = {
+                     x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
+@@ -2164,6 +2180,17 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
 +                } else if (rightWidgetPage === 'messages') {
 +                    this.mediaMarqueeActive = false;
 +                    const previewMode = s.messagesPreview || 'preview';
-+                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + JSON.stringify(messages || null);
++                    const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messages, previewMode, now);
++                    const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
++                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + JSON.stringify(messages || null);
 +                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-+                        this._paintRightMessages(lRw.cv, messages, previewMode);
++                        this._paintRightMessages(lRw.cv, messages, previewMode, marqueeInfo);
 +                        this.lastRightWidgetKey = rwKey;
 +                    }
++                    this._lastMessagesCtx = { rwRect, page: rightWidgetPage, panelAllowed: true };
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2928,6 +2937,73 @@ class OverlayRenderer {
+@@ -2928,6 +2955,171 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
 +
-+    _paintRightMessages(cv, messages, previewMode) {
++    _messagesMarqueeInfo(cv, messages, previewMode, nowMs) {
++        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        const chats = messages && Array.isArray(messages.chats) ? messages.chats : [];
++        const first = chats[0] || null;
++        if (previewMode !== 'preview' || !first || !first.preview) {
++            this.messagesMarqueeActive = false;
++            this._messagesPageActive = true;
++            this._messagesMarqueeKey = '';
++            this._messagesMarqueeSinceMs = now;
++            return null;
++        }
++        const key = [first.sender || '', first.time || '', first.preview || ''].join('|');
++        if (!this._messagesPageActive || key !== this._messagesMarqueeKey) {
++            this._messagesMarqueeKey = key;
++            this._messagesMarqueeSinceMs = now;
++        }
++        this._messagesPageActive = true;
++        const info = computeTitleMarquee(cv, first.preview, 340, [27], 27,
++            Math.max(0, now - this._messagesMarqueeSinceMs), {
++                font: 'label',
++                startHoldMs: 1400,
++                endHoldMs: 1600,
++                forwardPxPerSec: 48,
++                backPxPerSec: 64,
++                maxLen: 220,
++            });
++        this.messagesMarqueeActive = Boolean(info && info.scrolling);
++        return info;
++    }
++
++    _drawMarqueeLine(cv, info, left, baselineY, maxW) {
++        if (!info || !info.text) return;
++        if (!info.scrolling) {
++            drawTextBoldShadow(cv, info.text, left, baselineY, info.size, '#e6ecf5', { font: 'label', align: 'left' });
++            return;
++        }
++        const stripW = maxW + 8;
++        const stripH = 48;
++        if (!this._marqueeCv || this._marqueeCv.w !== stripW || this._marqueeCv.h !== stripH) {
++            this._marqueeCv = new Canvas(stripW, stripH);
++        }
++        const strip = this._marqueeCv;
++        strip.clear(COL.clear);
++        const stripBaseY = 36;
++        drawTextBoldShadow(strip, info.text, 4 - info.offsetPx, stripBaseY, info.size, '#e6ecf5', { font: 'label', align: 'left' });
++        const fadeW = 14;
++        const fadeLeft = info.offsetPx > 2;
++        const fadeRight = info.offsetPx < (info.overflow - 2);
++        const sd = strip.d;
++        if (fadeLeft || fadeRight) {
++            for (let y = 0; y < stripH; y++) {
++                const rowOff = y * stripW * 4;
++                if (fadeLeft) {
++                    for (let x = 0; x < fadeW; x++) {
++                        const aIdx = rowOff + x * 4 + 3;
++                        if (sd[aIdx] > 0) sd[aIdx] = Math.round(sd[aIdx] * (x / fadeW));
++                    }
++                }
++                if (fadeRight) {
++                    for (let x = stripW - fadeW; x < stripW; x++) {
++                        const aIdx = rowOff + x * 4 + 3;
++                        if (sd[aIdx] > 0) sd[aIdx] = Math.round(sd[aIdx] * ((stripW - 1 - x) / fadeW));
++                    }
++                }
++            }
++        }
++        const dstX0 = left - 4;
++        const dstY0 = baselineY - stripBaseY;
++        const dd = cv.d;
++        for (let y = 0; y < stripH; y++) {
++            const dy = dstY0 + y;
++            if (dy < 0 || dy >= cv.h) continue;
++            const sRow = y * stripW * 4;
++            const dRow = dy * cv.w * 4;
++            for (let x = 0; x < stripW; x++) {
++                const dx = dstX0 + x;
++                if (dx < 0 || dx >= cv.w) continue;
++                const si = sRow + x * 4;
++                const sa = sd[si + 3];
++                if (sa === 0) continue;
++                const di = dRow + dx * 4;
++                if (sa === 255 || dd[di + 3] === 0) {
++                    dd[di] = sd[si];
++                    dd[di + 1] = sd[si + 1];
++                    dd[di + 2] = sd[si + 2];
++                    dd[di + 3] = sa;
++                } else {
++                    const a = sa / 255;
++                    const da = dd[di + 3] / 255;
++                    const outA = a + da * (1 - a);
++                    if (outA > 0) {
++                        dd[di] = Math.round((sd[si] * a + dd[di] * da * (1 - a)) / outA);
++                        dd[di + 1] = Math.round((sd[si + 1] * a + dd[di + 1] * da * (1 - a)) / outA);
++                        dd[di + 2] = Math.round((sd[si + 2] * a + dd[di + 2] * da * (1 - a)) / outA);
++                        dd[di + 3] = Math.round(outA * 255);
++                    }
++                }
++            }
++        }
++    }
++
++    renderMessagesFast(messagesSnap, settingsObj, nowMs) {
++        const ctx = this._lastMessagesCtx;
++        if (!ctx || !ctx.panelAllowed || ctx.page !== 'messages' || !this.lastSummary || !this.lastSummary.panelAllowed) return false;
++        if (this.lastSummary.rightWidgetPage !== 'messages') return false;
++        const s = settingsObj || {};
++        if (s.enabled === false) return false;
++        const lRw = this.layers.right_widget;
++        if (!lRw || !lRw.visible) return false;
++        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        const previewMode = s.messagesPreview || 'preview';
++        const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messagesSnap, previewMode, now);
++        const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
++        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + JSON.stringify(messagesSnap || null);
++        if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
++        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo);
++        this.lastRightWidgetKey = rwKey;
++        this._upload('right_widget');
++        return true;
++    }
++
++    _paintRightMessages(cv, messages, previewMode, marqueeInfo) {
 +        cv.clear(COL.clear);
 +        const m = messages || {};
-+        const chats = Array.isArray(m.chats) ? m.chats : [];
-+        // Dark glass backing: card sits over the FullView map, plain text
-+        // was low contrast in car (Alex Dec 16). Safe inside wing curve:
-+        // content 48..388, backing 24..412 of 536 canvas. No unread pill.
-+        cv.roundRect(24, 36, 388, 456, 30, [8, 11, 16, 218]);
-+        cv.roundRect(24, 36, 388, 6, 3, [10, 132, 255, 160]);
++        const chats = Array.isArray(m.chats) ? m.chats.slice(0, 3) : [];
++        // Alex-approved Dec 16: just 3 people, all same size. Transparent
++        // backing over the map, no title/status/unread/next-card chrome.
++        // Canvas is 536x520; safe wing content is 48..388.
++        cv.roundRect(24, 36, 388, 456, 30, [4, 14, 20, 128]);
 +        const left = 48;
 +        const right = 388;
 +        const width = right - left;
 +        const cx = (left + right) / 2;
-+        drawTextBoldShadow(cv, 'Messages', left, 94, 36, COL.white, { font: 'bold', align: 'left' });
-+        const status = !m.paired ? 'Pair on home Wi-Fi'
-+            : (m.online ? 'Live' : 'Offline');
-+        drawTextBoldShadow(cv, status, right, 94, 21, m.online ? [48, 209, 88, 255] : COL.tagGray, { font: 'label', align: 'right' });
-+        cv.fillRect(left, 112, width, 1, [70, 84, 108, 170]);
 +        if (!chats.length) {
 +            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, 258, 32, COL.mediaSub, { font: 'bold', align: 'center' });
 +            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Park at home to pair', cx, 298, 22, COL.tagGray, { font: 'label', align: 'center' });
 +            return;
 +        }
-+        const first = chats[0];
-+        const initial = String(first.sender || '?').trim().charAt(0).toUpperCase() || '?';
-+        cv.circle(left + 32, 162, 32, [58, 68, 87, 255]);
-+        drawTextBoldShadow(cv, initial, left + 32, 175, 32, COL.white, { font: 'bold', align: 'center' });
-+        const nameFit = fitTextLine(cv, first.sender, 165, [34, 31, 28], 'bold');
-+        drawTextBoldShadow(cv, nameFit.text, left + 80, 158, nameFit.size, COL.white, { font: 'bold', align: 'left' });
-+        drawTextBoldShadow(cv, first.time || '', right, 158, 22, COL.mediaTime, { font: 'label', align: 'right' });
-+        const sub = (first.group ? 'Group' : (first.service || 'Message'));
-+        drawTextBoldShadow(cv, sub, left + 80, 188, 20, COL.tagGray, { font: 'label', align: 'left' });
-+        if (previewMode === 'preview' && first.preview) {
-+            const words = String(first.preview).split(/\s+/);
-+            const lines = [];
-+            let line = '';
-+            for (let i = 0; i < words.length && lines.length < 2; i++) {
-+                const trial = line ? line + ' ' + words[i] : words[i];
-+                if (cv.textWidth(trial, 27, { font: 'label' }) <= width) line = trial;
-+                else if (!line) line = words[i];
-+                else { lines.push(line); line = words[i]; }
++        for (let i = 0; i < chats.length; i++) {
++            const c = chats[i] || {};
++            const rowTop = 36 + i * 152;
++            const nameY = rowTop + 62;
++            const msgY = rowTop + 108;
++            const time = c.time || '';
++            const timeW = time ? Math.ceil(cv.textWidth(time, 22, { font: 'label' })) : 0;
++            const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 18), [34], 'bold');
++            drawTextBoldShadow(cv, nameFit.text, left, nameY, 34, COL.white, { font: 'bold', align: 'left' });
++            if (time) {
++                drawTextBoldShadow(cv, time, right, nameY, 22, COL.mediaTime, { font: 'label', align: 'right' });
 +            }
-+            if (line && lines.length < 2) lines.push(line);
-+            const consumed = lines.join(' ').split(/\s+/).filter(Boolean).length;
-+            for (let i = 0; i < lines.length; i++) {
-+                let text = lines[i];
-+                if (i === lines.length - 1 && consumed < words.length) text += '...';
-+                const fit = fitTextLine(cv, text, width, [27, 25, 23], 'label');
-+                drawTextBoldShadow(cv, fit.text, left, 240 + i * 36, fit.size, '#e6ecf5', { font: 'label', align: 'left' });
++            if (previewMode === 'preview' && c.preview) {
++                if (i === 0 && marqueeInfo) {
++                    this._drawMarqueeLine(cv, marqueeInfo, left, msgY, width);
++                } else {
++                    const msgFit = fitTextLine(cv, c.preview, width, [27], 'label');
++                    drawTextBoldShadow(cv, msgFit.text, left, msgY, 27, '#e6ecf5', { font: 'label', align: 'left' });
++                }
++            }
++            if (i < chats.length - 1) {
++                cv.fillRect(left, rowTop + 152, width, 1, [190, 210, 225, 90]);
 +            }
 +        }
-+        let y = 348;
-+        for (let i = 1; i < Math.min(3, chats.length); i++) {
-+            const c = chats[i];
-+            cv.fillRect(left, y - 30, width, 1, [70, 84, 108, 150]);
-+            const ini = String(c.sender || '?').trim().charAt(0).toUpperCase() || '?';
-+            cv.circle(left + 22, y, 22, [57, 76, 102, 255]);
-+            drawTextBoldShadow(cv, ini, left + 22, y + 9, 23, COL.white, { font: 'bold', align: 'center' });
-+            const fit = fitTextLine(cv, c.sender, 180, [27, 25, 23], 'bold');
-+            drawTextBoldShadow(cv, fit.text, left + 58, y + 9, fit.size, COL.white, { font: 'bold', align: 'left' });
-+            drawTextBoldShadow(cv, c.time || '', right, y + 9, 21, COL.mediaTime, { font: 'label', align: 'right' });
-+            y += 68;
-+        }
-+        drawTextBoldShadow(cv, 'Press BC for next card', cx, 472, 19, COL.tagGray, { font: 'label', align: 'center' });
 +    }
 +
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..6ab63da 100644
+index 070fcc0..c3e867e 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -676,7 +883,7 @@ index 070fcc0..6ab63da 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.33",
++      "version": "0.9.34",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -700,14 +907,14 @@ index 070fcc0..6ab63da 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..2730c7f 100644
+index 7586782..2128e19 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.33",
++  "version": "0.9.34",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -716,10 +923,10 @@ index 7586782..2730c7f 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..af8c254
+index 0000000..c9bc84d
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,98 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -756,7 +963,8 @@ index 0000000..af8c254
 +assert.strictEqual(snap.chats.length, 3);
 +assert.strictEqual(snap.chats[0].sender, 'Dana');
 +assert.ok(/2:14 PM/.test(snap.chats[0].time), snap.chats[0].time);
-+assert.ok(snap.chats[1].preview.length <= 90);
++assert.ok(snap.chats[1].preview.length <= 180);
++assert.strictEqual(snap.chats[1].preview.length, 120, 'relay cap raise keeps long preview for marquee');
 +assert.strictEqual(summaryKey(snap), summaryKey(JSON.parse(JSON.stringify(snap))));
 +
 +const vals = { widgetMessages: true };
@@ -765,6 +973,40 @@ index 0000000..af8c254
 +assert.strictEqual(tracker.enabled(), true);
 +assert.strictEqual(tracker.snapshot(now).paired, false);
 +console.log('messages widget tests pass');
++
++// AlexCluster+ 0.9.34: 3 equal rows, latest one-line slower marquee.
++const { computeTitleMarquee } = require('../apps/id7_cockpit_plus/media_tracker');
++const fakeCv = { textWidth: function (text, size) { return String(text).length * size * 0.5; } };
++const mqOpts = { font: 'label', startHoldMs: 1400, endHoldMs: 1600, forwardPxPerSec: 48, backPxPerSec: 64, maxLen: 220 };
++const longMsg = 'It is a good thing he is so cute, send me the rest of the photos when you get home tonight please';
++const mqStart = computeTitleMarquee(fakeCv, longMsg, 340, [27], 27, 1000, mqOpts);
++const mqMid = computeTitleMarquee(fakeCv, longMsg, 340, [27], 27, 4000, mqOpts);
++assert.strictEqual(mqStart.scrolling, true);
++assert.strictEqual(mqStart.offsetPx, 0, 'marquee pauses at start');
++assert.ok(mqMid.offsetPx > 0 && mqMid.offsetPx <= mqMid.overflow, 'marquee advances after pause');
++assert.strictEqual(computeTitleMarquee(fakeCv, 'ok', 340, [27], 27, 4000, mqOpts).scrolling, false);
++
++const { OverlayRenderer } = require('../apps/id7_cockpit_plus/overlay_renderer');
++const { Canvas } = require(path.join(KIT_RT, 'canvas'));
++const renderer = new OverlayRenderer({ allowPanel: true });
++const cardCv = new Canvas(536, 520);
++const cardMessages = { paired: true, online: true, chats: [
++    { sender: 'Dana', time: '4:07 PM', preview: longMsg },
++    { sender: 'Roman', time: '2:47 PM', preview: 'I have something i need to do with the truck tomorrow morning' },
++    { sender: 'Reed Fazio', time: '1:24 PM', preview: 'Thanks for heads up. Good luck.' },
++]};
++const info0 = renderer._messagesMarqueeInfo(cardCv, cardMessages, 'preview', 100000);
++assert.strictEqual(info0.scrolling, true);
++assert.strictEqual(info0.offsetPx, 0, 'new latest message resets marquee');
++renderer._paintRightMessages(cardCv, cardMessages, 'preview', info0);
++function alphaAt(x, y) { return cardCv.d[(y * cardCv.w + x) * 4 + 3]; }
++assert.ok(alphaAt(60, 60) > 90 && alphaAt(60, 60) < 170, 'transparent backing alpha');
++assert.ok(alphaAt(500, 260) === 0, 'no chrome outside card');
++const info1 = renderer._messagesMarqueeInfo(cardCv, cardMessages, 'preview', 104000);
++assert.ok(info1.offsetPx > 0, 'latest line scrolls in place');
++renderer._paintRightMessages(cardCv, cardMessages, 'preview', info1);
++console.log('messages equal-row marquee tests pass');
++
 +
 +// Radio art private fork: fond-sink fallback + probe shape + tuner instance label
 +const mt = require('../apps/id7_cockpit_plus/media_tracker');

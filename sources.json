@@ -206,7 +206,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 16 2026: AlexCluster+, Alex private fork of Cockpit+ 0.9.29 as 0.9.30. Messages BC card (relay summary, widgetMessages default off) + FM radio art fond-sink fallback/probe. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Hyperionism feed still supplies cluster-render/waze-on-cluster/cockpit-fullview. Patch in this repo is the GPL source accompanying the binary. Rebase when upstream ships 0.9.30/0.9.31."
+      "note": "Dec 16 2026: AlexCluster+, Alex private fork of Cockpit+ 0.9.29, now 0.9.34. Messages BC card: 3 people equal rows, latest one-line slower marquee, transparent backing, no title/unread; relay summary preview cap 160; FM radio art fond-sink fallback/probe. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Hyperionism feed still supplies cluster-render/waze-on-cluster/cockpit-fullview. Patch in this repo is the GPL source accompanying the binary. Rebase when upstream ships a newer release."
     }
   ],
   "local_apps": [
