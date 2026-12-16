@@ -1054,35 +1054,26 @@
     {
       "id": "id7_cockpit_plus",
       "kind": "app",
-      "title": "Cockpit+",
-      "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation",
-      "version": "0.9.29",
+      "title": "AlexCluster+",
+      "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
+      "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
+      "version": "0.9.30",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.29.tgz",
-        "size": 5108021,
-        "sha256": "a9eab7171a855df5dd9e378f4e8714fd8e27015bf5941cbec57ad8158f0a90d4",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/id7_cockpit_plus@0.9.29.tgz"
+        "name": "id7_cockpit_plus@0.9.30.tgz",
+        "size": 5106447,
+        "sha256": "94d9a6c92ee849075d2ba24ea58d4b847d3d14fc3da08aa8f21af288418552bf",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.30.tgz"
       },
+      "mguHmi": [
+        "ID7"
+      ],
       "requires": {
         "cluster-render": "2.9.11",
         "waze-on-cluster": "2.9.8",
         "cockpit-fullview": "1.1.0"
       },
       "uninstallable": true,
-      "mguHmi": [
-        "ID7"
-      ],
-      "texts": {
-        "zh-CN": {
-          "title": "Cockpit+ 驾驶舱增强",
-          "description": "BMW iDrive 7 全开源仪表全屏导航与驾驶舱套件：原生托管 1632x720 CarPlay/高德/百度全屏地图，内置 5AU 顶部车道引导、居中转向卡、底部 ETA 胶囊、运动数字车速、右侧媒体/行程/胎压卡片与 HUD 导航（简/繁体中文与英文界面）"
-        },
-        "zh-TW": {
-          "title": "Cockpit+ 駕駛艙增強",
-          "description": "BMW iDrive 7 全開源儀錶全螢幕導航與駕駛艙套件：原生託管 1632x720 CarPlay/高德/百度全螢幕地圖，內建 5AU 頂部車道引導、居中轉向卡、底部 ETA 膠囊、運動數字車速、右側媒體/行程/胎壓卡片與 HUD 導航（簡/繁體中文與英文介面）"
-        }
-      },
-      "icon": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/catalog/id7_cockpit_plus.png",
+      "icon": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus.png",
       "iconSha256": "86f776718f7ac82e6c6732f4a4c2a4cb3c7bc35af8db55645ed32400b5356e8a"
     },
     {
