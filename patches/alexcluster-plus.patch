@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..e99e278 100644
+index a72b03a..c637da7 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..e99e278 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.34",
++  "version": "0.9.35",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -65,16 +65,17 @@ index a72b03a..e99e278 100644
          ],
          [
            "tworow",
-@@ -412,6 +415,8 @@
+@@ -412,6 +415,9 @@
          "mediaShowAlbum",
          "widgetTrip",
          "widgetTpms",
 +        "widgetMessages",
 +        "messagesPreview",
++        "messagesPopup",
          [
            "checkbox",
            "WIDGET_CHARGING",
-@@ -559,6 +564,11 @@
+@@ -559,6 +565,11 @@
            "DIAG_MEDIA",
            "Right Widget (Media & BC Button)"
          ],
@@ -86,7 +87,7 @@ index a72b03a..e99e278 100644
          [
            "tworow",
            "DIAG_CHARGING",
-@@ -600,7 +610,7 @@
+@@ -600,7 +611,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -95,7 +96,7 @@ index a72b03a..e99e278 100644
        "type": "bool",
        "default": true
      },
-@@ -678,6 +688,32 @@
+@@ -678,6 +689,52 @@
        "type": "bool",
        "default": true
      },
@@ -125,10 +126,30 @@ index a72b03a..e99e278 100644
 +        ]
 +      ]
 +    },
++    {
++      "key": "messagesPopup",
++      "label": "New text popup (8s, BC dismiss)",
++      "type": "choice",
++      "default": "preview",
++      "options": [
++        [
++          "preview",
++          "Sender + preview"
++        ],
++        [
++          "sender",
++          "Sender only"
++        ],
++        [
++          "off",
++          "Off"
++        ]
++      ]
++    },
      {
        "key": "hudNavMode",
        "label": "HUD during navigation",
-@@ -2203,5 +2239,6 @@
+@@ -2203,5 +2260,6 @@
          ]
        }
      }
@@ -137,7 +158,7 @@ index a72b03a..e99e278 100644
 +  "internet": true
  }
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..643be5d 100644
+index 7de9f75..c7ba692 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -237,7 +258,7 @@ index 7de9f75..643be5d 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -690,6 +711,19 @@ mgu.run({
+@@ -690,6 +711,20 @@ mgu.run({
                  mdTrack
              );
  
@@ -248,6 +269,7 @@ index 7de9f75..643be5d 100644
 +                ' | Relay: ' + (msg.online ? 'online' : (msg.error ? 'error ' + msg.error : 'waiting')) +
 +                ' | Polls: ' + (msg.polls || 0) +
 +                ' | Chats: ' + ((msg.chats || []).length) +
++                ' | Popup: ' + (msg.popupMode || 'preview') + (msg.popup ? ('<' + msg.popup.sender + '>') : '') +
 +                ' | RadioArt events: ' + (probe ? (probe.count || 1) : 0) +
 +                (probe ? (' last sink=' + probe.sink + ' magic=' + (probe.magic || '--') +
 +                    ' total=' + probe.totalSize + ' chunk=' + probe.chunkLen +
@@ -389,10 +411,10 @@ index 4fbec9c..ee951c1 100644
      if (!enabled.length) return 'off';
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..d656a79
+index 0000000..986d072
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,364 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -406,6 +428,13 @@ index 0000000..d656a79
 +
 +const DEFAULT_LAN = 'http://192.168.1.177:8791';
 +const POLL_MS = 12000;
++// AlexCluster+ 0.9.35 smart new-text popup.
++const POPUP_MS = 8000;          // on-screen display time (renderer-owned)
++const POPUP_HOLD_MS = 30000;    // keep offer alive while yielding to call/nav/alert
++const POPUP_COOLDOWN_MS = 20000;
++const POPUP_PER_SENDER_MS = 120000;
++const POPUP_STALE_MS = 180000;
++const POPUP_SEEN_MAX = 24;
 +
 +function clean(s) {
 +    s = String(s == null ? '' : s);
@@ -439,18 +468,42 @@ index 0000000..d656a79
 +    }
 +    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + h + ':' + mm + ' ' + ap;
 +}
++function hashKey(str) {
++    let h = 0x811c9dc5;
++    const s = String(str || '');
++    for (let i = 0; i < s.length; i++) {
++        h ^= s.charCodeAt(i);
++        h = Math.imul(h, 0x01000193) >>> 0;
++    }
++    return ('0000000' + h.toString(16)).slice(-8);
++}
++function messageKey(c) {
++    c = c || {};
++    if (c.msgId) return 'id:' + c.msgId;
++    if (c.msg_id) return 'id:' + c.msg_id;
++    // Fallback for an older relay without msg_id.
++    return 'h:' + hashKey([c.sender || c.who || '', c.epoch || c.time || c.when || '', c.preview || ''].join('|'));
++}
 +function normalizeSummary(data, nowMs) {
 +    const src = data && Array.isArray(data.conversations) ? data.conversations : [];
 +    const chats = src.slice(0, 3).map(function (c) {
 +        c = c || {};
-+        return {
++        const epoch = Math.max(0, Number(c.time || c.when) || 0);
++        const chat = {
 +            sender: trunc(c.sender || c.who || 'Unknown', 34),
-+            time: fmtTime(c.time || c.when, nowMs),
++            time: fmtTime(epoch, nowMs),
++            epoch: epoch,
 +            preview: trunc(c.preview || '', 180),
 +            service: trunc(c.service || '', 16),
 +            group: Boolean(c.group),
 +            avatarId: c.avatar_id ? String(c.avatar_id) : '',
++            // Relay v9 summary fields; null when an older relay omits them.
++            fromMe: (c.from_me === undefined || c.from_me === null) ? null : Boolean(c.from_me),
++            unread: (c.unread === undefined || c.unread === null) ? null : Math.max(0, Number(c.unread) || 0),
++            msgId: c.msg_id ? String(c.msg_id).slice(0, 64) : '',
 +        };
++        chat.key = messageKey(chat);
++        return chat;
 +    });
 +    return {
 +        unreadTotal: Math.max(0, Number(data && data.unread_total) || 0),
@@ -521,6 +574,15 @@ index 0000000..d656a79
 +        this._polls = 0;
 +        this._retryTimer = null;
 +        this._stopped = false;
++        this._baselineDone = false;
++        this._baselineEpoch = 0;
++        this._seenKeys = [];
++        this._popup = null;
++        this._popupSeq = 0;
++        this._lastPopupAtMs = 0;
++        this._lastPopupBySender = {};
++        this._popupSuppressed = 0;
++        this._loadSeen();
 +    }
 +    _get(key) {
 +        try { return this.settings && this.settings.get(key); } catch (e) { return null; }
@@ -530,6 +592,102 @@ index 0000000..d656a79
 +    }
 +    enabled() {
 +        return this._get('widgetMessages') !== false;
++    }
++    popupMode() {
++        const m = this._get('messagesPopup');
++        return (m === 'off' || m === 'sender' || m === 'preview') ? m : 'preview';
++    }
++    _loadSeen() {
++        try {
++            const raw = this._get('messagesPopupSeen');
++            const arr = Array.isArray(raw) ? raw : JSON.parse(String(raw || '[]'));
++            if (Array.isArray(arr)) {
++                this._seenKeys = arr.filter(function (k) { return typeof k === 'string' && k; }).slice(0, POPUP_SEEN_MAX);
++            }
++        } catch (e) { this._seenKeys = []; }
++    }
++    _markSeen(keys) {
++        let changed = false;
++        for (let i = 0; i < keys.length; i++) {
++            if (keys[i] && this._seenKeys.indexOf(keys[i]) < 0) {
++                this._seenKeys.unshift(keys[i]);
++                changed = true;
++            }
++        }
++        if (this._seenKeys.length > POPUP_SEEN_MAX) this._seenKeys.length = POPUP_SEEN_MAX;
++        if (changed) this._set('messagesPopupSeen', JSON.stringify(this._seenKeys));
++        return changed;
++    }
++    // One successful relay summary. First call after startup is the baseline:
++    // everything already there is marked seen and never pops up. Later, the
++    // newest unseen incoming message (own messages ignored, stale dropped,
++    // cooldown + per-sender limit, queue collapsed to latest) becomes the
++    // popup offer the renderer may show for POPUP_MS of non-yielded time.
++    ingestSummary(data, nowMs) {
++        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        const snap = normalizeSummary(data, now);
++        const key = summaryKey(snap);
++        const changed = key !== this._key;
++        const chats = snap.chats;
++        let maxEpoch = 0;
++        for (let i = 0; i < chats.length; i++) maxEpoch = Math.max(maxEpoch, chats[i].epoch || 0);
++        if (this._popup && now >= this._popup.holdUntilMs) this._popup = null;
++        if (!this._baselineDone) {
++            this._baselineDone = true;
++            this._baselineEpoch = maxEpoch;
++            this._markSeen(chats.map(function (c) { return c.key; }));
++            this._popup = null;
++        } else {
++            const seen = this._seenKeys;
++            const eligible = chats.filter(function (c) {
++                if (seen.indexOf(c.key) >= 0) return false;
++                if (c.fromMe === true) return false;
++                if (c.epoch && c.epoch < this._baselineEpoch) return false;
++                if (c.epoch && (now - c.epoch * 1000) > POPUP_STALE_MS) return false;
++                return true;
++            }, this);
++            eligible.sort(function (a, b) { return (b.epoch || 0) - (a.epoch || 0); });
++            const cand = eligible[0] || null;
++            const mode = this.popupMode();
++            if (cand && mode !== 'off' && this.enabled()) {
++                // Only a still-showing popup is replaced in place; after it
++                // expires/is dismissed, cooldown + per-sender limits apply.
++                const replacing = Boolean(this._popup && now < this._popup.expiresAtMs);
++                const cooldownOk = replacing || !this._lastPopupAtMs ||
++                    (now - this._lastPopupAtMs) >= POPUP_COOLDOWN_MS;
++                const lastForSender = this._lastPopupBySender[cand.sender] || 0;
++                const senderOk = replacing || !lastForSender ||
++                    (now - lastForSender) >= POPUP_PER_SENDER_MS;
++                if (cooldownOk && senderOk) {
++                    this._popupSeq++;
++                    this._popup = {
++                        key: cand.key,
++                        seq: this._popupSeq,
++                        sender: cand.sender,
++                        time: cand.time,
++                        epoch: cand.epoch,
++                        preview: mode === 'sender' ? '' : cand.preview,
++                        unread: cand.unread,
++                        group: cand.group,
++                        mode: mode,
++                        detectedAtMs: now,
++                        expiresAtMs: now + POPUP_MS,
++                        holdUntilMs: now + POPUP_HOLD_MS,
++                    };
++                    this._lastPopupAtMs = now;
++                    this._lastPopupBySender[cand.sender] = now;
++                } else {
++                    this._popupSuppressed++;
++                }
++            }
++            this._baselineEpoch = Math.max(this._baselineEpoch, maxEpoch);
++            this._markSeen(chats.map(function (c) { return c.key; }));
++        }
++        this._snap = snap;
++        this._key = key;
++        this._lastOkAt = now;
++        this._error = '';
++        return { snap: snap, changed: changed, popup: this._popup };
 +    }
 +    endpoints() {
 +        const pub = this._get('messagesRelayPublic');
@@ -570,14 +728,8 @@ index 0000000..d656a79
 +                if (pair.lan_url) this._set('messagesRelayLan', String(pair.lan_url));
 +            }
 +            const data = await this._try('/summary', token);
-+            const snap = normalizeSummary(data, Date.now());
-+            const key = summaryKey(snap);
-+            const changed = key !== this._key;
-+            this._snap = snap;
-+            this._key = key;
-+            this._lastOkAt = Date.now();
-+            this._error = '';
-+            if (changed && typeof this.onChange === 'function') this.onChange();
++            const ingested = this.ingestSummary(data, Date.now());
++            if (ingested.changed && typeof this.onChange === 'function') this.onChange();
 +        } catch (e) {
 +            const msg = clean(e && e.message || e).slice(0, 40);
 +            if (msg !== this._error) {
@@ -605,6 +757,11 @@ index 0000000..d656a79
 +            lastOkAt: this._lastOkAt,
 +            unreadTotal: this._snap ? this._snap.unreadTotal : 0,
 +            chats: this._snap ? this._snap.chats : [],
++            popup: (this._popup && now < this._popup.holdUntilMs)
++                ? Object.assign({}, this._popup) : null,
++            popupMode: this.popupMode(),
++            popupBaselineDone: this._baselineDone,
++            popupSuppressed: this._popupSuppressed,
 +        };
 +    }
 +    start() {
@@ -621,12 +778,26 @@ index 0000000..d656a79
 +    }
 +}
 +
-+module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, POLL_MS };
++module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..cba0a91 100644
+index c4199eb..c29156d 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -1072,6 +1072,11 @@ class OverlayRenderer {
+@@ -248,6 +248,13 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+ // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
+ // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
+ const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
++// AlexCluster+ 0.9.35 tight Messages card inside the 536x520 right-widget
++// canvas: 364x312, three equal 104px rows, transparent backing.
++const MESSAGES_CARD = {
++    x: 24, y: 36, w: 364, h: 312, rowH: 104, radius: 24,
++    left: 44, right: 368, nameSize: 28, msgSize: 22, timeSize: 18,
++};
++const MESSAGES_POPUP_MS = 8000;
+ // Frameless motorsport speedometer digits + right-aligned OEM-style unit
+ const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
+ // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
+@@ -1072,6 +1079,20 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -635,10 +806,19 @@ index c4199eb..cba0a91 100644
 +        this._messagesMarqueeSinceMs = 0;
 +        this._messagesPageActive = false;
 +        this._lastMessagesCtx = null;
++        this._msgPopupKey = '';
++        this._msgPopupDoneKey = '';
++        this._msgPopupBcStep = 0;
++        this._msgPopupPrevBcStep = 0;
++        this._msgPopupPrevBcBase = 0;
++        this._msgPopupShownMs = 0;
++        this._msgPopupLastMs = 0;
++        this._msgPopupActive = false;
++        this._msgPopupShownEver = false;
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1440,6 +1445,7 @@ class OverlayRenderer {
+@@ -1440,6 +1461,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -646,10 +826,14 @@ index c4199eb..cba0a91 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1619,6 +1625,11 @@ class OverlayRenderer {
+@@ -1617,8 +1639,14 @@ class OverlayRenderer {
+             this._bcBase = curBcStep;
+         }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
-         const rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
+-        const rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
++        let rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
              : (activeAlert ? 'tpms' : resolveRightWidgetPage(s, media, isCharging, this._bcBase));
++        const rightWidgetBasePage = rightWidgetPage;
 +        if (rightWidgetPage !== 'messages') {
 +            this.messagesMarqueeActive = false;
 +            this._messagesPageActive = false;
@@ -658,7 +842,37 @@ index c4199eb..cba0a91 100644
  
          let hero;
          let heroCol;
-@@ -2120,6 +2131,11 @@ class OverlayRenderer {
+@@ -1792,6 +1820,16 @@ class OverlayRenderer {
+         const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
+         const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
+         const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
++        // Smart new-text popup: auto-switch right widget to Messages for 8s of
++        // non-yielded time, BC dismisses and returns to the previous page,
++        // expiry auto-returns (bcBase untouched). Yields to call, nav turn
++        // card, and TPMS/12V/gearbox smart alerts (incl. previews).
++        const popupYieldReason = (!panelAllowed || isPureNativeMode) ? 'panel'
++            : ((phoneCallYield || hudCallYield) ? 'call'
++                : (activeAlert ? 'smart_alert'
++                    : (showPanelTurnCard ? 'nav_turn' : '')));
++        const msgPopup = this._resolveMessagesPopup(messages, s, now, curBcStep, popupYieldReason);
++        if (msgPopup.active) rightWidgetPage = 'messages';
+         const showHudMain = Boolean(
+             showHud && (
+                 hudLine1 !== 'off' ||
+@@ -1831,7 +1869,11 @@ class OverlayRenderer {
+             wazeStatus: this.wazeStatus,
+             wocHudOverlay, hudYieldedToNav, hudYieldReason,
+             showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
+-            rightWidgetMode, rightWidgetPage,
++            rightWidgetMode, rightWidgetPage, rightWidgetBasePage,
++            messagesPopupActive: msgPopup.active,
++            messagesPopupYield: msgPopup.active ? '' : (msgPopup.yieldReason || ''),
++            messagesPopupKey: msgPopup.key || '',
++            messagesPopupRemainingMs: msgPopup.remainingMs || 0,
+             activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
+             brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
+             cornerLeftMode, cornerRightMode,
+@@ -2120,6 +2162,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -670,28 +884,106 @@ index c4199eb..cba0a91 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2164,6 +2180,17 @@ class OverlayRenderer {
+@@ -2164,6 +2211,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
 +                } else if (rightWidgetPage === 'messages') {
 +                    this.mediaMarqueeActive = false;
-+                    const previewMode = s.messagesPreview || 'preview';
++                    const previewMode = msgPopup.active
++                        ? (msgPopup.mode === 'sender' ? 'sender' : 'preview')
++                        : (s.messagesPreview || 'preview');
 +                    const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messages, previewMode, now);
 +                    const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
-+                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + JSON.stringify(messages || null);
++                    const popupKey = msgPopup.active ? msgPopup.key : '';
++                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + popupKey + '|' + JSON.stringify(messages || null);
 +                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-+                        this._paintRightMessages(lRw.cv, messages, previewMode, marqueeInfo);
++                        this._paintRightMessages(lRw.cv, messages, previewMode, marqueeInfo, { popup: msgPopup.active });
 +                        this.lastRightWidgetKey = rwKey;
 +                    }
-+                    this._lastMessagesCtx = { rwRect, page: rightWidgetPage, panelAllowed: true };
++                    this._lastMessagesCtx = {
++                        rwRect, page: rightWidgetPage, panelAllowed: true, previewMode,
++                        popupKey,
++                        popupDisplayUntilMs: msgPopup.active ? now + (msgPopup.remainingMs || 0) : 0,
++                    };
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2928,6 +2955,171 @@ class OverlayRenderer {
+@@ -2928,6 +2993,252 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
++
++    // Popup offer from MessagesTracker -> display decision. Timer counts
++    // only non-yielded time, so a call/turn/alert pauses rather than eats
++    // the 8s (tracker hold caps the total wait). BC while showing dismisses
++    // and absorbs the press so the previous BC page returns; BC while
++    // yielded is normal page cycling and retargets the return page.
++    _resolveMessagesPopup(messages, settingsObj, nowMs, curBcStep, yieldReason) {
++        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        const s = settingsObj || {};
++        const popup = messages && messages.popup ? messages.popup : null;
++        const mode = (s.messagesPopup === 'off' || s.messagesPopup === 'sender' || s.messagesPopup === 'preview')
++            ? s.messagesPopup : ((popup && popup.mode) || 'preview');
++        const inactive = { active: false, key: popup ? popup.key : '', mode, yieldReason: yieldReason || '', remainingMs: 0 };
++        if (!popup || mode === 'off' || s.widgetMessages === false) {
++            this._msgPopupActive = false;
++            return inactive;
++        }
++        if (popup.holdUntilMs && now >= popup.holdUntilMs) {
++            this._msgPopupDoneKey = popup.key;
++            this._msgPopupActive = false;
++            return inactive;
++        }
++        if (popup.key === this._msgPopupDoneKey) {
++            this._msgPopupActive = false;
++            return inactive;
++        }
++        if (popup.key !== this._msgPopupKey) {
++            this._msgPopupKey = popup.key;
++            this._msgPopupBcStep = curBcStep;
++            this._msgPopupPrevBcStep = curBcStep;
++            this._msgPopupPrevBcBase = this._bcBase;
++            this._msgPopupShownMs = 0;
++            this._msgPopupLastMs = now;
++            this._msgPopupActive = false;
++            this._msgPopupShownEver = false;
++        }
++        if (curBcStep !== this._msgPopupBcStep) {
++            if (this._msgPopupShownEver && !yieldReason) {
++                this._msgPopupDoneKey = popup.key;
++                this._msgPopupActive = false;
++                this._bcBase = curBcStep - (this._msgPopupPrevBcStep - this._msgPopupPrevBcBase);
++                return { active: false, key: popup.key, mode, yieldReason: 'bc_dismiss', remainingMs: 0 };
++            }
++            this._msgPopupBcStep = curBcStep;
++            this._msgPopupPrevBcStep = curBcStep;
++            this._msgPopupPrevBcBase = this._bcBase;
++        }
++        if (yieldReason) {
++            if (this._msgPopupActive) {
++                this._msgPopupShownMs += Math.max(0, now - this._msgPopupLastMs);
++            }
++            this._msgPopupActive = false;
++            this._msgPopupLastMs = now;
++            return inactive;
++        }
++        if (this._msgPopupActive) {
++            this._msgPopupShownMs += Math.max(0, now - this._msgPopupLastMs);
++        }
++        this._msgPopupLastMs = now;
++        if (this._msgPopupShownMs >= MESSAGES_POPUP_MS) {
++            this._msgPopupDoneKey = popup.key;
++            this._msgPopupActive = false;
++            return { active: false, key: popup.key, mode, yieldReason: 'expired', remainingMs: 0 };
++        }
++        this._msgPopupActive = true;
++        this._msgPopupShownEver = true;
++        return {
++            active: true, key: popup.key, mode, yieldReason: '',
++            remainingMs: MESSAGES_POPUP_MS - this._msgPopupShownMs,
++        };
++    }
 +
 +    _messagesMarqueeInfo(cv, messages, previewMode, nowMs) {
 +        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
@@ -704,13 +996,13 @@ index c4199eb..cba0a91 100644
 +            this._messagesMarqueeSinceMs = now;
 +            return null;
 +        }
-+        const key = [first.sender || '', first.time || '', first.preview || ''].join('|');
++        const key = [first.key || '', first.sender || '', first.time || '', first.preview || ''].join('|');
 +        if (!this._messagesPageActive || key !== this._messagesMarqueeKey) {
 +            this._messagesMarqueeKey = key;
 +            this._messagesMarqueeSinceMs = now;
 +        }
 +        this._messagesPageActive = true;
-+        const info = computeTitleMarquee(cv, first.preview, 340, [27], 27,
++        const info = computeTitleMarquee(cv, first.preview, MESSAGES_CARD.right - MESSAGES_CARD.left, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize,
 +            Math.max(0, now - this._messagesMarqueeSinceMs), {
 +                font: 'label',
 +                startHoldMs: 1400,
@@ -730,13 +1022,13 @@ index c4199eb..cba0a91 100644
 +            return;
 +        }
 +        const stripW = maxW + 8;
-+        const stripH = 48;
++        const stripH = 40;
 +        if (!this._marqueeCv || this._marqueeCv.w !== stripW || this._marqueeCv.h !== stripH) {
 +            this._marqueeCv = new Canvas(stripW, stripH);
 +        }
 +        const strip = this._marqueeCv;
 +        strip.clear(COL.clear);
-+        const stripBaseY = 36;
++        const stripBaseY = 30;
 +        drawTextBoldShadow(strip, info.text, 4 - info.offsetPx, stripBaseY, info.size, '#e6ecf5', { font: 'label', align: 'left' });
 +        const fadeW = 14;
 +        const fadeLeft = info.offsetPx > 2;
@@ -803,65 +1095,96 @@ index c4199eb..cba0a91 100644
 +        const lRw = this.layers.right_widget;
 +        if (!lRw || !lRw.visible) return false;
 +        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
-+        const previewMode = s.messagesPreview || 'preview';
++        // Popup expiry / yield / BC return are owned by the full render tick.
++        if (ctx.popupKey && ctx.popupDisplayUntilMs && now >= ctx.popupDisplayUntilMs) return false;
++        const previewMode = ctx.previewMode || s.messagesPreview || 'preview';
 +        const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messagesSnap, previewMode, now);
 +        const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
-+        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + JSON.stringify(messagesSnap || null);
++        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + (ctx.popupKey || '') + '|' + JSON.stringify(messagesSnap || null);
 +        if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-+        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo);
++        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo, { popup: Boolean(ctx.popupKey) });
 +        this.lastRightWidgetKey = rwKey;
 +        this._upload('right_widget');
 +        return true;
 +    }
 +
-+    _paintRightMessages(cv, messages, previewMode, marqueeInfo) {
++    _paintRightMessages(cv, messages, previewMode, marqueeInfo, opts) {
 +        cv.clear(COL.clear);
 +        const m = messages || {};
++        const o = opts || {};
 +        const chats = Array.isArray(m.chats) ? m.chats.slice(0, 3) : [];
-+        // Alex-approved Dec 16: just 3 people, all same size. Transparent
-+        // backing over the map, no title/status/unread/next-card chrome.
-+        // Canvas is 536x520; safe wing content is 48..388.
-+        cv.roundRect(24, 36, 388, 456, 30, [4, 14, 20, 128]);
-+        const left = 48;
-+        const right = 388;
++        // Alex-approved tight card: 364x312, 3 equal 104px rows, transparent
++        // backing over the map, no title/status/unread chrome. Latest
++        // message is a one-line marquee when it overflows.
++        const card = MESSAGES_CARD;
++        cv.roundRect(card.x, card.y, card.w, card.h, card.radius, [4, 14, 20, 128]);
++        if (o.popup) {
++            cv.strokeRoundRect(card.x + 1, card.y + 1, card.w - 2, card.h - 2, card.radius, 2, [86, 199, 255, 220]);
++        }
++        const left = card.left;
++        const right = card.right;
 +        const width = right - left;
 +        const cx = (left + right) / 2;
 +        if (!chats.length) {
-+            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, 258, 32, COL.mediaSub, { font: 'bold', align: 'center' });
-+            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Park at home to pair', cx, 298, 22, COL.tagGray, { font: 'label', align: 'center' });
-+            return;
-+        }
-+        for (let i = 0; i < chats.length; i++) {
-+            const c = chats[i] || {};
-+            const rowTop = 36 + i * 152;
-+            const nameY = rowTop + 62;
-+            const msgY = rowTop + 108;
-+            const time = c.time || '';
-+            const timeW = time ? Math.ceil(cv.textWidth(time, 22, { font: 'label' })) : 0;
-+            const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 18), [34], 'bold');
-+            drawTextBoldShadow(cv, nameFit.text, left, nameY, 34, COL.white, { font: 'bold', align: 'left' });
-+            if (time) {
-+                drawTextBoldShadow(cv, time, right, nameY, 22, COL.mediaTime, { font: 'label', align: 'right' });
-+            }
-+            if (previewMode === 'preview' && c.preview) {
-+                if (i === 0 && marqueeInfo) {
-+                    this._drawMarqueeLine(cv, marqueeInfo, left, msgY, width);
-+                } else {
-+                    const msgFit = fitTextLine(cv, c.preview, width, [27], 'label');
-+                    drawTextBoldShadow(cv, msgFit.text, left, msgY, 27, '#e6ecf5', { font: 'label', align: 'left' });
++            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, card.y + 150, 28, COL.mediaSub, { font: 'bold', align: 'center' });
++            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Park at home to pair', cx, card.y + 186, 20, COL.tagGray, { font: 'label', align: 'center' });
++        } else {
++            for (let i = 0; i < chats.length; i++) {
++                const c = chats[i] || {};
++                const rowTop = card.y + i * card.rowH;
++                const nameY = rowTop + 42;
++                const msgY = rowTop + 80;
++                const time = c.time || '';
++                const timeW = time ? Math.ceil(cv.textWidth(time, card.timeSize, { font: 'label' })) : 0;
++                const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 14), [card.nameSize], 'bold');
++                drawTextBoldShadow(cv, nameFit.text, left, nameY, card.nameSize, COL.white, { font: 'bold', align: 'left' });
++                if (time) {
++                    drawTextBoldShadow(cv, time, right, nameY, card.timeSize, COL.mediaTime, { font: 'label', align: 'right' });
++                }
++                if (previewMode === 'preview' && c.preview) {
++                    if (i === 0 && marqueeInfo) {
++                        this._drawMarqueeLine(cv, marqueeInfo, left, msgY, width);
++                    } else {
++                        const msgFit = fitTextLine(cv, c.preview, width, [card.msgSize], 'label');
++                        drawTextBoldShadow(cv, msgFit.text, left, msgY, card.msgSize, '#e6ecf5', { font: 'label', align: 'left' });
++                    }
++                }
++                if (i < chats.length - 1) {
++                    cv.fillRect(left, rowTop + card.rowH, width, 1, [190, 210, 225, 90]);
 +                }
 +            }
-+            if (i < chats.length - 1) {
-+                cv.fillRect(left, rowTop + 152, width, 1, [190, 210, 225, 90]);
-+            }
++        }
++        if (o.popup) {
++            drawTextBoldShadow(cv, tr('New message - Press BC to dismiss'), cx, card.y + card.h + 34, 18, COL.tagGray, { font: 'label', align: 'center' });
 +        }
 +    }
 +
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
+@@ -4240,6 +4551,11 @@ class OverlayRenderer {
+         this.lastSpeedKey = '';
+         this._turnCardHold = null;
+         this._iceChgState = {};
++        this._msgPopupKey = '';
++        this._msgPopupDoneKey = '';
++        this._msgPopupActive = false;
++        this._msgPopupShownEver = false;
++        this._msgPopupShownMs = 0;
+         this._backdropCache = null;
+         this.layers = {};
+     }
+@@ -4317,6 +4633,8 @@ module.exports = {
+     CORNER_RIGHT_BASE,
+     HV_SOC_GAUGE_BASE,
+     RIGHT_WIDGET_BASE,
++    MESSAGES_CARD,
++    MESSAGES_POPUP_MS,
+     SPEED_BASE,
+     TURN_CARD_BASE,
+     ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..c3e867e 100644
+index 070fcc0..e10706f 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -883,7 +1206,7 @@ index 070fcc0..c3e867e 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.34",
++      "version": "0.9.35",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -907,14 +1230,14 @@ index 070fcc0..c3e867e 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..2128e19 100644
+index 7586782..5c043ce 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.34",
++  "version": "0.9.35",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -923,10 +1246,10 @@ index 7586782..2128e19 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..c9bc84d
+index 0000000..b7807a6
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,271 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -942,7 +1265,7 @@ index 0000000..c9bc84d
 +    return origLoad.call(this, req, parent, isMain);
 +};
 +const { resolveRightWidgetPage } = require('../apps/id7_cockpit_plus/media_tracker');
-+const { normalizeSummary, summaryKey, MessagesTracker } = require('../apps/id7_cockpit_plus/messages_tracker');
++const { normalizeSummary, summaryKey, MessagesTracker, messageKey } = require('../apps/id7_cockpit_plus/messages_tracker');
 +
 +const settings = { widgetMedia: true, widgetTrip: true, widgetTpms: true, widgetMessages: true };
 +const media = { active: true, everActive: true, bcStep: 0 };
@@ -1000,8 +1323,9 @@ index 0000000..c9bc84d
 +assert.strictEqual(info0.offsetPx, 0, 'new latest message resets marquee');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info0);
 +function alphaAt(x, y) { return cardCv.d[(y * cardCv.w + x) * 4 + 3]; }
-+assert.ok(alphaAt(60, 60) > 90 && alphaAt(60, 60) < 170, 'transparent backing alpha');
-+assert.ok(alphaAt(500, 260) === 0, 'no chrome outside card');
++assert.ok(alphaAt(380, 340) > 90 && alphaAt(380, 340) < 170, 'transparent backing alpha');
++assert.ok(alphaAt(400, 200) === 0, 'no chrome right of tight card');
++assert.ok(alphaAt(200, 360) === 0, 'no chrome below tight card');
 +const info1 = renderer._messagesMarqueeInfo(cardCv, cardMessages, 'preview', 104000);
 +assert.ok(info1.offsetPx > 0, 'latest line scrolls in place');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info1);
@@ -1025,6 +1349,178 @@ index 0000000..c9bc84d
 +assert.strictEqual(tracker2.feedHmiCoverArt({ sink: 1, coverArtId: 8, totalSize: pngHead.length, offset: 0, coverArt: pngHead }, true, false), false);
 +assert.strictEqual(tracker2.cover.id, 'cid');
 +console.log('radio art fork tests pass');
++
++// AlexCluster+ 0.9.35: tight card + smart new-text popup.
++const fs = require('fs');
++const { MESSAGES_CARD, MESSAGES_POPUP_MS } = require('../apps/id7_cockpit_plus/overlay_renderer');
++assert.deepStrictEqual(
++    [MESSAGES_CARD.w, MESSAGES_CARD.h, MESSAGES_CARD.rowH, MESSAGES_CARD.nameSize, MESSAGES_CARD.msgSize, MESSAGES_CARD.timeSize],
++    [364, 312, 104, 28, 22, 18], 'tight card geometry/fonts');
++assert.strictEqual(MESSAGES_CARD.h, MESSAGES_CARD.rowH * 3, '3 equal rows fill card');
++assert.strictEqual(MESSAGES_POPUP_MS, 8000);
++assert.strictEqual(info0.size, 22, 'latest marquee at msg font size');
++
++// Relay summary fields + fallback hash.
++const t0 = new Date('2026-12-16T16:52:00').getTime();
++const sec = function (ms) { return Math.floor(ms / 1000); };
++const snap2 = normalizeSummary({ unread_total: 1, conversations: [
++    { sender: 'Dana', time: sec(t0), preview: 'hi', from_me: false, unread: 1, msg_id: 'abc123' },
++    { sender: 'Me', time: sec(t0), preview: 'yo', from_me: true, unread: 0 },
++    { sender: 'Old relay', time: sec(t0), preview: 'hey' },
++]}, t0);
++assert.strictEqual(snap2.chats[0].fromMe, false);
++assert.strictEqual(snap2.chats[0].unread, 1);
++assert.strictEqual(snap2.chats[0].msgId, 'abc123');
++assert.strictEqual(snap2.chats[0].key, 'id:abc123');
++assert.strictEqual(snap2.chats[1].fromMe, true);
++assert.strictEqual(snap2.chats[2].fromMe, null, 'older relay: from_me unknown');
++assert.ok(/^h:[0-9a-f]{8}$/.test(snap2.chats[2].key), 'fallback hash key');
++assert.strictEqual(messageKey(snap2.chats[2]), snap2.chats[2].key, 'fallback hash stable');
++assert.notStrictEqual(messageKey({ sender: 'Old relay', epoch: sec(t0), preview: 'different' }), snap2.chats[2].key);
++
++function makeTracker(extra) {
++    const v = Object.assign({ widgetMessages: true }, extra || {});
++    const st = { get: function (k) { return v[k]; }, set: function (k, val) { v[k] = val; } };
++    return { tracker: new MessagesTracker({ settings: st }), vals: v };
++}
++function summaryOf(list) { return { unread_total: 0, generated_at: 1, conversations: list }; }
++function chat(sender, atMs, preview, extra) {
++    return Object.assign({ sender: sender, time: sec(atMs), preview: preview, from_me: false, unread: 1, msg_id: sender + '-' + atMs }, extra || {});
++}
++
++// Baseline: old unread at startup never pops; next new incoming does.
++{
++    const { tracker, vals } = makeTracker();
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 - 60000, 'old unread')]), t0);
++    assert.strictEqual(tracker.snapshot(t0).popup, null, 'baseline: no old popup');
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 + 5000, 'new one'), chat('Dana', t0 - 60000, 'old unread')]), t0 + 6000);
++    const pop = tracker.snapshot(t0 + 6000).popup;
++    assert.ok(pop && pop.sender === 'Dana' && pop.preview === 'new one', 'new text pops');
++    assert.strictEqual(pop.expiresAtMs - pop.detectedAtMs, 8000);
++    // Duplicate poll does not refire / reset.
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 + 5000, 'new one')]), t0 + 18000);
++    assert.strictEqual(tracker.snapshot(t0 + 18000).popup.seq, pop.seq, 'dedupe same msg_id');
++    // Persisted dedupe survives a fresh tracker.
++    assert.ok(String(vals.messagesPopupSeen).indexOf(pop.key) >= 0, 'seen persisted in settings');
++    const again = makeTracker({ messagesPopupSeen: vals.messagesPopupSeen });
++    assert.ok(again.tracker._seenKeys.indexOf(pop.key) >= 0, 'seen reloaded');
++    // Replacement during active popup resets with latest, bypassing cooldown.
++    tracker.ingestSummary(summaryOf([chat('Roman', t0 + 12000, 'latest wins'), chat('Dana', t0 + 5000, 'new one')]), t0 + 13000);
++    const pop2 = tracker.snapshot(t0 + 13000).popup;
++    assert.ok(pop2.sender === 'Roman' && pop2.seq > pop.seq, 'new text during popup replaces');
++    // Own message ignored.
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 + 14000, 'my reply', { from_me: true, unread: 0 })]), t0 + 15000);
++    assert.strictEqual(tracker.snapshot(t0 + 15000).popup.key, pop2.key, 'own message ignored');
++}
++// Cooldown + per-sender limit after popup hold expires; stale dropped.
++{
++    const { tracker } = makeTracker();
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 - 60000, 'base')]), t0);
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 + 1000, 'first')]), t0 + 2000);
++    assert.ok(tracker.snapshot(t0 + 2000).popup, 'first pops');
++    // Hold (30s) over, but Dana again inside 2min per-sender limit: suppressed.
++    tracker.ingestSummary(summaryOf([chat('Dana', t0 + 40000, 'second too soon')]), t0 + 41000);
++    assert.strictEqual(tracker.snapshot(t0 + 41000).popup, null, 'per-sender cooldown suppresses');
++    // Different sender after global cooldown: pops.
++    tracker.ingestSummary(summaryOf([chat('Roman', t0 + 50000, 'roman here')]), t0 + 51000);
++    assert.ok(tracker.snapshot(t0 + 51000).popup, 'other sender after cooldown pops');
++    // Stale arrival (older than 3min at detection) never pops.
++    const stale = makeTracker().tracker;
++    stale.ingestSummary(summaryOf([chat('Dana', t0 - 600000, 'base')]), t0);
++    stale.ingestSummary(summaryOf([chat('Dana', t0 - 240000, 'stale new')]), t0 + 1000);
++    assert.strictEqual(stale.snapshot(t0 + 1000).popup, null, 'stale suppressed');
++}
++// Sender-only and off modes; queue collapse to latest.
++{
++    const senderOnly = makeTracker({ messagesPopup: 'sender' }).tracker;
++    senderOnly.ingestSummary(summaryOf([chat('Dana', t0 - 60000, 'base')]), t0);
++    senderOnly.ingestSummary(summaryOf([chat('Dana', t0 + 1000, 'secret preview')]), t0 + 2000);
++    const sp = senderOnly.snapshot(t0 + 2000).popup;
++    assert.ok(sp && sp.preview === '' && sp.mode === 'sender', 'sender-only hides preview');
++    const off = makeTracker({ messagesPopup: 'off' }).tracker;
++    off.ingestSummary(summaryOf([chat('Dana', t0 - 60000, 'base')]), t0);
++    off.ingestSummary(summaryOf([chat('Dana', t0 + 1000, 'no popup')]), t0 + 2000);
++    assert.strictEqual(off.snapshot(t0 + 2000).popup, null, 'off mode');
++    const collapse = makeTracker().tracker;
++    collapse.ingestSummary(summaryOf([chat('A', t0 - 60000, 'base')]), t0);
++    collapse.ingestSummary(summaryOf([chat('B', t0 + 2000, 'newer'), chat('C', t0 + 1000, 'older')]), t0 + 3000);
++    assert.strictEqual(collapse.snapshot(t0 + 3000).popup.sender, 'B', 'collapse to latest only');
++    // Fallback hash path (no msg_id / from_me from older relay).
++    const legacy = makeTracker().tracker;
++    legacy.ingestSummary(summaryOf([{ sender: 'Dana', time: sec(t0 - 60000), preview: 'base' }]), t0);
++    legacy.ingestSummary(summaryOf([{ sender: 'Dana', time: sec(t0 + 1000), preview: 'legacy new' }]), t0 + 2000);
++    assert.ok(legacy.snapshot(t0 + 2000).popup, 'fallback hash detects new');
++}
++
++// Renderer popup: auto-switch, yield pause, BC dismiss returns, expiry returns.
++{
++    const r = new OverlayRenderer({ allowPanel: true });
++    const popup = { key: 'id:x1', sender: 'Dana', preview: 'hi', mode: 'preview', holdUntilMs: t0 + 30000 };
++    const msgs = { chats: [], popup: popup };
++    const set = { widgetMedia: true, widgetMessages: true, widgetTrip: true, widgetTpms: true, messagesPopup: 'preview' };
++    // Previous BC page: bcStep 2 = trip.
++    assert.strictEqual(resolveRightWidgetPage(set, { active: true, everActive: true, bcStep: 2 }, false, r._bcBase), 'trip');
++    let d = r._resolveMessagesPopup(msgs, set, t0, 2, '');
++    assert.ok(d.active && d.remainingMs === 8000, 'popup auto-switch active');
++    d = r._resolveMessagesPopup(msgs, set, t0 + 4000, 2, '');
++    assert.strictEqual(d.remainingMs, 4000);
++    // Yield to nav turn: timer pauses.
++    d = r._resolveMessagesPopup(msgs, set, t0 + 6000, 2, 'nav_turn');
++    assert.ok(!d.active && d.yieldReason === 'nav_turn', 'yields to nav turn');
++    d = r._resolveMessagesPopup(msgs, set, t0 + 16000, 2, '');
++    assert.ok(d.active && d.remainingMs === 2000, 'resumes with remaining time');
++    // BC dismiss absorbs press and returns to previous page (trip).
++    d = r._resolveMessagesPopup(msgs, set, t0 + 17000, 3, '');
++    assert.ok(!d.active && d.yieldReason === 'bc_dismiss', 'BC dismisses');
++    assert.strictEqual(resolveRightWidgetPage(set, { active: true, everActive: true, bcStep: 3 }, false, r._bcBase), 'trip', 'auto-return previous page');
++    // Same popup never reshows; next BC advances normally.
++    assert.ok(!r._resolveMessagesPopup(msgs, set, t0 + 18000, 3, '').active, 'dismissed stays dismissed');
++    assert.strictEqual(resolveRightWidgetPage(set, { active: true, everActive: true, bcStep: 4 }, false, r._bcBase), 'tpms', 'next BC advances');
++    // Expiry: 8s of shown time, then inactive, bcBase untouched.
++    const r2 = new OverlayRenderer({ allowPanel: true });
++    const msgs2 = { chats: [], popup: { key: 'id:x2', sender: 'Dana', mode: 'preview', holdUntilMs: t0 + 60000 } };
++    assert.ok(r2._resolveMessagesPopup(msgs2, set, t0, 0, 'call').active === false, 'yields to call before first show');
++    assert.ok(r2._resolveMessagesPopup(msgs2, set, t0 + 10000, 0, '').active, 'shows after call');
++    assert.ok(r2._resolveMessagesPopup(msgs2, set, t0 + 14000, 0, 'smart_alert').active === false, 'yields to smart alert');
++    assert.ok(r2._resolveMessagesPopup(msgs2, set, t0 + 20000, 0, '').active, 'resumes after alert');
++    const exp = r2._resolveMessagesPopup(msgs2, set, t0 + 24001, 0, '');
++    assert.ok(!exp.active && exp.yieldReason === 'expired', 'expires after 8s shown');
++    assert.strictEqual(r2._bcBase, 0, 'expiry leaves BC base for auto-return');
++    // Off setting gates in renderer too.
++    const r3 = new OverlayRenderer({ allowPanel: true });
++    assert.ok(!r3._resolveMessagesPopup(msgs2, Object.assign({}, set, { messagesPopup: 'off' }), t0, 0, '').active);
++}
++
++// Popup paint: accent border + dismiss hint below tight card.
++{
++    const cv = new Canvas(536, 520);
++    const info = renderer._messagesMarqueeInfo(cv, cardMessages, 'preview', 200000);
++    renderer._paintRightMessages(cv, cardMessages, 'preview', info, { popup: true });
++    const px = function (x, y) { const i = (y * cv.w + x) * 4; return [cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3]]; };
++    const edge = px(206, MESSAGES_CARD.y + 1);
++    assert.ok(edge[2] > 180 && edge[3] > 180, 'popup accent border ' + edge);
++    let hintPx = 0;
++    for (let y = MESSAGES_CARD.y + MESSAGES_CARD.h + 12; y < MESSAGES_CARD.y + MESSAGES_CARD.h + 44; y++) {
++        for (let x = 60; x < 360; x++) if (px(x, y)[3] > 0) hintPx++;
++    }
++    assert.ok(hintPx > 100, 'dismiss hint painted below card');
++}
++
++// Setting + version wiring.
++{
++    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
++    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
++    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
++    assert.strictEqual(app.version, '0.9.35');
++    assert.strictEqual(pkg.version, '0.9.35');
++    assert.strictEqual(repo.components[1].version, '0.9.35');
++    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
++    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
++    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
++    const cluster = app.screens.filter(function (x) { return x.name === 'CLUSTER'; })[0];
++    assert.ok(cluster.settings.indexOf('messagesPopup') >= 0, 'setting on Cluster screen');
++}
++console.log('tight card + smart popup tests pass');
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..3026a87 100644
 --- a/test/run_tests.js
@@ -1195,7 +1691,7 @@ index d8896d9..3026a87 100644
          assert(rClean.lastRightWidgetKey.indexOf('|76|') >= 0, 'Trip rwKey must track bcFuelLPer100km (7.6 -> 76)');
  
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
-index 8319d59..74254e3 100644
+index 8319d59..e0a6bfe 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 @@ -144,7 +144,7 @@
@@ -1260,7 +1756,7 @@ index 8319d59..74254e3 100644
    "Dismissed via BC: ": "已通过 BC 关闭：",
    "Showing: ": "正在预览：",
    "Media card show album line": "多媒体卡片显示专辑名称 (三行模式)",
-@@ -456,5 +451,14 @@
+@@ -456,5 +451,16 @@
    "HOT": "偏热",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -1272,12 +1768,14 @@ index 8319d59..74254e3 100644
 +  "Sender + preview": "发件人 + 预览",
 +  "Sender only": "仅发件人",
 +  "Hide preview": "隐藏预览",
++  "New text popup (8s, BC dismiss)": "新消息弹窗（8秒，BC关闭）",
++  "New message - Press BC to dismiss": "新消息 - 按 BC 键关闭",
 +  "AlexCluster+": "AlexCluster+ 驾驶舱增强",
 +  "AlexCluster+ Status": "AlexCluster+ 运行状态",
 +  "Enable AlexCluster+": "启用 AlexCluster+"
  }
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
-index 38b55f4..395be2a 100644
+index 38b55f4..6aaf525 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 @@ -144,7 +144,7 @@
@@ -1342,7 +1840,7 @@ index 38b55f4..395be2a 100644
    "Dismissed via BC: ": "已透過 BC 關閉：",
    "Showing: ": "正在預覽：",
    "Media card show album line": "多媒體卡片顯示專輯名稱 (三行模式)",
-@@ -456,5 +451,14 @@
+@@ -456,5 +451,16 @@
    "HOT": "偏熱",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -1354,6 +1852,8 @@ index 38b55f4..395be2a 100644
 +  "Sender + preview": "寄件人 + 預覽",
 +  "Sender only": "僅寄件人",
 +  "Hide preview": "隱藏預覽",
++  "New text popup (8s, BC dismiss)": "新訊息彈窗（8秒，BC關閉）",
++  "New message - Press BC to dismiss": "新訊息 - 按 BC 鍵關閉",
 +  "AlexCluster+": "AlexCluster+ 駕駛艙增強",
 +  "AlexCluster+ Status": "AlexCluster+ 運行狀態",
 +  "Enable AlexCluster+": "啟用 AlexCluster+"
