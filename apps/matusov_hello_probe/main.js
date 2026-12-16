@@ -518,10 +518,14 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
+                    state.paired = !!token;
                     if (!token) {
                         const pair = await relayGet(RELAY_LAN, '/pair', null, 2500);
                         token = pair.token;
                         try { ctx.settings.set('relayToken', token); } catch (e) {}
+                        // verify persistence (data/settings.json survives updates)
+                        try { state.paired = ctx.settings.get('relayToken') === token; } catch (e) { state.paired = false; }
+                        if (!state.paired) log.info('bmw messages token persist check failed');
                     }
                     let data = null, via = 'internet', lastErr = null;
                     try { data = await relayGet(RELAY_FUNNEL, '/messages', token); }
@@ -552,8 +556,9 @@ if (mgu && Canvas) {
                     state.relayError = null;
                     state.relayStatus = 'via ' + via + '  ' + new Date().toTimeString().slice(0, 8);
                 } catch (e) {
-                    state.relayError = 'Relay: ' + trunc(String(e && e.message || e), 40) +
-                        '. Park on home Wi-Fi, open once to pair.';
+                    state.relayError = state.paired
+                        ? 'Relay: ' + trunc(String(e && e.message || e), 40) + '. Retrying.'
+                        : 'Not paired yet. Park on home Wi-Fi, open once.';
                     state.relayOk = false;
                     state.relayStatus = 'error ' + new Date().toTimeString().slice(0, 8);
                     log.info('hello probe v8 relay failed ' + String(e && e.message || e));
