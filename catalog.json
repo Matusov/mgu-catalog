@@ -1383,14 +1383,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "Hello Probe",
-      "description": "Messages from the Mac mini relay in BMW dark glass over a cabin wallpaper, full screen with tap: conversation list with widgets (clock, real Evesham weather, relay status), tap a person for the thread, Widgets button returns. Read only. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
+      "description": "Messages from the Mac mini relay, iPad style split view dark teal glass full screen with tap: conversation list left, thread right always visible, quick reply and dictate bars visual only. Read only. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.5.0",
+      "version": "8.6.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.5.0.tgz",
-        "size": 855429,
-        "sha256": "3508b62100b1de1f994c04ae6c7f03f8b77ad83cfdfbd1f992fd88e5b77f5f99",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.5.0.tgz"
+        "name": "matusov_hello_probe@8.6.0.tgz",
+        "size": 855483,
+        "sha256": "fba87d705cd91236a54ae3cba74632706bfddd26e7d3d31ed2fdb5cb56b7d1e4",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.6.0.tgz"
       },
       "mguHmi": [
         "ID7"
