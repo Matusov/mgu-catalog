@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.14.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.16.0 - dark glass design Dec 16 2026 (Alex mockup).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
    /avatar 96x96 circle-alpha RGBA in slots 9100..9111, initials fallback.
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
@@ -271,17 +271,28 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.14.0 starting');
+            log.info('bmw messages 8.16.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
                 conversations: [], selectedId: null, selected: 0, listTop: 0,
                 threadOffset: 0, scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
                 expanded: false, relayOk: false, paired: false, error: null,
-                status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null
+                status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
+                hiddenIds: [], swipeId: null, lastHidden: null, geom: null
             };
             let relayBusy = false, noteTimer = null;
             try { state.lastEndpoint = ctx.settings.get('relayEndpoint'); } catch (e) {}
+            try { state.hiddenIds = JSON.parse(ctx.settings.get('hiddenChats') || '[]'); } catch (e) { state.hiddenIds = []; }
+            function saveHidden() { try { ctx.settings.set('hiddenChats', JSON.stringify(state.hiddenIds)); } catch (e) {} }
+            function hideChat(c) {
+                if (!c || state.hiddenIds.indexOf(c.id) >= 0) return;
+                state.hiddenIds.push(c.id); saveHidden();
+                state.lastHidden = c; state.swipeId = null;
+                const vis = visibleConvs();
+                if (vis.length && c.id === state.selectedId) select(state.conversations.indexOf(vis[0]));
+                setNote('Hidden here only. Tap Undo to restore.');
+            }
             const photoSlots = {}, photoBusy = {}, slotOwners = {};
             let photoSeq = 0;
             // Avatar slots 9100..9111: separate ring from photos (9000..),
@@ -443,7 +454,7 @@ if (mgu && Canvas) {
             }
 
             function visibleConvs() {
-                const all = state.conversations;
+                const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
                 if (state.filter === 'unread') return all.filter(function (c) { return c.unread > 0; });
                 if (state.filter === 'groups') return all.filter(function (c) { return c.group; });
                 return all;
@@ -463,7 +474,7 @@ if (mgu && Canvas) {
                 if (bgSlot && cv.image) cv.image(bgSlot, 0, 0, 1600, fullH);
                 if (cv.bgEnd) cv.bgEnd('repeat');
 
-                const all = state.conversations;
+                const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
                 const convs = visibleConvs();
                 const top = A.y, bottom = A.bottom, left = A.x, right = A.right;
                 const palette = ['#3a4457', '#394c66', '#4a4463', '#33525c', '#544650', '#44524a'];
@@ -517,6 +528,7 @@ if (mgu && Canvas) {
                     });
                     const rowsTop = panelY + 94;
                     const rowH = Math.floor((panelY + panelH - rowsTop - 10) / ROWS);
+                    state.geom = { left: left, listW: listW, rowsTop: rowsTop, rowH: rowH, ids: convs.slice(state.listTop, state.listTop + ROWS).map(function (c) { return c.id; }) };
                     state.listTop = Math.min(state.listTop, Math.max(0, convs.length - ROWS));
                     if (!convs.length) txt('No chats in this filter', left + 22, rowsTop + 40, 18, '#8e96a6', false);
                     for (let vi = 0; vi < ROWS; vi++) {
@@ -531,17 +543,31 @@ if (mgu && Canvas) {
                         } else if (vi < ROWS - 1 && i < convs.length - 1 && !nextSel) {
                             cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
                         }
-                        if (c.unread) disc(left + 22, y + rowH / 2, 5, '#0a84ff');
+                        // No unread blue dots (Alex Dec 16); Unread filter remains.
                         avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
                         txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
                         txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
                         txt(trunc(c.preview, 38), left + 88, y + Math.round(rowH * 0.76), 15, '#8e96a6', false);
-                        if (FS) FS.button(cv, 'row' + c.id, left + 10, y + 2, listW - 20, rowH - 4, function () {
-                            select(all.indexOf(c));
+                        if (state.swipeId === c.id) {
+                            rr(left + listW - 112, y + 8, 92, rowH - 16, 14, '#ff453a');
+                            txt('Delete', left + listW - 66, y + rowH / 2 + 6, 17, '#ffffff', true, 'center');
+                            if (FS) FS.button(cv, 'del' + c.id, left + listW - 112, y + 8, 92, rowH - 16, function () { hideChat(c); }, { r: 14, slop: 0 });
+                        }
+                        if (FS) FS.button(cv, 'row' + c.id, left + 10, y + 2, listW - 20 - (state.swipeId === c.id ? 104 : 0), rowH - 4, function () {
+                            if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
+                            select(state.conversations.indexOf(c));
                         }, { r: 16, slop: 0 });
                     }
                     if (state.note || state.error) txt(state.note || state.error,
                         left + 22, panelY + panelH - 12, 14, '#ffd60a', false);
+                    if (state.lastHidden && state.note) {
+                        rr(left + listW - 92, panelY + panelH - 38, 72, 28, 14, '#2b313e');
+                        txt('Undo', left + listW - 56, panelY + panelH - 19, 15, '#ffffff', true, 'center');
+                        if (FS) FS.button(cv, 'undoHide', left + listW - 92, panelY + panelH - 38, 72, 28, function () {
+                            state.hiddenIds = state.hiddenIds.filter(function (id) { return id !== state.lastHidden.id; });
+                            saveHidden(); state.lastHidden = null; state.note = null; requestRender();
+                        }, { r: 14, slop: 0 });
+                    }
                 }
 
                 /* thread panel, dark glass */
@@ -677,6 +703,23 @@ if (mgu && Canvas) {
                 requestRender();
                 return true;
             });
+            if (typeof ctx.onTouch === 'function') {
+                let touchStart = null, swipeTaken = false;
+                ctx.onTouch(function (phase, x, y) {
+                    const g = state.geom;
+                    if (phase === 1) { touchStart = { x: x, y: y }; swipeTaken = false; return false; }
+                    if (!touchStart || !g || state.expanded) return swipeTaken;
+                    const dx = x - touchStart.x, dy = y - touchStart.y;
+                    if (phase === 2 && !swipeTaken && dx < -48 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
+                        touchStart.x >= g.left && touchStart.x < g.left + g.listW &&
+                        touchStart.y >= g.rowsTop && touchStart.y < g.rowsTop + g.rowH * g.ids.length) {
+                        const vi = Math.floor((touchStart.y - g.rowsTop) / g.rowH);
+                        if (g.ids[vi]) { state.swipeId = g.ids[vi]; swipeTaken = true; requestRender(); }
+                    }
+                    if (phase === 3) { const took = swipeTaken; touchStart = null; swipeTaken = false; return took; }
+                    return swipeTaken;
+                });
+            }
             setTimeout(fetchRelay, 400);
             setInterval(fetchRelay, 5000);
         }

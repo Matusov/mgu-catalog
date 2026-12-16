@@ -14,3 +14,7 @@ v8.12.0 prepared Dec 16 2026, DO NOT PUSH until Alex go: borderless tonal dark g
 v8.13.0 prepared Dec 16 2026, DO NOT PUSH until Alex go: contact photo avatars. Relay provides conversation avatar_id (opaque string, null for groups/no photo) and participant_avatars aligned with participants; GET /avatar?id= with token returns 96x96 circle-alpha RGBA. Avatar image slots 9100-9111 ring with own eviction owners, separate from photo slots 9000-9011; ensureAvatar nonblocking, prefetch selected + top two conversation avatars in background after fetch, redraw only on arrival, muted initial fallback (list r20, header r22, groups initials). Preview: ~/workspace/your_files/bmw-messages-v813-preview.png (simulated Dana/Mom photo circles, Reed/group initials; not real contact photos).
 
 v8.14.0 Dec 16 2026: app top status row removed (BMW native bar already title/clock), panels move up taller rows/thread, incoming bubbles darker neutral, avatar backing disc larger, button hit rects exact slop 0 to align native press flash. Future pushes approved Alex Dec 16.
+
+v8.15.0 Dec 16 2026: unread blue dots removed (Unread filter kept), Roman name via mini-only relay override (number not in mini contacts).
+
+v8.16.0 Dec 16 2026: swipe left row reveals Delete, tap hides conversation locally only persisted hiddenChats, Undo note, real Mac/iPhone messages untouched read-only relay.
