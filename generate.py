@@ -595,8 +595,10 @@ def add_priority_overrides(sources, merged):
                     icon_data = fh.read()
                 with open(os.path.join(dist, f"{cid}.png"), "wb") as fh:
                     fh.write(icon_data)
-                extra["icon"] = (f"https://github.com/{SELF_REPO}/releases/"
-                                 f"download/catalog/{cid}.png")
+                # Release upload does not carry dist/*.png; point at the
+                # pinned upstream icon (same bytes, sha below).
+                extra["icon"] = (f"https://raw.githubusercontent.com/{repo}/"
+                                 f"{commit}/apps/{cid}/icon.png")
                 extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
             merged[cid] = hosted_entry(
                 cid, "app", cfg.get("title") or spec.get("title"),
