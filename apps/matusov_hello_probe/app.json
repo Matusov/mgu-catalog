@@ -2,7 +2,7 @@
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
   "description": "Read only messages from the Mac mini relay. Frosted glass split view over dark stone BMW wallpaper: chats left 36 percent with search and filters, thread right 64 percent drag to scroll, auto-scrolled to newest, group sender names, photo thumbnails, Older/Newer pills. No bottom nav. Quick pills visual only, read only. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.10.0",
+  "version": "8.10.1",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [

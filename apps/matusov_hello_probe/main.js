@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.10.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.10.1 - dark glass design Dec 16 2026 (Alex mockup).
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
    content inside FS.area (BMW keeps top strip + left back column, kit docs
    kit/runtime/fullscreen.js). Background painted edge to edge incl. cv.extra.
@@ -196,7 +196,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.10.0 starting');
+            log.info('bmw messages 8.10.1 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -329,7 +329,7 @@ if (mgu && Canvas) {
                 const convs = visibleConvs();
                 const top = A.y, bottom = A.bottom, left = A.x, right = A.right;
                 const palette = ['#5e5ce6', '#ff7a45', '#bf5af2', '#30d158', '#64d2ff', '#ff375f', '#ffd60a'];
-                const colorFor = function (who) { let h = 0; for (let i = 0; i < who.length; i++) h += who.charCodeAt(i); return palette[h % palette.length]; };
+                const colorFor = function (who) { let h = 7; for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0; return palette[h % palette.length]; };
                 const avatar = function (cx, cy, r, who) {
                     disc(cx, cy, r, colorFor(who));
                     txt(who.slice(0, 1).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', true, 'center');
@@ -367,13 +367,13 @@ if (mgu && Canvas) {
                     txt(String(all.length), left + 252, panelY + 41, 21, '#ffffff', true, 'center');
                     // compose visual only
                     rr(left + listW - 66, panelY + 14, 42, 42, 12, '#ffffff1a'); stroke(left + listW - 66, panelY + 14, 42, 42, 12, '#ffffff55');
-                    txt('+', left + listW - 45, panelY + 46, 30, '#ffffff', true, 'center');
+                    for (let ci = 0; ci < 5; ci++) disc(left + listW - 56 + ci * 5, panelY + 46 - ci * 5, 3, '#ffffff'); disc(left + listW - 58, panelY + 48, 3, '#ffffff');
                     if (FS) FS.button(cv, 'compose', left + listW - 66, panelY + 14, 42, 42, function () {
                         state.note = 'Read only for now'; dirty = true;
                     }, { r: 12, slop: 4 });
                     // search visual only
                     rr(left + 22, panelY + 66, listW - 44, 40, 20, '#ffffff17');
-                    txt('Search chats & people', left + 48, panelY + 93, 20, '#9aa3b2', false);
+                    for (let si = 0; si < 8; si++) { const sa = si * Math.PI / 4; disc(left + 42 + Math.cos(sa) * 8, panelY + 86 + Math.sin(sa) * 8, 2, '#9aa3b2'); } disc(left + 52, panelY + 96, 2, '#9aa3b2'); disc(left + 56, panelY + 100, 2, '#9aa3b2'); txt('Search chats & people', left + 68, panelY + 93, 20, '#9aa3b2', false);
                     if (FS) FS.button(cv, 'search', left + 22, panelY + 66, listW - 44, 40, function () {
                         state.note = 'Read only for now'; dirty = true;
                     }, { r: 20, slop: 4 });
@@ -436,7 +436,7 @@ if (mgu && Canvas) {
                 c.messages.forEach(function (m) {
                     const lines = wrap(m.what, state.expanded ? 76 : 48, 3);
                     const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
-                    const bh = 14 + lines.length * 26 + (showName ? 22 : 0) + (m.photo_id ? 122 : 0);
+                    const bh = 34 + lines.length * 26 + (showName ? 22 : 0) + (m.photo_id ? 122 : 0);
                     blocks.push({ m: m, lines: lines, showName: showName, bh: bh });
                 });
                 const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 22 : 0;
