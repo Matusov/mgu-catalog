@@ -636,7 +636,7 @@ if (mgu && Canvas) {
                 // Header drawn once, after bubbles + clip mask below.
                 // bubbles
                 const innerX = threadX + 24, innerW = threadW - 48;
-                const availTop = panelY + headH + 18, availBottom = panelY + panelH - 12;
+                const availTop = panelY + headH + 18, availBottom = panelY + panelH - 30; // safe bottom inset, newest bubble fully above panel edge
                 const blocks = [];
                 c.messages.forEach(function (m) {
                     const photoOnly = !!m.photo_id && (!m.what || m.what === 'Photo');
@@ -717,11 +717,10 @@ if (mgu && Canvas) {
                 // availBottom, always (kit canvas has no clip). Translucent
                 // mask let bubble text show through above the header in car
                 // (Alex Dec 16 photo). Rounded rect keeps panel corners.
-                rr(threadX + 2, panelY + 2, threadW - 4, availTop - panelY, 22, '#12151b');
-                cv.fillRect(threadX + 22, panelY + 2, threadW - 44, availTop - panelY - 2, '#12151b');
+                // No mask strips: geometry clip above means nothing draws
+                // outside availTop..availBottom. Old bottom strip painted
+                // over the newest bubble, cutting it in half (Alex photo).
                 drawThreadHeader();
-                rr(threadX + 2, availBottom - 20, threadW - 4, panelY + panelH - availBottom + 18, 22, '#12151b');
-                cv.fillRect(threadX + 22, availBottom, threadW - 44, panelY + panelH - availBottom - 2, '#12151b');
                 if (state.scrollY < layout.maxScrollY) {
                     rr(threadX + threadW - 128, availTop + 6, 104, 30, 15, '#232936e6');
                     txt('Older ^', threadX + threadW - 76, availTop + 27, 15, '#e2e8f0', false, 'center');
