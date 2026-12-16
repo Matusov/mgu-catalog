@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.16.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.17.0 - dark glass design Dec 16 2026 (Alex mockup).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
    /avatar 96x96 circle-alpha RGBA in slots 9100..9111, initials fallback.
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
@@ -264,6 +264,32 @@ function avatarPrefetchIds(convs, selectedIdx, limit) {
     return ids.slice(0, limit || 3);
 }
 
+// Resume/resize guard (8.17): the kit fires onLayout only when renderer
+// placement changes, NOT when the screen becomes visible again, and the
+// relay poll suppresses redraws when data is unchanged. So re-entering
+// the app showed the last frame at the old placement/scale until a touch
+// forced a frame. areaKey captures everything layout depends on; a
+// change schedules one trailing redraw at the settled geometry.
+function areaKey(A, extra, place) {
+    const pl = place || {};
+    return [A && A.x, A && A.y, A && A.right, A && A.bottom,
+            extra || 0, pl.scale || 0, pl.ox || 0, pl.oy || 0,
+            pl.full ? 1 : 0, pl.extra || 0].join('|');
+}
+function createAreaTracker() {
+    let last = null;
+    return {
+        // true exactly once per geometry change (first frame included,
+        // so a frame drawn before the renderer placed us is corrected)
+        changed: function (key) {
+            if (key === last) return false;
+            last = key;
+            return true;
+        },
+        reset: function () { last = null; }
+    };
+}
+
 let mgu = null, Canvas = null, record = null;
 try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; record = require('./kit/record'); } catch (e) { /* local test */ }
 
@@ -271,7 +297,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.16.0 starting');
+            log.info('bmw messages 8.17.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -279,9 +305,10 @@ if (mgu && Canvas) {
                 threadOffset: 0, scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
                 expanded: false, relayOk: false, paired: false, error: null,
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
-                hiddenIds: [], swipeId: null, lastHidden: null, geom: null
+                hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null
             };
-            let relayBusy = false, noteTimer = null;
+            let relayBusy = false, noteTimer = null, forceTimer = null;
+            const areaTracker = createAreaTracker();
             try { state.lastEndpoint = ctx.settings.get('relayEndpoint'); } catch (e) {}
             try { state.hiddenIds = JSON.parse(ctx.settings.get('hiddenChats') || '[]'); } catch (e) { state.hiddenIds = []; }
             function saveHidden() { try { ctx.settings.set('hiddenChats', JSON.stringify(state.hiddenIds)); } catch (e) {} }
@@ -463,6 +490,11 @@ if (mgu && Canvas) {
                 const cv = ctx.canvas(1600, 520);
                 const fullH = 520 + (cv.extra || 0);
                 const A = FS ? FS.area(cv) : { x: 96, y: 46, right: 1580, bottom: 512, w: 1484, h: 466, own: false };
+                // Geometry changed since last frame (resume, renderer
+                // placement, cv.extra): layout below already uses the
+                // current FS.area, and one trailing frame at settled
+                // geometry guarantees correct size with no touch.
+                if (areaTracker.changed(areaKey(A, cv.extra, cv.place))) scheduleRender(250);
                 const txt = function (s, x, y, size, color, bold, align) {
                     cv.text(clean(s), x, y, size, color, { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
                 };
@@ -694,8 +726,27 @@ if (mgu && Canvas) {
                 return ctx.ui.image('MAIN_GFX', draw());
             });
             function requestRender() { renderQueue.request(); }
+            function scheduleRender(ms) {
+                if (forceTimer) return; // earliest settle frame wins
+                forceTimer = setTimeout(function () { forceTimer = null; requestRender(); }, ms);
+            }
+            // Full redraw on resume/focus/layout: invalidate the data
+            // signature so the next poll cannot suppress the frame, draw
+            // now at current FS.area/cv.extra, and once more after the
+            // renderer placement settles. No touch needed to resize.
+            function forceRender() {
+                state._sig = null;
+                areaTracker.reset();
+                requestRender();
+                scheduleRender(450);
+            }
             requestRender();
-            if (typeof ctx.onLayout === 'function') ctx.onLayout(function () { requestRender(); });
+            scheduleRender(700); // first frame may predate renderer placement
+            if (typeof ctx.onLayout === 'function') ctx.onLayout(forceRender);
+            if (ctx.ui && typeof ctx.ui.onVisible === 'function')
+                ctx.ui.onVisible(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
+            if (ctx.ui && typeof ctx.ui.onFocus === 'function')
+                ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
             if (typeof ctx.onScroll === 'function') ctx.onScroll(function (dy) {
                 // Continuous pixel scroll, coalesced by render queue inFlight.
                 // dy negative = drag toward older (existing kit sign).
@@ -726,5 +777,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker };
 }
