@@ -362,7 +362,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('hello probe v8.5 fullscreen internet tap starting');
+            log.info('hello probe v8.6 split view starting');
             const catalog = scanCatalog(log);
             const state = {
                 available: 'unknown', status: 'starting',
@@ -589,102 +589,96 @@ if (mgu && Canvas) {
                     if (cv.circle) { try { cv.circle(cx, cy, r, color); return; } catch (e) {} }
                     rr(cx - r, cy - r, 2 * r, 2 * r, r, color);
                 }
-                cv.clear('#05070d');
-                if (bgImage && cv.drawImage) {
-                    try { cv.drawImage(bgImage.data, bgImage.w, bgImage.h, 0, 0, 1200, 520); } catch (e) {}
-                } else if (cv.gradientRect) {
-                    cv.gradientRect(0, 0, 1200, 520, [[0, '#0a1224'], [0.55, '#05070d'], [1, '#0d1b33']]);
-                }
-                cv.fillRect(0, 0, 1200, 520, '#00000055');
+                // v8.6 split view per Alex reference: teal/blue glass, no cabin, no widgets
+                if (cv.gradientRect) cv.gradientRect(0, 0, 1200, 520, [[0, '#062a33'], [0.45, '#0a1e3f'], [1, '#123a6e']]);
+                else cv.fillRect(0, 0, 1200, 520, '#0a1e3f');
+                cv.fillRect(0, 0, 1200, 520, '#00000033');
                 const now = new Date();
                 const clock = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-                // glass header, M stripe
-                rr(20, 14, 1160, 60, 30, '#ffffff1f'); stroke(20, 14, 1160, 60, 30, '#ffffff55');
-                cv.fillRect(36, 26, 6, 36, '#51a7d5'); cv.fillRect(44, 26, 6, 36, '#1c2f6e'); cv.fillRect(52, 26, 6, 36, '#e22739');
-                rr(68, 24, 40, 40, 12, '#34c759'); txt('...', 88, 54, 24, '#ffffff', true, 'center');
-                txt('Messages', 122, 56, 32, '#ffffff', true);
-                disc(1018, 44, 7, state.relayOk ? '#30d158' : '#ffd60a');
-                txt(clock + (state.relayOk ? '  Live' : '  Relay offline'), 1036, 52, 19, '#e6ecf8', true);
+                // top pills
+                rr(18, 12, 164, 44, 22, '#ffffff22'); stroke(18, 12, 164, 44, 22, '#ffffff66');
+                txt('⚙ Settings', 100, 41, 20, '#ffffff', true, 'center');
+                rr(962, 12, 220, 44, 22, '#ffffff22'); stroke(962, 12, 220, 44, 22, '#ffffff66');
+                txt(clock, 1006, 41, 20, '#ffffff', true, 'center');
+                disc(1072, 34, 7, state.relayOk ? '#30d158' : '#ff453a');
+                txt(state.relayOk ? 'Live' : 'Offline', 1118, 41, 20, '#ffffff', true, 'center');
                 const convs = (state.conversations || []).slice(0, 5);
+                // panels always both visible
+                rr(18, 68, 452, 434, 28, '#ffffff1a'); stroke(18, 68, 452, 434, 28, '#ffffff55');
+                rr(486, 68, 696, 434, 28, '#ffffff14'); stroke(486, 68, 696, 434, 28, '#ffffff55');
+                txt('Messages', 42, 112, 31, '#ffffff', true);
+                disc(424, 98, 20, '#ffffff22'); stroke(404, 78, 40, 40, 20, '#ffffff66');
+                txt('✎', 424, 106, 20, '#ffffff', false, 'center');
                 if (state.relayError && !convs.length) {
-                    rr(90, 180, 1020, 118, 24, '#ffffff22');
-                    wrap(state.relayError, 82, 3).forEach(function (l, i) { txt(l, 126, 226 + i * 28, 21, '#ffd60a'); });
+                    wrap(state.relayError, 52, 5).forEach(function (l, i) { txt(l, 42, 170 + i * 28, 19, '#ffd60a'); });
+                    txt('Waiting for relay…', 834, 290, 24, '#e6ecf8', false, 'center');
                     return cv;
                 }
                 if (!convs.length) {
-                    txt('Loading your messages...', 600, 290, 26, '#e6ecf8', false, 'center');
+                    txt('Loading…', 244, 290, 24, '#e6ecf8', false, 'center');
+                    txt('Loading your messages…', 834, 290, 24, '#e6ecf8', false, 'center');
                     return cv;
                 }
-                const palette = ['#0a84ff', '#bf5af2', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff'];
-                function colorFor(who) {
-                    let h = 0; for (let i = 0; i < who.length; i++) h += who.charCodeAt(i);
-                    return palette[h % palette.length];
-                }
-                // left: conversation list
-                let y = 88;
+                const palette = ['#0a84ff', '#ff7a45', '#bf5af2', '#30d158', '#64d2ff', '#ff375f'];
+                function colorFor(who) { let h = 0; for (let i = 0; i < who.length; i++) h += who.charCodeAt(i); return palette[h % palette.length]; }
+                let y = 128;
                 convs.forEach(function (c, i) {
                     const sel = i === selected;
-                    rr(20, y, 680, 72, 20, sel ? '#0a84ff59' : '#ffffff1c');
-                    stroke(20, y, 680, 72, 20, sel ? '#0a84ff' : '#ffffff44');
-                    const who = trunc(c.who || 'Unknown', 30);
-                    disc(64, y + 36, 26, colorFor(who));
-                    txt(who.slice(0, 1).toUpperCase(), 64, y + 45, 24, '#ffffff', true, 'center');
-                    txt(who, 106, y + 30, 23, '#ffffff', true);
-                    txt(trunc(c.preview || '', 46), 106, y + 58, 18, '#d5dcef', false);
-                    txt(fmtWhen(c.when), 660, y + 30, 16, '#c7d2e8', false, 'right');
-                    txt('>', 682, y + 46, 26, '#c7d2e8', false, 'center');
-                    if (FS) FS.button(cv, 'row' + i, 20 * SX, y, 680 * SX, 72, function () {
+                    if (sel) { rr(30, y, 428, 68, 18, '#ffffff33'); stroke(30, y, 428, 68, 18, '#ffffff55'); }
+                    if (c.unread) disc(40, y + 34, 6, '#0a84ff');
+                    const who = trunc(c.who || 'Unknown', 24);
+                    disc(82, y + 34, 25, colorFor(who));
+                    txt(who.slice(0, 1).toUpperCase(), 82, y + 43, 23, '#ffffff', true, 'center');
+                    txt(who, 120, y + 29, 22, '#ffffff', true);
+                    txt(trunc(c.preview || '', 34), 120, y + 55, 17, '#c7d2e8', false);
+                    txt(fmtWhen(c.when), 446, y + 29, 15, '#c7d2e8', false, 'right');
+                    if (FS) FS.button(cv, 'row' + i, 30 * SX, y, 428 * SX, 68, function () {
                         selected = i; openThread = true; dirty = true; fetchRelay();
-                    }, { r: 20, slop: 4 });
-                    y += 82;
+                    }, { r: 18, slop: 4 });
+                    y += 74;
                 });
-                // right: widgets by default, thread when open
-                if (!openThread) {
-                    const dateLine = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-                    const cards = [
-                        [clock, dateLine],
-                        state.weather ? [state.weather.temp_f + '°', (state.weather.place || '') + ' ' + (state.weather.condition || '')]
-                                      : ['--°', 'Weather unavailable'],
-                        ['Messages', convs.length + ' conversations'],
-                        [state.relayOk ? 'Live' : 'Offline', 'Mac mini relay']
-                    ];
-                    let wy = 88;
-                    cards.forEach(function (card) {
-                        rr(724, wy, 456, 96, 24, '#ffffff1f'); stroke(724, wy, 456, 96, 24, '#ffffff44');
-                        txt(card[0], 752, wy + 48, 36, '#ffffff', true);
-                        txt(card[1], 752, wy + 78, 18, '#c7d2e8', false);
-                        wy += 108;
-                    });
-                } else {
-                    const c = convs[selected] || convs[0];
-                    rr(724, 88, 456, 418, 24, '#ffffff14'); stroke(724, 88, 456, 418, 24, '#ffffff44');
-                    rr(744, 104, 150, 40, 20, '#ffffff26'); stroke(744, 104, 150, 40, 20, '#ffffff55');
-                    txt('< Widgets', 819, 131, 19, '#64d2ff', true, 'center');
-                    if (FS) FS.button(cv, 'widgets', 744 * SX, 104, 150 * SX, 40, function () {
-                        openThread = false; dirty = true;
-                    }, { r: 20, slop: 8 });
-                    const who = trunc(c.who || 'Unknown', 18);
-                    disc(928, 124, 24, colorFor(who));
-                    txt(who.slice(0, 1).toUpperCase(), 928, 132, 22, '#ffffff', true, 'center');
-                    txt(who, 962, 122, 23, '#ffffff', true);
-                    txt(c.service || '', 962, 146, 15, '#c7d2e8', false);
-                    const msgs = (c.messages || []).slice(-5);
-                    let my = 166;
-                    msgs.forEach(function (m) {
-                        const lines = wrap(m.what || '', 30, 2);
-                        const bh = 16 + lines.length * 22;
-                        if (m.from_me) {
-                            rr(872, my, 288, bh, 20, '#0a5cffdd'); stroke(872, my, 288, bh, 20, '#ffffff55');
-                            lines.forEach(function (l, i) { txt(l, 894, my + 26 + i * 22, 19, '#ffffff'); });
-                        } else {
-                            rr(744, my, 330, bh, 20, '#ffffff26'); stroke(744, my, 330, bh, 20, '#ffffff44');
-                            lines.forEach(function (l, i) { txt(l, 766, my + 26 + i * 22, 19, '#ffffff'); });
-                        }
-                        my += bh + 12;
-                    });
-                }
-                txt(openThread ? 'Tap Widgets to go back' : 'Tap a person to open',
-                    20, 512, 15, '#aebbd6', false);
+                // right thread
+                const c = convs[selected] || convs[0];
+                const who = trunc(c.who || 'Unknown', 26);
+                disc(540, 104, 24, colorFor(who));
+                txt(who.slice(0, 1).toUpperCase(), 540, 112, 22, '#ffffff', true, 'center');
+                txt(who, 576, 100, 24, '#ffffff', true);
+                txt(c.service || '', 576, 124, 15, '#c7d2e8', false);
+                disc(1136, 104, 20, '#ffffff22'); stroke(1116, 84, 40, 40, 20, '#ffffff66');
+                txt('☎', 1136, 112, 18, '#ffffff', false, 'center');
+                const msgs = (c.messages || []).slice(-4);
+                if (msgs.length) txt('Today ' + fmtWhen(msgs[msgs.length - 1].when), 834, 152, 15, '#aebbd6', false, 'center');
+                let my = 164;
+                msgs.forEach(function (m, mi) {
+                    const lines = wrap(m.what || '', 38, 2);
+                    const maxLen = Math.max.apply(null, lines.map(function (l) { return l.length; }).concat([4]));
+                    const bw = Math.min(400, Math.max(110, maxLen * 10 + 40));
+                    const bh = 14 + lines.length * 23;
+                    if (my + bh > 392) return;
+                    if (m.from_me) {
+                        rr(1162 - bw, my, bw, bh, 20, '#0a84ffdd');
+                        lines.forEach(function (l, i) { txt(l, 1182 - bw, my + 25 + i * 23, 19, '#ffffff'); });
+                        if (mi === msgs.length - 1 && (m.delivered || c.delivered))
+                            txt('Delivered', 1162, my + bh + 16, 13, '#aebbd6', false, 'right');
+                    } else {
+                        rr(506, my, bw, bh, 20, '#ffffff2e');
+                        lines.forEach(function (l, i) { txt(l, 526, my + 25 + i * 23, 19, '#ffffff'); });
+                    }
+                    my += bh + 12;
+                });
+                // quick replies visual only (read only, sending deferred)
+                const quick = [['On my way', 506, 132], ['+1', 650, 58], ['5 mins', 720, 92]];
+                quick.forEach(function (q, qi) {
+                    rr(q[1], 398, q[2], 36, 18, '#ffffff22'); stroke(q[1], 398, q[2], 36, 18, '#ffffff55');
+                    txt(q[0], q[1] + q[2] / 2, 422, 17, '#ffffff', false, 'center');
+                    if (FS) FS.button(cv, 'quick' + qi, q[1] * SX, 398, q[2] * SX, 36, function () {
+                        state.note = 'Read only for now'; dirty = true;
+                    }, { r: 18, slop: 6 });
+                });
+                if (state.note) txt(state.note, 1162, 422, 15, '#ffd60a', false, 'right');
+                rr(506, 444, 656, 44, 22, '#ffffff1a'); stroke(506, 444, 656, 44, 22, '#ffffff55');
+                txt('Dictate or reply...', 530, 472, 19, '#aebbd6', false);
+                txt('Mic', 1132, 472, 15, '#ffffff', false, 'center');
                 return cv;
             }
             ctx.loop('MAIN', 2, async () => {
