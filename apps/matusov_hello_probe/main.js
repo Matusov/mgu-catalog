@@ -7,7 +7,7 @@
    kit/runtime/fullscreen.js). Background painted edge to edge incl. cv.extra.
    No glyph icons (car font lacks them: showed ?), text labels only.
    No fake controls. Real controls: filters, tap rows, drag thread,
-   Older/Newer pills, Expand/Split. Borderless tonal dark glass, no strokes.
+   brief iOS scrollbar, list drag scroll, Expand/Split. Borderless tonal dark glass, no strokes.
    No bottom nav bar (removed 8.10 per Alex).
    OPEN expands/collapses the thread. Token paired on home LAN, stored in
    app settings, never in repo. Public HTTPS first, LAN fallback. */
@@ -321,7 +321,8 @@ if (mgu && Canvas) {
                 threadOffset: 0, scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
                 expanded: false, relayOk: false, paired: false, error: null,
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
-                hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null
+                hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
+                listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0
             };
             let relayBusy = false, noteTimer = null, forceTimer = null;
             const areaTracker = createAreaTracker();
@@ -492,8 +493,13 @@ if (mgu && Canvas) {
                 state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
-                if (state.selected < state.listTop) state.listTop = state.selected;
-                if (state.selected >= state.listTop + ROWS) state.listTop = state.selected - ROWS + 1;
+                const rowH = state.geom ? state.geom.rowH : 64;
+                const visIdx = visibleConvs().findIndex(function (c) { return c.id === state.selectedId; });
+                if (visIdx >= 0) {
+                    if (visIdx * rowH < state.listScrollPx) state.listScrollPx = visIdx * rowH;
+                    if ((visIdx + 1) * rowH > state.listScrollPx + ROWS * rowH)
+                        state.listScrollPx = (visIdx + 1 - ROWS) * rowH;
+                }
                 requestRender();
             }
 
@@ -554,11 +560,53 @@ if (mgu && Canvas) {
                 const threadW = right - threadX;
                 const selConv = all[state.selected] || all[0];
 
-                /* list panel, borderless dark glass */
+                /* list panel, borderless dark glass; fractional drag scroll */
                 if (!state.expanded) {
                     rr(left, panelY, listW, panelH, 22, '#12151b7a');
+                    const rowsTop = panelY + 94;
+                    const rowH = Math.floor((panelY + panelH - rowsTop - 10) / ROWS);
+                    const rowsH = rowH * ROWS;
+                    state.listMaxPx = Math.max(0, convs.length * rowH - rowsH);
+                    state.listScrollPx = Math.min(Math.max(0, state.listScrollPx), state.listMaxPx);
+                    state.listTop = Math.floor(state.listScrollPx / rowH);
+                    const frac = state.listScrollPx - state.listTop * rowH;
+                    state.geom = { left: left, listW: listW, rowsTop: rowsTop, rowH: rowH, rowsH: rowsH,
+                        ids: convs.slice(state.listTop, state.listTop + ROWS + 1).map(function (c) { return c.id; }) };
+                    if (!convs.length) txt('No chats in this filter', left + 22, rowsTop + 40, 18, '#8e96a6', false);
+                    for (let vi = 0; vi < ROWS + 1; vi++) {
+                        const i = state.listTop + vi;
+                        if (i >= convs.length) break;
+                        const c = convs[i], y = rowsTop + vi * rowH - frac;
+                        if (y + rowH <= rowsTop || y >= rowsTop + rowsH) continue;
+                        const sel = selConv && c.id === selConv.id;
+                        const nextSel = i + 1 < convs.length && selConv && convs[i + 1].id === selConv.id;
+                        if (sel) {
+                            rr(left + 10, y + 2, listW - 20, rowH - 4, 16, '#282f3dc4');
+                            rr(left + 14, y + (rowH - 30) / 2, 4, 30, 2, '#0a84ff');
+                        } else if (i < convs.length - 1 && !nextSel) {
+                            cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
+                        }
+                        avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
+                        txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
+                        txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
+                        txt(trunc(c.preview, 38), left + 88, y + Math.round(rowH * 0.76), 15, '#8e96a6', false);
+                        if (state.swipeId === c.id) {
+                            rr(left + listW - 112, y + 8, 92, rowH - 16, 14, '#ff453a');
+                            txt('Delete', left + listW - 66, y + rowH / 2 + 6, 17, '#ffffff', true, 'center');
+                            if (FS) FS.button(cv, 'del' + c.id, left + listW - 112, Math.max(rowsTop, y + 8), 92, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 14, slop: 0 });
+                        }
+                        if (FS) {
+                            const by = Math.max(rowsTop, y + 2);
+                            const bh = Math.min(y + rowH - 2, rowsTop + rowsH) - by;
+                            if (bh > 12) FS.button(cv, 'row' + c.id, left + 10, by, listW - 20 - (state.swipeId === c.id ? 104 : 0), bh, function () {
+                                if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
+                                select(state.conversations.indexOf(c));
+                            }, { r: 16, slop: 0 });
+                        }
+                    }
+                    // Header mask bar over partial top row, then title/filters.
+                    rr(left + 8, panelY + 8, listW - 16, 80, 16, '#1c212bf2');
                     txt('Messages', left + 22, panelY + 36, 28, '#ffffff', true);
-                    // No count bubble, no Unread tab (Alex Dec 16).
                     const filters = [['all', 'All'], ['groups', 'Groups']];
                     let fx = left + 22;
                     filters.forEach(function (f) {
@@ -567,42 +615,18 @@ if (mgu && Canvas) {
                         if (on) rr(fx, panelY + 52, w, 30, 15, '#2b313e');
                         txt(f[1], fx + w / 2, panelY + 73, 16, on ? '#ffffff' : '#8e96a6', on, 'center');
                         if (FS) FS.button(cv, 'filter' + f[0], fx, panelY + 52, w, 30, function () {
-                            state.filter = f[0]; state.listTop = 0; state.note = null;
+                            state.filter = f[0]; state.listScrollPx = 0; state.note = null;
                             requestRender();
                         }, { r: 15, slop: 0 });
                         fx += w + 10;
                     });
-                    const rowsTop = panelY + 94;
-                    const rowH = Math.floor((panelY + panelH - rowsTop - 10) / ROWS);
-                    state.geom = { left: left, listW: listW, rowsTop: rowsTop, rowH: rowH, ids: convs.slice(state.listTop, state.listTop + ROWS).map(function (c) { return c.id; }) };
-                    state.listTop = Math.min(state.listTop, Math.max(0, convs.length - ROWS));
-                    if (!convs.length) txt('No chats in this filter', left + 22, rowsTop + 40, 18, '#8e96a6', false);
-                    for (let vi = 0; vi < ROWS; vi++) {
-                        const i = state.listTop + vi;
-                        if (i >= convs.length) break;
-                        const c = convs[i], y = rowsTop + vi * rowH;
-                        const sel = selConv && c.id === selConv.id;
-                        const nextSel = vi + 1 < ROWS && i + 1 < convs.length && selConv && convs[i + 1].id === selConv.id;
-                        if (sel) {
-                            rr(left + 10, y + 2, listW - 20, rowH - 4, 16, '#282f3dc4');
-                            rr(left + 14, y + (rowH - 30) / 2, 4, 30, 2, '#0a84ff');
-                        } else if (vi < ROWS - 1 && i < convs.length - 1 && !nextSel) {
-                            cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
-                        }
-                        // No unread blue dots or Unread tab (Alex Dec 16).
-                        avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
-                        txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
-                        txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
-                        txt(trunc(c.preview, 38), left + 88, y + Math.round(rowH * 0.76), 15, '#8e96a6', false);
-                        if (state.swipeId === c.id) {
-                            rr(left + listW - 112, y + 8, 92, rowH - 16, 14, '#ff453a');
-                            txt('Delete', left + listW - 66, y + rowH / 2 + 6, 17, '#ffffff', true, 'center');
-                            if (FS) FS.button(cv, 'del' + c.id, left + listW - 112, y + 8, 92, rowH - 16, function () { hideChat(c); }, { r: 14, slop: 0 });
-                        }
-                        if (FS) FS.button(cv, 'row' + c.id, left + 10, y + 2, listW - 20 - (state.swipeId === c.id ? 104 : 0), rowH - 4, function () {
-                            if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
-                            select(state.conversations.indexOf(c));
-                        }, { r: 16, slop: 0 });
+                    // Bottom mask strip under rows area.
+                    cv.fillRect(left + 8, rowsTop + rowsH, listW - 16, panelY + panelH - (rowsTop + rowsH), '#12151b');
+                    // Brief iOS-style list scrollbar while scrolling.
+                    if (state.listMaxPx > 0 && Date.now() < state.listScrollbarUntil) {
+                        const thumbH = Math.max(36, Math.round(rowsH * rowsH / (convs.length * rowH)));
+                        const thumbY = rowsTop + Math.round((rowsH - thumbH) * state.listScrollPx / state.listMaxPx);
+                        rr(left + listW - 9, thumbY, 4, thumbH, 2, '#ffffff59');
                     }
                     if (state.note || state.error) txt(state.note || state.error,
                         left + 22, panelY + panelH - 12, 14, '#ffd60a', false);
@@ -721,21 +745,14 @@ if (mgu && Canvas) {
                 // outside availTop..availBottom. Old bottom strip painted
                 // over the newest bubble, cutting it in half (Alex photo).
                 drawThreadHeader();
-                if (state.scrollY < layout.maxScrollY) {
-                    rr(threadX + threadW - 128, availTop + 6, 104, 30, 15, '#232936e6');
-                    txt('Older ^', threadX + threadW - 76, availTop + 27, 15, '#e2e8f0', false, 'center');
-                    if (FS) FS.button(cv, 'threadOlder', threadX + threadW - 128, availTop + 6, 104, 30, function () {
-                        state.scrollY = Math.min(state.maxScrollY, state.scrollY + Math.round(availH * 0.5));
-                        requestRender();
-                    }, { r: 15, slop: 0 });
-                }
-                if (state.scrollY > 0) {
-                    rr(threadX + threadW - 128, availBottom - 36, 104, 30, 15, '#232936e6');
-                    txt('Newer v', threadX + threadW - 76, availBottom - 15, 15, '#e2e8f0', false, 'center');
-                    if (FS) FS.button(cv, 'threadNewer', threadX + threadW - 128, availBottom - 36, 104, 30, function () {
-                        state.scrollY = Math.max(0, state.scrollY - Math.round(availH * 0.5));
-                        requestRender();
-                    }, { r: 17, slop: 0 });
+                // Brief iOS-style scrollbar while scrolling, no Older/Newer
+                // pills (Alex Dec 16). Thumb bottom = newest (scrollY 0).
+                if (layout.maxScrollY > 0 && Date.now() < state.scrollbarUntil) {
+                    const trackH = availH - 16;
+                    const thumbH = Math.max(36, Math.round(trackH * availH / (availH + layout.maxScrollY)));
+                    const fracUp = state.scrollY / layout.maxScrollY; // 0 newest, 1 oldest
+                    const thumbY = availTop + 8 + Math.round((trackH - thumbH) * (1 - fracUp));
+                    rr(threadX + threadW - 11, thumbY, 4, thumbH, 2, '#ffffff59');
                 }
                 if (state.expanded && (state.note || state.error))
                     txt(state.note || state.error, threadX + 24, panelY + panelH - 12, 14, '#ffd60a', false);
@@ -771,24 +788,52 @@ if (mgu && Canvas) {
                 // Continuous pixel scroll, coalesced by render queue inFlight.
                 // dy negative = drag toward older (existing kit sign).
                 state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
+                state.scrollbarUntil = Date.now() + 900;
                 requestRender();
+                scheduleRender(950); // scrollbar fades out
                 return true;
             });
             if (typeof ctx.onTouch === 'function') {
-                let touchStart = null, swipeTaken = false;
+                let touchStart = null, gesture = null, startListPx = 0;
                 ctx.onTouch(function (phase, x, y) {
                     const g = state.geom;
-                    if (phase === 1) { touchStart = { x: x, y: y }; swipeTaken = false; return false; }
-                    if (!touchStart || !g || state.expanded) return swipeTaken;
-                    const dx = x - touchStart.x, dy = y - touchStart.y;
-                    if (phase === 2 && !swipeTaken && dx < -48 && Math.abs(dx) > Math.abs(dy) * 1.5 &&
-                        touchStart.x >= g.left && touchStart.x < g.left + g.listW &&
-                        touchStart.y >= g.rowsTop && touchStart.y < g.rowsTop + g.rowH * g.ids.length) {
-                        const vi = Math.floor((touchStart.y - g.rowsTop) / g.rowH);
-                        if (g.ids[vi]) { state.swipeId = g.ids[vi]; swipeTaken = true; requestRender(); }
+                    if (phase === 1) {
+                        touchStart = { x: x, y: y }; gesture = null;
+                        startListPx = state.listScrollPx;
+                        return false;
                     }
-                    if (phase === 3) { const took = swipeTaken; touchStart = null; swipeTaken = false; return took; }
-                    return swipeTaken;
+                    if (!touchStart || !g || state.expanded) return gesture !== null;
+                    const dx = x - touchStart.x, dy = y - touchStart.y;
+                    const inList = touchStart.x >= g.left && touchStart.x < g.left + g.listW &&
+                        touchStart.y >= g.rowsTop && touchStart.y < g.rowsTop + g.rowsH;
+                    if (phase === 2 && inList) {
+                        // Decide once: horizontal = swipe-delete, vertical =
+                        // list drag scroll. Small movement = tap select.
+                        if (!gesture && Math.max(Math.abs(dx), Math.abs(dy)) > 14) {
+                            gesture = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'swipe' : 'list';
+                        }
+                        if (gesture === 'swipe' && dx < -48) {
+                            const vi = Math.floor((touchStart.y - g.rowsTop + (state.listScrollPx - state.listTop * g.rowH)) / g.rowH);
+                            if (g.ids[vi] && state.swipeId !== g.ids[vi]) {
+                                state.swipeId = g.ids[vi]; requestRender();
+                            }
+                            return true;
+                        }
+                        if (gesture === 'list') {
+                            state.listScrollPx = Math.min(state.listMaxPx, Math.max(0, startListPx - dy));
+                            state.listScrollbarUntil = Date.now() + 900;
+                            if (state.swipeId) state.swipeId = null;
+                            requestRender();
+                            scheduleRender(950);
+                            return true;
+                        }
+                    }
+                    if (phase === 3) {
+                        const took = gesture !== null;
+                        touchStart = null; gesture = null;
+                        return took; // consumed: no tap-select after drag/swipe
+                    }
+                    return gesture !== null;
                 });
             }
             setTimeout(fetchRelay, 400);

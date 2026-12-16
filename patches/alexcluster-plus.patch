@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..2f30d8d 100644
+index a72b03a..39a333f 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..2f30d8d 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.37",
++  "version": "0.9.38",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -158,7 +158,7 @@ index a72b03a..2f30d8d 100644
 +  "internet": true
  }
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..c7ba692 100644
+index 7de9f75..61cf10d 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -258,7 +258,7 @@ index 7de9f75..c7ba692 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -690,6 +711,20 @@ mgu.run({
+@@ -690,6 +711,22 @@ mgu.run({
                  mdTrack
              );
  
@@ -273,17 +273,30 @@ index 7de9f75..c7ba692 100644
 +                ' | RadioArt events: ' + (probe ? (probe.count || 1) : 0) +
 +                (probe ? (' last sink=' + probe.sink + ' magic=' + (probe.magic || '--') +
 +                    ' total=' + probe.totalSize + ' chunk=' + probe.chunkLen +
-+                    ' src=' + (probe.source || '--')) : ' (none seen - play FM)');
++                    ' src=' + (probe.source || '--')) : ' (none seen - play FM)') +
++                ' | Station: ' + (md.station ? md.station.label : '--') +
++                ' | Logo: ' + (md.stationLogoState || '--');
 +            setTwoRow('DIAG_MESSAGES', 'Messages Widget & Radio Art (private)', msgLine);
 +
              const chg = t.charging || {};
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..c52b33a 100644
+index 4fbec9c..b874629 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
-@@ -36,6 +36,7 @@ function sourceLabelForInstance(inst) {
+@@ -7,6 +7,10 @@
+  */
+ 
+ const fs = require('fs');
++const http = require('http');
++const https = require('https');
++const dns = require('dns');
++const net = require('net');
+ const { decodeCoverThumb, MAX_BYTES } = require('./image_decode');
+ const { foldAscii } = require('./hud_nav_renderer');
+ 
+@@ -36,10 +40,109 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -291,7 +304,109 @@ index 4fbec9c..c52b33a 100644
      if (/online/i.test(s)) return 'Online';
      return 'Media';
  }
-@@ -69,7 +70,8 @@ function discoverMediaPlayerInstances(signalsApi) {
+ 
++// AlexCluster+ radio art: identify an FM/HD station from metadata text so
++// stale phone art can be cleared and a station logo fetched when the tuner
++// publishes no coverArt. Conservative: a US callsign (WHYY, WMMR, KROQ) or
++// brand token (Q102) only counts with an HD/FM/AM marker nearby, as a whole
++// field, or when the active source is already classified Radio.
++function detectStation(texts, source) {
++    const fields = (Array.isArray(texts) ? texts : [texts])
++        .map((t) => String(t || '').trim()).filter(Boolean);
++    const joined = fields.join(' | ');
++    if (!joined) return null;
++    const isRadioSource = /^radio$/i.test(String(source || ''));
++    let m = /\b([KW][A-Z]{2,3})(?:-(?:FM|AM))?\b[^\w]{0,3}(HD[123])\b/i.exec(joined) ||
++        /\b(HD[123])\b[^\w]{0,3}([KW][A-Z]{2,3})\b/i.exec(joined);
++    if (m) {
++        const call = (m[1].length <= 3 && /^HD/i.test(m[1]) ? m[2] : m[1]).toUpperCase();
++        const hd = (/^HD/i.test(m[1]) ? m[1] : m[2]).toUpperCase();
++        return { key: call, callsign: call, label: call + ' ' + hd };
++    }
++    m = /\b([A-Z]\d{2,3}(?:\.\d)?)\b[^\w]{0,3}(HD[123]|FM)\b/i.exec(joined);
++    if (m) return { key: m[1].toUpperCase(), callsign: m[1].toUpperCase(), label: m[1].toUpperCase() + ' ' + m[2].toUpperCase() };
++    for (let i = 0; i < fields.length; i++) {
++        const f = fields[i].toUpperCase();
++        if (/^[KW][A-Z]{2,3}(?:-(?:FM|AM))?$/.test(f) || /^[A-Z]\d{2,3}(?:\.\d)?$/.test(f)) {
++            const call = f.replace(/-(?:FM|AM)$/, '');
++            return { key: call, callsign: call, label: call };
++        }
++    }
++    if (isRadioSource) {
++        m = /\b([KW][A-Z]{2,3})\b/.exec(joined.toUpperCase());
++        if (m) return { key: m[1], callsign: m[1], label: m[1] };
++        m = /\b(8[7-9]|9\d|10[0-7])\.(\d)\b/.exec(joined);
++        if (m) return { key: m[1] + '.' + m[2], callsign: m[1] + '.' + m[2], label: m[1] + '.' + m[2] + ' FM' };
++    }
++    return null;
++}
++
++function stationLookup(host, options, cb) {
++    if (typeof options === 'function') { cb = options; options = {}; }
++    if (net.isIP(host)) return cb(null, host, net.isIP(host));
++    let servers = [];
++    try {
++        const lease = JSON.parse(fs.readFileSync('/run/mgu-uplink/lease.json', 'utf8'));
++        servers = (lease.dns || []).filter((x) => net.isIPv4(x));
++    } catch (e) { /* fall through */ }
++    if (!servers.length) return dns.lookup(host, { family: 4 }, cb);
++    const r = new dns.Resolver();
++    r.setServers(servers);
++    r.resolve4(host, (err, addrs) => {
++        if (err || !addrs || !addrs.length) return cb(err || new Error('no address'));
++        cb(null, addrs[0], 4);
++    });
++}
++
++// Small capped GET (JSON or image bytes), few redirects, uplink DNS.
++function stationHttpGet(url, asJson, redirectsLeft) {
++    return new Promise((resolve, reject) => {
++        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(String(url || ''));
++        if (!m) return reject(new Error('bad url'));
++        const isHttps = m[1] === 'https';
++        const lib = isHttps ? https : http;
++        let done = false;
++        const finish = (fn, v) => { if (!done) { done = true; fn(v); } };
++        const req = lib.request({
++            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
++            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
++            headers: { 'User-Agent': 'AlexClusterPlus/0.9.38 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++        }, (res) => {
++            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
++                res.resume();
++                stationHttpGet(res.headers.location, asJson, redirectsLeft - 1).then(
++                    (v) => finish(resolve, v), (e) => finish(reject, e));
++                return;
++            }
++            if (res.statusCode < 200 || res.statusCode >= 300) {
++                res.resume();
++                finish(reject, new Error('HTTP ' + res.statusCode));
++                return;
++            }
++            const chunks = [];
++            let total = 0;
++            res.on('data', (d) => {
++                total += d.length;
++                if (total > MAX_BYTES) { req.abort(); finish(reject, new Error('too large')); return; }
++                chunks.push(d);
++            });
++            res.on('end', () => {
++                const buf = Buffer.concat(chunks);
++                if (!asJson) return finish(resolve, buf);
++                try { finish(resolve, JSON.parse(buf.toString('utf8'))); }
++                catch (e) { finish(reject, e); }
++            });
++        });
++        req.setTimeout(6000, () => { req.abort(); finish(reject, new Error('timeout')); });
++        req.on('error', (e) => finish(reject, e));
++        req.end();
++    });
++}
++
+ function discoverMediaPlayerInstances(signalsApi) {
+     const list = [];
+     if (signalsApi && typeof signalsApi.loadConfig === 'function') {
+@@ -69,7 +172,8 @@ function discoverMediaPlayerInstances(signalsApi) {
          if (/usb|ipod|mtp/i.test(x)) return 2;
          if (/androidauto|android|aap|projected/i.test(x)) return 3;
          if (/music|internal|hdd/i.test(x)) return 4;
@@ -301,7 +416,7 @@ index 4fbec9c..c52b33a 100644
      };
      list.sort((a, b) => rank(a) - rank(b));
      return list.slice(0, 10);
-@@ -408,30 +410,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +512,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -344,15 +459,20 @@ index 4fbec9c..c52b33a 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -560,6 +566,7 @@ class MediaTracker {
+@@ -560,6 +668,12 @@ class MediaTracker {
          this._hmiEmptyTimer = null;
          this._everActive = false;
          this._chunkState = null; // { id, totalSize, buf, written }
 +        this.radioArtProbe = null; this.radioArtProbeCount = 0; this._staleCoverId = ''; // private fork: last coverArt event shape, no image bytes
++        this._started = false;
++        this._station = null; this._stationSinceMs = 0;
++        this._stationLogoCache = Object.create(null); // key -> {bytes|null, at, state}
++        this._stationLogoTimer = null;
++        this.stationLogoState = ''; // diag: '', fetching, ok, none, error
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -696,6 +703,17 @@ class MediaTracker {
+@@ -696,6 +810,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -370,7 +490,7 @@ index 4fbec9c..c52b33a 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,10 +721,12 @@ class MediaTracker {
+@@ -703,10 +828,15 @@ class MediaTracker {
          }
      }
  
@@ -380,11 +500,14 @@ index 4fbec9c..c52b33a 100644
          // Key by FNV-1a byte hash + length so Int64 coverArtId objects or reused IDs NEVER collide!
          const key = fnv1aHex(buf);
 +        if (fromPoll && this._coverPending && this._staleCoverId && key === this._staleCoverId) return false;
-+        if (key !== this._staleCoverId) this._staleCoverId = '';
++        // While a radio station is active, previous-source (Spotify/CarPlay)
++        // bytes must never resurrect over the station logo, poll or event.
++        if (this._station && this._staleCoverId && key === this._staleCoverId) return false;
++        if (key !== this._staleCoverId && !this._station) this._staleCoverId = '';
          this._coverClearAt = 0;
          this._coverPending = false;
          this._cancelCoverTimers();
-@@ -1074,9 +1094,37 @@ class MediaTracker {
+@@ -1074,9 +1204,37 @@ class MediaTracker {
          }
      }
  
@@ -423,7 +546,7 @@ index 4fbec9c..c52b33a 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1131,7 +1179,7 @@ class MediaTracker {
+@@ -1131,7 +1289,7 @@ class MediaTracker {
          if (offset === 0 && chunk.length >= totalSize) {
              this._chunkState = null;
              const full = chunk.length === totalSize ? chunk : chunk.slice(0, totalSize);
@@ -432,7 +555,7 @@ index 4fbec9c..c52b33a 100644
          }
  
          // Multi-chunk CoverArt reassembly: require chunk 0 to start, reject orphaned/gapped trailing chunks
-@@ -1154,7 +1202,7 @@ class MediaTracker {
+@@ -1154,7 +1312,7 @@ class MediaTracker {
          if (st.written >= st.totalSize) {
              const doneBuf = st.buf;
              this._chunkState = null;
@@ -441,7 +564,119 @@ index 4fbec9c..c52b33a 100644
          }
          return false;
      }
-@@ -1613,6 +1661,7 @@ class MediaTracker {
+@@ -1496,6 +1654,92 @@ class MediaTracker {
+         };
+     }
+ 
++    // Radio station tracking + logo fallback. Tuner song/station art, when
++    // the head unit publishes it, always wins (it overwrites the logo);
++    // the logo only fills the gap the probe showed: no usable coverArt.
++    _updateStation(station, now) {
++        const key = station ? station.key : '';
++        const prevKey = this._station ? this._station.key : '';
++        if (key !== prevKey) {
++            this._station = station;
++            this._stationSinceMs = now;
++            this.stationLogoState = station ? 'waiting' : '';
++            if (this._stationLogoTimer) {
++                clearTimeout(this._stationLogoTimer);
++                this._stationLogoTimer = null;
++            }
++            if (station && this.cover && this._coverUpdatedAt < now - 1500) {
++                // Art from the previous source (Spotify/CarPlay) sitting
++                // under radio text: clear now, remember id against polls.
++                this._staleCoverId = this.cover.id || '';
++                this.cover = null;
++                this._coverUpdatedAt = 0;
++                this._coverPending = true;
++                this.coverRev++;
++            }
++        }
++        if (!station) return;
++        const cached = this._stationLogoCache[station.key];
++        if (!this.cover && cached && cached.bytes) {
++            // Reapply after per-song cover clears; tuner art overwrites later.
++            if (this._applyCoverBytes('station:' + station.key, cached.bytes, true, false)) {
++                this.stationLogoState = 'ok';
++                return;
++            }
++        }
++        if (!this._started || this._stopped || this.cover) return;
++        if (cached && (cached.bytes || now - cached.at < 10 * 60 * 1000)) return;
++        if (this._stationLogoTimer) return;
++        // Give tuner coverArt a grace window first; fetch logo only if the
++        // head unit still has published nothing usable.
++        const waitMs = Math.max(0, 2500 - (now - this._stationSinceMs));
++        this._stationLogoTimer = setTimeout(() => {
++            this._stationLogoTimer = null;
++            if (!this._stopped && this._station && this._station.key === station.key && !this.cover) {
++                this._fetchStationLogo(station);
++            }
++        }, waitMs);
++        if (this._stationLogoTimer && typeof this._stationLogoTimer.unref === 'function') this._stationLogoTimer.unref();
++    }
++
++    _fetchStationLogo(station) {
++        const key = station.key;
++        const prev = this._stationLogoCache[key];
++        if (prev && prev.state === 'fetching') return;
++        this._stationLogoCache[key] = { bytes: null, at: Date.now(), state: 'fetching' };
++        this.stationLogoState = 'fetching';
++        const api = 'https://de1.api.radio-browser.info/json/stations/search?name=' +
++            encodeURIComponent(station.callsign) + '&countrycode=US&order=votes&reverse=true&limit=10&hidebroken=true';
++        stationHttpGet(api, true, 2).then((list) => {
++            const rows = Array.isArray(list) ? list : [];
++            let favicon = '';
++            for (let i = 0; i < rows.length; i++) {
++                const r = rows[i] || {};
++                const name = String(r.name || '').toUpperCase();
++                const fav = String(r.favicon || '').trim();
++                if (!fav || !/^https?:\/\//i.test(fav)) continue;
++                if (name.indexOf(station.callsign) >= 0 || fav.toUpperCase().indexOf(station.callsign) >= 0) {
++                    favicon = fav;
++                    break;
++                }
++                if (!favicon && /^[KW][A-Z]{2,3}$/.test(station.callsign) && name.indexOf(station.callsign) >= 0) favicon = fav;
++            }
++            if (!favicon) throw new Error('no favicon');
++            return stationHttpGet(favicon, false, 3);
++        }).then((buf) => {
++            if (!buf || buf.length < 16 || !hasImageMagic(buf)) throw new Error('not image');
++            this._stationLogoCache[key] = { bytes: buf, at: Date.now(), state: 'ok' };
++            if (this._station && this._station.key === key && !this.cover) {
++                if (this._applyCoverBytes('station:' + key, buf, true, false)) this.stationLogoState = 'ok';
++            }
++        }).catch((e) => {
++            this._stationLogoCache[key] = { bytes: null, at: Date.now(), state: 'none' };
++            if (this._station && this._station.key === key) {
++                this.stationLogoState = 'none:' + String((e && e.message) || e).slice(0, 40);
++            }
++        });
++    }
++
+     snapshot(nowMs, isDemo) {
+         const now = typeof nowMs === 'number' ? nowMs : Date.now();
+         if (isDemo) return this.demoSnapshot(now);
+@@ -1596,6 +1840,13 @@ class MediaTracker {
+         }
+         const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
+ 
++        const snapSource = activeMp ? activeMp.source : (this.source || (m ? 'CarPlay' : ''));
++        const station = active ? detectStation([
++            title, artist, album,
++            this.hmiMain ? this.hmiMain.l1 : '', this.hmiMain ? this.hmiMain.l2 : '', this.hmiMain ? this.hmiMain.l3 : '',
++        ], snapSource) : null;
++        this._updateStation(station, now);
++
+         return {
+             active,
+             everActive: Boolean(this._everActive || active),
+@@ -1610,9 +1861,12 @@ class MediaTracker {
+             frac: prog ? prog.frac : null,
+             cover: active ? this.cover : null,
+             coverRev: this.coverRev,
++            station: station ? { callsign: station.callsign, label: station.label } : null,
++            stationLogoState: this.stationLogoState || '',
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
              rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
@@ -449,7 +684,15 @@ index 4fbec9c..c52b33a 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1731,9 +1780,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1624,6 +1878,7 @@ class MediaTracker {
+ 
+     start(ctx, log, opts) {
+         this._stopped = false;
++        this._started = true;
+         const o = opts || {};
+         if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
+ 
+@@ -1731,9 +1986,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -461,6 +704,12 @@ index 4fbec9c..c52b33a 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
+@@ -1767,4 +2024,5 @@ module.exports = {
+     getDemoCover,
+     discoverMediaPlayerInstances,
+     sourceLabelForInstance,
++    detectStation,
+ };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
 index 0000000..43f66d2
@@ -850,7 +1099,7 @@ index 0000000..43f66d2
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..cd1e60e 100644
+index c4199eb..676edb2 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -248,6 +248,14 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
@@ -955,6 +1204,15 @@ index c4199eb..cd1e60e 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
+@@ -2156,7 +2204,7 @@ class OverlayRenderer {
+                     const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
+                     const rwKey = 'M|' + getLanguage() + '|' + rwRect.x + ',' + rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIceCar ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
+                         ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
+-                            media.cover && media.cover.id ? media.cover.id : '',
++                            media.cover && media.cover.id ? media.cover.id : '', media.station ? media.station.label : '',
+                             offKey, remKey, totKey].join('|')
+                         : 'none');
+                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
 @@ -2164,6 +2212,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
@@ -965,7 +1223,7 @@ index c4199eb..cd1e60e 100644
 +                        ? (msgPopup.mode === 'sender' ? 'sender' : 'preview')
 +                        : (s.messagesPreview || 'preview');
 +                    const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messages, previewMode, now);
-+                    const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
++                    const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
 +                    const popupKey = msgPopup.active ? msgPopup.key : '';
 +                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + popupKey + '|' + JSON.stringify(messages || null);
 +                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
@@ -980,7 +1238,46 @@ index c4199eb..cd1e60e 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2928,6 +2994,252 @@ class OverlayRenderer {
+@@ -2801,11 +2867,24 @@ class OverlayRenderer {
+             const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
+             cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
+             cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
+-            cv.roundRect(fgCx - 29, coverY + 98, 26, 22, 11, noteCol);
+-            cv.roundRect(fgCx + 7, coverY + 90, 26, 22, 11, noteCol);
+-            cv.fillRect(fgCx - 8, coverY + 52, 5, 56, noteCol);
+-            cv.fillRect(fgCx + 28, coverY + 46, 5, 54, noteCol);
+-            cv.fillRect(fgCx - 8, coverY + 46, 41, 8, noteCol);
++            if (hasMedia && media.station && media.station.callsign) {
++                // Radio with no tuner art yet: station callsign tile (real
++                // logo replaces it when the fetch lands) instead of a
++                // generic note that reads as broken art.
++                const call = String(media.station.callsign);
++                const label = String(media.station.label || call);
++                const callFit = fitTextLine(cv, call, coverSide - 24, [52, 46, 40, 34], 'bold');
++                drawMediaTxt(cv, callFit.text, fgCx, coverY + 92, callFit.size, COL.white, { font: 'bold', align: 'center' });
++                const sub = label !== call ? label.replace(call, '').trim() : 'FM';
++                if (sub) drawMediaTxt(cv, sub, fgCx, coverY + 126, 24, noteCol, { font: 'bold', align: 'center' });
++                cv.fillRect(fgCx - 34, coverY + 140, 68, 4, noteCol);
++            } else {
++                cv.roundRect(fgCx - 29, coverY + 98, 26, 22, 11, noteCol);
++                cv.roundRect(fgCx + 7, coverY + 90, 26, 22, 11, noteCol);
++                cv.fillRect(fgCx - 8, coverY + 52, 5, 56, noteCol);
++                cv.fillRect(fgCx + 28, coverY + 46, 5, 54, noteCol);
++                cv.fillRect(fgCx - 8, coverY + 46, 41, 8, noteCol);
++            }
+         }
+ 
+         if (!hasMedia) {
+@@ -2879,7 +2958,7 @@ class OverlayRenderer {
+         const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
+         const rwKey = 'M|' + getLanguage() + '|' + ctx.rwRect.x + ',' + ctx.rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIce ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
+             ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
+-                media.cover && media.cover.id ? media.cover.id : '',
++                media.cover && media.cover.id ? media.cover.id : '', media.station ? media.station.label : '',
+                 offKey, remKey, totKey].join('|')
+             : 'none');
+         if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
+@@ -2928,6 +3007,305 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -1058,32 +1355,84 @@ index c4199eb..cd1e60e 100644
 +
 +    _messagesMarqueeInfo(cv, messages, previewMode, nowMs) {
 +        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
-+        const chats = messages && Array.isArray(messages.chats) ? messages.chats : [];
-+        const first = chats[0] || null;
-+        if (previewMode !== 'preview' || !first || !first.preview) {
++        const chats = messages && Array.isArray(messages.chats) ? messages.chats.slice(0, 3) : [];
++        if (previewMode !== 'preview' || !chats.length) {
 +            this.messagesMarqueeActive = false;
 +            this._messagesPageActive = true;
 +            this._messagesMarqueeKey = '';
 +            this._messagesMarqueeSinceMs = now;
 +            return null;
 +        }
-+        const key = [first.key || '', first.sender || '', first.time || '', first.preview || ''].join('|');
++        const key = chats.map((c) => [c.key || '', c.sender || '', c.time || '', c.preview || ''].join('|')).join('||');
 +        if (!this._messagesPageActive || key !== this._messagesMarqueeKey) {
 +            this._messagesMarqueeKey = key;
 +            this._messagesMarqueeSinceMs = now;
 +        }
 +        this._messagesPageActive = true;
-+        const info = computeTitleMarquee(cv, first.preview, MESSAGES_CARD.right - MESSAGES_CARD.left, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize,
-+            Math.max(0, now - this._messagesMarqueeSinceMs), {
-+                font: 'label',
-+                startHoldMs: 1400,
-+                endHoldMs: 1600,
-+                forwardPxPerSec: 48,
-+                backPxPerSec: 64,
-+                maxLen: 220,
-+            });
-+        this.messagesMarqueeActive = Boolean(info && info.scrolling);
-+        return info;
++        // Alex Dec 16: long text must scroll on ANY row, not only the latest
++        // (Maya "Sure" on top left Dana's long line truncated forever).
++        // Rotate one overflowing row at a time: each gets its full
++        // pause/scroll/pause/return cycle, then the next. One repaint
++        // stream, same cost as the single-row marquee.
++        const width = MESSAGES_CARD.right - MESSAGES_CARD.left;
++        const mqOpts = {
++            font: 'label',
++            startHoldMs: 1400,
++            endHoldMs: 1600,
++            forwardPxPerSec: 48,
++            backPxPerSec: 64,
++            maxLen: 220,
++        };
++        const probe = chats.map((c) => (c && c.preview)
++            ? computeTitleMarquee(cv, c.preview, width, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize, 0, mqOpts)
++            : null);
++        const cycleMs = (info) => mqOpts.startHoldMs + mqOpts.endHoldMs +
++            Math.max(900, Math.round((info.overflow / mqOpts.forwardPxPerSec) * 1000)) +
++            Math.max(700, Math.round((info.overflow / mqOpts.backPxPerSec) * 1000));
++        const scrollingIdx = [];
++        let totalCycle = 0;
++        for (let i = 0; i < probe.length; i++) {
++            if (probe[i] && probe[i].scrolling) {
++                scrollingIdx.push(i);
++                totalCycle += cycleMs(probe[i]);
++            }
++        }
++        if (!scrollingIdx.length) {
++            this.messagesMarqueeActive = false;
++            return { rows: probe, scrolling: false, offsetPx: 0, activeIndex: -1, size: MESSAGES_CARD.msgSize };
++        }
++        const elapsed = Math.max(0, now - this._messagesMarqueeSinceMs);
++        let tIn = totalCycle > 0 ? elapsed % totalCycle : 0;
++        let activeIndex = scrollingIdx[0];
++        let activeElapsed = tIn;
++        for (let s = 0; s < scrollingIdx.length; s++) {
++            const idx = scrollingIdx[s];
++            const slot = cycleMs(probe[idx]);
++            if (tIn < slot) {
++                activeIndex = idx;
++                activeElapsed = tIn;
++                break;
++            }
++            tIn -= slot;
++            activeIndex = idx;
++            activeElapsed = tIn;
++        }
++        const rows = probe.map((info, i) => {
++            if (!info || !info.scrolling) return info;
++            return computeTitleMarquee(cv, chats[i].preview, width, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize,
++                i === activeIndex ? activeElapsed : 0, mqOpts);
++        });
++        const active = rows[activeIndex];
++        this.messagesMarqueeActive = true;
++        return {
++            rows,
++            scrolling: true,
++            offsetPx: active ? active.offsetPx : 0,
++            overflow: active ? active.overflow : 0,
++            activeIndex,
++            size: MESSAGES_CARD.msgSize,
++            text: active ? active.text : '',
++        };
 +    }
 +
 +    _drawMarqueeLine(cv, info, left, baselineY, maxW) {
@@ -1170,7 +1519,7 @@ index c4199eb..cd1e60e 100644
 +        if (ctx.popupKey && ctx.popupDisplayUntilMs && now >= ctx.popupDisplayUntilMs) return false;
 +        const previewMode = ctx.previewMode || s.messagesPreview || 'preview';
 +        const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messagesSnap, previewMode, now);
-+        const offKey = marqueeInfo && marqueeInfo.scrolling ? Math.round(marqueeInfo.offsetPx / 2) : 0;
++        const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
 +        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + (ctx.popupKey || '') + '|' + JSON.stringify(messagesSnap || null);
 +        if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
 +        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo, { popup: Boolean(ctx.popupKey) });
@@ -1213,8 +1562,9 @@ index c4199eb..cd1e60e 100644
 +                    drawTextBoldShadow(cv, time, right, nameY, card.timeSize, COL.mediaTime, { font: 'label', align: 'right' });
 +                }
 +                if (previewMode === 'preview' && c.preview) {
-+                    if (i === 0 && marqueeInfo) {
-+                        this._drawMarqueeLine(cv, marqueeInfo, left, msgY, width);
++                    const rowInfo = marqueeInfo && Array.isArray(marqueeInfo.rows) ? marqueeInfo.rows[i] : (i === 0 ? marqueeInfo : null);
++                    if (rowInfo) {
++                        this._drawMarqueeLine(cv, rowInfo, left, msgY, width);
 +                    } else {
 +                        const msgFit = fitTextLine(cv, c.preview, width, [card.msgSize], 'label');
 +                        drawTextBoldShadow(cv, msgFit.text, left, msgY, card.msgSize, '#e6ecf5', { font: 'label', align: 'left' });
@@ -1233,7 +1583,7 @@ index c4199eb..cd1e60e 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4240,6 +4552,11 @@ class OverlayRenderer {
+@@ -4240,6 +4618,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -1245,7 +1595,7 @@ index c4199eb..cd1e60e 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,6 +4634,8 @@ module.exports = {
+@@ -4317,6 +4700,8 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -1255,7 +1605,7 @@ index c4199eb..cd1e60e 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..14a2db1 100644
+index 070fcc0..35662f9 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -1277,7 +1627,7 @@ index 070fcc0..14a2db1 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.37",
++      "version": "0.9.38",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -1301,14 +1651,14 @@ index 070fcc0..14a2db1 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..5e0c8c1 100644
+index 7586782..68aeaee 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.37",
++  "version": "0.9.38",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -1317,10 +1667,10 @@ index 7586782..5e0c8c1 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..041381c
+index 0000000..116bc54
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,379 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -1613,9 +1963,9 @@ index 0000000..041381c
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.37');
-+    assert.strictEqual(pkg.version, '0.9.37');
-+    assert.strictEqual(repo.components[1].version, '0.9.37');
++    assert.strictEqual(app.version, '0.9.38');
++    assert.strictEqual(pkg.version, '0.9.38');
++    assert.strictEqual(repo.components[1].version, '0.9.38');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -1643,6 +1993,63 @@ index 0000000..041381c
 +    assert.ok(mtR.cover && mtR.radioArtProbe && mtR.radioArtProbe.sink === 'FOND_RIGHT', 'probe recorded fond art');
 +}
 +console.log('radio source-switch art tests pass');
++
++// AlexCluster+ 0.9.38: marquee rotates through every overflowing row
++// (Maya "Sure" short on top, Dana long second must still scroll).
++{
++    const rot = { paired: true, online: true, chats: [
++        { sender: 'Maya Matusov', time: '4:10 PM', preview: 'Sure' },
++        { sender: 'Dana Matusov', time: '11:07 AM', preview: longMsg },
++        { sender: 'Roman', time: '9:07 AM', preview: 'I have something i need to do with sasha tomorrow morning early' },
++    ]};
++    const r0 = renderer._messagesMarqueeInfo(cardCv, rot, 'preview', 300000);
++    assert.strictEqual(r0.scrolling, true, 'rotation active despite short latest');
++    assert.strictEqual(r0.activeIndex, 1, 'first overflowing row is Dana');
++    assert.strictEqual(r0.rows[0].scrolling, false, 'short Maya line static');
++    const r1 = renderer._messagesMarqueeInfo(cardCv, rot, 'preview', 304000);
++    assert.strictEqual(r1.activeIndex, 1);
++    assert.ok(r1.rows[1].offsetPx > 0, 'Dana line scrolls in her slot');
++    assert.strictEqual(r1.rows[2].offsetPx, 0, 'Roman waits at start');
++    // Dana cycle: overflow at 22px font; jump past it into Roman slot.
++    const danaOverflow = r0.rows[1].overflow;
++    const danaCycle = 1400 + 1600 + Math.max(900, Math.round(danaOverflow / 48 * 1000)) +
++        Math.max(700, Math.round(danaOverflow / 64 * 1000));
++    const r2 = renderer._messagesMarqueeInfo(cardCv, rot, 'preview', 300000 + danaCycle + 4000);
++    assert.strictEqual(r2.activeIndex, 2, 'rotation advances to Roman');
++    assert.ok(r2.rows[2].offsetPx > 0, 'Roman line scrolls in his slot');
++    renderer._paintRightMessages(cardCv, rot, 'preview', r2);
++    console.log('marquee rotation tests pass');
++}
++
++// AlexCluster+ 0.9.38 radio: station detection, stale clear, logo cache.
++{
++    assert.deepStrictEqual(mt.detectStation(['WHYY HD1', 'Morning Edition'], 'HMI'),
++        { key: 'WHYY', callsign: 'WHYY', label: 'WHYY HD1' });
++    assert.strictEqual(mt.detectStation(['Song', 'Q102'], 'HMI').callsign, 'Q102');
++    assert.strictEqual(mt.detectStation(['Q102 HD1'], '').label, 'Q102 HD1');
++    assert.strictEqual(mt.detectStation(['Spotify Song', 'Singer'], 'CarPlay'), null);
++    assert.strictEqual(mt.detectStation(['WHYY'], 'CarPlay').callsign, 'WHYY');
++    const fs3 = require('fs');
++    const iconPng = fs3.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/icon.png'));
++    const mtS = new mt.MediaTracker({});
++    mtS.feedHmiMetadata({ firstLineText: 'Spotify Song', secondLineText: 'Singer', firstLineType: 'TRACK', secondLineType: 'ARTIST', trackId: 1 }, Date.now() - 60000);
++    mtS.feedHmiCoverArt({ coverArtId: 9, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true);
++    mtS._coverUpdatedAt = Date.now() - 60000;
++    assert.ok(mtS.cover, 'spotify art present before switch');
++    mtS.feedHmiMetadata({ firstLineText: 'WHYY HD1', secondLineText: 'Morning Edition', firstLineType: 'TRACK', secondLineType: 'ARTIST', trackId: 2 }, Date.now());
++    const snapS = mtS.snapshot(Date.now());
++    assert.strictEqual(snapS.station.label, 'WHYY HD1', 'station in snapshot');
++    assert.strictEqual(mtS.cover, null, 'stale spotify art cleared, logo pending');
++    // Cached logo bytes reapply; stale spotify bytes stay rejected.
++    const logo = Buffer.concat([iconPng, Buffer.from([0])]);
++    mtS._stationLogoCache.WHYY = { bytes: logo, at: Date.now(), state: 'ok' };
++    mtS.snapshot(Date.now());
++    assert.ok(mtS.cover, 'cached station logo applied');
++    assert.strictEqual(mtS.stationLogoState, 'ok');
++    assert.strictEqual(mtS.feedHmiCoverArt({ coverArtId: 9, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, true), false,
++        'stale spotify poll cannot resurrect over logo');
++    console.log('radio station logo tests pass');
++}
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..04b483f 100644
 --- a/test/run_tests.js
