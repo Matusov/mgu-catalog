@@ -403,7 +403,8 @@ if (mgu && Canvas) {
                 worker(); worker();
             }
             async function ensureAvatar(id) {
-                if (!id || avatarSlots[id] || avatarBusy[id] || !record) return;
+                if (!id || avatarBusy[id] || !record) return;
+                if (avatarSlots[id] && !(avatarSlots[id].none && Date.now() - (avatarSlots[id].at || 0) > 20000)) return;
                 avatarBusy[id] = true;
                 try {
                     let token = null;
@@ -419,13 +420,13 @@ if (mgu && Canvas) {
                         record.setImage(slot, r.w, r.h, rgba);
                         avatarSlots[id] = { slot: slot, w: r.w, h: r.h };
                         requestRender(); // redraw only on arrival
-                    } else avatarSlots[id] = { none: true };
-                } catch (e) { avatarSlots[id] = { none: true }; }
+                    } else avatarSlots[id] = { none: true, at: Date.now() };
+                } catch (e) { avatarSlots[id] = { none: true, at: Date.now() }; }
                 avatarBusy[id] = false;
             }
             function prefetchAvatars() {
                 const ids = avatarPrefetchIds(state.conversations, state.selected, 3)
-                    .filter(function (id) { return !avatarSlots[id] && !avatarBusy[id]; });
+                    .filter(function (id) { return (!avatarSlots[id] || avatarSlots[id].none) && !avatarBusy[id]; });
                 let next = 0;
                 const worker = async function () {
                     while (next < ids.length) { const id = ids[next++]; await ensureAvatar(id); }
@@ -660,7 +661,13 @@ if (mgu && Canvas) {
                 state.pendingFresh = 0;
                 const layout = threadLayout(blocks.map(function (b) { return b.bh; }), availH, state.scrollY, extraBottom);
                 state.scrollY = layout.scrollY; state.maxScrollY = layout.maxScrollY;
-                const show = layout.items.filter(function (it) { return it.visible; })
+                // True geometry clip (Alex Dec 16 car photo: mask strips did
+                // not hold, text showed above Dana header). A bubble that is
+                // not FULLY inside availTop..availBottom is not drawn at
+                // all; no overflow exists for a mask to cover.
+                const show = layout.items.filter(function (it) {
+                    return it.visible && it.y >= 0 && it.y + blocks[it.index].bh <= availH;
+                })
                     .map(function (it) { const b = blocks[it.index]; b._y = availTop + it.y; b._idx = it.index; return b; });
                 let my = show.length ? show[0]._y : availTop;
                 show.forEach(function (b, bi) {
