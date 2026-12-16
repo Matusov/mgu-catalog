@@ -532,11 +532,85 @@ def add_local_apps(sources, merged, exclude_ids):
         print(f"local app {cid} {version} packed")
 
 
+def add_priority_overrides(sources, merged):
+    """Replace a feed entry with a locally patched build of the same id.
+
+    Dec 16 2026: AlexCluster+, Alex's private Cockpit+ fork (Messages BC
+    card + FM radio art attempt, GPL-3.0). The fork is a patch in this repo
+    applied to a pinned upstream commit, so CI rebuilds it on every refresh
+    and the source accompanies the binary. Same app id as upstream
+    Cockpit+ (id7_cockpit_plus) so car settings are preserved and rollback
+    is removing this override and reinstalling upstream. The Hyperionism
+    feed still supplies cluster-render/waze-on-cluster/cockpit-fullview;
+    only this one id is replaced. Any failure aborts the refresh.
+    """
+    dist = os.path.join(ROOT, "dist")
+    os.makedirs(dist, exist_ok=True)
+    for cfg in sources.get("priority_overrides", []):
+        cid = cfg["id"]
+        repo = cfg["repo"]
+        commit = cfg["commit"]
+        patch = os.path.join(ROOT, cfg["patch"])
+        print(f"priority override {cid} from {repo}@{commit[:7]} + {cfg['patch']}")
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            clone = os.path.join(tmp, "repo")
+            subprocess.run(
+                ["git", "clone", "-q", "--depth", "1",
+                 f"https://github.com/{repo}.git", clone], check=True)
+            subprocess.run(
+                ["git", "-C", clone, "fetch", "-q", "--depth", "1",
+                 "origin", commit], check=True)
+            subprocess.run(
+                ["git", "-C", clone, "checkout", "-q", commit], check=True)
+            subprocess.run(
+                ["git", "-C", clone, "apply", patch], check=True)
+            app_dir = os.path.join(clone, "apps", cid)
+            with open(os.path.join(app_dir, "app.json")) as fh:
+                spec = json.load(fh)
+            if spec.get("id") != cid:
+                raise SystemExit(f"{cid}: app.json id mismatch in override")
+            version = spec["version"]
+            subprocess.run(
+                [sys.executable,
+                 "vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py",
+                 "--app-root", ".", "--language", "en", "--omit-sdk", cid],
+                cwd=clone, check=True, timeout=600,
+                capture_output=True, text=True)
+            built = os.path.join(clone, "dist", f"{cid}@{version}.tgz")
+            if not os.path.exists(built):
+                raise SystemExit(f"{cid}: override build produced no {built}")
+            name = f"{cid}@{version}.tgz"
+            size, digest = repack_built_app(
+                built, cid, version, os.path.join(dist, name))
+            extra = {}
+            old = merged.get(cid) or {}
+            for field in ("requires", "optional", "uninstallable"):
+                if field in old:
+                    extra[field] = old[field]
+            if spec.get("requires"):
+                extra["requires"] = spec["requires"]
+            icon_src = os.path.join(app_dir, "icon.png")
+            if os.path.exists(icon_src):
+                with open(icon_src, "rb") as fh:
+                    icon_data = fh.read()
+                with open(os.path.join(dist, f"{cid}.png"), "wb") as fh:
+                    fh.write(icon_data)
+                extra["icon"] = (f"https://github.com/{SELF_REPO}/releases/"
+                                 f"download/catalog/{cid}.png")
+                extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
+            merged[cid] = hosted_entry(
+                cid, "app", cfg.get("title") or spec.get("title"),
+                spec.get("description", ""), cfg.get("author", "Matusov"),
+                version, name, size, digest, extra)
+            print(f"  override {cid} {version} built ({size} bytes)")
+
+
 def main():
     with open(os.path.join(ROOT, "sources.json")) as fh:
         sources = json.load(fh)
     exclude_ids = set(sources.get("exclude_ids", []))
     merged = merge_feeds(sources, exclude_ids)
+    add_priority_overrides(sources, merged)
     if sources.get("noahbg"):
         add_noahbg(sources, merged)
     add_repo_tree_sources(sources, merged, exclude_ids)

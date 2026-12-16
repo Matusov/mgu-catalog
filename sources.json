@@ -198,6 +198,17 @@
       ]
     }
   ],
+  "priority_overrides": [
+    {
+      "id": "id7_cockpit_plus",
+      "repo": "Hyperionism/idrive7-cockpit-plus",
+      "commit": "8459ae5f1b70a024cd96aac607f3f5432899b3e4",
+      "patch": "patches/alexcluster-plus.patch",
+      "title": "AlexCluster+",
+      "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
+      "note": "Dec 16 2026: AlexCluster+, Alex private fork of Cockpit+ 0.9.29 as 0.9.30. Messages BC card (relay summary, widgetMessages default off) + FM radio art fond-sink fallback/probe. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Hyperionism feed still supplies cluster-render/waze-on-cluster/cockpit-fullview. Patch in this repo is the GPL source accompanying the binary. Rebase when upstream ships 0.9.30/0.9.31."
+    }
+  ],
   "local_apps": [
     {
       "id": "matusov_hello_probe",

@@ -1,0 +1,896 @@
+diff --git a/README.md b/README.md
+index 18954db..d6ff861 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,8 @@
+-<img src="apps/id7_cockpit_plus/icon.png" width="76" align="right" alt="Cockpit+">
++<img src="apps/id7_cockpit_plus/icon.png" width="76" align="right" alt="AlexCluster+">
+ 
+-# Cockpit+ for BMW iDrive 7 (`id7_cockpit_plus`)
++# AlexCluster+ for BMW iDrive 7 (`id7_cockpit_plus`)
++
++> Private modified fork of Cockpit+ (Hyperionism/idrive7-cockpit-plus, GPL-3.0) for Alex only: Messages BC card + FM radio art fallback/probe. Same app id `id7_cockpit_plus` so settings are preserved and rollback is reinstalling upstream Cockpit+. Source accompanies distribution under GPL-3.0 via the catalog patch.
+ 
+ **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
+ [简体中文](#简体中文) | [English](#english)
+diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
+index a72b03a..a6e35b3 100644
+--- a/apps/id7_cockpit_plus/app.json
++++ b/apps/id7_cockpit_plus/app.json
+@@ -1,8 +1,8 @@
+ {
+   "id": "id7_cockpit_plus",
+-  "title": "Cockpit+",
+-  "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation",
+-  "version": "0.9.29",
++  "title": "AlexCluster+",
++  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
++  "version": "0.9.30",
+   "autostart": true,
+   "license": "GPL-3.0-only",
+   "vendor": "idrive7-cockpit-plus",
+@@ -13,6 +13,7 @@
+   },
+   "bundleNotices": [
+     "Cockpit+ (id7_cockpit_plus) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
++    "AlexCluster+ modified private build: Messages BC card added Dec 16, 2026. Source must accompany distribution under GPL-3.0.",
+     "Built upon chyiz/idrive7-cluster-plus (GPL-3.0) with Cockpit+ 5AU lane guidance, iOS turn card, ETA pill, and adjustable layout.",
+     "",
+     "Bundled runtime dependencies retain their upstream licenses:",
+@@ -26,7 +27,9 @@
+   "repoLink": "github.com/Hyperionism/idrive7-cockpit-plus",
+   "loggingId": "OA7C",
+   "iconGlyph": "id7_cockpit_plus",
+-  "mguHmi": ["ID7"],
++  "mguHmi": [
++    "ID7"
++  ],
+   "requires": {
+     "cluster-render": "2.9.11",
+     "waze-on-cluster": "2.9.8",
+@@ -266,14 +269,14 @@
+     {
+       "name": "MAIN",
+       "kind": "menu",
+-      "title": "Cockpit+",
++      "title": "AlexCluster+",
+       "settings": false,
+       "repoLink": false,
+       "items": [
+         [
+           "tworow",
+           "STATUS_SUMMARY",
+-          "Cockpit+ Status"
++          "AlexCluster+ Status"
+         ],
+         [
+           "tworow",
+@@ -412,6 +415,8 @@
+         "mediaShowAlbum",
+         "widgetTrip",
+         "widgetTpms",
++        "widgetMessages",
++        "messagesPreview",
+         [
+           "checkbox",
+           "WIDGET_CHARGING",
+@@ -600,7 +605,7 @@
+   "settings": [
+     {
+       "key": "enabled",
+-      "label": "Enable Cockpit+",
++      "label": "Enable AlexCluster+",
+       "type": "bool",
+       "default": true
+     },
+@@ -678,6 +683,32 @@
+       "type": "bool",
+       "default": true
+     },
++    {
++      "key": "widgetMessages",
++      "label": "Right widget: Messages (private)",
++      "type": "bool",
++      "default": false
++    },
++    {
++      "key": "messagesPreview",
++      "label": "Messages card preview",
++      "type": "choice",
++      "default": "preview",
++      "options": [
++        [
++          "preview",
++          "Sender + preview"
++        ],
++        [
++          "sender",
++          "Sender only"
++        ],
++        [
++          "off",
++          "Hide preview"
++        ]
++      ]
++    },
+     {
+       "key": "hudNavMode",
+       "label": "HUD during navigation",
+@@ -2203,5 +2234,6 @@
+         ]
+       }
+     }
+-  }
++  },
++  "internet": true
+ }
+diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
+index 7de9f75..2f5401f 100644
+--- a/apps/id7_cockpit_plus/main.js
++++ b/apps/id7_cockpit_plus/main.js
+@@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
+ const { EfficiencyTracker } = require('./efficiency');
+ const { VehicleProfile } = require('./vehicle_profile');
+ const { OverlayRenderer } = require('./overlay_renderer');
++const { MessagesTracker } = require('./messages_tracker');
+ const { formatTemp, formatSpeed } = require('./units');
+ 
+ function asciiOnly(str) {
+@@ -171,6 +172,7 @@ function createBackgroundRuntime(bg) {
+     const effTracker = new EfficiencyTracker();
+     const profileEval = new VehicleProfile();
+     const renderer = new OverlayRenderer({ log, dataDir });
++    const messagesTracker = new MessagesTracker({ settings, log });
+     let prevEnabled = settings.get('enabled') !== false;
+ 
+     const state = {
+@@ -218,7 +220,7 @@ function createBackgroundRuntime(bg) {
+                 state.alertPreviewKey = null;
+                 state.alertPreviewUntilMs = 0;
+             }
+-            return { telemetry, units, profile, efficiency, previewAlert, alertPreviewRemSec };
++            return { telemetry, units, profile, efficiency, previewAlert, alertPreviewRemSec, messages: messagesTracker.snapshot(now) };
+         },
+         tick(nowMs, forceUi) {
+             const now = typeof nowMs === 'number' ? nowMs : Date.now();
+@@ -244,6 +246,7 @@ function createBackgroundRuntime(bg) {
+             }
+             syncLaneAnimTimer(false);
+             syncMediaMarqueeTimer(false);
++            messagesTracker.stop();
+             hub.stop();
+             renderer.close();
+         },
+@@ -339,6 +342,8 @@ function createBackgroundRuntime(bg) {
+         try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
+     };
+     renderer.connect();
++    messagesTracker.onChange = () => { try { state.tick(Date.now(), false); } catch (e) {} };
++    messagesTracker.start();
+     hub.syncDemand(settings.values, { diagVisible: false });
+ 
+     settings.onChange(() => {
+@@ -352,6 +357,7 @@ function createBackgroundRuntime(bg) {
+             hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
+         }
+         prevEnabled = nowEnabled;
++        messagesTracker.pollOnce();
+         state.tick(Date.now(), true);
+     });
+     if (bg && typeof bg.onSystemLanguageChange === 'function') {
+diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
+index 4fbec9c..065e840 100644
+--- a/apps/id7_cockpit_plus/media_tracker.js
++++ b/apps/id7_cockpit_plus/media_tracker.js
+@@ -36,6 +36,7 @@ function sourceLabelForInstance(inst) {
+     if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
+     if (/usb|ipod|mtp/i.test(s)) return 'USB';
+     if (/music|internal|hdd/i.test(s)) return 'Music';
++    if (/tuner|radio|\bfm\b|\bam\b|dab|sdars|sirius|xm/i.test(s)) return 'Radio';
+     if (/online/i.test(s)) return 'Online';
+     return 'Media';
+ }
+@@ -69,7 +70,8 @@ function discoverMediaPlayerInstances(signalsApi) {
+         if (/usb|ipod|mtp/i.test(x)) return 2;
+         if (/androidauto|android|aap|projected/i.test(x)) return 3;
+         if (/music|internal|hdd/i.test(x)) return 4;
+-        return 5;
++        if (/tuner|radio|dab|sdars|sirius/i.test(x)) return 5;
++        return 6;
+     };
+     list.sort((a, b) => rank(a) - rank(b));
+     return list.slice(0, 10);
+@@ -560,6 +562,7 @@ class MediaTracker {
+         this._hmiEmptyTimer = null;
+         this._everActive = false;
+         this._chunkState = null; // { id, totalSize, buf, written }
++        this.radioArtProbe = null; // private fork: last coverArt event shape, no image bytes
+         this._decodeTimer = null;
+         this._coverRefetchTimer = null;
+         this._coverRefetchTimer2 = null;
+@@ -1074,9 +1077,34 @@ class MediaTracker {
+         }
+     }
+ 
++    _probeCoverArt(v, fromPoll) {
++        try {
++            const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
++            this.radioArtProbe = {
++                at: Date.now(), fromPoll: Boolean(fromPoll), keys: Object.keys(v).slice(0, 24),
++                sink: v.sink === undefined ? null : String(v.sink),
++                coverArtId: normId(v.coverArtId), trackId: normId(v.trackId),
++                totalSize: typeof v.totalSize === 'number' ? v.totalSize : null,
++                offset: typeof v.offset === 'number' ? v.offset : null,
++                chunkLen: chunk ? chunk.length : 0,
++                magic: chunk && chunk.length >= 4 ? Array.prototype.slice.call(chunk, 0, 4).map((b) => ('0' + b.toString(16)).slice(-2)).join('') : '',
++                uri: String(v.filePath || v.coverArtUri || v.uri || v.path || v.coverPath || v.artworkUri || v.imageUri || '').slice(0, 160),
++                source: this.source || '', title: this.hmiMeta ? this.hmiMeta.title : '',
++            };
++        } catch (e) { /* probe must never break media */ }
++    }
++
+     feedHmiCoverArt(v, syncDecode, fromPoll) {
+         if (!isObj(v)) return false;
+-        if (v.sink === 1 || v.sink === 2 || v.sink === 'FOND_LEFT' || v.sink === 'FOND_RIGHT') return false;
++        this._probeCoverArt(v, fromPoll);
++        const fondSink = v.sink === 1 || v.sink === 2 || v.sink === 'FOND_LEFT' || v.sink === 'FOND_RIGHT';
++        // Private fork FM/HD art attempt (issue #21): upstream drops fond-sink art outright.
++        // Accept it only as fallback when CID art is missing/pending, so normal
++        // CarPlay/BT/USB art (which arrives on CID) is never displaced. If tuner
++        // art is published to a fond sink, this shows it; probe shape above tells
++        // us in logs/diag whether that was the rejection. Wrong-source risk is
++        // bounded: fallback only, JPEG/PNG gate below still applies.
++        if (fondSink && this.cover && !this._coverPending) return false;
+         const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
+         const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
+             (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
+@@ -1613,6 +1641,7 @@ class MediaTracker {
+             trackSinceMs: this.trackSinceMs || now,
+             titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
+             rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
++            radioArtProbe: this.radioArtProbe,
+             page: PAGES[this.pageIndex] || 'media',
+             bcStep: this.bcStep,
+             bcClicks: this.bcClicks,
+@@ -1731,9 +1760,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+     const allowMedia = s.widgetMedia !== false;
+     const allowTrip = s.widgetTrip !== false;
+     const allowTpms = Boolean(s.widgetTpms);
++    const allowMessages = s.widgetMessages === true;
+     const enabled = [];
+     if (isCharging) enabled.push('charging');
+     if (allowMedia) enabled.push('media');
++    if (allowMessages) enabled.push('messages');
+     if (allowTrip) enabled.push('trip');
+     if (allowTpms) enabled.push('tpms');
+     if (!enabled.length) return 'off';
+diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
+new file mode 100644
+index 0000000..8a0829f
+--- /dev/null
++++ b/apps/id7_cockpit_plus/messages_tracker.js
+@@ -0,0 +1,219 @@
++'use strict';
++/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
++ * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
++ * Relay endpoints/token live in app settings after LAN pairing; no relay
++ * hostname or token is shipped in code. Read-only. Node 8 / ES2017. */
++const fs = require('fs');
++const http = require('http');
++const https = require('https');
++const dns = require('dns');
++const net = require('net');
++
++const DEFAULT_LAN = 'http://192.168.1.177:8791';
++const POLL_MS = 12000;
++
++function clean(s) {
++    s = String(s == null ? '' : s);
++    let out = '';
++    for (let i = 0; i < s.length; i++) {
++        const c = s.charCodeAt(i);
++        if (c === 9 || c === 10 || c === 13) out += ' ';
++        else if ((c >= 0x20 && c <= 0x7e) || (c >= 0xa1 && c <= 0xff)) out += s[i];
++        else if (c === 0x2019 || c === 0x2018) out += "'";
++        else if (c === 0x201c || c === 0x201d) out += '"';
++        else if (c === 0x2013 || c === 0x2014) out += '-';
++        else if (c === 0x2026) out += '...';
++    }
++    return out.replace(/\s+/g, ' ').trim();
++}
++function trunc(s, n) {
++    s = clean(s);
++    return s.length > n ? s.slice(0, Math.max(0, n - 3)) + '...' : s;
++}
++function fmtTime(epochSec, nowMs) {
++    const t = Number(epochSec) || 0;
++    if (!t) return '';
++    const d = new Date(t * 1000);
++    const now = new Date(typeof nowMs === 'number' ? nowMs : Date.now());
++    let h = d.getHours();
++    const ap = h >= 12 ? 'PM' : 'AM';
++    h = h % 12; if (h === 0) h = 12;
++    const mm = ('0' + d.getMinutes()).slice(-2);
++    if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
++        return h + ':' + mm + ' ' + ap;
++    }
++    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + h + ':' + mm + ' ' + ap;
++}
++function normalizeSummary(data, nowMs) {
++    const src = data && Array.isArray(data.conversations) ? data.conversations : [];
++    const chats = src.slice(0, 3).map(function (c) {
++        c = c || {};
++        return {
++            sender: trunc(c.sender || c.who || 'Unknown', 34),
++            time: fmtTime(c.time || c.when, nowMs),
++            preview: trunc(c.preview || '', 90),
++            service: trunc(c.service || '', 16),
++            group: Boolean(c.group),
++            avatarId: c.avatar_id ? String(c.avatar_id) : '',
++        };
++    });
++    return {
++        unreadTotal: Math.max(0, Number(data && data.unread_total) || 0),
++        chats: chats,
++        generatedAt: Number(data && data.generated_at) || 0,
++    };
++}
++function summaryKey(snap) {
++    if (!snap) return 'none';
++    return JSON.stringify(snap);
++}
++function relayLookup(host, options, cb) {
++    if (typeof options === 'function') { cb = options; options = {}; }
++    if (net.isIP(host)) return cb(null, host, net.isIP(host));
++    let servers = [];
++    try {
++        const lease = JSON.parse(fs.readFileSync('/run/mgu-uplink/lease.json', 'utf8'));
++        servers = (lease.dns || []).filter(function (x) { return net.isIPv4(x); });
++    } catch (e) {}
++    if (!servers.length) return dns.lookup(host, { family: 4 }, cb);
++    const r = new dns.Resolver();
++    r.setServers(servers);
++    r.resolve4(host, function (err, addrs) {
++        if (err || !addrs || !addrs.length) return cb(err || new Error('no address'));
++        cb(null, addrs[0], 4);
++    });
++}
++function relayGet(base, path, token, timeoutMs) {
++    return new Promise(function (resolve, reject) {
++        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(String(base || '') + path);
++        if (!m) return reject(new Error('bad relay address'));
++        const isHttps = m[1] === 'https';
++        const lib = isHttps ? https : http;
++        const req = lib.request({
++            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
++            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: relayLookup,
++            headers: token ? { Authorization: 'Bearer ' + token } : {},
++        }, function (res) {
++            let buf = '';
++            res.setEncoding('utf8');
++            res.on('data', function (d) { buf += d; if (buf.length > 262144) req.abort(); });
++            res.on('end', function () {
++                let v = null;
++                try { v = JSON.parse(buf); } catch (e) {}
++                if (res.statusCode >= 200 && res.statusCode < 300 && v) resolve(v);
++                else reject(new Error('HTTP ' + res.statusCode));
++            });
++        });
++        const tmo = timeoutMs || 3000;
++        req.setTimeout(tmo, function () { req.abort(); reject(new Error('timeout')); });
++        req.on('error', reject);
++        req.end();
++    });
++}
++
++class MessagesTracker {
++    constructor(opts) {
++        const o = opts || {};
++        this.settings = o.settings;
++        this.log = o.log || { info: function () {}, warn: function () {} };
++        this.onChange = null;
++        this._timer = null;
++        this._busy = false;
++        this._snap = null;
++        this._key = '';
++        this._lastOkAt = 0;
++        this._error = '';
++        this._stopped = false;
++    }
++    _get(key) {
++        try { return this.settings && this.settings.get(key); } catch (e) { return null; }
++    }
++    _set(key, val) {
++        try { if (this.settings) this.settings.set(key, val); } catch (e) {}
++    }
++    enabled() {
++        return this._get('widgetMessages') === true;
++    }
++    endpoints() {
++        const pub = this._get('messagesRelayPublic');
++        const lan = this._get('messagesRelayLan') || DEFAULT_LAN;
++        const last = this._get('messagesRelayEndpoint');
++        const list = [];
++        function add(name, base) { if (base) list.push({ name: name, base: String(base) }); }
++        if (last === 'lan') { add('lan', lan); add('public', pub); }
++        else { add('public', pub); add('lan', lan); }
++        return list;
++    }
++    async _try(path, token) {
++        const eps = this.endpoints();
++        let lastErr = null;
++        for (let i = 0; i < eps.length; i++) {
++            try {
++                const r = await relayGet(eps[i].base, path, token, 3000);
++                this._set('messagesRelayEndpoint', eps[i].name);
++                return r;
++            } catch (e) { lastErr = e; }
++        }
++        throw lastErr || new Error('relay unreachable');
++    }
++    async pollOnce() {
++        if (this._busy || this._stopped) return this.snapshot();
++        if (!this.enabled()) return this.snapshot();
++        this._busy = true;
++        try {
++            let token = this._get('messagesRelayToken');
++            if (!token) {
++                const lan = this._get('messagesRelayLan') || DEFAULT_LAN;
++                const pair = await relayGet(lan, '/pair', null, 2500);
++                token = pair && pair.token;
++                if (!token) throw new Error('pair failed');
++                this._set('messagesRelayToken', token);
++                if (pair.public_url) this._set('messagesRelayPublic', String(pair.public_url));
++                if (pair.lan_url) this._set('messagesRelayLan', String(pair.lan_url));
++            }
++            const data = await this._try('/summary', token);
++            const snap = normalizeSummary(data, Date.now());
++            const key = summaryKey(snap);
++            const changed = key !== this._key;
++            this._snap = snap;
++            this._key = key;
++            this._lastOkAt = Date.now();
++            this._error = '';
++            if (changed && typeof this.onChange === 'function') this.onChange();
++        } catch (e) {
++            const msg = clean(e && e.message || e).slice(0, 40);
++            if (msg !== this._error) {
++                this._error = msg;
++                if (typeof this.onChange === 'function') this.onChange();
++            }
++        }
++        this._busy = false;
++        return this.snapshot();
++    }
++    snapshot(nowMs) {
++        const now = typeof nowMs === 'number' ? nowMs : Date.now();
++        const stale = this._lastOkAt ? (now - this._lastOkAt > 120000) : true;
++        return {
++            paired: Boolean(this._get('messagesRelayToken')),
++            online: Boolean(this._lastOkAt && !stale && !this._error),
++            stale: stale,
++            error: this._error || '',
++            lastOkAt: this._lastOkAt,
++            unreadTotal: this._snap ? this._snap.unreadTotal : 0,
++            chats: this._snap ? this._snap.chats : [],
++        };
++    }
++    start() {
++        if (this._timer) return;
++        const self = this;
++        this.pollOnce();
++        this._timer = setInterval(function () { self.pollOnce(); }, POLL_MS);
++        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
++    }
++    stop() {
++        this._stopped = true;
++        if (this._timer) { clearInterval(this._timer); this._timer = null; }
++    }
++}
++
++module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, POLL_MS };
+diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
+index c4199eb..41365c1 100644
+--- a/apps/id7_cockpit_plus/overlay_renderer.js
++++ b/apps/id7_cockpit_plus/overlay_renderer.js
+@@ -1440,6 +1440,7 @@ class OverlayRenderer {
+         const profile = model.profile;
+         const t = model.telemetry || {};
+         const eff = model.efficiency || {};
++        const messages = model.messages || null;
+ 
+         // Consistent Cluster Map Display Modes:
+         //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
+@@ -2164,6 +2165,14 @@ class OverlayRenderer {
+                         this.lastRightWidgetKey = rwKey;
+                     }
+                     this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
++                } else if (rightWidgetPage === 'messages') {
++                    this.mediaMarqueeActive = false;
++                    const previewMode = s.messagesPreview || 'preview';
++                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + JSON.stringify(messages || null);
++                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
++                        this._paintRightMessages(lRw.cv, messages, previewMode);
++                        this.lastRightWidgetKey = rwKey;
++                    }
+                 } else if (rightWidgetPage === 'tpms') {
+                     this.mediaMarqueeActive = false;
+                     const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
+@@ -2928,6 +2937,72 @@ class OverlayRenderer {
+     /**
+      * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
+      */
++
++    _paintRightMessages(cv, messages, previewMode) {
++        cv.clear(COL.clear);
++        const m = messages || {};
++        const chats = Array.isArray(m.chats) ? m.chats : [];
++        const cx = 220;
++        const left = 48;
++        const right = 392;
++        const width = right - left;
++        paintRadialGlow(cv, cx, 190, 150, [10, 132, 255], 30);
++        drawTextBoldShadow(cv, 'Messages', left, 92, 34, COL.white, { font: 'bold', align: 'left' });
++        if (m.unreadTotal > 0) {
++            const label = String(m.unreadTotal > 99 ? '99+' : m.unreadTotal);
++            const bw = Math.max(42, cv.textWidth(label, 22, { font: 'bold' }) + 24);
++            cv.roundRect(right - bw, 62, bw, 34, 17, [10, 132, 255, 255]);
++            drawTextBoldShadow(cv, label, right - bw / 2, 87, 22, COL.white, { font: 'bold', align: 'center' });
++        }
++        const status = !m.paired ? 'Pair on home Wi-Fi'
++            : (m.online ? 'Live' : (chats.length ? 'Offline - last shown' : 'Offline'));
++        drawTextBoldShadow(cv, status, left, 124, 20, m.online ? [48, 209, 88, 255] : COL.tagGray, { font: 'label', align: 'left' });
++        if (!chats.length) {
++            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, 250, 30, COL.mediaSub, { font: 'bold', align: 'center' });
++            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Enable widget, park at home', cx, 288, 21, COL.tagGray, { font: 'label', align: 'center' });
++            return;
++        }
++        const first = chats[0];
++        const initial = String(first.sender || '?').trim().charAt(0).toUpperCase() || '?';
++        cv.circle(left + 30, 178, 30, [58, 68, 87, 255]);
++        drawTextBoldShadow(cv, initial, left + 30, 190, 30, COL.white, { font: 'bold', align: 'center' });
++        const nameFit = fitTextLine(cv, first.sender, 190, [32, 29, 26], 'bold');
++        drawTextBoldShadow(cv, nameFit.text, left + 76, 174, nameFit.size, COL.white, { font: 'bold', align: 'left' });
++        drawTextBoldShadow(cv, first.time || '', right, 174, 21, COL.tagGray, { font: 'label', align: 'right' });
++        const sub = (first.group ? 'Group' : (first.service || 'Message'));
++        drawTextBoldShadow(cv, sub, left + 76, 202, 20, COL.tagGray, { font: 'label', align: 'left' });
++        if (previewMode === 'preview' && first.preview) {
++            // Two-line preview, word wrapped by measured width.
++            const words = String(first.preview).split(/\s+/);
++            const lines = [];
++            let line = '';
++            for (let i = 0; i < words.length && lines.length < 2; i++) {
++                const trial = line ? line + ' ' + words[i] : words[i];
++                if (cv.textWidth(trial, 25, { font: 'label' }) <= width && lines.length === 0) line = trial;
++                else if (!line) line = words[i];
++                else { lines.push(line); line = words[i]; }
++            }
++            if (line && lines.length < 2) lines.push(line);
++            for (let i = 0; i < lines.length; i++) {
++                const fit = fitTextLine(cv, lines[i] + (i === 1 && words.join(' ').length > lines.join(' ').length ? '...' : ''), width, [25, 23], 'label');
++                drawTextBoldShadow(cv, fit.text, left, 252 + i * 34, fit.size, '#dde3ec', { font: 'label', align: 'left' });
++            }
++        }
++        let y = 352;
++        for (let i = 1; i < Math.min(3, chats.length); i++) {
++            const c = chats[i];
++            cv.fillRect(left, y - 28, width, 1, [60, 72, 92, 160]);
++            const ini = String(c.sender || '?').trim().charAt(0).toUpperCase() || '?';
++            cv.circle(left + 20, y, 20, [57, 76, 102, 255]);
++            drawTextBoldShadow(cv, ini, left + 20, y + 8, 21, COL.white, { font: 'bold', align: 'center' });
++            const fit = fitTextLine(cv, c.sender, 205, [25, 23, 21], 'bold');
++            drawTextBoldShadow(cv, fit.text, left + 54, y + 8, fit.size, COL.white, { font: 'bold', align: 'left' });
++            drawTextBoldShadow(cv, c.time || '', right, y + 8, 20, COL.tagGray, { font: 'label', align: 'right' });
++            y += 64;
++        }
++        drawTextBoldShadow(cv, 'Press BC for next card', cx, 486, 19, COL.tagGray, { font: 'label', align: 'center' });
++    }
++
+     _paintRightTrip(cv, t, hero, profile, units, eff) {
+         cv.clear(COL.clear);
+         const tel = t || {};
+diff --git a/mgu-repo.json b/mgu-repo.json
+index 070fcc0..22db881 100644
+--- a/mgu-repo.json
++++ b/mgu-repo.json
+@@ -7,16 +7,20 @@
+       "title": "Cockpit+ FullView Companion",
+       "description": "Keeps legacy waze-on-cluster 2.x forks in pure FullView mode without overlapping C++ pods cleanly and reversibly",
+       "version": "1.1.0",
+-      "mguHmi": ["ID7"],
++      "mguHmi": [
++        "ID7"
++      ],
+       "path": "tools/cockpit-fullview"
+     },
+     {
+       "id": "id7_cockpit_plus",
+       "kind": "app",
+-      "title": "Cockpit+",
+-      "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation",
+-      "version": "0.9.29",
+-      "mguHmi": ["ID7"],
++      "title": "AlexCluster+",
++      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
++      "version": "0.9.30",
++      "mguHmi": [
++        "ID7"
++      ],
+       "requires": {
+         "cluster-render": "2.9.11",
+         "waze-on-cluster": "2.9.8",
+@@ -25,7 +29,14 @@
+       "icon": "apps/id7_cockpit_plus/icon.png",
+       "build": {
+         "python": "vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py",
+-        "args": ["--app-root", ".", "--language", "en", "--omit-sdk", "id7_cockpit_plus"],
++        "args": [
++          "--app-root",
++          ".",
++          "--language",
++          "en",
++          "--omit-sdk",
++          "id7_cockpit_plus"
++        ],
+         "output": "dist/id7_cockpit_plus"
+       }
+     }
+diff --git a/package.json b/package.json
+index 7586782..f483a22 100644
+--- a/package.json
++++ b/package.json
+@@ -1,8 +1,8 @@
+ {
+   "name": "idrive7-cockpit-plus",
+-  "version": "0.9.29",
++  "version": "0.9.30",
+   "private": true,
+-  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
++  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
+   "license": "GPL-3.0-only",
+   "scripts": {
+     "test": "node test/run_tests.js && node test/fullview_companion_test.js",
+diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
+new file mode 100644
+index 0000000..af8c254
+--- /dev/null
++++ b/test/messages_widget_test.js
+@@ -0,0 +1,63 @@
++'use strict';
++const assert = require('assert');
++const Module = require('module');
++const path = require('path');
++const ROOT = path.resolve(__dirname, '..');
++const KIT_RT = path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime');
++const origLoad = Module._load;
++Module._load = function (req, parent, isMain) {
++    if (req.startsWith('./kit/')) return origLoad.call(this, path.join(KIT_RT, req.slice(6)), parent, isMain);
++    if (req === './cluster_render_client') return origLoad.call(this, path.join(ROOT,'vendor','cauliflowermossgrape-idrive7-apps','apps','redline','cluster_render_client.js'), parent, isMain);
++    if (req === './redline_hud_nav') return origLoad.call(this, path.join(ROOT,'vendor','cauliflowermossgrape-idrive7-apps','apps','redline','hud-nav.js'), parent, isMain);
++    if (req === './redline_nav') return origLoad.call(this, path.join(ROOT,'vendor','cauliflowermossgrape-idrive7-apps','apps','redline','nav.js'), parent, isMain);
++    return origLoad.call(this, req, parent, isMain);
++};
++const { resolveRightWidgetPage } = require('../apps/id7_cockpit_plus/media_tracker');
++const { normalizeSummary, summaryKey, MessagesTracker } = require('../apps/id7_cockpit_plus/messages_tracker');
++
++const settings = { widgetMedia: true, widgetTrip: true, widgetTpms: true, widgetMessages: true };
++const media = { active: true, everActive: true, bcStep: 0 };
++const pages = [0,1,2,3,4].map(function (i) {
++    return resolveRightWidgetPage(settings, Object.assign({}, media, { bcStep: i }), false, 0);
++});
++assert.deepStrictEqual(pages, ['media','messages','trip','tpms','off'], 'BC cycle includes messages after media');
++assert.strictEqual(resolveRightWidgetPage({ widgetMedia:false, widgetTrip:false, widgetTpms:false, widgetMessages:false }, media, false, 0), 'off');
++
++const now = new Date('2026-12-16T14:20:00').getTime();
++const snap = normalizeSummary({ unread_total: 3, generated_at: 1765900000, conversations: [
++    { sender: 'Dana', time: Math.floor(now/1000)-360, preview: 'See you at 6', service: 'iMessage', group: false, avatar_id: 'abc' },
++    { sender: 'Roman', time: Math.floor(now/1000)-7200, preview: 'x'.repeat(120), service: 'RCS', group: false },
++    { sender: 'DnA NJ Team', time: Math.floor(now/1000)-86400, preview: 'Team', service: 'iMessage', group: true },
++    { sender: 'Extra', time: 1, preview: 'drop' },
++]}, now);
++assert.strictEqual(snap.unreadTotal, 3);
++assert.strictEqual(snap.chats.length, 3);
++assert.strictEqual(snap.chats[0].sender, 'Dana');
++assert.ok(/2:14 PM/.test(snap.chats[0].time), snap.chats[0].time);
++assert.ok(snap.chats[1].preview.length <= 90);
++assert.strictEqual(summaryKey(snap), summaryKey(JSON.parse(JSON.stringify(snap))));
++
++const vals = { widgetMessages: true };
++const fakeSettings = { get: function(k){ return vals[k]; }, set: function(k,v){ vals[k]=v; } };
++const tracker = new MessagesTracker({ settings: fakeSettings });
++assert.strictEqual(tracker.enabled(), true);
++assert.strictEqual(tracker.snapshot(now).paired, false);
++console.log('messages widget tests pass');
++
++// Radio art private fork: fond-sink fallback + probe shape + tuner instance label
++const mt = require('../apps/id7_cockpit_plus/media_tracker');
++assert.strictEqual(mt.sourceLabelForInstance('TunerMedia'), 'Radio');
++assert.strictEqual(mt.sourceLabelForInstance('SdarsPlayer'), 'Radio');
++const tracker2 = new mt.MediaTracker({});
++const pngHead = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.alloc(64)]);
++// fond sink with no cover: accepted into pipeline (decode may fail on fake PNG, probe still recorded)
++tracker2.feedHmiCoverArt({ sink: 'FOND_LEFT', coverArtId: 7, trackId: 9, totalSize: pngHead.length, offset: 0, coverArt: pngHead }, true, false);
++assert.strictEqual(tracker2.radioArtProbe.sink, 'FOND_LEFT');
++assert.strictEqual(tracker2.radioArtProbe.magic, '89504e47');
++assert.strictEqual(tracker2.radioArtProbe.chunkLen, pngHead.length);
++// fond sink must not displace existing CID art when not pending
++tracker2.cover = { w: 1, h: 1, d: Buffer.alloc(4), id: 'cid' };
++tracker2._coverPending = false;
++assert.strictEqual(tracker2.feedHmiCoverArt({ sink: 1, coverArtId: 8, totalSize: pngHead.length, offset: 0, coverArt: pngHead }, true, false), false);
++assert.strictEqual(tracker2.cover.id, 'cid');
++console.log('radio art fork tests pass');
+diff --git a/test/run_tests.js b/test/run_tests.js
+index d8896d9..28febbd 100644
+--- a/test/run_tests.js
++++ b/test/run_tests.js
+@@ -3323,7 +3323,7 @@ function inBox(x, y, box) {
+     await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
+         const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
+         assert.strictEqual(appSpec.id, 'id7_cockpit_plus');
+-        assert.strictEqual(appSpec.title, 'Cockpit+');
++        assert.strictEqual(appSpec.title, 'AlexCluster+');
+         assert.strictEqual(appSpec.loggingId, 'OA7C');
+         assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.11');
+         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.8');
+diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
+index 8319d59..bbff9c2 100644
+--- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
++++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
+@@ -144,7 +144,7 @@
+   "KOMBI4 bezel corner fade": "仪表表圈边缘弧形淡出遮罩",
+   "Bezel fade width": "表圈边缘渐变透明度宽度",
+   "Standard 52 px (default)": "标准 52 px (贴合原厂发光环，默认)",
+-  "Compact 36 px (wider map)": "紧凑 36 px (地图铺满度更高)",
++  "Compact 36 px (wider map)": "紧凑 36 px (地图更满)",
+   "Soft 84 px (wider fade)": "柔和 84 px (过渡更宽更柔和)",
+   "Standard 96 px (default)": "标准 96 px (默认)",
+   "Compact 68 px (wider map)": "紧凑 68 px (地图更宽)",
+@@ -155,7 +155,6 @@
+   "Compact 56 px (wider map)": "紧凑 56 px (地图更宽)",
+   "Soft 104 px (wider fade)": "柔和 104 px (过渡更宽)",
+   "Standard 54 px (default)": "标准 54 px (默认)",
+-  "Compact 36 px (wider map)": "紧凑 36 px (地图更满)",
+   "Soft 80 px (wider fade)": "柔和 80 px (过渡更宽)",
+   "Standard 168 px (default)": "标准 168 px (默认)",
+   "Compact 110 px (wider map)": "紧凑 110 px (地图更满)",
+@@ -196,7 +195,6 @@
+   "Demo PHEV (530e)": "演示：插混行驶 (530e)",
+   "Demo PHEV Charging": "演示：插混充电",
+   "Demo ICE (B48 / B58)": "演示：燃油行驶 (B48 / B58)",
+-
+   "No Active Preview": "无模拟报警",
+   "No Media Playing": "未播放媒体",
+   "Press BC for Trip Info": "按 BC 键查看行程",
+@@ -279,8 +277,8 @@
+   "Metrics Paused": "数据服务已暂停",
+   "Waiting for cluster-render": "等待 cluster-render 渲染器",
+   "cluster-render": "cluster-render",
+-  "No Alert Preview Active": "当前无模拟报警",
+-  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "点击下方任意报警可在右侧卡片与 HUD 模拟显示 30 秒",
++  "No Alert Preview Active": "当前无预警预览",
++  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "点击下方任意预警，自动在右侧卡片与 HUD 预览 30 秒",
+   "Enabled": "已启用",
+   "Paused": "已暂停",
+   "Units": "单位",
+@@ -337,7 +335,7 @@
+   "Center iOS turn card": "居中 iOS 转向提示卡",
+   "5AU top lane bar": "5AU 顶部车道引导条",
+   "Bottom ETA capsule": "底部预计到达 ETA 胶囊",
+-  "Digital speed overlay": "无框数字车速显示",
++  "Digital speed overlay": "重绘数字车速显示",
+   "Cluster outer readouts": "仪表外圈车况读数 (整体)",
+   "HUD telemetry & nav": "抬头显示 HUD (整体)",
+   "Move step size": "每次移动步长",
+@@ -372,7 +370,6 @@
+   "Turn card size": "转向卡尺寸大小",
+   "Turn card text X offset": "转向卡文字独立水平偏移",
+   "ETA capsule size": "ETA 胶囊尺寸大小",
+-  "Digital speed overlay": "重绘数字车速显示",
+   "Auto (FullView & Center Map)": "自动 (全屏融合与居中地图显示)",
+   "Speed font style": "数字车速字体风格",
+   "Sport italic (default)": "运动前倾斜体 (默认)",
+@@ -411,8 +408,6 @@
+   "1.3x": "1.3x",
+   "1.4x (default)": "1.4x (默认)",
+   "1.5x (Closest, 1:1 crop)": "1.5x (最近 1:1 裁切)",
+-  "No Alert Preview Active": "当前无预警预览",
+-  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "点击下方任意预警，自动在右侧卡片与 HUD 预览 30 秒",
+   "Dismissed via BC: ": "已通过 BC 关闭：",
+   "Showing: ": "正在预览：",
+   "Media card show album line": "多媒体卡片显示专辑名称 (三行模式)",
+@@ -456,5 +451,13 @@
+   "HOT": "偏热",
+   "WARM": "偏高",
+   "COLD": "偏冷",
+-  "HV": "高压"
++  "HV": "高压",
++  "Right widget: Messages (private)": "右侧小部件：消息",
++  "Messages card preview": "消息卡片预览",
++  "Sender + preview": "发件人 + 预览",
++  "Sender only": "仅发件人",
++  "Hide preview": "隐藏预览",
++  "AlexCluster+": "AlexCluster+ 驾驶舱增强",
++  "AlexCluster+ Status": "AlexCluster+ 运行状态",
++  "Enable AlexCluster+": "启用 AlexCluster+"
+ }
+diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
+index 38b55f4..a789577 100644
+--- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
++++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
+@@ -144,7 +144,7 @@
+   "KOMBI4 bezel corner fade": "儀表錶圈邊緣弧形淡出遮罩",
+   "Bezel fade width": "錶圈邊緣漸層透明度寬度",
+   "Standard 52 px (default)": "標準 52 px (貼合原廠發光環，預設)",
+-  "Compact 36 px (wider map)": "緊湊 36 px (地圖鋪滿度更高)",
++  "Compact 36 px (wider map)": "緊湊 36 px (地圖更滿)",
+   "Soft 84 px (wider fade)": "柔和 84 px (過渡更寬更柔和)",
+   "Standard 96 px (default)": "標準 96 px (預設)",
+   "Compact 68 px (wider map)": "緊湊 68 px (地圖更寬)",
+@@ -155,7 +155,6 @@
+   "Compact 56 px (wider map)": "緊湊 56 px (地圖更寬)",
+   "Soft 104 px (wider fade)": "柔和 104 px (過渡更寬)",
+   "Standard 54 px (default)": "標準 54 px (預設)",
+-  "Compact 36 px (wider map)": "緊湊 36 px (地圖更滿)",
+   "Soft 80 px (wider fade)": "柔和 80 px (過渡更寬)",
+   "Standard 168 px (default)": "標準 168 px (預設)",
+   "Compact 110 px (wider map)": "緊湊 110 px (地圖更滿)",
+@@ -196,7 +195,6 @@
+   "Demo PHEV (530e)": "演示：插混行駛 (530e)",
+   "Demo PHEV Charging": "演示：插混充電",
+   "Demo ICE (B48 / B58)": "演示：燃油行駛 (B48 / B58)",
+-
+   "No Active Preview": "無模擬警報",
+   "No Media Playing": "未播放媒體",
+   "Press BC for Trip Info": "按 BC 鍵查看行程",
+@@ -279,8 +277,8 @@
+   "Metrics Paused": "數據服務已暫停",
+   "Waiting for cluster-render": "等待 cluster-render 渲染器",
+   "cluster-render": "cluster-render",
+-  "No Alert Preview Active": "目前無模擬警報",
+-  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "點擊下方任意警報可在右側卡片與 HUD 模擬顯示 30 秒",
++  "No Alert Preview Active": "目前無預警預覽",
++  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "點擊下方任意預警，自動在右側卡片與 HUD 預覽 30 秒",
+   "Enabled": "已啟用",
+   "Paused": "已暫停",
+   "Units": "單位",
+@@ -337,7 +335,7 @@
+   "Center iOS turn card": "置中 iOS 轉向提示卡",
+   "5AU top lane bar": "5AU 頂部車道引導條",
+   "Bottom ETA capsule": "底部預計抵達 ETA 膠囊",
+-  "Digital speed overlay": "無框數字車速顯示",
++  "Digital speed overlay": "重繪數字車速顯示",
+   "Cluster outer readouts": "儀表外圈車況讀數 (整體)",
+   "HUD telemetry & nav": "抬頭顯示 HUD (整體)",
+   "Move step size": "每次移動步長",
+@@ -372,7 +370,6 @@
+   "Turn card size": "轉向卡尺寸大小",
+   "Turn card text X offset": "轉向卡文字獨立水平偏移",
+   "ETA capsule size": "ETA 膠囊尺寸大小",
+-  "Digital speed overlay": "重繪數字車速顯示",
+   "Auto (FullView & Center Map)": "自動 (全螢幕融合與置中地圖顯示)",
+   "Speed font style": "數字車速字體風格",
+   "Sport italic (default)": "運動前傾斜體 (預設)",
+@@ -411,8 +408,6 @@
+   "1.3x": "1.3x",
+   "1.4x (default)": "1.4x (預設)",
+   "1.5x (Closest, 1:1 crop)": "1.5x (最近 1:1 裁切)",
+-  "No Alert Preview Active": "目前無預警預覽",
+-  "Tap any alert below to auto-switch Right Widget & HUD for 30s": "點擊下方任意預警，自動在右側卡片與 HUD 預覽 30 秒",
+   "Dismissed via BC: ": "已透過 BC 關閉：",
+   "Showing: ": "正在預覽：",
+   "Media card show album line": "多媒體卡片顯示專輯名稱 (三行模式)",
+@@ -456,5 +451,13 @@
+   "HOT": "偏熱",
+   "WARM": "偏高",
+   "COLD": "偏冷",
+-  "HV": "高壓"
++  "HV": "高壓",
++  "Right widget: Messages (private)": "右側小工具：訊息",
++  "Messages card preview": "訊息卡片預覽",
++  "Sender + preview": "寄件人 + 預覽",
++  "Sender only": "僅寄件人",
++  "Hide preview": "隱藏預覽",
++  "AlexCluster+": "AlexCluster+ 駕駛艙增強",
++  "AlexCluster+ Status": "AlexCluster+ 運行狀態",
++  "Enable AlexCluster+": "啟用 AlexCluster+"
+ }
