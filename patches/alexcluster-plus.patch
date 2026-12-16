@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..f57ca56 100644
+index a72b03a..8d65fbb 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..f57ca56 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.32",
++  "version": "0.9.33",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -553,7 +553,7 @@ index 0000000..a8dca16
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, POLL_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..41365c1 100644
+index c4199eb..273ccc9 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -1440,6 +1440,7 @@ class OverlayRenderer {
@@ -579,7 +579,7 @@ index c4199eb..41365c1 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2928,6 +2937,72 @@ class OverlayRenderer {
+@@ -2928,6 +2937,73 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -588,72 +588,73 @@ index c4199eb..41365c1 100644
 +        cv.clear(COL.clear);
 +        const m = messages || {};
 +        const chats = Array.isArray(m.chats) ? m.chats : [];
-+        const cx = 220;
++        // Dark glass backing: card sits over the FullView map, plain text
++        // was low contrast in car (Alex Dec 16). Safe inside wing curve:
++        // content 48..388, backing 24..412 of 536 canvas. No unread pill.
++        cv.roundRect(24, 36, 388, 456, 30, [8, 11, 16, 218]);
++        cv.roundRect(24, 36, 388, 6, 3, [10, 132, 255, 160]);
 +        const left = 48;
-+        const right = 392;
++        const right = 388;
 +        const width = right - left;
-+        paintRadialGlow(cv, cx, 190, 150, [10, 132, 255], 30);
-+        drawTextBoldShadow(cv, 'Messages', left, 92, 34, COL.white, { font: 'bold', align: 'left' });
-+        if (m.unreadTotal > 0) {
-+            const label = String(m.unreadTotal > 99 ? '99+' : m.unreadTotal);
-+            const bw = Math.max(42, cv.textWidth(label, 22, { font: 'bold' }) + 24);
-+            cv.roundRect(right - bw, 62, bw, 34, 17, [10, 132, 255, 255]);
-+            drawTextBoldShadow(cv, label, right - bw / 2, 87, 22, COL.white, { font: 'bold', align: 'center' });
-+        }
++        const cx = (left + right) / 2;
++        drawTextBoldShadow(cv, 'Messages', left, 94, 36, COL.white, { font: 'bold', align: 'left' });
 +        const status = !m.paired ? 'Pair on home Wi-Fi'
-+            : (m.online ? 'Live' : (chats.length ? 'Offline - last shown' : 'Offline'));
-+        drawTextBoldShadow(cv, status, left, 124, 20, m.online ? [48, 209, 88, 255] : COL.tagGray, { font: 'label', align: 'left' });
++            : (m.online ? 'Live' : 'Offline');
++        drawTextBoldShadow(cv, status, right, 94, 21, m.online ? [48, 209, 88, 255] : COL.tagGray, { font: 'label', align: 'right' });
++        cv.fillRect(left, 112, width, 1, [70, 84, 108, 170]);
 +        if (!chats.length) {
-+            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, 250, 30, COL.mediaSub, { font: 'bold', align: 'center' });
-+            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Enable widget, park at home', cx, 288, 21, COL.tagGray, { font: 'label', align: 'center' });
++            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, 258, 32, COL.mediaSub, { font: 'bold', align: 'center' });
++            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Park at home to pair', cx, 298, 22, COL.tagGray, { font: 'label', align: 'center' });
 +            return;
 +        }
 +        const first = chats[0];
 +        const initial = String(first.sender || '?').trim().charAt(0).toUpperCase() || '?';
-+        cv.circle(left + 30, 178, 30, [58, 68, 87, 255]);
-+        drawTextBoldShadow(cv, initial, left + 30, 190, 30, COL.white, { font: 'bold', align: 'center' });
-+        const nameFit = fitTextLine(cv, first.sender, 190, [32, 29, 26], 'bold');
-+        drawTextBoldShadow(cv, nameFit.text, left + 76, 174, nameFit.size, COL.white, { font: 'bold', align: 'left' });
-+        drawTextBoldShadow(cv, first.time || '', right, 174, 21, COL.tagGray, { font: 'label', align: 'right' });
++        cv.circle(left + 32, 162, 32, [58, 68, 87, 255]);
++        drawTextBoldShadow(cv, initial, left + 32, 175, 32, COL.white, { font: 'bold', align: 'center' });
++        const nameFit = fitTextLine(cv, first.sender, 165, [34, 31, 28], 'bold');
++        drawTextBoldShadow(cv, nameFit.text, left + 80, 158, nameFit.size, COL.white, { font: 'bold', align: 'left' });
++        drawTextBoldShadow(cv, first.time || '', right, 158, 22, COL.mediaTime, { font: 'label', align: 'right' });
 +        const sub = (first.group ? 'Group' : (first.service || 'Message'));
-+        drawTextBoldShadow(cv, sub, left + 76, 202, 20, COL.tagGray, { font: 'label', align: 'left' });
++        drawTextBoldShadow(cv, sub, left + 80, 188, 20, COL.tagGray, { font: 'label', align: 'left' });
 +        if (previewMode === 'preview' && first.preview) {
-+            // Two-line preview, word wrapped by measured width.
 +            const words = String(first.preview).split(/\s+/);
 +            const lines = [];
 +            let line = '';
 +            for (let i = 0; i < words.length && lines.length < 2; i++) {
 +                const trial = line ? line + ' ' + words[i] : words[i];
-+                if (cv.textWidth(trial, 25, { font: 'label' }) <= width && lines.length === 0) line = trial;
++                if (cv.textWidth(trial, 27, { font: 'label' }) <= width) line = trial;
 +                else if (!line) line = words[i];
 +                else { lines.push(line); line = words[i]; }
 +            }
 +            if (line && lines.length < 2) lines.push(line);
++            const consumed = lines.join(' ').split(/\s+/).filter(Boolean).length;
 +            for (let i = 0; i < lines.length; i++) {
-+                const fit = fitTextLine(cv, lines[i] + (i === 1 && words.join(' ').length > lines.join(' ').length ? '...' : ''), width, [25, 23], 'label');
-+                drawTextBoldShadow(cv, fit.text, left, 252 + i * 34, fit.size, '#dde3ec', { font: 'label', align: 'left' });
++                let text = lines[i];
++                if (i === lines.length - 1 && consumed < words.length) text += '...';
++                const fit = fitTextLine(cv, text, width, [27, 25, 23], 'label');
++                drawTextBoldShadow(cv, fit.text, left, 240 + i * 36, fit.size, '#e6ecf5', { font: 'label', align: 'left' });
 +            }
 +        }
-+        let y = 352;
++        let y = 348;
 +        for (let i = 1; i < Math.min(3, chats.length); i++) {
 +            const c = chats[i];
-+            cv.fillRect(left, y - 28, width, 1, [60, 72, 92, 160]);
++            cv.fillRect(left, y - 30, width, 1, [70, 84, 108, 150]);
 +            const ini = String(c.sender || '?').trim().charAt(0).toUpperCase() || '?';
-+            cv.circle(left + 20, y, 20, [57, 76, 102, 255]);
-+            drawTextBoldShadow(cv, ini, left + 20, y + 8, 21, COL.white, { font: 'bold', align: 'center' });
-+            const fit = fitTextLine(cv, c.sender, 205, [25, 23, 21], 'bold');
-+            drawTextBoldShadow(cv, fit.text, left + 54, y + 8, fit.size, COL.white, { font: 'bold', align: 'left' });
-+            drawTextBoldShadow(cv, c.time || '', right, y + 8, 20, COL.tagGray, { font: 'label', align: 'right' });
-+            y += 64;
++            cv.circle(left + 22, y, 22, [57, 76, 102, 255]);
++            drawTextBoldShadow(cv, ini, left + 22, y + 9, 23, COL.white, { font: 'bold', align: 'center' });
++            const fit = fitTextLine(cv, c.sender, 180, [27, 25, 23], 'bold');
++            drawTextBoldShadow(cv, fit.text, left + 58, y + 9, fit.size, COL.white, { font: 'bold', align: 'left' });
++            drawTextBoldShadow(cv, c.time || '', right, y + 9, 21, COL.mediaTime, { font: 'label', align: 'right' });
++            y += 68;
 +        }
-+        drawTextBoldShadow(cv, 'Press BC for next card', cx, 486, 19, COL.tagGray, { font: 'label', align: 'center' });
++        drawTextBoldShadow(cv, 'Press BC for next card', cx, 472, 19, COL.tagGray, { font: 'label', align: 'center' });
 +    }
 +
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..5a253be 100644
+index 070fcc0..6ab63da 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -675,7 +676,7 @@ index 070fcc0..5a253be 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.32",
++      "version": "0.9.33",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -699,14 +700,14 @@ index 070fcc0..5a253be 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..60ffed8 100644
+index 7586782..2730c7f 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.32",
++  "version": "0.9.33",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",

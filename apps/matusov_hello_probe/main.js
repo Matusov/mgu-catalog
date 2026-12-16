@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.17.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.18.0 - dark glass design Dec 16 2026 (Alex mockup).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
    /avatar 96x96 circle-alpha RGBA in slots 9100..9111, initials fallback.
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
@@ -108,16 +108,32 @@ function wrap(s, width, maxLines) {
     }
     return lines.length ? lines : [''];
 }
+// Eastern Time 12h (Alex Dec 16: list showed 16:07, car 3:30 PM).
+// Car JS timezone is not Eastern, so convert from epoch with US DST rules:
+// EDT (UTC-4) 2nd Sun Mar 07:00 UTC to 1st Sun Nov 06:00 UTC, else EST (UTC-5).
+function easternParts(epoch) {
+    const y = new Date(epoch * 1000).getUTCFullYear();
+    const nthSun = function (month, n, hourUtc) {
+        const first = Date.UTC(y, month, 1, hourUtc);
+        const dow = new Date(first).getUTCDay();
+        return first + ((7 - dow) % 7 + (n - 1) * 7) * 86400000;
+    };
+    const dst = epoch * 1000 >= nthSun(2, 2, 7) && epoch * 1000 < nthSun(10, 1, 6);
+    return new Date(epoch * 1000 - (dst ? 4 : 5) * 3600000);
+}
 function fmtWhen(epoch, nowMs) {
     if (!epoch) return '';
-    const d = new Date(epoch * 1000);
-    const now = new Date(nowMs || Date.now());
-    const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-    const day = function (x) { return x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate(); };
+    const d = easternParts(epoch);
+    const now = easternParts(Math.floor((nowMs || Date.now()) / 1000));
+    let h = d.getUTCHours();
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    const hm = h + ':' + ('0' + d.getUTCMinutes()).slice(-2) + ' ' + ap;
+    const day = function (x) { return x.getUTCFullYear() + '-' + x.getUTCMonth() + '-' + x.getUTCDate(); };
     if (day(d) === day(now)) return hm;
     const yest = new Date(now.getTime() - 86400000);
     if (day(d) === day(yest)) return 'Yesterday ' + hm;
-    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm;
 }
 function fmtClock(nowMs) {
     const d = new Date(nowMs || Date.now());
@@ -482,7 +498,6 @@ if (mgu && Canvas) {
 
             function visibleConvs() {
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
-                if (state.filter === 'unread') return all.filter(function (c) { return c.unread > 0; });
                 if (state.filter === 'groups') return all.filter(function (c) { return c.group; });
                 return all;
             }
@@ -542,10 +557,8 @@ if (mgu && Canvas) {
                 if (!state.expanded) {
                     rr(left, panelY, listW, panelH, 22, '#12151b7a');
                     txt('Messages', left + 22, panelY + 36, 28, '#ffffff', true);
-                    rr(left + 186, panelY + 14, 38, 26, 13, '#0a84ff');
-                    txt(String(all.length), left + 205, panelY + 33, 16, '#ffffff', false, 'center');
-                    const unreadTotal = all.reduce(function (a, c) { return a + (c.unread > 0 ? 1 : 0); }, 0);
-                    const filters = [['all', 'All'], ['unread', 'Unread (' + unreadTotal + ')'], ['groups', 'Groups']];
+                    // No count bubble, no Unread tab (Alex Dec 16).
+                    const filters = [['all', 'All'], ['groups', 'Groups']];
                     let fx = left + 22;
                     filters.forEach(function (f) {
                         const w = 24 + f[1].length * 9;
@@ -575,7 +588,7 @@ if (mgu && Canvas) {
                         } else if (vi < ROWS - 1 && i < convs.length - 1 && !nextSel) {
                             cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
                         }
-                        // No unread blue dots (Alex Dec 16); Unread filter remains.
+                        // No unread blue dots or Unread tab (Alex Dec 16).
                         avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
                         txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
                         txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
@@ -692,15 +705,16 @@ if (mgu && Canvas) {
                     }
                     my += b.bh + 12;
                 });
-                // Clip mask: bubbles are drawn continuous, then header/bottom
-                // strips repainted over overflow (kit canvas has no clip).
-                // Guarded so square strip corners never paint inside the
-                // rounded panel when nothing is actually mid-scroll clipped.
-                if (layout.items.some(function (it) { return it.visible && it.clippedTop; }))
-                    cv.fillRect(threadX + 2, panelY + 2, threadW - 4, availTop - panelY - 2, '#12151be6');
+                // Clip mask: bubbles drawn continuous, then OPAQUE panel
+                // strips repainted over overflow above availTop / below
+                // availBottom, always (kit canvas has no clip). Translucent
+                // mask let bubble text show through above the header in car
+                // (Alex Dec 16 photo). Rounded rect keeps panel corners.
+                rr(threadX + 2, panelY + 2, threadW - 4, availTop - panelY, 22, '#12151b');
+                cv.fillRect(threadX + 22, panelY + 2, threadW - 44, availTop - panelY - 2, '#12151b');
                 drawThreadHeader();
-                if (layout.items.some(function (it) { return it.visible && it.clippedBottom; }))
-                    cv.fillRect(threadX + 2, availBottom, threadW - 4, panelY + panelH - availBottom - 2, '#12151be6');
+                rr(threadX + 2, availBottom - 20, threadW - 4, panelY + panelH - availBottom + 18, 22, '#12151b');
+                cv.fillRect(threadX + 22, availBottom, threadW - 44, panelY + panelH - availBottom - 2, '#12151b');
                 if (state.scrollY < layout.maxScrollY) {
                     rr(threadX + threadW - 128, availTop + 6, 104, 30, 15, '#232936e6');
                     txt('Older ^', threadX + threadW - 76, availTop + 27, 15, '#e2e8f0', false, 'center');

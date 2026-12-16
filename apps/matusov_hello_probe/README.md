@@ -20,3 +20,5 @@ v8.15.0 Dec 16 2026: unread blue dots removed (Unread filter kept), Roman name v
 v8.16.0 Dec 16 2026: swipe left row reveals Delete, tap hides conversation locally only persisted hiddenChats, Undo note, real Mac/iPhone messages untouched read-only relay.
 
 v8.17.0 Dec 16 2026: resume sizing fix. Kit onLayout does not fire on visibility return and poll signature suppressed redraw, so re-entering showed last frame at old placement until touch. Now force full redraw on onVisible/onFocus/onLayout (signature invalidated, immediate + settle frame), areaKey tracker in draw schedules trailing frame on FS.area/cv.extra/place change, layout recomputed from current area every draw. No top clock row, no unread dots (verified in code; 14:00 photo was pre-update/stale frame).
+
+v8.18.0 Dec 16 2026: Unread tab + blue count bubble removed, Eastern 12h times list/bubble/photo, opaque always-on clip masks so bubbles never show above thread header.
