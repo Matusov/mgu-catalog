@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.36",
+      "version": "0.9.37",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.36.tgz",
-        "size": 5111820,
-        "sha256": "b6e8d3c82c6b82dc99f35632adc4e212f07eaf7ce2ed9c5aad36030098417df7",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.36.tgz"
+        "name": "id7_cockpit_plus@0.9.37.tgz",
+        "size": 5112078,
+        "sha256": "3e2a74c223e25b50c21286a5bee4833ec8bfd3ba88758d697e211c9393e1450b",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.37.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1376,12 +1376,12 @@
       "title": "BMW Messages",
       "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over stone BMW wallpaper, chats left 36 percent thread right 64 percent, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, photo thumbnails, Older/Newer and Expand/Split. No fake controls. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.18.0",
+      "version": "8.19.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.18.0.tgz",
-        "size": 870078,
-        "sha256": "0aa02bd2b56c052077399f7b8f4f4ebff67c18ee6270a8b2b0716bf4816bb690",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.18.0.tgz"
+        "name": "matusov_hello_probe@8.19.0.tgz",
+        "size": 870310,
+        "sha256": "9001a91c1e08fb5cdc827cd751ea08c32085373e945593ff9c2f308bf30ce5fb",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.19.0.tgz"
       },
       "mguHmi": [
         "ID7"
