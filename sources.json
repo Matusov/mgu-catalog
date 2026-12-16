@@ -202,7 +202,7 @@
     {
       "id": "matusov_hello_probe",
       "path": "apps/matusov_hello_probe",
-      "title": "Hello Probe",
+      "title": "BMW Messages",
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",

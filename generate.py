@@ -17,6 +17,7 @@ fetched or the result looks wrong, so a broken refresh never publishes
 a shrunken catalog.
 """
 
+import base64
 import gzip
 import hashlib
 import io
@@ -464,6 +465,15 @@ def add_local_apps(sources, merged, exclude_ids):
             if spec.get("id") != cid:
                 raise SystemExit(f"{cid}: app.json id mismatch")
             version = spec["version"]
+            # Icon may ship as icon.png.b64 text (connector pushes are
+            # UTF-8 only); decode over icon.png before the kit build so
+            # the package and catalog icon both carry the new image.
+            icon_b64 = os.path.join(folder, (spec.get("icon") or "icon.png") + ".b64")
+            if os.path.exists(icon_b64):
+                with open(icon_b64) as fh:
+                    icon_bytes = base64.b64decode(fh.read())
+                with open(os.path.join(folder, spec.get("icon") or "icon.png"), "wb") as fh:
+                    fh.write(icon_bytes)
             kit_repo = cfg.get("kit_repo", "clucraft/jellyfin-idrive")
             with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 clone = os.path.join(tmp, "repo")
@@ -497,8 +507,8 @@ def add_local_apps(sources, merged, exclude_ids):
                     icon_data = fh.read()
                 with open(os.path.join(dist, icon_name), "wb") as fh:
                     fh.write(icon_data)
-                extra["icon"] = (f"https://raw.githubusercontent.com/{SELF_REPO}/"
-                                 f"main/{cfg['path']}/icon.png")
+                extra["icon"] = (f"https://github.com/{SELF_REPO}/releases/"
+                                 f"download/catalog/{icon_name}")
                 extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
             merged[cid] = hosted_entry(
                 cid, "app", cfg.get("title") or spec.get("title") or cid,

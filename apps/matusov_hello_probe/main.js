@@ -1,5 +1,5 @@
 'use strict';
-/* Hello Probe v8: page 1 last 5 messages from Mac mini relay (who/what/when),
+/* BMW Messages (formerly Hello Probe) v8: page 1 last 5 messages from Mac mini relay (who/what/when),
    page 2 native queryMessages test kept from v7.
    v5 result Dec 15 2026: EWS getAllMessages FAILED service unavailable.
    messaging.Message inst=1 is the phone SMS path: fields
