@@ -1383,14 +1383,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Frosted glass split view over dark stone BMW wallpaper: chats left 36 percent with search and filters, thread right 64 percent drag to scroll, auto-scrolled to newest, group sender names, photo thumbnails, Older/Newer pills. No bottom nav. Quick pills visual only, read only. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over stone BMW wallpaper, chats left 36 percent thread right 64 percent, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, photo thumbnails, Older/Newer and Expand/Split. No fake controls. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.10.1",
+      "version": "8.13.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.10.1.tgz",
-        "size": 865424,
-        "sha256": "c9fcb936c249058541d69cd745b92b964bcba0be7d258fe894f4588ce995dd43",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.10.1.tgz"
+        "name": "matusov_hello_probe@8.13.0.tgz",
+        "size": 867949,
+        "sha256": "de5d5c300f35b8f957c131c78f887f10904e839f95a745d000cef742d2cf4331",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.13.0.tgz"
       },
       "mguHmi": [
         "ID7"
