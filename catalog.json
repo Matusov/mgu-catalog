@@ -1385,12 +1385,12 @@
       "title": "BMW Messages",
       "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over stone BMW wallpaper, chats left 36 percent thread right 64 percent, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, photo thumbnails, Older/Newer and Expand/Split. No fake controls. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.16.0",
+      "version": "8.17.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.16.0.tgz",
-        "size": 868685,
-        "sha256": "da43e754e47b0bea0dd904f2cf7688707cf527e237f32e13b0892aea71463360",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.16.0.tgz"
+        "name": "matusov_hello_probe@8.17.0.tgz",
+        "size": 869744,
+        "sha256": "51b14677eccaf6a1eb7e26a683be152a45c3e20a8004776cab53e905c0e397e2",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.17.0.tgz"
       },
       "mguHmi": [
         "ID7"
