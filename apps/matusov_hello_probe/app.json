@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Read only messages from the Mac mini relay. Dark glass split view over blurred BMW background: chats left with search and filter pills, thread right auto-scrolled to newest, group sender names, photo thumbnails, Older/Newer pills. Tap a chat or use PREV/NEXT, OPEN expands. Quick pills visual only, read only. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.9.0",
+  "description": "Read only messages from the Mac mini relay. Frosted glass split view over dark stone BMW wallpaper: chats left 36 percent with search and filters, thread right 64 percent drag to scroll, auto-scrolled to newest, group sender names, photo thumbnails, Older/Newer pills. No bottom nav. Quick pills visual only, read only. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+  "version": "8.10.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -13,24 +13,6 @@
       "name": "MAIN",
       "kind": "canvas",
       "title": "BMW Messages",
-      "buttons": [
-        [
-          "BTN_PREV",
-          "PREV"
-        ],
-        [
-          "BTN_NEXT",
-          "NEXT"
-        ],
-        [
-          "BTN_OK",
-          "OPEN"
-        ],
-        [
-          "BTN_REFRESH",
-          "REFRESH"
-        ]
-      ],
       "fullscreen": true
     }
   ],

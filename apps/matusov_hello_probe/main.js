@@ -1,12 +1,12 @@
 'use strict';
-/* BMW Messages 8.9.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.10.0 - dark glass design Dec 16 2026 (Alex mockup).
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
    content inside FS.area (BMW keeps top strip + left back column, kit docs
    kit/runtime/fullscreen.js). Background painted edge to edge incl. cv.extra.
    No glyph icons (car font lacks them: showed ?), text labels only.
    No fake controls: quick replies / dictate / settings / compose removed.
-   Real controls: tap rows (kit own mode), bar buttons PREV/NEXT/OPEN/REFRESH
-   (always visible, fallback when touch routing is off), scroll list.
+   Real controls: tap rows, drag right thread to scroll, Older/Newer pills.
+   No bottom nav bar (removed 8.10 per Alex).
    OPEN expands/collapses the thread. Token paired on home LAN, stored in
    app settings, never in repo. Public HTTPS first, LAN fallback. */
 const fs = require('fs');
@@ -155,7 +155,7 @@ function normalize(data) {
         c.preview = clean(c.preview || (c.messages[c.messages.length - 1] || {}).what || '');
         c.unread = Math.max(0, Number(c.unread) || 0);
         c.group = !!c.group;
-        c.messages = c.messages.slice(-12).map(function (m) {
+        c.messages = c.messages.slice(-30).map(function (m) {
             return { who: clean(m.who) || 'Unknown', what: clean(m.what) || (m.photo_id ? 'Photo' : ''), when: m.when,
                      from_me: !!m.from_me, delivered: !!m.delivered, service: clean(m.service || ''),
                      photo_id: m.photo_id || null };
@@ -196,12 +196,12 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.9.0 starting');
+            log.info('bmw messages 8.10.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
                 conversations: [], selectedId: null, selected: 0, listTop: 0,
-                threadOffset: 0, lastSeenWhen: 0,
+                threadOffset: 0, scrollPx: 0, lastSeenWhen: 0,
                 expanded: false, relayOk: false, paired: false, error: null,
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null
             };
@@ -262,7 +262,7 @@ if (mgu && Canvas) {
                         catch (e2) { lastErr = e2; }
                     }
                     if (!data) throw lastErr || new Error('relay unreachable');
-                    state.conversations = normalize(data); state.weather = data.weather || null;
+                    const sig = JSON.stringify(data.conversations||data.messages||[])+JSON.stringify(data.weather||null); const changed = sig !== state._sig; state._sig = sig; state.conversations = normalize(data); state.weather = data.weather || null; state._changed = changed;
                     const keep = keepSelection(state.conversations, state.selectedId, state.selected);
                     state.selectedId = keep.id; state.selected = keep.idx;
                     // Auto-scroll: at newest (offset 0) stay pinned to newest
@@ -287,14 +287,14 @@ if (mgu && Canvas) {
                     log.info('bmw messages relay failed ' + String(e && e.message || e));
                 }
                 relayBusy = false;
-                dirty = true;
+                if (state._changed !== false || state.error) dirty = true; state._changed = undefined;
             }
             function select(idx) {
                 const n = state.conversations.length;
                 if (!n) return;
                 state.selected = ((idx % n) + n) % n;
                 state.selectedId = state.conversations[state.selected].id;
-                state.threadOffset = 0; // open at newest
+                state.threadOffset = 0; state.scrollPx = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
                 if (state.selected < state.listTop) state.listTop = state.selected;
@@ -346,14 +346,14 @@ if (mgu && Canvas) {
 
                 const panelY = top + 44, panelH = bottom - panelY;
                 if (!all.length) {
-                    rr(left, panelY, right - left, panelH, 26, '#14181fd9'); stroke(left, panelY, right - left, panelH, 26, '#ffffff40');
+                    rr(left, panelY, right - left, panelH, 26, '#16181c94'); stroke(left, panelY, right - left, panelH, 26, '#ffffff40');
                     const msg = state.error || 'Loading your messages...';
                     wrap(msg, 72, 2).forEach(function (l, i) {
                         txt(l, (left + right) / 2, panelY + panelH / 2 - 10 + i * 34, 26, state.error ? '#ffd60a' : '#e6ecf8', false, 'center');
                     });
                     return cv;
                 }
-                const listW = state.expanded ? 0 : 540;
+                const listW = state.expanded ? 0 : Math.round((right-left-16)*0.36);
                 const threadX = state.expanded ? left : left + listW + 16;
                 const threadW = right - threadX;
                 const ROWS = 5;
@@ -361,7 +361,7 @@ if (mgu && Canvas) {
 
                 /* list panel, dark glass */
                 if (!state.expanded) {
-                    rr(left, panelY, listW, panelH, 26, '#14181fd9'); stroke(left, panelY, listW, panelH, 26, '#ffffff38');
+                    rr(left, panelY, listW, panelH, 20, '#16181c94'); stroke(left, panelY, listW, panelH, 26, '#ffffff38');
                     txt('Messages', left + 26, panelY + 44, 36, '#ffffff', true);
                     disc(left + 252, panelY + 33, 19, '#0a84ff');
                     txt(String(all.length), left + 252, panelY + 41, 21, '#ffffff', true, 'center');
@@ -402,7 +402,7 @@ if (mgu && Canvas) {
                         if (i >= convs.length) break;
                         const c = convs[i], y = rowsTop + vi * rowH;
                         const sel = selConv && c.id === selConv.id;
-                        if (sel) { rr(left + 12, y, listW - 24, rowH - 6, 18, '#ffffff1f'); stroke(left + 12, y, listW - 24, rowH - 6, 18, '#ffffff8c'); }
+                        if (sel) { rr(left + 12, y, listW - 24, rowH - 6, 18, '#ffffff1f'); stroke(left + 12, y, listW - 24, rowH - 6, 18, '#ffffff33'); }
                         if (c.unread) disc(left + 28, y + rowH / 2 - 3, 7, '#0a84ff');
                         avatar(left + 72, y + rowH / 2 - 3, 23, c.who);
                         txt(trunc(c.who, 24), left + 112, y + 23, 22, '#ffffff', true);
@@ -412,13 +412,13 @@ if (mgu && Canvas) {
                             select(all.indexOf(c));
                         }, { r: 18, slop: 4 });
                     }
-                    if (convs.length > ROWS) cv.scroll = true;
-                    txt(state.note || state.error || 'Tap a chat, or PREV / NEXT. OPEN expands.',
-                        left + 24, panelY + panelH - 14, 16, state.error ? '#ffd60a' : '#9aa3b2', false);
+                    
+                    if (state.note || state.error) txt(state.note || state.error,
+                        left + 24, panelY + panelH - 14, 16, '#ffd60a', false);
                 }
 
                 /* thread panel, dark glass */
-                rr(threadX, panelY, threadW, panelH, 26, '#14181fc7'); stroke(threadX, panelY, threadW, panelH, 26, '#ffffff38');
+                rr(threadX, panelY, threadW, panelH, 20, '#16181c94'); stroke(threadX, panelY, threadW, panelH, 26, '#ffffff38');
                 const c = selConv;
                 const headH = 72, barH = 56;
                 rr(threadX + 10, panelY + 10, threadW - 20, headH, 20, '#ffffff14'); stroke(threadX + 10, panelY + 10, threadW - 20, headH, 20, '#ffffff30');
@@ -440,6 +440,7 @@ if (mgu && Canvas) {
                     blocks.push({ m: m, lines: lines, showName: showName, bh: bh });
                 });
                 const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 22 : 0;
+                cv.scroll = true;
                 const win = threadWindow(blocks.map(function (b) { return b.bh; }),
                     availBottom - availTop, state.threadOffset, extraBottom);
                 state.threadOffset = win.offset;
@@ -460,7 +461,7 @@ if (mgu && Canvas) {
                         dirty = true;
                     }, { r: 17, slop: 6 });
                 }
-                let my = availBottom - win.total + 12;
+                let my = availBottom - win.total + 12 + (state.scrollPx||0);
                 show.forEach(function (b, bi) {
                     const m = b.m;
                     const maxLen = Math.max.apply(null, b.lines.map(function (l) { return l.length; }).concat([6]));
@@ -494,7 +495,7 @@ if (mgu && Canvas) {
                 });
                 // bottom bar visual only, read only
                 const barY = panelY + panelH - barH - 8;
-                rr(threadX + 10, barY, threadW - 20, barH, 20, '#14181fd9'); stroke(threadX + 10, barY, threadW - 20, barH, 20, '#ffffff30');
+                rr(threadX + 10, barY, threadW - 20, barH, 20, '#16181c94'); stroke(threadX + 10, barY, threadW - 20, barH, 20, '#ffffff30');
                 txt('Tap to speak', threadX + 34, barY + 36, 20, '#c9d1dd', false);
                 const pills = ['Ok', 'Got it', 'On my way', 'Share ETA', 'Call ' + trunc(c.who.split(' ')[0], 10)];
                 let px = threadX + threadW - 24;
@@ -519,28 +520,26 @@ if (mgu && Canvas) {
                 await ctx.ui.image('MAIN_GFX', draw());
             });
             if (typeof ctx.onLayout === 'function') ctx.onLayout(function () { dirty = true; });
+            let scrollAcc = 0;
             if (typeof ctx.onScroll === 'function') ctx.onScroll(function (dy) {
-                if (state.expanded) { // scroll thread when expanded
-                    const beforeOff = state.threadOffset;
-                    const conv = state.conversations[state.selected];
-                    const maxOff = conv ? Math.max(0, conv.messages.length - 1) : 0;
-                    state.threadOffset = Math.max(0, Math.min(maxOff, state.threadOffset + (dy > 0 ? -1 : 1)));
-                    if (state.threadOffset !== beforeOff) { dirty = true; return true; }
-                    return false;
-                }
-                const before = state.listTop;
-                state.listTop = Math.max(0, Math.min(Math.max(0, state.conversations.length - ROWS),
-                    state.listTop + (dy > 0 ? 1 : -1)));
-                if (state.listTop !== before) { dirty = true; return true; }
-                return false;
+                // Right thread scroll surface, smooth: fractional px shift
+                // redrawn every 14px of drag, whole message rollover.
+                scrollAcc += dy;
+                if (Math.abs(scrollAcc) < 14) return true;
+                const conv = state.conversations[state.selected];
+                const maxOff = conv ? Math.max(0, conv.messages.length - 1) : 0;
+                state.scrollPx = Math.max(-52, Math.min(52, (state.scrollPx||0) + scrollAcc));
+                scrollAcc = 0;
+                while (state.scrollPx <= -52 && state.threadOffset < maxOff) { state.threadOffset++; state.scrollPx += 52; }
+                while (state.scrollPx >= 52 && state.threadOffset > 0) { state.threadOffset--; state.scrollPx -= 52; }
+                if (state.threadOffset === 0 && state.scrollPx > 0) state.scrollPx = 0;
+                if (state.threadOffset >= maxOff && state.scrollPx < 0) state.scrollPx = 0;
+                dirty = true;
+                return true;
             });
-            ctx.ui.onClick('BTN_NEXT', function () { select(state.selected + 1); });
-            ctx.ui.onClick('BTN_PREV', function () { select(state.selected - 1); });
-            ctx.ui.onClick('BTN_OK', function () { state.expanded = !state.expanded; dirty = true; });
-            ctx.ui.onClick('BTN_REFRESH', function () { fetchRelay(); });
             setTimeout(fetchRelay, 400);
             setInterval(fetchRelay, 5000);
-            setInterval(function () { dirty = true; }, 30000); // clock
+            let lastMin = new Date().getMinutes(); setInterval(function () { const m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; dirty = true; } }, 5000);
         }
     });
 }
