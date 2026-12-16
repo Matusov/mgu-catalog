@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..2fcbf19 100644
+index a72b03a..2f30d8d 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..2fcbf19 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.36",
++  "version": "0.9.37",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -280,7 +280,7 @@ index 7de9f75..c7ba692 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..ee951c1 100644
+index 4fbec9c..c52b33a 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -36,6 +36,7 @@ function sourceLabelForInstance(inst) {
@@ -348,11 +348,43 @@ index 4fbec9c..ee951c1 100644
          this._hmiEmptyTimer = null;
          this._everActive = false;
          this._chunkState = null; // { id, totalSize, buf, written }
-+        this.radioArtProbe = null; this.radioArtProbeCount = 0; // private fork: last coverArt event shape, no image bytes
++        this.radioArtProbe = null; this.radioArtProbeCount = 0; this._staleCoverId = ''; // private fork: last coverArt event shape, no image bytes
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -1074,9 +1081,35 @@ class MediaTracker {
+@@ -696,6 +703,17 @@ class MediaTracker {
+         );
+         this._lastTrackChangeAt = wallNow;
+         this._coverPending = !coverJustArrived;
++        // AlexCluster+ source-switch fix (Spotify/CarPlay -> FM): previous
++        // source art must never sit under new radio name/song text. Clear it
++        // immediately instead of upstream 5s grace; placeholder shows until
++        // radio song/station art arrives. Remember its id so a poll that
++        // still returns the old bytes cannot resurrect it.
++        if (this._coverPending && this.cover) {
++            this._staleCoverId = this.cover.id || '';
++            this.cover = null;
++            this._coverUpdatedAt = 0;
++            this.coverRev++;
++        }
+         if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
+             (wallNow - this._lastEmptyCoverAt) <= 1500 &&
+             this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
+@@ -703,10 +721,12 @@ class MediaTracker {
+         }
+     }
+ 
+-    _applyCoverBytes(_hintKey, buf, syncDecode) {
++    _applyCoverBytes(_hintKey, buf, syncDecode, fromPoll) {
+         if (!buf || buf.length < 16 || buf.length > MAX_BYTES || !hasImageMagic(buf)) return false;
+         // Key by FNV-1a byte hash + length so Int64 coverArtId objects or reused IDs NEVER collide!
+         const key = fnv1aHex(buf);
++        if (fromPoll && this._coverPending && this._staleCoverId && key === this._staleCoverId) return false;
++        if (key !== this._staleCoverId) this._staleCoverId = '';
+         this._coverClearAt = 0;
+         this._coverPending = false;
+         this._cancelCoverTimers();
+@@ -1074,9 +1094,37 @@ class MediaTracker {
          }
      }
  
@@ -385,11 +417,31 @@ index 4fbec9c..ee951c1 100644
 +        // art is published to a fond sink, this shows it; probe shape above tells
 +        // us in logs/diag whether that was the rejection. Wrong-source risk is
 +        // bounded: fallback only, JPEG/PNG gate below still applies.
-+        if (fondSink && this.cover && !this._coverPending) return false;
++        const coverFreshForTrack = Boolean(this.cover && !this._coverPending &&
++            this._coverUpdatedAt >= this._lastTrackChangeAt);
++        if (fondSink && coverFreshForTrack) return false;
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1613,6 +1646,7 @@ class MediaTracker {
+@@ -1131,7 +1179,7 @@ class MediaTracker {
+         if (offset === 0 && chunk.length >= totalSize) {
+             this._chunkState = null;
+             const full = chunk.length === totalSize ? chunk : chunk.slice(0, totalSize);
+-            return this._applyCoverBytes(cid, full, Boolean(syncDecode));
++            return this._applyCoverBytes(cid, full, Boolean(syncDecode), Boolean(fromPoll));
+         }
+ 
+         // Multi-chunk CoverArt reassembly: require chunk 0 to start, reject orphaned/gapped trailing chunks
+@@ -1154,7 +1202,7 @@ class MediaTracker {
+         if (st.written >= st.totalSize) {
+             const doneBuf = st.buf;
+             this._chunkState = null;
+-            return this._applyCoverBytes(cid, doneBuf, Boolean(syncDecode));
++            return this._applyCoverBytes(cid, doneBuf, Boolean(syncDecode), Boolean(fromPoll));
+         }
+         return false;
+     }
+@@ -1613,6 +1661,7 @@ class MediaTracker {
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
              rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
@@ -397,7 +449,7 @@ index 4fbec9c..ee951c1 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1731,9 +1765,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +1780,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -798,24 +850,25 @@ index 0000000..43f66d2
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..c29156d 100644
+index c4199eb..cd1e60e 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -248,6 +248,13 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -248,6 +248,14 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
-+// AlexCluster+ 0.9.35 tight Messages card inside the 536x520 right-widget
-+// canvas: 364x312, three equal 104px rows, transparent backing.
++// AlexCluster+ tight Messages card inside the 536x520 right-widget
++// canvas: 364x312, three equal 104px rows, transparent backing, vertically
++// centered in the wing (y=104, 68px lower than the old top-anchored y=36).
 +const MESSAGES_CARD = {
-+    x: 24, y: 36, w: 364, h: 312, rowH: 104, radius: 24,
++    x: 24, y: 104, w: 364, h: 312, rowH: 104, radius: 24,
 +    left: 44, right: 368, nameSize: 28, msgSize: 22, timeSize: 18,
 +};
 +const MESSAGES_POPUP_MS = 8000;
  // Frameless motorsport speedometer digits + right-aligned OEM-style unit
  const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
  // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
-@@ -1072,6 +1079,20 @@ class OverlayRenderer {
+@@ -1072,6 +1080,20 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -836,7 +889,7 @@ index c4199eb..c29156d 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1440,6 +1461,7 @@ class OverlayRenderer {
+@@ -1440,6 +1462,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -844,7 +897,7 @@ index c4199eb..c29156d 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1639,14 @@ class OverlayRenderer {
+@@ -1617,8 +1640,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -860,7 +913,7 @@ index c4199eb..c29156d 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1820,16 @@ class OverlayRenderer {
+@@ -1792,6 +1821,16 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -877,7 +930,7 @@ index c4199eb..c29156d 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1869,11 @@ class OverlayRenderer {
+@@ -1831,7 +1870,11 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -890,7 +943,7 @@ index c4199eb..c29156d 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -2120,6 +2162,11 @@ class OverlayRenderer {
+@@ -2120,6 +2163,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -902,7 +955,7 @@ index c4199eb..c29156d 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2164,6 +2211,24 @@ class OverlayRenderer {
+@@ -2164,6 +2212,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -927,7 +980,7 @@ index c4199eb..c29156d 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2928,6 +2993,252 @@ class OverlayRenderer {
+@@ -2928,6 +2994,252 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -1180,7 +1233,7 @@ index c4199eb..c29156d 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4240,6 +4551,11 @@ class OverlayRenderer {
+@@ -4240,6 +4552,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -1192,7 +1245,7 @@ index c4199eb..c29156d 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,6 +4633,8 @@ module.exports = {
+@@ -4317,6 +4634,8 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -1202,7 +1255,7 @@ index c4199eb..c29156d 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..a38432b 100644
+index 070fcc0..14a2db1 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -1224,7 +1277,7 @@ index 070fcc0..a38432b 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.36",
++      "version": "0.9.37",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -1248,14 +1301,14 @@ index 070fcc0..a38432b 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..6ef3f39 100644
+index 7586782..5e0c8c1 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.36",
++  "version": "0.9.37",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -1264,10 +1317,10 @@ index 7586782..6ef3f39 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..8c65f2d
+index 0000000..041381c
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,322 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -1342,9 +1395,10 @@ index 0000000..8c65f2d
 +assert.strictEqual(info0.offsetPx, 0, 'new latest message resets marquee');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info0);
 +function alphaAt(x, y) { return cardCv.d[(y * cardCv.w + x) * 4 + 3]; }
-+assert.ok(alphaAt(380, 340) > 90 && alphaAt(380, 340) < 170, 'transparent backing alpha');
++assert.ok(alphaAt(380, 400) > 90 && alphaAt(380, 400) < 170, 'transparent backing alpha, card centered y104..416');
 +assert.ok(alphaAt(400, 200) === 0, 'no chrome right of tight card');
-+assert.ok(alphaAt(200, 360) === 0, 'no chrome below tight card');
++assert.ok(alphaAt(200, 430) === 0, 'no chrome below centered card');
++assert.ok(alphaAt(200, 90) === 0, 'no chrome above centered card');
 +const info1 = renderer._messagesMarqueeInfo(cardCv, cardMessages, 'preview', 104000);
 +assert.ok(info1.offsetPx > 0, 'latest line scrolls in place');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info1);
@@ -1525,7 +1579,7 @@ index 0000000..8c65f2d
 +    assert.ok(hintPx > 100, 'dismiss hint painted below card');
 +}
 +
-+// AlexCluster+ 0.9.36: Eastern time (BMW Messages 8.18.0 logic) + Yesterday.
++// AlexCluster+ 0.9.37: Eastern time (BMW Messages 8.18.0 logic) + Yesterday.
 +// All epochs below are UTC, as the relay sends them and as car JS sees them.
 +{
 +    const utcSec = function (y, mo, d, h, mi) { return Date.UTC(y, mo, d, h, mi || 0) / 1000; };
@@ -1559,9 +1613,9 @@ index 0000000..8c65f2d
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.36');
-+    assert.strictEqual(pkg.version, '0.9.36');
-+    assert.strictEqual(repo.components[1].version, '0.9.36');
++    assert.strictEqual(app.version, '0.9.37');
++    assert.strictEqual(pkg.version, '0.9.37');
++    assert.strictEqual(repo.components[1].version, '0.9.37');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -1569,8 +1623,28 @@ index 0000000..8c65f2d
 +    assert.ok(cluster.settings.indexOf('messagesPopup') >= 0, 'setting on Cluster screen');
 +}
 +console.log('tight card + smart popup tests pass');
++
++// Radio source-switch: Spotify cover must clear immediately on FM metadata,
++// stale poll bytes must not resurrect it, fond-sink station art is accepted.
++{
++    const fs2 = require('fs');
++    const iconPng = fs2.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/icon.png'));
++    const mtR = new mt.MediaTracker({});
++    mtR.feedHmiMetadata({ firstLineText: 'Spotify Song', secondLineText: 'Singer', firstLineType: 'TRACK', secondLineType: 'ARTIST', trackId: 1 }, Date.now() - 60000);
++    assert.strictEqual(mtR.feedHmiCoverArt({ coverArtId: 9, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true), true);
++    assert.ok(mtR.cover, 'spotify cover present');
++    mtR._coverUpdatedAt = Date.now() - 60000;
++    mtR.feedHmiMetadata({ firstLineText: 'Radio Song', secondLineText: 'Q102', firstLineType: 'TRACK', secondLineType: 'ARTIST', trackId: 2 }, Date.now());
++    assert.strictEqual(mtR.cover, null, 'stale spotify art cleared immediately on radio switch');
++    assert.strictEqual(mtR.feedHmiCoverArt({ coverArtId: 9, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, true), false, 'stale poll bytes rejected');
++    assert.strictEqual(mtR.cover, null);
++    const logo = Buffer.concat([iconPng, Buffer.from([0])]); // different bytes/hash, still decodable PNG
++    assert.strictEqual(mtR.feedHmiCoverArt({ sink: 'FOND_RIGHT', coverArtId: 10, totalSize: logo.length, offset: 0, coverArt: logo }, true), true, 'fond station art accepted after switch');
++    assert.ok(mtR.cover && mtR.radioArtProbe && mtR.radioArtProbe.sink === 'FOND_RIGHT', 'probe recorded fond art');
++}
++console.log('radio source-switch art tests pass');
 diff --git a/test/run_tests.js b/test/run_tests.js
-index d8896d9..3026a87 100644
+index d8896d9..04b483f 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -1606,7 +1606,7 @@ function inBox(x, y, box) {
@@ -1737,6 +1811,24 @@ index d8896d9..3026a87 100644
 +        rClean.render(baseModel, { enabled: true, widgetMedia: false, widgetTrip: true , widgetMessages: false }, 5200);
          assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'trip');
          assert(rClean.lastRightWidgetKey.indexOf('|76|') >= 0, 'Trip rwKey must track bcFuelLPer100km (7.6 -> 76)');
+ 
+@@ -4367,7 +4368,7 @@ function inBox(x, y, box) {
+         mt4a.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 11 }, Date.now());
+         assert.strictEqual(mt4a._coverPending, true, 'Switching to new track after >1.2s must set _coverPending=true');
+         mt4a.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+-        assert(mt4a._coverClearAt > 0, 'New track without cover must arm 5s clear on empty broadcast');
++        assert.strictEqual(mt4a.cover, null, 'AlexCluster+: stale cover clears immediately on track/source switch');
+         assert.strictEqual(mt4a.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace on Track B');
+         mt4a.stop();
+ 
+@@ -4380,7 +4381,7 @@ function inBox(x, y, box) {
+         mt4b.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
+         assert.strictEqual(mt4b._coverClearAt, 0, 'Empty before metadata must not clear Track A before switch');
+         mt4b.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 21 }, Date.now());
+-        assert(mt4b._coverClearAt > 0, 'Track switch immediately after empty broadcast must arm 5s clear');
++        assert.strictEqual(mt4b.cover, null, 'AlexCluster+: stale cover clears immediately (empty->meta order)');
+         assert.strictEqual(mt4b.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace (empty->meta order)');
+         mt4b.stop();
  
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 index 8319d59..e0a6bfe 100644
