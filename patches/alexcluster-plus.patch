@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..a6e35b3 100644
+index a72b03a..f57ca56 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..a6e35b3 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.30",
++  "version": "0.9.32",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -74,7 +74,19 @@ index a72b03a..a6e35b3 100644
          [
            "checkbox",
            "WIDGET_CHARGING",
-@@ -600,7 +605,7 @@
+@@ -559,6 +564,11 @@
+           "DIAG_MEDIA",
+           "Right Widget (Media & BC Button)"
+         ],
++        [
++          "tworow",
++          "DIAG_MESSAGES",
++          "Messages Widget & Radio Art (private)"
++        ],
+         [
+           "tworow",
+           "DIAG_CHARGING",
+@@ -600,7 +610,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -83,7 +95,7 @@ index a72b03a..a6e35b3 100644
        "type": "bool",
        "default": true
      },
-@@ -678,6 +683,32 @@
+@@ -678,6 +688,32 @@
        "type": "bool",
        "default": true
      },
@@ -91,7 +103,7 @@ index a72b03a..a6e35b3 100644
 +      "key": "widgetMessages",
 +      "label": "Right widget: Messages (private)",
 +      "type": "bool",
-+      "default": false
++      "default": true
 +    },
 +    {
 +      "key": "messagesPreview",
@@ -116,7 +128,7 @@ index a72b03a..a6e35b3 100644
      {
        "key": "hudNavMode",
        "label": "HUD during navigation",
-@@ -2203,5 +2234,6 @@
+@@ -2203,5 +2239,6 @@
          ]
        }
      }
@@ -125,7 +137,7 @@ index a72b03a..a6e35b3 100644
 +  "internet": true
  }
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..2f5401f 100644
+index 7de9f75..0f8ca35 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -136,7 +148,19 @@ index 7de9f75..2f5401f 100644
  const { formatTemp, formatSpeed } = require('./units');
  
  function asciiOnly(str) {
-@@ -171,6 +172,7 @@ function createBackgroundRuntime(bg) {
+@@ -167,10 +168,19 @@ function createBackgroundRuntime(bg) {
+         }
+     }
+ 
++    // AlexCluster+ 0.9.32: Messages widget shipped default-off in 0.9.30, so
++    // it never entered the BC cycle and pairing never ran. Force it on once;
++    // Alex can turn it off afterwards and it stays off.
++    if (!settings.get('messagesWidgetForcedV32')) {
++        settings.set('widgetMessages', true);
++        settings.set('messagesWidgetForcedV32', true);
++    }
++
+     const hub = new SignalHub(bg);
      const effTracker = new EfficiencyTracker();
      const profileEval = new VehicleProfile();
      const renderer = new OverlayRenderer({ log, dataDir });
@@ -144,7 +168,7 @@ index 7de9f75..2f5401f 100644
      let prevEnabled = settings.get('enabled') !== false;
  
      const state = {
-@@ -218,7 +220,7 @@ function createBackgroundRuntime(bg) {
+@@ -218,7 +228,7 @@ function createBackgroundRuntime(bg) {
                  state.alertPreviewKey = null;
                  state.alertPreviewUntilMs = 0;
              }
@@ -153,7 +177,7 @@ index 7de9f75..2f5401f 100644
          },
          tick(nowMs, forceUi) {
              const now = typeof nowMs === 'number' ? nowMs : Date.now();
-@@ -244,6 +246,7 @@ function createBackgroundRuntime(bg) {
+@@ -244,6 +254,7 @@ function createBackgroundRuntime(bg) {
              }
              syncLaneAnimTimer(false);
              syncMediaMarqueeTimer(false);
@@ -161,7 +185,7 @@ index 7de9f75..2f5401f 100644
              hub.stop();
              renderer.close();
          },
-@@ -339,6 +342,8 @@ function createBackgroundRuntime(bg) {
+@@ -339,6 +350,8 @@ function createBackgroundRuntime(bg) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -170,7 +194,7 @@ index 7de9f75..2f5401f 100644
      hub.syncDemand(settings.values, { diagVisible: false });
  
      settings.onChange(() => {
-@@ -352,6 +357,7 @@ function createBackgroundRuntime(bg) {
+@@ -352,6 +365,7 @@ function createBackgroundRuntime(bg) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
@@ -178,8 +202,36 @@ index 7de9f75..2f5401f 100644
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
+@@ -558,6 +572,7 @@ mgu.run({
+ 
+             const rwParts = [];
+             if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
++            if (settings.get('widgetMessages') !== false) rwParts.push('Messages');
+             if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
+             if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
+             if (sum.isCharging) rwParts.push(tr('Charging'));
+@@ -690,6 +705,19 @@ mgu.run({
+                 mdTrack
+             );
+ 
++            const msg = model.messages || {};
++            const probe = md.radioArtProbe || null;
++            const msgLine = 'Widget: ' + (settings.get('widgetMessages') !== false ? 'ON' : 'OFF') +
++                ' | Paired: ' + (msg.paired ? 'yes' : 'NO - park on home Wi-Fi') +
++                ' | Relay: ' + (msg.online ? 'online' : (msg.error ? 'error ' + msg.error : 'waiting')) +
++                ' | Polls: ' + (msg.polls || 0) +
++                ' | Chats: ' + ((msg.chats || []).length) +
++                ' | RadioArt events: ' + (probe ? (probe.count || 1) : 0) +
++                (probe ? (' last sink=' + probe.sink + ' magic=' + (probe.magic || '--') +
++                    ' total=' + probe.totalSize + ' chunk=' + probe.chunkLen +
++                    ' src=' + (probe.source || '--')) : ' (none seen - play FM)');
++            setTwoRow('DIAG_MESSAGES', 'Messages Widget & Radio Art (private)', msgLine);
++
+             const chg = t.charging || {};
+             const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
+             const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..065e840 100644
+index 4fbec9c..e969de1 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -36,6 +36,7 @@ function sourceLabelForInstance(inst) {
@@ -204,19 +256,20 @@ index 4fbec9c..065e840 100644
          this._hmiEmptyTimer = null;
          this._everActive = false;
          this._chunkState = null; // { id, totalSize, buf, written }
-+        this.radioArtProbe = null; // private fork: last coverArt event shape, no image bytes
++        this.radioArtProbe = null; this.radioArtProbeCount = 0; // private fork: last coverArt event shape, no image bytes
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -1074,9 +1077,34 @@ class MediaTracker {
+@@ -1074,9 +1077,35 @@ class MediaTracker {
          }
      }
  
 +    _probeCoverArt(v, fromPoll) {
 +        try {
 +            const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
++            this.radioArtProbeCount++;
 +            this.radioArtProbe = {
-+                at: Date.now(), fromPoll: Boolean(fromPoll), keys: Object.keys(v).slice(0, 24),
++                at: Date.now(), count: this.radioArtProbeCount, fromPoll: Boolean(fromPoll), keys: Object.keys(v).slice(0, 24),
 +                sink: v.sink === undefined ? null : String(v.sink),
 +                coverArtId: normId(v.coverArtId), trackId: normId(v.trackId),
 +                totalSize: typeof v.totalSize === 'number' ? v.totalSize : null,
@@ -244,7 +297,7 @@ index 4fbec9c..065e840 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1613,6 +1641,7 @@ class MediaTracker {
+@@ -1613,6 +1642,7 @@ class MediaTracker {
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
              rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
@@ -252,11 +305,11 @@ index 4fbec9c..065e840 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1731,9 +1760,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +1761,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
-+    const allowMessages = s.widgetMessages === true;
++    const allowMessages = s.widgetMessages !== false;
      const enabled = [];
      if (isCharging) enabled.push('charging');
      if (allowMedia) enabled.push('media');
@@ -266,10 +319,10 @@ index 4fbec9c..065e840 100644
      if (!enabled.length) return 'off';
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..8a0829f
+index 0000000..a8dca16
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,229 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -395,6 +448,8 @@ index 0000000..8a0829f
 +        this._key = '';
 +        this._lastOkAt = 0;
 +        this._error = '';
++        this._polls = 0;
++        this._retryTimer = null;
 +        this._stopped = false;
 +    }
 +    _get(key) {
@@ -404,7 +459,7 @@ index 0000000..8a0829f
 +        try { if (this.settings) this.settings.set(key, val); } catch (e) {}
 +    }
 +    enabled() {
-+        return this._get('widgetMessages') === true;
++        return this._get('widgetMessages') !== false;
 +    }
 +    endpoints() {
 +        const pub = this._get('messagesRelayPublic');
@@ -432,6 +487,7 @@ index 0000000..8a0829f
 +        if (this._busy || this._stopped) return this.snapshot();
 +        if (!this.enabled()) return this.snapshot();
 +        this._busy = true;
++        this._polls++;
 +        try {
 +            let token = this._get('messagesRelayToken');
 +            if (!token) {
@@ -460,6 +516,11 @@ index 0000000..8a0829f
 +            }
 +        }
 +        this._busy = false;
++        if (this._error && !this._stopped && !this._retryTimer) {
++            const self = this;
++            this._retryTimer = setTimeout(function () { self._retryTimer = null; self.pollOnce(); }, this._get('messagesRelayToken') ? 6000 : 4000);
++            if (this._retryTimer && typeof this._retryTimer.unref === 'function') this._retryTimer.unref();
++        }
 +        return this.snapshot();
 +    }
 +    snapshot(nowMs) {
@@ -470,6 +531,7 @@ index 0000000..8a0829f
 +            online: Boolean(this._lastOkAt && !stale && !this._error),
 +            stale: stale,
 +            error: this._error || '',
++            polls: this._polls,
 +            lastOkAt: this._lastOkAt,
 +            unreadTotal: this._snap ? this._snap.unreadTotal : 0,
 +            chats: this._snap ? this._snap.chats : [],
@@ -485,6 +547,7 @@ index 0000000..8a0829f
 +    stop() {
 +        this._stopped = true;
 +        if (this._timer) { clearInterval(this._timer); this._timer = null; }
++        if (this._retryTimer) { clearTimeout(this._retryTimer); this._retryTimer = null; }
 +    }
 +}
 +
@@ -590,7 +653,7 @@ index c4199eb..41365c1 100644
          cv.clear(COL.clear);
          const tel = t || {};
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..22db881 100644
+index 070fcc0..5a253be 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -612,7 +675,7 @@ index 070fcc0..22db881 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.30",
++      "version": "0.9.32",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -636,14 +699,14 @@ index 070fcc0..22db881 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..f483a22 100644
+index 7586782..60ffed8 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.30",
++  "version": "0.9.32",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -720,10 +783,139 @@ index 0000000..af8c254
 +assert.strictEqual(tracker2.cover.id, 'cid');
 +console.log('radio art fork tests pass');
 diff --git a/test/run_tests.js b/test/run_tests.js
-index d8896d9..28febbd 100644
+index d8896d9..3026a87 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
-@@ -3323,7 +3323,7 @@ function inBox(x, y, box) {
+@@ -1606,7 +1606,7 @@ function inBox(x, y, box) {
+             efficiency: { evKmPerKwh: 6.1, fuelLPer100km: null, isDfco: false },
+             telemetry: { speedKmh: 60, rpm: 0, hvKw: 12.4, soc: 76, erangeKm: 28, frangeKm: 310, tripDistKm: 19.4, gearboxOilC: 84, battTempC: 25, v12: 14.1, stage: 'D', program: 'D', gear: 5, frictionG: 0.24, brakeBar: 20, media: mSnap },
+         };
+-        r.render(model, { enabled: true, rightWidgetMode: 'cycle', hudLine1: 'efficiency_gear', hudLine2: 'power', hudLine3: 'brake' }, 12000);
++        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false, hudLine1: 'efficiency_gear', hudLine2: 'power', hudLine3: 'brake' }, 12000);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'media');
+         assert.strictEqual(r.layers.right_widget.visible, true);
+ 
+@@ -1641,7 +1641,7 @@ function inBox(x, y, box) {
+         mSnap = mt.snapshot(12500, false);
+         assert.strictEqual(mSnap.page, 'trip');
+         model.telemetry.media = mSnap;
+-        r.render(model, { enabled: true, rightWidgetMode: 'cycle' }, 12500);
++        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false }, 12500);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'trip');
+         assert.strictEqual(r.layers.right_widget.visible, true);
+ 
+@@ -1652,7 +1652,7 @@ function inBox(x, y, box) {
+         mSnap = mt.snapshot(13220, false);
+         assert.strictEqual(mSnap.page, 'tpms');
+         model.telemetry.media = mSnap;
+-        r.render(model, { enabled: true, rightWidgetMode: 'cycle' }, 13220);
++        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false }, 13220);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'off');
+         assert.strictEqual(r.layers.right_widget.visible, false);
+ 
+@@ -1667,7 +1667,7 @@ function inBox(x, y, box) {
+         assert.strictEqual(mt.feedKombiSelection({ statusActivationInstrumentPackContent: 3, statusActivationInstrumentPackBC: 12 }, 15150), true);
+         mSnap = mt.snapshot(15150, false);
+         model.telemetry.media = mSnap;
+-        r.render(model, { enabled: true, rightWidgetMode: 'cycle' }, 15150);
++        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false }, 15150);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'media', '3rd genuine BC click must cycle right_widget back to media');
+ 
+         // Fallback rendering when audio source has no cover art or is inactive
+@@ -1680,7 +1680,7 @@ function inBox(x, y, box) {
+         // Cycle 4: When media is paused/inactive (active: false), resolveRightWidgetPage must exclude 'media'
+         // from the cycle (trip -> off -> trip) with ZERO duplicate consecutive pages!
+         const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
+-        const idleSettings = { widgetMedia: true, widgetTrip: true, widgetTpms: false };
++        const idleSettings = { widgetMedia: true, widgetTrip: true, widgetTpms: false, widgetMessages: false };
+         const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
+         const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
+         const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
+@@ -1763,7 +1763,7 @@ function inBox(x, y, box) {
+                 charging: { active: false, plugConnected: false },
+             },
+         };
+-        r.render(model, { enabled: true, widgetMedia: true, widgetTrip: true }, 4100);
++        r.render(model, { enabled: true, widgetMedia: true, widgetTrip: true , widgetMessages: false }, 4100);
+         assert.strictEqual(r.layers.right_widget.rect.x, 1244, 'right_widget shifted to x=1244 (cover top-left at world 1376,164)');
+         let titleGlyphPixels = 0;
+         let artistGlyphPixels = 0;
+@@ -1784,7 +1784,7 @@ function inBox(x, y, box) {
+             'Chinese & Japanese glyphs must draw crisp bright pixels (title=' + titleGlyphPixels + ', artist=' + artistGlyphPixels + ')');
+ 
+         // C. Checkbox cycling + Charge detection + Charging widget lock + Charging speed hero meter
+-        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false }, 4200);
++        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false, widgetMessages: false }, 4200);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'both checkboxes unchecked -> right_widget off when not charging');
+         assert.strictEqual(r.layers.right_widget.visible, false);
+ 
+@@ -1801,7 +1801,7 @@ function inBox(x, y, box) {
+         model.telemetry.hvKw = -3.5;
+         model.telemetry.charging = chgOn;
+         // Even with BOTH widgetMedia=false and widgetTrip=false, charging forces rightWidgetPage='charging'!
+-        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false }, 5100);
++        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false, widgetMessages: false }, 5100);
+         assert.strictEqual(r.lastSummary.isCharging, true);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging widget must auto-activate and cannot be turned off while charging');
+         assert.strictEqual(r.layers.right_widget.visible, true);
+@@ -1815,13 +1815,13 @@ function inBox(x, y, box) {
+         assert.strictEqual(chgOff.active, false);
+         model.telemetry.charging = chgOff;
+         model.telemetry.hvKw = 0.2;
+-        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false }, 6100);
++        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false, widgetMessages: false }, 6100);
+         assert.strictEqual(r.lastSummary.isCharging, false);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'charging widget must disable automatically when not charging');
+         // Cycle 4: When media is paused/inactive (active: false), resolveRightWidgetPage must exclude 'media'
+         // from the cycle (trip -> off -> trip) with ZERO duplicate consecutive pages!
+         const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
+-        const idleSettings = { widgetMedia: true, widgetTrip: true, widgetTpms: false };
++        const idleSettings = { widgetMedia: true, widgetTrip: true, widgetTpms: false, widgetMessages: false };
+         const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
+         const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
+         const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
+@@ -1960,6 +1960,7 @@ function inBox(x, y, box) {
+             cabinTempDisplay: true,
+             widgetMedia: true,
+             widgetTrip: true,
++            widgetMessages: false,
+         };
+         const demandHub = new SignalHub({
+             log: { info: () => {}, warn: () => {}, error: () => {} },
+@@ -2282,7 +2283,7 @@ function inBox(x, y, box) {
+                 charging: tzState,
+             },
+         };
+-        const opts = { enabled: true, widgetMedia: true, widgetTrip: true };
++        const opts = { enabled: true, widgetMedia: true, widgetTrip: true, widgetMessages: false };
+         r.render(model, opts, 1000);
+         assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging must auto-open on charging widget');
+         model.telemetry.media.bcStep = 6;
+@@ -2547,7 +2548,7 @@ function inBox(x, y, box) {
+ 
+         // Verify normal 4-wheel TPMS widget + alert auto-switch + BC dismiss (even when bcStep starts at 1!)
+         const r = new OverlayRenderer({ allowPanel: true });
+-        const settingsObj = { enabled: true, widgetMedia: true, widgetTrip: true, widgetTpms: true };
++        const settingsObj = { enabled: true, widgetMedia: true, widgetTrip: true, widgetTpms: true , widgetMessages: false };
+         const m = {
+             units: unitsMod.US_PRESET,
+             profile: { vehicleType: 'phev', engineOn: false, mode: 'ev_drive', isEv: true, isCold: false, coldCeilingRpm: null, alert: null },
+@@ -2797,11 +2798,11 @@ function inBox(x, y, box) {
+                 return Promise.resolve({ shutdown() { closed = true; }, get closed() { return closed; } });
+             },
+         };
+-        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: true, widgetTrip: false }, {});
++        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: true, widgetTrip: false , widgetMessages: false }, {});
+         assert.strictEqual(hub.activeWatchers().effReason, true, 'effReason must watch when iceChargeBar is enabled on PHEV');
+-        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: false, widgetTrip: true }, {});
++        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: false, widgetTrip: true , widgetMessages: false }, {});
+         assert.strictEqual(hub.activeWatchers().effReason, true, 'effReason must watch when Efficiency widget (widgetTrip) is enabled on PHEV');
+-        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: false, widgetTrip: false }, {});
++        hub.syncDemand({ enabled: true, vehicle: 'phev', iceChargeBar: false, widgetTrip: false , widgetMessages: false }, {});
+         assert.strictEqual(hub.activeWatchers().effReason, false, 'effReason must tear down when both iceChargeBar and widgetTrip are disabled');
+         hub.stop();
+ 
+@@ -3323,7 +3324,7 @@ function inBox(x, y, box) {
      await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
          const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
          assert.strictEqual(appSpec.id, 'id7_cockpit_plus');
@@ -732,8 +924,35 @@ index d8896d9..28febbd 100644
          assert.strictEqual(appSpec.loggingId, 'OA7C');
          assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.11');
          assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.8');
+@@ -3721,7 +3722,7 @@ function inBox(x, y, box) {
+         assert.strictEqual(sHold.active, true, 'Transient empty HMI metadata must hold previous active media for 5s');
+         assert.strictEqual(sHold.everActive, true);
+         const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
+-        assert.strictEqual(resolveRightWidgetPage({ rightWidget: true, widgetMedia: true, widgetTrip: true, widgetTpms: true }, sHold, false, 0), 'media', 'Must not flash TPMS on transient media packet drop');
++        assert.strictEqual(resolveRightWidgetPage({ rightWidget: true, widgetMedia: true, widgetTrip: true, widgetTpms: true , widgetMessages: false }, sHold, false, 0), 'media', 'Must not flash TPMS on transient media packet drop');
+ 
+         // 4. BC cross-channel dedup within 650ms advances page only ONCE, while >= 650ms advances cleanly!
+         assert.strictEqual(mt.pageIndex, 0);
+@@ -3784,7 +3785,7 @@ function inBox(x, y, box) {
+             return { w: 176, h: 176, id, d: buf };
+         };
+         const rBg = new OverlayRenderer({ allowPanel: true });
+-        const bgCfg = { enabled: true, mapHostMode: 'fullview_dials', rightWidget: true, widgetMedia: true, widgetTrip: false, widgetTpms: false };
++        const bgCfg = { enabled: true, mapHostMode: 'fullview_dials', rightWidget: true, widgetMedia: true, widgetTrip: false, widgetTpms: false , widgetMessages: false };
+         const cov1 = makeSolidCover('blue-cover', 20, 80, 240);
+         const cov2 = makeSolidCover('red-cover', 245, 70, 20);
+         const makeMediaModel = (title, artist, cov, rev) => ({
+@@ -4059,7 +4060,7 @@ function inBox(x, y, box) {
+         const effSnap = et.update({ speedKmh: 72, rpm: 2000, engineOn: true, dmeFuelLh: 5.76 }, 21000);
+         assert(typeof effSnap.tripAvgFuelL100 === 'number' && Math.abs(effSnap.tripAvgFuelL100 - 8.0) < 0.2, 'Expected ~8.0 L/100km tripAvgFuelL100, got ' + effSnap.tripAvgFuelL100);
+ 
+-        rClean.render(baseModel, { enabled: true, widgetMedia: false, widgetTrip: true }, 5200);
++        rClean.render(baseModel, { enabled: true, widgetMedia: false, widgetTrip: true , widgetMessages: false }, 5200);
+         assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'trip');
+         assert(rClean.lastRightWidgetKey.indexOf('|76|') >= 0, 'Trip rwKey must track bcFuelLPer100km (7.6 -> 76)');
+ 
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
-index 8319d59..bbff9c2 100644
+index 8319d59..74254e3 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 @@ -144,7 +144,7 @@
@@ -798,13 +1017,14 @@ index 8319d59..bbff9c2 100644
    "Dismissed via BC: ": "已通过 BC 关闭：",
    "Showing: ": "正在预览：",
    "Media card show album line": "多媒体卡片显示专辑名称 (三行模式)",
-@@ -456,5 +451,13 @@
+@@ -456,5 +451,14 @@
    "HOT": "偏热",
    "WARM": "偏高",
    "COLD": "偏冷",
 -  "HV": "高压"
 +  "HV": "高压",
 +  "Right widget: Messages (private)": "右侧小部件：消息",
++  "Messages Widget & Radio Art (private)": "消息小部件与电台封面（私有）",
 +  "Messages card preview": "消息卡片预览",
 +  "Sender + preview": "发件人 + 预览",
 +  "Sender only": "仅发件人",
@@ -814,7 +1034,7 @@ index 8319d59..bbff9c2 100644
 +  "Enable AlexCluster+": "启用 AlexCluster+"
  }
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
-index 38b55f4..a789577 100644
+index 38b55f4..395be2a 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 @@ -144,7 +144,7 @@
@@ -879,13 +1099,14 @@ index 38b55f4..a789577 100644
    "Dismissed via BC: ": "已透過 BC 關閉：",
    "Showing: ": "正在預覽：",
    "Media card show album line": "多媒體卡片顯示專輯名稱 (三行模式)",
-@@ -456,5 +451,13 @@
+@@ -456,5 +451,14 @@
    "HOT": "偏熱",
    "WARM": "偏高",
    "COLD": "偏冷",
 -  "HV": "高壓"
 +  "HV": "高壓",
 +  "Right widget: Messages (private)": "右側小工具：訊息",
++  "Messages Widget & Radio Art (private)": "訊息小工具與電台封面（私有）",
 +  "Messages card preview": "訊息卡片預覽",
 +  "Sender + preview": "寄件人 + 預覽",
 +  "Sender only": "僅寄件人",
