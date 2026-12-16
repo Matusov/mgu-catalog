@@ -507,8 +507,8 @@ def add_local_apps(sources, merged, exclude_ids):
                     icon_data = fh.read()
                 with open(os.path.join(dist, icon_name), "wb") as fh:
                     fh.write(icon_data)
-                extra["icon"] = (f"https://github.com/{SELF_REPO}/releases/"
-                                 f"download/catalog/{icon_name}")
+                extra["icon"] = (f"https://raw.githubusercontent.com/{SELF_REPO}/"
+                                 f"main/{cfg['path']}/icon.png")
                 extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
             merged[cid] = hosted_entry(
                 cid, "app", cfg.get("title") or spec.get("title") or cid,

@@ -39,7 +39,7 @@ function relayLookup(host, options, cb) {
         cb(null, addrs[0], 4);
     });
 }
-function relayGet(base, path, token) {
+function relayGet(base, path, token, timeoutMs) {
     return new Promise(function (resolve, reject) {
         // Car JS runtime has no URL global (v8.0.0 error Dec 15 2026).
         const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(base + path);
@@ -61,7 +61,8 @@ function relayGet(base, path, token) {
                 else reject(new Error('HTTP ' + res.statusCode + ' ' + trunc(buf, 60)));
             });
         });
-        req.setTimeout(6000, function () { req.abort(); reject(new Error('timeout 6s')); });
+        const tmo = timeoutMs || 8000;
+        req.setTimeout(tmo, function () { req.abort(); reject(new Error('timeout ' + Math.round(tmo / 1000) + 's')); });
         req.on('error', reject);
         req.end();
     });
@@ -518,7 +519,7 @@ if (mgu && Canvas) {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
                     if (!token) {
-                        const pair = await relayGet(RELAY_LAN, '/pair', null);
+                        const pair = await relayGet(RELAY_LAN, '/pair', null, 2500);
                         token = pair.token;
                         try { ctx.settings.set('relayToken', token); } catch (e) {}
                     }
@@ -526,7 +527,7 @@ if (mgu && Canvas) {
                     try { data = await relayGet(RELAY_FUNNEL, '/messages', token); }
                     catch (e) {
                         lastErr = e;
-                        try { data = await relayGet(RELAY_LAN, '/messages', token); via = 'home LAN'; }
+                        try { data = await relayGet(RELAY_LAN, '/messages', token, 2500); via = 'home LAN'; }
                         catch (e2) { lastErr = e2; }
                     }
                     if (!data) throw lastErr || new Error('relay unreachable');
@@ -551,8 +552,8 @@ if (mgu && Canvas) {
                     state.relayError = null;
                     state.relayStatus = 'via ' + via + '  ' + new Date().toTimeString().slice(0, 8);
                 } catch (e) {
-                    state.relayError = 'Relay error: ' + String(e && e.message || e) +
-                        '  (Store Wi-Fi/uplink must be Online; first open on home Wi-Fi pairs)';
+                    state.relayError = 'Relay: ' + trunc(String(e && e.message || e), 40) +
+                        '. Park on home Wi-Fi, open once to pair.';
                     state.relayOk = false;
                     state.relayStatus = 'error ' + new Date().toTimeString().slice(0, 8);
                     log.info('hello probe v8 relay failed ' + String(e && e.message || e));
@@ -565,34 +566,43 @@ if (mgu && Canvas) {
             function draw() {
                 const cv = ctx.canvas ? ctx.canvas(1600, 520) : new Canvas(1600, 520);
                 const SX = 1600 / 1200;
+                // Never mutate cv methods: ctx.canvas may return the same
+                // object every frame, and re-wrapping text/fillRect each
+                // poll compounded SX/font scale (8.6.0 grew every redraw
+                // in car Dec 16). Local helpers only, idempotent render.
                 const _text = cv.text.bind(cv), _fill = cv.fillRect.bind(cv);
-                cv.text = function (s2, x, y, size, color, o) { _text(s2, x * SX, y, Math.round(size * 1.15), color, o); };
-                cv.fillRect = function (x, y, w, h, c) { _fill(x * SX, y, w * SX, h, c); };
-                if (cv.roundRect) { const _rr = cv.roundRect.bind(cv); cv.roundRect = function (x, y, w, h, r, c) { _rr(x * SX, y, w * SX, h, r, c); }; }
-                if (cv.strokeRoundRect) { const _sr = cv.strokeRoundRect.bind(cv); cv.strokeRoundRect = function (x, y, w, h, r, lw, c) { _sr(x * SX, y, w * SX, h, r, lw, c); }; }
-                if (cv.circle) { const _ci = cv.circle.bind(cv); cv.circle = function (x, y, r, c) { _ci(x * SX, y, r, c); }; }
-                if (cv.gradientRect) { const _gr = cv.gradientRect.bind(cv); cv.gradientRect = function (x, y, w, h, g) { _gr(x * SX, y, w * SX, h, g); }; }
-                if (cv.drawImage) { const _di = cv.drawImage.bind(cv); cv.drawImage = function (d, w, h, x, y, dw, dh) { _di(d, w, h, x * SX, y, dw * SX, dh); }; }
+                const _rr = cv.roundRect ? cv.roundRect.bind(cv) : null;
+                const _sr = cv.strokeRoundRect ? cv.strokeRoundRect.bind(cv) : null;
+                const _ci = cv.circle ? cv.circle.bind(cv) : null;
+                const _gr = cv.gradientRect ? cv.gradientRect.bind(cv) : null;
+                const scaled = {
+                    text: function (s2, x, y, size, color, o) { _text(s2, x * SX, y, Math.round(size * 1.15), color, o); },
+                    fillRect: function (x, y, w, h, c) { _fill(x * SX, y, w * SX, h, c); },
+                    roundRect: _rr ? function (x, y, w, h, r, c) { _rr(x * SX, y, w * SX, h, r, c); } : null,
+                    strokeRoundRect: _sr ? function (x, y, w, h, r, lw, c) { _sr(x * SX, y, w * SX, h, r, lw, c); } : null,
+                    circle: _ci ? function (x, y, r, c) { _ci(x * SX, y, r, c); } : null,
+                    gradientRect: _gr ? function (x, y, w, h, g) { _gr(x * SX, y, w * SX, h, g); } : null
+                };
                 function txt(s2, x, y, size, color, bold, align) {
-                    cv.text(String(s2), x, y, size, color,
+                    scaled.text(String(s2), x, y, size, color,
                         { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
                 }
                 function rr(x, y, w, h, r, color) {
-                    if (cv.roundRect) { try { cv.roundRect(x, y, w, h, r, color); return; } catch (e) {} }
-                    cv.fillRect(x + r, y, w - 2 * r, h, color);
-                    cv.fillRect(x, y + r, w, h - 2 * r, color);
+                    if (scaled.roundRect) { try { scaled.roundRect(x, y, w, h, r, color); return; } catch (e) {} }
+                    scaled.fillRect(x + r, y, w - 2 * r, h, color);
+                    scaled.fillRect(x, y + r, w, h - 2 * r, color);
                 }
                 function stroke(x, y, w, h, r, color) {
-                    if (cv.strokeRoundRect) { try { cv.strokeRoundRect(x, y, w, h, r, 1, color); } catch (e) {} }
+                    if (scaled.strokeRoundRect) { try { scaled.strokeRoundRect(x, y, w, h, r, 1, color); } catch (e) {} }
                 }
                 function disc(cx, cy, r, color) {
-                    if (cv.circle) { try { cv.circle(cx, cy, r, color); return; } catch (e) {} }
+                    if (scaled.circle) { try { scaled.circle(cx, cy, r, color); return; } catch (e) {} }
                     rr(cx - r, cy - r, 2 * r, 2 * r, r, color);
                 }
                 // v8.6 split view per Alex reference: teal/blue glass, no cabin, no widgets
-                if (cv.gradientRect) cv.gradientRect(0, 0, 1200, 520, [[0, '#062a33'], [0.45, '#0a1e3f'], [1, '#123a6e']]);
-                else cv.fillRect(0, 0, 1200, 520, '#0a1e3f');
-                cv.fillRect(0, 0, 1200, 520, '#00000033');
+                if (scaled.gradientRect) scaled.gradientRect(0, 0, 1200, 520, [[0, '#062a33'], [0.45, '#0a1e3f'], [1, '#123a6e']]);
+                else scaled.fillRect(0, 0, 1200, 520, '#0a1e3f');
+                scaled.fillRect(0, 0, 1200, 520, '#00000033');
                 const now = new Date();
                 const clock = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
                 // top pills
@@ -610,7 +620,7 @@ if (mgu && Canvas) {
                 disc(424, 98, 20, '#ffffff22'); stroke(404, 78, 40, 40, 20, '#ffffff66');
                 txt('✎', 424, 106, 20, '#ffffff', false, 'center');
                 if (state.relayError && !convs.length) {
-                    wrap(state.relayError, 52, 5).forEach(function (l, i) { txt(l, 42, 170 + i * 28, 19, '#ffd60a'); });
+                    wrap(state.relayError, 40, 2).forEach(function (l, i) { txt(l, 42, 170 + i * 28, 19, '#ffd60a'); });
                     txt('Waiting for relay…', 834, 290, 24, '#e6ecf8', false, 'center');
                     return cv;
                 }
