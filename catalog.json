@@ -1383,14 +1383,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Split view: recent chats left, thread right, group sender names, unread counts. Tap a chat or use PREV/NEXT, OPEN expands the thread, REFRESH reloads. Needs Store internet uplink online; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. Dark glass split view over blurred BMW background: chats left with search and filter pills, thread right auto-scrolled to newest, group sender names, photo thumbnails, Older/Newer pills. Tap a chat or use PREV/NEXT, OPEN expands. Quick pills visual only, read only. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.8.0",
+      "version": "8.9.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.8.0.tgz",
-        "size": 867401,
-        "sha256": "96378ebff2bc76dfd561eea810cd469f1cb82124ab4c929a8a695289920762ec",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.8.0.tgz"
+        "name": "matusov_hello_probe@8.9.0.tgz",
+        "size": 869709,
+        "sha256": "413706cc4410fffca20103c3e7a981c5f092055ea2cd5520786859b23ed2af51",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.9.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1602,8 +1602,8 @@
       "version": "1.3.189",
       "artifact": {
         "name": "p96_datalog@1.3.189.tgz",
-        "size": 1605232,
-        "sha256": "0b1b636db0501622f401720fced5f232ba1cee67367abd1b43a128766479915e",
+        "size": 1615137,
+        "sha256": "71a5d0ee626f0629ba2984b50f070865a0cc10073f9bd2e756c1c02d1a37486e",
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.189.tgz"
       },
       "build": "unit",
@@ -1635,8 +1635,8 @@
       "version": "0.1.127",
       "artifact": {
         "name": "p96_electric@0.1.127.tgz",
-        "size": 1429207,
-        "sha256": "e99f83538de8a9db58eac2eaabbc63d5902658ab2b76dd28c8cd419327a3d637",
+        "size": 1436310,
+        "sha256": "c907162b9a4c3d9540d7f2da6d660538d671efb9bcec390320ce6b364fafcd42",
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.127.tgz"
       },
       "build": "unit",
@@ -1665,12 +1665,12 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.159",
+      "version": "1.2.160",
       "artifact": {
-        "name": "p96_exhaust@1.2.159.tgz",
-        "size": 1471382,
-        "sha256": "0eaaf44cf48d5be148a35dbc46057f7510fa088bd0cf6779aa9b4c942219dbbe",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.159.tgz"
+        "name": "p96_exhaust@1.2.160.tgz",
+        "size": 1480611,
+        "sha256": "d64b036139f6ea7e33869aaa5673d84b12d87de7f0b3f343268f7088c193ea4b",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.160.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1688,7 +1688,7 @@
           "description": "Paget96 Garage: выпуск от двигателя до выхлопной трубы. Заслонка выпуска по вашим правилам, сажевый фильтр и его регенерации, короткие поездки и зола, прогрев катализатора, как получается звук и как сделать его лучше, ничего не меняя"
         }
       },
-      "highest": "1.2.159",
+      "highest": "1.2.160",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
     },
@@ -1701,8 +1701,8 @@
       "version": "1.4.90",
       "artifact": {
         "name": "p96_health@1.4.90.tgz",
-        "size": 1535809,
-        "sha256": "6f4f7dbfb0d97963784909bab616f192920028156a0b983fc25d6d775724d504",
+        "size": 1542001,
+        "sha256": "e7f6bb10e24833669a5a4b754173874c4fd4732ecb9f8a705521b3a31ba30160",
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.4.90.tgz"
       },
       "build": "unit",
@@ -1731,12 +1731,12 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.169",
+      "version": "0.1.174",
       "artifact": {
-        "name": "p96_hud@0.1.169.tgz",
-        "size": 1469232,
-        "sha256": "0603c47f876df9f5a4e137715edaac4acc64733f188480b6e570d63a2ad8aec6",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.169.tgz"
+        "name": "p96_hud@0.1.174.tgz",
+        "size": 1482732,
+        "sha256": "2a7b0226eb3552d1f870a103ad2c5fb0431294ddef28910c691be25d1ce25840",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.174.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1756,7 +1756,7 @@
           "description": "Проекционный дисплей в стиле OS X: передача, ваши значения и обороты с точкой переключения, лампы переключения для трека, следующий поворот; здесь он показан так, как его видит водитель"
         }
       },
-      "highest": "0.1.169",
+      "highest": "0.1.174",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
@@ -1769,8 +1769,8 @@
       "version": "1.0.66",
       "artifact": {
         "name": "p96_roadconditions@1.0.66.tgz",
-        "size": 1389903,
-        "sha256": "8cea3f70d345edf77072bb317f1745d0811126b4326ba72c18f9e7061fc9bbe9",
+        "size": 1397687,
+        "sha256": "5142c6255b307fcb2bea7c9c2bc63bfbeb63ca697fc914d0ee2b9724d451bf4e",
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.66.tgz"
       },
       "build": "unit",
@@ -1800,12 +1800,12 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.160",
+      "version": "1.1.162",
       "artifact": {
-        "name": "p96_standby@1.1.160.tgz",
-        "size": 1425338,
-        "sha256": "5bb27713cddc92a606d90745525945e22ffccc6713e6baf14bb790945f8ce0f2",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.160.tgz"
+        "name": "p96_standby@1.1.162.tgz",
+        "size": 1438110,
+        "sha256": "3368b0554d503cb845c76e7142b3be85a6fc0e5a32cd5af0bddefbbd5d6cbc1d",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.162.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1824,7 +1824,7 @@
           "description": "Спокойные часы для ожидания и ночных поездок: неподвижные цифры, наружная температура с предупреждением о гололёде, АКБ 12 В, запас хода, двери, подогрев сидений и руля, климат, эта поездка и сегодняшний день, и журнал поездок: каждая поездка, месяцы и всё с последней заправки"
         }
       },
-      "highest": "1.1.160",
+      "highest": "1.1.162",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
