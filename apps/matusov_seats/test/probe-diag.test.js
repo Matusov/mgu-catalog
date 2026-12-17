@@ -51,7 +51,7 @@ const catalog = {
             fields: { statusCarSpeed2: { getter: { id: 1 }, notifier: { id: 2 },
                 dataRef: 'x.SpeedStruct' } }
         },
-        'de.bmw.infrastructure.ControlPaDi': {
+        'de.bmw.infrastructure.display.PassengerDisplayControl': {
             fields: {
                 controlPaDi: { getter: { id: 1 }, setter: { id: 2 },
                     dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiWrapper' },
@@ -63,7 +63,7 @@ const catalog = {
     instanceIDs: {
         'de.bmw.body.seat.SeatTargetAdjustment': { SeatTargetAdjustmentInst1: 1 },
         'de.bmw.infrastructure.VehicleInformation': { '1': 1 },
-        'de.bmw.infrastructure.ControlPaDi': { '1': 1 },
+        'de.bmw.infrastructure.display.PassengerDisplayControl': { '1': 1 },
         'de.bmw.infotainment.vehicle.Vehicle2': { '1': 1 }
     },
     datatypes: {
@@ -110,6 +110,7 @@ test('probe parses real shape, targets first, noise excluded', function () {
         return m.name === 'setTargetPosition' && /UInt16/.test(m.detail) &&
             /enum ConsumerIdType/.test(m.detail);
     }), JSON.stringify(sta.methods));
+    assert.strictEqual(p.padiOwners[0].name,'de.bmw.infrastructure.display.PassengerDisplayControl');
     const proxy = p.matches.filter(function (m) { return /SeatCommandProxyCtrl/.test(m.name); })[0];
     assert(proxy && proxy.methods.length === 3 && proxy.fields.length === 1);
 });
@@ -117,10 +118,10 @@ test('probe parses real shape, targets first, noise excluded', function () {
 test('usages find who references ControlPaDiFolding', function () {
     const p = app.probeScan(catalog);
     assert(p.usages.some(function (u) {
-        return /de\.bmw\.infrastructure\.ControlPaDi\.F:controlPaDi -> .*ControlPaDiWrapper \[set get\]/.test(u);
+        return /PassengerDisplayControl\.F:controlPaDi -> .*ControlPaDiWrapper \[set get\]/.test(u);
     }), p.usages.join(' | '));
     assert(p.usages.some(function (u) {
-        return /ControlPaDi\.F:statusPaDi -> .*StatusPaDiWrapper \[notify\]/.test(u);
+        return /PassengerDisplayControl\.F:statusPaDi -> .*StatusPaDiWrapper \[notify\]/.test(u);
     }), p.usages.join(' | '));
     const t = p.types.filter(function (x) { return /ControlPaDiFolding$/.test(x.name); })[0];
     assert(t && /BUTTONPRESSED=4, FOLD=1, FUNKTIONSSCHNITTSTELLE=2/.test(t.detail), t && t.detail);
@@ -184,7 +185,7 @@ test('diagnostics capped at 2 pages: PaDi live test, then target live', function
     assert(/2\/2: SeatTargetAdjustment live/.test(pages[1].title), pages[1].title);
     const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
     const p2 = pages[1].lines.map(function (l) { return l.t; }).join('\n');
-    assert(/de\.bmw\.infrastructure\.ControlPaDi/.test(p1), p1);
+    assert(/PassengerDisplayControl/.test(p1), p1);
     assert(/controlPaDi now:/.test(p1) && /statusPaDi now:/.test(p1), p1);
     assert(/13:11:00 statusPaDi/.test(p1), p1);
     assert(/BUTTONPRESSED=4/.test(p1) && /FUNKTIONSSCHNITTSTELLE=2/.test(p1), p1);
@@ -244,3 +245,4 @@ test('diagnostics without probe still renders summary', function () {
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
+

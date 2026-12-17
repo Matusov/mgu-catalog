@@ -251,7 +251,7 @@ function probeScan(catalog) {
         });
         return out;
     }
-    const matches = [], usages = [], park = [];
+    const matches = [], usages = [], park = [], padiOwners = [];
     names.forEach(function (name) {
         const o = ifaces[name] || {};
         const methods = membersOf(o, ['methods']);
@@ -277,12 +277,20 @@ function probeScan(catalog) {
                 park.push(name + '.' + m.name + ' ' + memberDetail(m.def, datatypes));
             }
         });
-        if (NOISE_RE.test(name) && !TARGET_RE.test(name)) return;
+        const padiFields = fields.filter(function (f) {
+            return f.name === 'controlPaDi' || f.name === 'statusPaDi';
+        });
+        if (padiFields.length) padiOwners.push({
+            name: name, instances: Object.keys(instMap[name] || {}),
+            instanceIds: instMap[name] || {}, serviceId: o.serviceId || null,
+            fields: padiFields.map(function (f) { return f.name; })
+        });
+        if (NOISE_RE.test(name) && !TARGET_RE.test(name) && !padiFields.length) return;
         const foldHits = all.filter(function (m) {
             return FOLD_RE.test(m.name) && !NOISE_RE.test(m.name);
         });
         let tier = 9;
-        if (TARGET_RE.test(name)) tier = 0;
+        if (TARGET_RE.test(name) || padiFields.length) tier = 0;
         else if (/seatcommandproxy/i.test(name)) tier = 1;
         else if (foldHits.length) tier = 1;
         else if (/comfortfunctioniuk|seatfunction/i.test(name)) tier = 2;
@@ -359,7 +367,7 @@ function probeScan(catalog) {
     });
     return {
         total: names.length, datatypeCount: Object.keys(datatypes).length,
-        matches: matches, usages: usages, types: types, enums: enums,
+        matches: matches, usages: usages, types: types, enums: enums, padiOwners: padiOwners,
         park: park, safety: safety
     };
 }
@@ -430,7 +438,7 @@ function diagPages(d) {
         return probe.matches.filter(function (m) { return re.test(m.name); })[0];
     };
     /* page 1: PaDi live test */
-    const padi = ifaceOf(/(^|\.)ControlPaDi$/);
+    const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
     const p1 = [
         L('READ-ONLY LIVE TEST. No command sent. Speed ' +
             (d.speed == null ? '?' : d.speed) + ' gear ' + (d.gear || '?') +
@@ -438,7 +446,7 @@ function diagPages(d) {
             17, '#ffd60a', true),
         L(padi ? padi.name + '  inst: ' + (padi.instances.join(', ') || 'none') +
             (padi.serviceId ? '  serviceId ' + padi.serviceId : '')
-            : 'ControlPaDi interface: not found in catalog', 17, '#4ade80', true),
+            : 'PaDi owner: none with controlPaDi/statusPaDi fields', 17, '#4ade80', true),
         L('PaDi watch: ' + (live.padiAvail || 'starting') +
             (live.padiError ? '  error: ' + live.padiError : ''), 17, '#ffffff'),
         L('controlPaDi now: ' + (live.controlPaDi || 'not read yet'), 17, '#dce8f5'),
@@ -461,7 +469,7 @@ function diagPages(d) {
     const folding = typeOf(/ControlPaDiFolding$/);
     p1.push(L(folding ? shortName(folding.name) + '  ' + folding.detail
         : 'ControlPaDiFolding datatype: not found', 17, '#4ade80'));
-    p1.push(L('Clue: wrapper also has EntertainmentMode + IconicExperienceMode; ' +
+    p1.push(L('Owner above is exact catalog interface for controlPaDi/statusPaDi. ' +
         'PaDi may be a folding display, not a seat. No seat selection seen yet.',
         17, '#ffd60a'));
     p1.push(L('Test: CAR > Settings > Seat comfort > Fold down third row. ' +
@@ -512,7 +520,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.6.0 starting');
+            log.info('x7 seats 1.7.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -715,9 +723,10 @@ if (mgu) {
                     state.connected = true;
                     if (state.diag) requestRender();
                 };
-                const padiMatch = state.probe && state.probe.matches.filter(function (m) {
-                    return /(^|\.)ControlPaDi$/.test(m.name);
-                })[0];
+                const padiMatch = state.probe && ((state.probe.padiOwners || [])[0] ||
+                    state.probe.matches.filter(function (m) {
+                        return /(^|\.)ControlPaDi$/.test(m.name);
+                    })[0]);
                 const padiIface = padiMatch ? padiMatch.name : 'de.bmw.infrastructure.ControlPaDi';
                 const padiInst = padiMatch && padiMatch.instances[0] ? padiMatch.instances[0] : '1';
                 live.padiAvail = 'watching ' + padiIface + ' inst ' + padiInst;
@@ -735,11 +744,12 @@ if (mgu) {
                     if (state.diag) requestRender();
                 });
                 const staIface = 'de.bmw.body.seat.SeatTargetAdjustment';
-                live.targetAvail = 'watching inst 1';
-                signals.watch(staIface, '1', {
+                live.targetAvail = 'watching inst 1 + SeatTargetAdjustmentInst1';
+                ['1', 'SeatTargetAdjustmentInst1'].forEach(function (staInst) {
+                signals.watch(staIface, staInst, {
                     targetAdjustmentSeat: function (v) { recordLive('targetField', v); }
                 }, log, { pollMs: 1000 }).then(function (sub) {
-                    live.targetAvail = sub && sub.available ? 'available' : 'declared, not available';
+                    live.targetAvail = (sub && sub.available ? 'available' : 'declared, not available') + ' inst ' + staInst;
                     if (sub && sub.error) live.targetError = trunc(sub.error, 120);
                     if (sub && sub.proxy && signals.on) {
                         signals.on(sub.proxy, 'statusTargetAdjustmentSeat', function (v) {
@@ -750,6 +760,7 @@ if (mgu) {
                     if (state.diag) requestRender();
                 }).catch(function (e) {
                     live.targetError = trunc(e && e.message || e, 120);
+                });
                 });
                 let posProxy = null, posBusy = false;
                 const readPositions = function () {

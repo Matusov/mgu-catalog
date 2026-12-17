@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..8108be9 100644
+index a72b03a..4b36173 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..8108be9 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.42",
++  "version": "0.9.43",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -48,7 +48,22 @@ index a72b03a..8108be9 100644
    "requires": {
      "cluster-render": "2.9.11",
      "waze-on-cluster": "2.9.8",
-@@ -266,14 +269,14 @@
+@@ -204,8 +207,12 @@
+       "aggregatedCallState": "rs"
+     },
+     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
+-      "_optional": "active media title, artist, playback position, and JPEG/PNG album art across CarPlay/Bluetooth/USB/Radio",
+-      "_instances": "HMI_CID",
++      "_optional": "active media title, artist, playback position, and JPEG/PNG album art across CarPlay/Bluetooth/USB/Radio; FoMo instances carry native radio art when HMI_CID coverArt is empty",
++      "_instances": [
++        "HMI_CID",
++        "HMI_FoMo_Left",
++        "HMI_FoMo_Right"
++      ],
+       "playerMetadata": "rs",
+       "mainMenuMetadata": "rs",
+       "trackProgress": "rs",
+@@ -266,14 +273,14 @@
      {
        "name": "MAIN",
        "kind": "menu",
@@ -65,7 +80,7 @@ index a72b03a..8108be9 100644
          ],
          [
            "tworow",
-@@ -412,6 +415,9 @@
+@@ -412,6 +419,9 @@
          "mediaShowAlbum",
          "widgetTrip",
          "widgetTpms",
@@ -75,7 +90,7 @@ index a72b03a..8108be9 100644
          [
            "checkbox",
            "WIDGET_CHARGING",
-@@ -559,6 +565,21 @@
+@@ -559,6 +569,21 @@
            "DIAG_MEDIA",
            "Right Widget (Media & BC Button)"
          ],
@@ -97,7 +112,7 @@ index a72b03a..8108be9 100644
          [
            "tworow",
            "DIAG_CHARGING",
-@@ -600,7 +621,7 @@
+@@ -600,7 +625,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -106,7 +121,7 @@ index a72b03a..8108be9 100644
        "type": "bool",
        "default": true
      },
-@@ -678,6 +699,52 @@
+@@ -678,6 +703,52 @@
        "type": "bool",
        "default": true
      },
@@ -159,7 +174,7 @@ index a72b03a..8108be9 100644
      {
        "key": "hudNavMode",
        "label": "HUD during navigation",
-@@ -2203,5 +2270,6 @@
+@@ -2203,5 +2274,6 @@
          ]
        }
      }
@@ -498,7 +513,7 @@ index 7de9f75..22c5546 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..46b2d10 100644
+index 4fbec9c..321be3c 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -514,7 +529,7 @@ index 4fbec9c..46b2d10 100644
  const { foldAscii } = require('./hud_nav_renderer');
  
  const COVER_SIDE = 176;
-@@ -36,43 +40,403 @@ function sourceLabelForInstance(inst) {
+@@ -36,43 +40,407 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -524,6 +539,18 @@ index 4fbec9c..46b2d10 100644
  }
  
 -function discoverMediaPlayerInstances(signalsApi) {
+-    const list = [];
+-    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
+-        try {
+-            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
+-            const ins = cfg && cfg.instances;
+-            let raw = [];
+-            if (Array.isArray(ins)) {
+-                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
+-            } else if (ins && typeof ins === 'object') {
+-                raw = Object.keys(ins);
+-            } else if (typeof ins === 'string' && ins !== '*') {
+-                raw = [ins];
 +// AlexCluster+ radio art: identify an FM/HD station from metadata text so
 +// stale phone art can be cleared and a station logo fetched when the tuner
 +// publishes no coverArt. Conservative: a US callsign (WHYY, WMMR, KROQ) or
@@ -589,19 +616,25 @@ index 4fbec9c..46b2d10 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'AlexClusterPlus/0.9.42 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: { 'User-Agent': 'AlexClusterPlus/0.9.43 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
 +                stationHttpGet(res.headers.location, asJson, redirectsLeft - 1).then(
 +                    (v) => finish(resolve, v), (e) => finish(reject, e));
 +                return;
-+            }
+             }
+-            for (let i = 0; i < raw.length; i++) {
+-                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
+-                if (!name || name === '*') continue;
+-                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
+-                if (list.indexOf(name) < 0) list.push(name);
 +            if (res.statusCode < 200 || res.statusCode >= 300) {
 +                res.resume();
 +                finish(reject, new Error('HTTP ' + res.statusCode));
 +                return;
-+            }
+             }
+-        } catch (e) { /* fallback below */ }
 +            const chunks = [];
 +            let total = 0;
 +            res.on('data', (d) => {
@@ -635,33 +668,13 @@ index 4fbec9c..46b2d10 100644
 +    } else if (typeof ins === 'string' && ins !== '*') {
 +        raw = [ins];
 +    }
-     const list = [];
--    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
--        try {
--            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
--            const ins = cfg && cfg.instances;
--            let raw = [];
--            if (Array.isArray(ins)) {
--                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
--            } else if (ins && typeof ins === 'object') {
--                raw = Object.keys(ins);
--            } else if (typeof ins === 'string' && ins !== '*') {
--                raw = [ins];
--            }
--            for (let i = 0; i < raw.length; i++) {
--                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
--                if (!name || name === '*') continue;
--                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
--                if (list.indexOf(name) < 0) list.push(name);
--            }
--        } catch (e) { /* fallback below */ }
--    }
--    if (!list.length) return ['CarPlayMedia'];
++    const list = [];
 +    for (let i = 0; i < raw.length; i++) {
 +        const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
 +        if (!name || name === '*') continue;
 +        if (list.indexOf(name) < 0) list.push(name);
-+    }
+     }
+-    if (!list.length) return ['CarPlayMedia'];
 +    return list;
 +}
 +
@@ -718,10 +731,14 @@ index 4fbec9c..46b2d10 100644
 +// declared for the interface). watch() failures are caught in the kit, so
 +// a listed-but-unavailable instance can never break install or startup.
 +// If the config lists nothing beyond HMI_CID (or "*"), HMI_CID is it.
-+function hmiInstanceLists(signalsApi) {
++function hmiInstanceLists(signalsApi, scanInstances) {
 +    const discovered = loadConfigInstances(signalsApi, HMI_IFACE) || [];
 +    const watched = ['HMI_CID'];
-+    discovered.forEach((name) => {
++    // 0.9.43: native radio art (Olivia Rodrigo Expectations visible center,
++    // cluster empty, ev=50 HMI_CID empty sink FRONT) is published to
++    // HMI_FoMo_Left/Right, found in unit catalog scan Dec 17. app.json now
++    // declares those instances; watch scan-found FoMo coverArt as fallback.
++    discovered.concat(scanInstances || []).forEach((name) => {
 +        if (watched.length < 6 && watched.indexOf(name) < 0) watched.push(name);
 +    });
 +    return { discovered, watched };
@@ -943,7 +960,7 @@ index 4fbec9c..46b2d10 100644
  }
  
  function fnv1aHex(buf) {
-@@ -172,6 +536,83 @@ function isNoSourcePlaceholder(s) {
+@@ -172,6 +540,83 @@ function isNoSourcePlaceholder(s) {
      return /^(no active entertainment source|no entertainment source|no media( playing| source)?|no device connected|no source|entertainment|无启动的娱乐源|无可用娱乐源|未连接设备|未播放媒体|無啟動的娛樂源|無可用娛樂源)$/i.test(s.trim());
  }
  
@@ -1027,7 +1044,7 @@ index 4fbec9c..46b2d10 100644
  function parseMediaPlayerMetadata(meta) {
      const list = Array.isArray(meta) ? meta : (isObj(meta) && Array.isArray(meta.metadata) ? meta.metadata : null);
      if (list) {
-@@ -408,30 +849,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +853,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -1070,7 +1087,7 @@ index 4fbec9c..46b2d10 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -559,7 +1004,20 @@ class MediaTracker {
+@@ -559,7 +1008,20 @@ class MediaTracker {
          this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
@@ -1092,7 +1109,7 @@ index 4fbec9c..46b2d10 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -696,6 +1154,17 @@ class MediaTracker {
+@@ -696,6 +1158,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -1101,7 +1118,7 @@ index 4fbec9c..46b2d10 100644
 +        // immediately instead of upstream 5s grace; placeholder shows until
 +        // radio song/station art arrives. Remember its id so a poll that
 +        // still returns the old bytes cannot resurrect it.
-+        if (this._coverPending && this.cover) {
++        if (this._coverPending && this.cover && this.cover.kind !== 'station') {
 +            this._staleCoverId = this.cover.id || '';
 +            this.cover = null;
 +            this._coverUpdatedAt = 0;
@@ -1110,7 +1127,7 @@ index 4fbec9c..46b2d10 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1172,26 @@ class MediaTracker {
+@@ -703,16 +1176,25 @@ class MediaTracker {
          }
      }
  
@@ -1123,7 +1140,6 @@ index 4fbec9c..46b2d10 100644
 +        // dark-processed station logo are different thumbs.
 +        const coverKind = kind === 'station' ? 'station' : 'native';
 +        const key = coverKind + ':' + fnv1aHex(buf);
-+        if (coverKind === 'station' && this._radioTile) return false; // song/program tile wins over internet logo
 +        if (fromPoll && this._coverPending && this._staleCoverId && key === this._staleCoverId) return false;
 +        // While a radio station is active, previous-source (Spotify/CarPlay)
 +        // bytes must never resurrect over the station logo, poll or event.
@@ -1139,7 +1155,7 @@ index 4fbec9c..46b2d10 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1208,10 @@ class MediaTracker {
+@@ -729,9 +1211,10 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -1151,7 +1167,7 @@ index 4fbec9c..46b2d10 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -797,12 +1277,16 @@ class MediaTracker {
+@@ -797,12 +1280,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -1174,7 +1190,7 @@ index 4fbec9c..46b2d10 100644
      }
  
      refresh() {
-@@ -816,9 +1300,18 @@ class MediaTracker {
+@@ -816,9 +1303,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -1194,7 +1210,7 @@ index 4fbec9c..46b2d10 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -1074,9 +1567,55 @@ class MediaTracker {
+@@ -1074,9 +1570,55 @@ class MediaTracker {
          }
      }
  
@@ -1252,7 +1268,7 @@ index 4fbec9c..46b2d10 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,20 +1625,37 @@ class MediaTracker {
+@@ -1086,23 +1628,41 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -1295,8 +1311,13 @@ index 4fbec9c..46b2d10 100644
 +                // how chunked native art used to die before completing.
                  const wallNow = Date.now();
                  this._lastEmptyCoverAt = wallNow;
-                 if (this._coverPending || !this.cover) {
-@@ -1126,39 +1682,73 @@ class MediaTracker {
+-                if (this._coverPending || !this.cover) {
++                if ((this._coverPending || !this.cover) && !this._station &&
++                    !(this.cover && this.cover.kind === 'station')) {
+                     if (!this._coverClearAt) {
+                         this._coverClearAt = wallNow + 5000;
+                     }
+@@ -1126,39 +1686,73 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
@@ -1392,7 +1413,7 @@ index 4fbec9c..46b2d10 100644
      feedMediaPlayerState(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          let raw = isObj(v)
-@@ -1240,6 +1830,15 @@ class MediaTracker {
+@@ -1240,6 +1834,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1408,7 +1429,7 @@ index 4fbec9c..46b2d10 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1283,6 +1882,17 @@ class MediaTracker {
+@@ -1283,6 +1886,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -1426,7 +1447,7 @@ index 4fbec9c..46b2d10 100644
              return;
          }
  
-@@ -1496,6 +2106,110 @@ class MediaTracker {
+@@ -1496,6 +2110,98 @@ class MediaTracker {
          };
      }
  
@@ -1457,20 +1478,10 @@ index 4fbec9c..46b2d10 100644
 +            }
 +        }
 +        if (!station) return;
-+        if (this._radioTile) {
-+            // Song/program tile: an internet logo must not displace it.
-+            if (this.cover && this.cover.kind === 'station') {
-+                this.cover = null;
-+                this._coverUpdatedAt = 0;
-+                this.coverRev++;
-+            }
-+            if (this._stationLogoTimer) {
-+                clearTimeout(this._stationLogoTimer);
-+                this._stationLogoTimer = null;
-+            }
-+            this.stationLogoState = 'song-tile';
-+            return;
-+        }
++        // Song/program tile is text; station logo stays as fallback art
++        // until native song art arrives (Q102 logo flashed then vanished
++        // when tile suppressed it). Native cover overwrites logo. Fall
++        // through to cached-logo reapply / fetch below.
 +        const cached = this._stationLogoCache[station.key];
 +        if (!this.cover && cached && cached.bytes) {
 +            // Reapply after per-song cover clears; tuner art overwrites later.
@@ -1521,10 +1532,8 @@ index 4fbec9c..46b2d10 100644
 +        }).then((buf) => {
 +            if (!buf || buf.length < 16 || !hasImageMagic(buf)) throw new Error('not image');
 +            this._stationLogoCache[key] = { bytes: buf, at: Date.now(), state: 'ok' };
-+            if (this._station && this._station.key === key && !this.cover && !this._radioTile) {
++            if (this._station && this._station.key === key && !this.cover) {
 +                if (this._applyCoverBytes('station:' + key, buf, true, false, 'station')) this.stationLogoState = 'ok-dark';
-+            } else if (this._station && this._station.key === key && this._radioTile) {
-+                this.stationLogoState = 'song-tile';
 +            }
 +        }).catch((e) => {
 +            this._stationLogoCache[key] = { bytes: null, at: Date.now(), state: 'none' };
@@ -1537,7 +1546,16 @@ index 4fbec9c..46b2d10 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1596,6 +2310,18 @@ class MediaTracker {
+@@ -1504,7 +2210,7 @@ class MediaTracker {
+         }
+         if (this._coverClearAt && now >= this._coverClearAt) {
+             this._coverClearAt = 0;
+-            this.cover = null;
++            if (!this._station && !(this.cover && this.cover.kind === 'station')) this.cover = null;
+             this.coverRev++;
+             this._coverUpdatedAt = 0;
+         }
+@@ -1596,6 +2302,18 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -1551,12 +1569,12 @@ index 4fbec9c..46b2d10 100644
 +            this.hmiMainThird || '',
 +        ]) : null;
 +        this._updateStation(station, now, radioTile);
-+        const snapCover = (active && this.cover && !(radioTile && this.cover.kind === 'station')) ? this.cover : null;
++        const snapCover = (active && this.cover) ? this.cover : null;
 +
          return {
              active,
              everActive: Boolean(this._everActive || active),
-@@ -1608,11 +2334,29 @@ class MediaTracker {
+@@ -1608,11 +2326,29 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -1587,7 +1605,7 @@ index 4fbec9c..46b2d10 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2368,7 @@ class MediaTracker {
+@@ -1624,6 +2360,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -1595,7 +1613,7 @@ index 4fbec9c..46b2d10 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2389,42 @@ class MediaTracker {
+@@ -1644,26 +2381,42 @@ class MediaTracker {
              }
          };
  
@@ -1609,7 +1627,7 @@ index 4fbec9c..46b2d10 100644
 +        // installer-generated config lists gets coverArt ONLY (probe +
 +        // fallback art), never metadata, so a rear/fond display cannot
 +        // drive the cluster title. No manifest change, no install risk.
-+        const hmiLists = hmiInstanceLists(ctx.signals);
++        const hmiLists = hmiInstanceLists(ctx.signals, this.someipScan && this.someipScan.hmiInstances);
 +        this._hmiInstancesDiscovered = hmiLists.discovered;
 +        this._hmiWatched = hmiLists.watched;
 +        hmiLists.watched.forEach((inst) => {
@@ -1651,7 +1669,7 @@ index 4fbec9c..46b2d10 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1705,6 +2466,7 @@ class MediaTracker {
+@@ -1705,6 +2458,7 @@ class MediaTracker {
              this._hmiEmptyTimer = null;
          }
          this._cancelCoverTimers();
@@ -1659,7 +1677,7 @@ index 4fbec9c..46b2d10 100644
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -1714,6 +2476,7 @@ class MediaTracker {
+@@ -1714,6 +2468,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -1667,7 +1685,7 @@ index 4fbec9c..46b2d10 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +2494,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +2486,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -1679,7 +1697,7 @@ index 4fbec9c..46b2d10 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +2531,17 @@ module.exports = {
+@@ -1766,5 +2523,17 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
@@ -2924,7 +2942,7 @@ index c4199eb..094690b 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..cc78c52 100644
+index 070fcc0..dc24275 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -2946,7 +2964,7 @@ index 070fcc0..cc78c52 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.42",
++      "version": "0.9.43",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -2970,14 +2988,14 @@ index 070fcc0..cc78c52 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..41a37a3 100644
+index 7586782..bf232d6 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.42",
++  "version": "0.9.43",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -2986,7 +3004,7 @@ index 7586782..41a37a3 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..028ae45
+index 0000000..d76a049
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,573 @@
@@ -3284,9 +3302,9 @@ index 0000000..028ae45
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.42');
-+    assert.strictEqual(pkg.version, '0.9.42');
-+    assert.strictEqual(repo.components[1].version, '0.9.42');
++    assert.strictEqual(app.version, '0.9.43');
++    assert.strictEqual(pkg.version, '0.9.43');
++    assert.strictEqual(repo.components[1].version, '0.9.43');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
