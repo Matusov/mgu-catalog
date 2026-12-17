@@ -7,6 +7,31 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.6.0 (Dec 17 2026 diag photos): ControlPaDi has
+`controlPaDi` [set get] -> ControlPaDiWrapper and `statusPaDi`
+[notify] -> StatusPaDiWrapper. The wrapper also references
+ControlPaDiEntertainmentMode and ControlPaDiIconicExperienceMode, so
+PaDi may be a folding passenger/theatre display, not a seat; no seat
+selection was visible and the ControlPaDiFolding enum was truncated
+(BUTTONPRESSED=4, FOLD=1, FUNKTIONSSCHNI...). SeatTargetAdjustment
+inst 1, serviceId 20499: cancelTargetPosition id 4,
+setTargetPosition id 2 (UInt16 + ConsumerIdType),
+targetAdjustmentSeat [get notify], statusTargetAdjustmentSeat event
+32770, plus one more member. Public code shows that member is
+getCurrentPosition (read-only, driver seat id 0) and that
+setTargetPosition takes an unexplained hashValue, so it is not
+called. Gear P and speed 0 were live. 1.6.0 declares ControlPaDi
+optional with getter/notify only (never the setter; full interface
+name discovered from the car catalog and shown in diag) and
+SeatTargetAdjustment getCurrentPosition, watches
+controlPaDi/statusPaDi/targetAdjustmentSeat at 1s, records every
+distinct value with a timestamp, and polls getCurrentPosition for
+seat ids 0-3 while diagnostics is open. Test: park, open diag, note
+baseline, fold the 3rd row with native CAR > Settings > Seat
+comfort, return and compare changes. Diagnostics stays 2 pages;
+long enums/structs wrap in full instead of truncating. Movement
+remains disabled, fail-closed, no command sent.
+
 Version 1.5.0 (Dec 17 2026 voice, diagnostics had too many pages):
 diagnostics hard-capped at 2 pages. Page 1 is key usages only: who
 references ControlPaDiFolding / SeatTargetAdjustment, setters and

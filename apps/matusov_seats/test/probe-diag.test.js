@@ -16,12 +16,18 @@ function test(name, fn) {
 const catalog = {
     interfaces: {
         'de.bmw.body.seat.SeatTargetAdjustment': {
-            serviceId: 1234,
-            methods: { startTargetAdjustment: { id: 7, inputDataRef:
+            serviceId: 20499,
+            methods: {
+                cancelTargetPosition: { id: 4, inputDataRef:
+                    'de.bmw.body.seattypes.SeatTypes.ConsumerIdType' },
+                setTargetPosition: { id: 2, returnType: 'UInt16', inputDataRef:
+                    'de.bmw.body.seattypes.SeatTypes.ConsumerIdType' },
+                getCurrentPosition: { id: 1 }
+            },
+            fields: { targetAdjustmentSeat: { getter: { id: 3 }, notifier: { id: 32769 }, dataRef:
                 'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentSeatTypeStruct' } },
-            fields: { statusTargetAdjustment: { notifier: { id: 9 }, dataRef:
-                'de.bmw.body.seattypes.SeatTypes.StatusTargetAdjustmentSeatStruct' } },
-            events: {}
+            events: { statusTargetAdjustmentSeat: { id: 32770, dataRef:
+                'de.bmw.body.seattypes.SeatTypes.StatusTargetAdjustmentSeatStruct' } }
         },
         'com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl': {
             methods: { startSeatOperation: { id: 1 }, aliveSeatOperation: { id: 2 },
@@ -45,26 +51,45 @@ const catalog = {
             fields: { statusCarSpeed2: { getter: { id: 1 }, notifier: { id: 2 },
                 dataRef: 'x.SpeedStruct' } }
         },
-        'de.bmw.body.PaDiControl': {
-            fields: { controlPaDiFolding: { getter: { id: 1 }, setter: { id: 2 },
-                notifier: { id: 3 },
-                dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding' } }
+        'de.bmw.infrastructure.ControlPaDi': {
+            fields: {
+                controlPaDi: { getter: { id: 1 }, setter: { id: 2 },
+                    dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiWrapper' },
+                statusPaDi: { notifier: { id: 32769 },
+                    dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.StatusPaDiWrapper' }
+            }
         }
     },
     instanceIDs: {
         'de.bmw.body.seat.SeatTargetAdjustment': { SeatTargetAdjustmentInst1: 1 },
         'de.bmw.infrastructure.VehicleInformation': { '1': 1 },
+        'de.bmw.infrastructure.ControlPaDi': { '1': 1 },
         'de.bmw.infotainment.vehicle.Vehicle2': { '1': 1 }
     },
     datatypes: {
         'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding': {
-            type: 'enum', items: { PADI_FOLD_IN: 1, PADI_FOLD_OUT: 2 } },
+            type: 'enum', items: { BUTTONPRESSED: 4, FOLD: 1, FUNKTIONSSCHNITTSTELLE: 2 } },
+        'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiWrapper': {
+            type: 'struct', members: [
+                { name: 'folding', dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding' },
+                { name: 'entertainmentMode', dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiEntertainmentMode' },
+                { name: 'iconicExperienceMode', dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiIconicExperienceMode' } ] },
+        'de.bmw.infrastructuretypes.InfrastructureTypes.StatusPaDiWrapper': {
+            type: 'struct', members: [
+                { name: 'folding', dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding' } ] },
+        'de.bmw.body.seattypes.SeatTypes.ConsumerIdType': {
+            type: 'enum', items: { CARINGCAR: 19, CARSHARING: 20,
+                DRIVINGEXPERIENCEMODE: 17, HARDBUTTON: 13, HARDBUTTONDRIVER: 14 } },
+        'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentCommandType': {
+            type: 'enum', items: { START: 1, STOP: 2 } },
         'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentSeatTypeStruct': {
             type: 'struct', members: [
-                { name: 'seatPosition', dataRef: 'x.SeatPosition' },
-                { name: 'target', dataRef: 'x.SeatMovementType' } ] },
+                { name: 'clientID', dataRef: 'de.bmw.body.seattypes.SeatTypes.ConsumerIdType' },
+                { name: 'clientPriority', dataRef: 'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentPriorityType' } ] },
         'de.bmw.body.seattypes.SeatTypes.StatusTargetAdjustmentSeatStruct': {
-            type: 'struct', members: [ { name: 'reached', dataRef: 'x.TargetReachedType' } ] },
+            type: 'struct', members: [
+                { name: 'commandTargetAdjustment', dataRef: 'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentCommandType' },
+                { name: 'reached', dataRef: 'x.TargetReachedType' } ] },
         'x.SeatMovementType': { type: 'enum', items: { SEAT_TILT_UP: 3, SEAT_TILT_DOWN: 4 } },
         'x.MirrorFoldEnum': { type: 'enum', items: { MIRROR_FOLDED: 1 } }
     }
@@ -73,15 +98,18 @@ const catalog = {
 test('probe parses real shape, targets first, noise excluded', function () {
     const p = app.probeScan(catalog);
     assert.strictEqual(p.total, 7);
-    assert.strictEqual(p.datatypeCount, 5);
+    assert.strictEqual(p.datatypeCount, 9);
     const names = p.matches.map(function (m) { return m.name; });
     assert(names.slice(0,2).indexOf('de.bmw.body.seat.SeatTargetAdjustment') >= 0, names.join(','));
     assert(!names.some(function (n) { return /Mirror|Folder/.test(n); }), names.join(','));
     const sta = p.matches.filter(function (m) { return /SeatTargetAdjustment/.test(m.name); })[0];
     assert.deepStrictEqual(sta.instances, ['SeatTargetAdjustmentInst1']);
-    assert.strictEqual(sta.methods[0].name, 'startTargetAdjustment');
-    assert(/struct TargetAdjustmentSeatTypeStruct\{seatPosition:SeatPosition/.test(
-        sta.methods[0].detail), sta.methods[0].detail);
+    assert.strictEqual(sta.serviceId, 20499);
+    assert(sta.methods.some(function (m) { return m.name === 'getCurrentPosition'; }));
+    assert(sta.methods.some(function (m) {
+        return m.name === 'setTargetPosition' && /UInt16/.test(m.detail) &&
+            /enum ConsumerIdType/.test(m.detail);
+    }), JSON.stringify(sta.methods));
     const proxy = p.matches.filter(function (m) { return /SeatCommandProxyCtrl/.test(m.name); })[0];
     assert(proxy && proxy.methods.length === 3 && proxy.fields.length === 1);
 });
@@ -89,16 +117,22 @@ test('probe parses real shape, targets first, noise excluded', function () {
 test('usages find who references ControlPaDiFolding', function () {
     const p = app.probeScan(catalog);
     assert(p.usages.some(function (u) {
-        return /PaDiControl\.F:controlPaDiFolding -> .*ControlPaDiFolding/.test(u);
+        return /de\.bmw\.infrastructure\.ControlPaDi\.F:controlPaDi -> .*ControlPaDiWrapper \[set get\]/.test(u);
     }), p.usages.join(' | '));
-    const t = p.types.filter(function (x) { return /ControlPaDiFolding/.test(x.name); })[0];
-    assert(t && /PADI_FOLD_IN=1/.test(t.detail), t && t.detail);
+    assert(p.usages.some(function (u) {
+        return /ControlPaDi\.F:statusPaDi -> .*StatusPaDiWrapper \[notify\]/.test(u);
+    }), p.usages.join(' | '));
+    const t = p.types.filter(function (x) { return /ControlPaDiFolding$/.test(x.name); })[0];
+    assert(t && /BUTTONPRESSED=4, FOLD=1, FUNKTIONSSCHNITTSTELLE=2/.test(t.detail), t && t.detail);
+    const w = p.types.filter(function (x) { return /ControlPaDiWrapper$/.test(x.name); })[0];
+    assert(w && /ControlPaDiEntertainmentMode/.test(w.detail) &&
+        /ControlPaDiIconicExperienceMode/.test(w.detail), w && w.detail);
 });
 
 test('enums are seat/PaDi only, with values, no mirror noise', function () {
     const p = app.probeScan(catalog);
     const flat = p.enums.map(function (e) { return e.name + ' ' + e.items.join(','); }).join(' ');
-    assert(/PADI_FOLD_OUT=2/.test(flat), flat);
+    assert(/BUTTONPRESSED=4/.test(flat), flat);
     assert(/SEAT_TILT_UP=3/.test(flat), flat);
     assert(!/MIRROR_FOLDED/.test(flat), flat);
 });
@@ -126,27 +160,40 @@ test('gear parsing uses verified stage/selection mappings', function () {
 function diagState(probe) {
     const states = core.createSeatStates();
     return {
-        speed: 0, speedAge: '0s', gear: null, gearAge: 'never', connected: true,
+        speed: 0, speedAge: '0s', gear: 'P', gearAge: '0s', connected: true,
         gateReasons: ['operation not verified for this vehicle', 'Park signal missing'],
         rawGear: 'none yet', rawSpeed: '{"speedVehicleCentreOfGravity":0}',
         seatStates: states,
         iface: { proxy: 'live', comfort: 'live', seatfn: 'declared, not available' },
         probe: probe, probeError: null,
+        live: { padiAvail: 'available', targetAvail: 'available',
+            controlPaDi: '{"folding":"FOLD"}', statusPaDi: '{"folding":1}',
+            targetField: '{"clientID":"HARDBUTTON"}',
+            targetStatus: '{"commandTargetAdjustment":"START"}',
+            positions: { 0: '{"statusResponse":"OK","seatAxisList":[]}' },
+            changes: ['13:10:00 statusPaDi baseline {"folding":1}',
+                '13:11:00 statusPaDi -> {"folding":4}'] },
         imageInfo: '1200x390 as 2 tiles of 600x390, shown 0000'
     };
 }
 
-test('diagnostics capped at 2 pages: usages, then target+Park', function () {
+test('diagnostics capped at 2 pages: PaDi live test, then target live', function () {
     const pages = app.diagPages(diagState(app.probeScan(catalog)));
     assert.strictEqual(pages.length, 2, 'pages ' + pages.length);
-    assert(/1\/2: PaDi usages/.test(pages[0].title), pages[0].title);
-    assert(/2\/2: SeatTargetAdjustment \+ Park/.test(pages[1].title), pages[1].title);
+    assert(/1\/2: PaDi live test/.test(pages[0].title), pages[0].title);
+    assert(/2\/2: SeatTargetAdjustment live/.test(pages[1].title), pages[1].title);
     const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
     const p2 = pages[1].lines.map(function (l) { return l.t; }).join('\n');
-    assert(/controlPaDiFolding -> .*ControlPaDiFolding \[set get notify\]/.test(p1), p1);
-    assert(/SeatTargetAdjustment/.test(p2) && /startTargetAdjustment/.test(p2), p2);
-    assert(/PADI_FOLD_IN=1/.test(p2), p2);
-    assert(/statusParkingBrake/.test(p2), p2);
+    assert(/de\.bmw\.infrastructure\.ControlPaDi/.test(p1), p1);
+    assert(/controlPaDi now:/.test(p1) && /statusPaDi now:/.test(p1), p1);
+    assert(/13:11:00 statusPaDi/.test(p1), p1);
+    assert(/BUTTONPRESSED=4/.test(p1) && /FUNKTIONSSCHNITTSTELLE=2/.test(p1), p1);
+    assert(/folding display, not a seat/.test(p1), p1);
+    assert(/SeatTargetAdjustment/.test(p2) && /getCurrentPosition/.test(p2), p2);
+    assert(/setTargetPosition/.test(p2) && /cancelTargetPosition/.test(p2), p2);
+    assert(/CARINGCAR=19/.test(p2) && /HARDBUTTONDRIVER=14/.test(p2), p2);
+    assert(/targetAdjustmentSeat now:/.test(p2), p2);
+    assert(/getCurrentPosition \(read-only\): seat 0=/.test(p2), p2);
     pages.forEach(function (pg) {
         assert(pg.lines.length <= app.DIAG.maxLines,
             pg.title + ' has ' + pg.lines.length + ' lines');
@@ -162,18 +209,16 @@ test('diagnostics capped at 2 pages: usages, then target+Park', function () {
     }).join('\n');
     assert(/ControlPaDiFolding/.test(all));
     assert(/SeatTargetAdjustment/.test(all));
-    assert(/PADI_FOLD_IN=1/.test(all));
-    assert(/statusParkingBrake/.test(all));
+    assert(/BUTTONPRESSED=4/.test(all));
+    assert(/Gate:/.test(all));
     assert(!/MIRROR_FOLDED/.test(all));
 });
 
 test('diagnostics stays 2 pages even with huge probe results', function () {
     const probe = app.probeScan(catalog);
     for (let i = 0; i < 30; i++)
-        probe.usages.push('Iface' + i + '.F:field' + i +
-            ' -> de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding [get]');
-    for (let i = 0; i < 20; i++)
-        probe.park.push('de.bmw.X.field' + i + ' get notify enum ParkEnum{ON=1}');
+        probe.types.push({ name: 'x.ConsumerIdType' + i,
+            detail: 'enum ConsumerIdType{A=1, B=2, C=3, D=4, E=5, F=6}' });
     const sta = probe.matches.filter(function (m) {
         return /SeatTargetAdjustment/.test(m.name);
     })[0];
@@ -187,8 +232,7 @@ test('diagnostics stays 2 pages even with huge probe results', function () {
     const all = pages.map(function (pg) {
         return pg.lines.map(function (l) { return l.t; }).join('\n');
     }).join('\n');
-    assert(/more usages in app log/.test(all), all);
-    assert(/more members in app log/.test(all), all);
+    assert(/READ-ONLY LIVE TEST/.test(all), all);
 });
 
 test('diagnostics without probe still renders summary', function () {
