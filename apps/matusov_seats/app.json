@@ -1,8 +1,8 @@
 {
   "id": "matusov_seats",
   "title": "X7 Seats",
-  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade animation between audited state images. Read only SOME/IP seat interface probe with diagnostics (tap status pill); no seat movement commands are sent in this version.",
-  "version": "1.0.0",
+  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade animation between audited state images. Read only SOME/IP seat interface probe with diagnostics (tap status pill); G12 Rear Comfort interface probe (SeatCommandProxy, ComfortFunctionIuK, SeatFunction) with exact seat enum dump in diagnostics; no seat movement commands are sent in this version.",
+  "version": "1.1.0",
   "vendor": "custom",
   "loggingId": "MSTS",
   "mguHmi": [
@@ -25,6 +25,28 @@
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "parked safety check, selector stage P/R/N/D",
       "statusGearboxDrive": "s"
+    },
+    "com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl": {
+      "_instances": "Inst1",
+      "_methods": [
+        "startSeatOperation",
+        "aliveSeatOperation",
+        "stopSeatOperation"
+      ],
+      "seatProxySeatOperationStatus": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_instances": "1",
+      "seatAdjustmentDRR": "w",
+      "seatAdjustmentPSR": "w",
+      "statusSeatMassageRL": "rs",
+      "statusSeatMassageRR": "rs"
+    },
+    "de.bmw.infotainment.misc.SeatFunction": {
+      "_instances": "1",
+      "controlSeatAdjustment": "w",
+      "controlSeatMemory": "w",
+      "statusRequestMMIDisplay": "rs"
     }
   },
   "icon": "icon.png",

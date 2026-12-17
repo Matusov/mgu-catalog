@@ -1,11 +1,17 @@
 'use strict';
-/* X7 Seats 1.0.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.1.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
    Alex design Dec 16 2026: side cutaway state images (36 audited combos),
    8 glass buttons across the bottom, seat-region crossfade down/up.
    Read-only SOME/IP probe: scans the head unit master catalog
    /etc/oap/someip/someip-interfaces.json for seat/fold interfaces and
    shows matches in diagnostics (tap status pill, one photo).
-   NO movement commands are sent: no verified seat method/enum yet.
+   G12 Rear Comfort (alexp50/bmw-apps) pattern: SeatCommandProxyCtrl
+   start/alive/stopSeatOperation, ComfortFunctionIuK seatAdjustmentDRR/PSR,
+   SeatFunction controlSeatAdjustment. G12 actions are comfort adjustment
+   only (fore/aft, height, tilt, backrest, headrest, footrest), no fold.
+   This version declares those interfaces, watches availability, and dumps
+   exact SEAT_* enum literals from the X7 catalog in diagnostics.
+   NO movement commands are sent: no verified X7 fold enum yet.
    Buttons animate the preview only. Parked check via speed/gear signals
    when available; animation is blocked while clearly moving. */
 const fs = require('fs');
@@ -64,6 +70,16 @@ function extractGear(v, depth) {
     }
     return null;
 }
+function enumLiterals(raw) {
+    const seen = {}, out = [];
+    const re = /SEAT_[A-Z][A-Z_]{2,60}|(?:REAR|FRONT|THIRD)_(?:LEFT|RIGHT|ROW[A-Z_]*)/g;
+    let m;
+    while ((m = re.exec(String(raw || ''))) && out.length < 80) {
+        if (!seen[m[0]]) { seen[m[0]] = true; out.push(m[0]); }
+    }
+    const rank = function (x) { return /FOLD|THIRD/.test(x) ? 0 : /BACKREST|HORIZONTAL|EASY/.test(x) ? 1 : 2; };
+    return out.sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); });
+}
 /* Scan parsed master catalog for seat related interfaces. Structure is
    BMW firmware data; handle array/object shapes defensively, read only. */
 function probeScan(catalog) {
@@ -118,7 +134,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.0.0 starting');
+            log.info('x7 seats 1.1.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -126,7 +142,7 @@ if (mgu) {
                 seats: { '2L': 0, '2R': 0, '3L': 0, '3R': 0 },
                 shownKey: '0000', anim: null, queue: [], busy: false,
                 note: 'Preview only, no movement yet',
-                diag: false, probe: null, probeError: null,
+                diag: false, probe: null, probeError: null, iface: {},
                 speed: null, gear: null
             };
 
@@ -210,7 +226,7 @@ if (mgu) {
             /* ---- read-only probe ---- */
             try {
                 const raw = fs.readFileSync('/etc/oap/someip/someip-interfaces.json', 'utf8');
-                state.probe = probeScan(JSON.parse(raw));
+                state.probe = probeScan(JSON.parse(raw)); state.probe.enums = enumLiterals(raw);
                 log.info('seats probe: ' + state.probe.total + ' interfaces, ' +
                     state.probe.matches.length + ' seat matches: ' +
                     state.probe.matches.map(function (m) { return m.name; }).join(', '));
@@ -227,6 +243,16 @@ if (mgu) {
                 signals.watch('de.bmw.infrastructure.VehicleInformation', '1', {
                     statusGearboxDrive: function (v) { state.gear = extractGear(v, 0); }
                 }, log).catch(function () {});
+                [['proxy','com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl','Inst1','seatProxySeatOperationStatus'],
+                 ['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
+                 ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
+                ].forEach(function (w) {
+                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; };
+                    signals.watch(w[1], w[2], handlers, log).then(function (sub) {
+                        state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
+                        log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
+                    }).catch(function (e) { state.iface[w[0]] = 'error ' + trunc(e && e.message || e, 40); });
+                });
             } catch (e) { log.info('signals kit missing ' + e); }
             function moving() {
                 if (state.gear === 'P') return false;
@@ -412,13 +438,26 @@ if (mgu) {
                         (state.speed == null ? 'unknown' : state.speed) + ', gear ' +
                         (state.gear || 'unknown') + (moving() ? ', MOVING' : ''),
                         dx + 26, dy + 72, 17, '#b9c9dc', false);
-                    let ly = dy + 108;
+                    txt('SeatCommandProxy: ' + (state.iface.proxy || 'unknown') +
+                        '   ComfortFunctionIuK: ' + (state.iface.comfort || 'unknown') +
+                        '   SeatFunction: ' + (state.iface.seatfn || 'unknown'),
+                        dx + 26, dy + 98, 16, '#dce8f5', false);
+                    let ly = dy + 130;
+                    if (state.probe && state.probe.enums && state.probe.enums.length) {
+                        txt('Seat enums in X7 catalog (' + state.probe.enums.length + '):', dx + 26, ly, 16, '#ffd60a', true); ly += 24;
+                        let line = '';
+                        state.probe.enums.forEach(function (e) {
+                            if ((line + ' ' + e).length > 112) { txt(line, dx + 42, ly, 14, '#eaf2fb', false); ly += 21; line = e; }
+                            else line = line ? line + '  ' + e : e;
+                        });
+                        if (line) { txt(line, dx + 42, ly, 14, '#eaf2fb', false); ly += 28; }
+                    }
                     if (!state.probe) {
                         txt('Catalog read failed: ' + trunc(state.probeError || '', 90), dx + 26, ly, 17, '#ffd60a', false);
                     } else if (!state.probe.matches.length) {
                         txt(state.probe.total + ' interfaces, no seat matches found.', dx + 26, ly, 17, '#ffd60a', false);
                     } else {
-                        state.probe.matches.slice(0, 9).forEach(function (m) {
+                        state.probe.matches.slice(0, 5).forEach(function (m) {
                             txt(trunc(m.name, 78), dx + 26, ly, 17, '#eaf2fb', true);
                             ly += 24;
                             const detail = (m.instances.length ? 'inst ' + m.instances.join(',') + '  ' : '') +
@@ -428,8 +467,8 @@ if (mgu) {
                             ly += 30;
                             if (ly > dy + dh - 30) return;
                         });
-                        if (state.probe.matches.length > 9)
-                            txt('+' + (state.probe.matches.length - 9) + ' more matches in log', dx + 26, ly, 15, '#8e96a6', false);
+                        if (state.probe.matches.length > 5)
+                            txt('+' + (state.probe.matches.length - 5) + ' more matches in log', dx + 26, ly, 15, '#8e96a6', false);
                     }
                     if (FS) FS.button(cv, 'diagclose', dx, dy, dw, dh, function () {
                         state.diag = false; requestRender();
@@ -449,5 +488,5 @@ if (mgu) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, REGIONS };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, enumLiterals, REGIONS };
 }
