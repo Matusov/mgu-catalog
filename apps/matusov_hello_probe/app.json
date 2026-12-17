@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over darker smoother dithered stone BMW wallpaper, 4 chats left with bigger text, bigger thread bubbles/avatar/header right, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, photo thumbnails, Expand/Split, swipe-left local hide. No fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.21.1",
+  "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over much darker dithered stone BMW wallpaper, 4 chats left with bigger text, bigger thread bubbles/avatar/header right, timestamp reserved in bubble width (own line when capped, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, Expand/Split, swipe-left local hide. No fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+  "version": "8.22.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [

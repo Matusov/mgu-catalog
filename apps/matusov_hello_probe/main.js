@@ -1,5 +1,9 @@
 'use strict';
-/* BMW Messages 8.21.0 - scaled-up dark glass Dec 17 2026 (Alex: 4 people
+/* BMW Messages 8.22.0 - Dec 17 2026 car photo fixes: timestamp never
+   overlaps text (bubble reserves its width, own line when capped),
+   photo aspect-cropped rounded fill-width with caption as its own
+   bubble below, background darkened much more + panels more opaque
+   (8.21 bg still read bright/busy in car). Was 8.21 scaled-up dark glass (Alex: 4 people
    left instead of 5, bigger text/bubbles/avatar/header both panes,
    darker smoother dithered background, no banding around the image).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
@@ -254,6 +258,80 @@ function threadLayout(heights, availH, scrollY, extraBottom) {
     });
     return { total: total, maxScrollY: maxScrollY, scrollY: scrollY, items: items };
 }
+
+// Estimated rendered text width (kit font, no measure API). Calibrated
+// against Alex Dec 17 car photo: "Survivor" at 22px + "Yesterday 8:02 PM"
+// at 15px overlapped in a 206px bubble. Base widths are at 22px.
+function textWidth(s, size) {
+    const t = clean(s);
+    let w = 0;
+    for (let i = 0; i < t.length; i++) {
+        const c = t[i];
+        if (c === ' ') w += 6;
+        else if ("ilj.,:;'!|".indexOf(c) >= 0) w += 6;
+        else if ('mwMW'.indexOf(c) >= 0) w += 19;
+        else if (c >= 'A' && c <= 'Z') w += 15;
+        else if (c >= '0' && c <= '9') w += 12.5;
+        else if ('ftr()[]-/'.indexOf(c) >= 0) w += 8;
+        else w += 12;
+    }
+    return w * (size || 22) / 22;
+}
+// Bubble sizing with the timestamp reserved: widen the bubble so the
+// time sits on the last text line with a clear gap; if the width cap
+// prevents that, the time gets its own line below (bh grows). The time
+// can therefore never overlap the message text (Survivor bug).
+function bubbleSize(lines, timeTxt, maxBw) {
+    const textW = Math.max.apply(null, lines.map(function (l) { return textWidth(l, 22); }).concat([30]));
+    const lastW = lines.length ? textWidth(lines[lines.length - 1], 22) : 0;
+    const timeW = textWidth(timeTxt, 15);
+    // padding: 22 left + 16 right; inline gap between text and time 16
+    let bw = Math.max(textW + 44, lastW + timeW + 22 + 16 + 16, 150);
+    let timeOwnLine = false;
+    if (bw > maxBw) {
+        bw = maxBw;
+        if (lastW + timeW + 54 > bw) timeOwnLine = true;
+    }
+    const bh = 22 + lines.length * 30 + (timeOwnLine ? 26 : 0);
+    return { bw: Math.round(bw), bh: bh, timeOwnLine: timeOwnLine, timeW: Math.round(timeW) };
+}
+// Photo display aspect: clamp native aspect so a portrait photo does
+// not become a tall block that the geometry clip would hide entirely,
+// and a panorama does not become a thin strip. The RGBA is center
+// cropped (top-biased) to this aspect, so filling the width never
+// stretches faces (8.21 stretched everything to 340x128).
+function photoAspect(w, h) {
+    if (!w || !h) return 1.75;
+    return Math.min(2.1, Math.max(1.5, w / h));
+}
+// Crop RGBA to target aspect + rounded-corner alpha (renderer blends
+// alpha, proven by circle avatars), so the photo itself is rounded
+// with no square corners over the panel. Pure, tested locally.
+function cropPhotoRgba(w, h, rgba, aspect) {
+    let cw = w, ch = Math.round(w / aspect);
+    if (ch > h) { ch = h; cw = Math.round(h * aspect); }
+    cw = Math.max(1, Math.min(w, cw)); ch = Math.max(1, Math.min(h, ch));
+    const x0 = Math.floor((w - cw) / 2);
+    const y0 = Math.floor((h - ch) * 0.3); // keep heads: bias to top
+    const out = Buffer.alloc(cw * ch * 4);
+    const rad = Math.min(28, Math.floor(Math.min(cw, ch) / 4));
+    for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+            const si = ((y + y0) * w + (x + x0)) * 4, di = (y * cw + x) * 4;
+            out[di] = rgba[si]; out[di + 1] = rgba[si + 1];
+            out[di + 2] = rgba[si + 2]; out[di + 3] = 255;
+            // rounded corners
+            const cx = x < rad ? rad - x : (x >= cw - rad ? x - (cw - rad - 1) : 0);
+            const cy = y < rad ? rad - y : (y >= ch - rad ? y - (ch - rad - 1) : 0);
+            if (cx && cy) {
+                const d = Math.sqrt(cx * cx + cy * cy);
+                if (d > rad) out[di + 3] = 0;
+                else if (d > rad - 1.5) out[di + 3] = Math.round(255 * (rad - d) / 1.5);
+            }
+        }
+    }
+    return { w: cw, h: ch, rgba: out };
+}
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
@@ -315,7 +393,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.21.0 starting');
+            log.info('bmw messages 8.22.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -381,8 +459,10 @@ if (mgu && Canvas) {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
                     const r = await relayTry('/photo?id=' + id, token);
-                    const rgba = Buffer.from(r.img, 'base64');
-                    if (rgba.length === r.w * r.h * 4) {
+                    const raw = Buffer.from(r.img, 'base64');
+                    if (raw.length === r.w * r.h * 4) {
+                        const cropped = cropPhotoRgba(r.w, r.h, raw, photoAspect(r.w, r.h));
+                        const rgba = cropped.rgba; r.w = cropped.w; r.h = cropped.h;
                         const slot = 9000 + (photoSeq++ % 12);
                         const evicted = slotOwners[slot];
                         if (evicted && evicted !== id && photoSlots[evicted] && photoSlots[evicted].slot === slot)
@@ -550,7 +630,7 @@ if (mgu && Canvas) {
                 };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 if (!all.length) {
-                    rr(left, panelY, right - left, panelH, 22, '#12151b8c');
+                    rr(left, panelY, right - left, panelH, 22, '#0c0f14e0');
                     const msg = state.error || 'Loading your messages...';
                     wrap(msg, 64, 2).forEach(function (l, i) {
                         txt(l, (left + right) / 2, panelY + panelH / 2 - 12 + i * 40, 30, state.error ? '#ffd60a' : '#e6ecf8', false, 'center');
@@ -564,7 +644,7 @@ if (mgu && Canvas) {
 
                 /* list panel, borderless dark glass; fractional drag scroll */
                 if (!state.expanded) {
-                    rr(left, panelY, listW, panelH, 22, '#12151b8c');
+                    rr(left, panelY, listW, panelH, 22, '#0c0f14e0');
                     const rowsTop = panelY + 110;
                     const rowH = Math.floor((panelY + panelH - rowsTop - 6) / ROWS);
                     const rowsH = rowH * ROWS;
@@ -583,7 +663,7 @@ if (mgu && Canvas) {
                         const sel = selConv && c.id === selConv.id;
                         const nextSel = i + 1 < convs.length && selConv && convs[i + 1].id === selConv.id;
                         if (sel) {
-                            rr(left + 10, y + 2, listW - 20, rowH - 4, 18, '#282f3dc4');
+                            rr(left + 10, y + 2, listW - 20, rowH - 4, 18, '#232b3ae6');
                             rr(left + 14, y + (rowH - 36) / 2, 5, 36, 2, '#0a84ff');
                         } else if (i < convs.length - 1 && !nextSel) {
                             cv.fillRect(left + 100, y + rowH - 1, listW - 120, 1, '#232833');
@@ -607,7 +687,7 @@ if (mgu && Canvas) {
                         }
                     }
                     // Header mask bar over partial top row, then title/filters.
-                    rr(left + 8, panelY + 8, listW - 16, 96, 18, '#1c212bf2');
+                    rr(left + 8, panelY + 8, listW - 16, 96, 18, '#141922f5');
                     txt('Messages', left + 24, panelY + 46, 34, '#ffffff', true);
                     const filters = [['all', 'All'], ['groups', 'Groups']];
                     let fx = left + 24;
@@ -623,7 +703,7 @@ if (mgu && Canvas) {
                         fx += w + 12;
                     });
                     // Bottom mask strip under rows area.
-                    rr(left + 8, rowsTop + rowsH, listW - 16, Math.max(0, panelY + panelH - (rowsTop + rowsH) - 4), 12, '#101318');
+                    rr(left + 8, rowsTop + rowsH, listW - 16, Math.max(0, panelY + panelH - (rowsTop + rowsH) - 4), 12, '#0a0d12');
                     // Brief iOS-style list scrollbar while scrolling.
                     if (state.listMaxPx > 0 && Date.now() < state.listScrollbarUntil) {
                         const thumbH = Math.max(44, Math.round(rowsH * rowsH / (convs.length * rowH)));
@@ -643,12 +723,12 @@ if (mgu && Canvas) {
                 }
 
                 /* thread panel, dark glass */
-                rr(threadX, panelY, threadW, panelH, 22, '#12151b8c');
+                rr(threadX, panelY, threadW, panelH, 22, '#0c0f14e0');
                 const c = selConv;
                 const headH = 76;
                 const sub = [c.service, c.group ? 'group' : ''].filter(Boolean).join('  ');
                 const drawThreadHeader = function () {
-                    rr(threadX + 8, panelY + 8, threadW - 16, headH, 18, '#1c212bc8');
+                    rr(threadX + 8, panelY + 8, threadW - 16, headH, 18, '#141922e6');
                     avatar(threadX + 52, panelY + 8 + headH / 2, 29, c.who, c.avatar_id);
                     txt(trunc(c.who, state.expanded ? 38 : 26), threadX + 92, panelY + 44, 26, '#ffffff', true);
                     txt(sub, threadX + 92, panelY + 68, 16, '#8e96a6', false);
@@ -664,16 +744,30 @@ if (mgu && Canvas) {
                 const innerX = threadX + 26, innerW = threadW - 52;
                 const availTop = panelY + headH + 18, availBottom = panelY + panelH - 22; // safe bottom inset, newest bubble fully above panel edge
                 const blocks = [];
+                const maxBw = Math.round(innerW * 0.68);
                 c.messages.forEach(function (m) {
-                    const photoOnly = !!m.photo_id && (!m.what || m.what === 'Photo');
-                    const lines = photoOnly ? [] : wrap(m.what, state.expanded ? 68 : 44, 3);
+                    const hasCaption = !m.photo_id || (m.what && m.what !== 'Photo');
                     const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
-                    const lastLen = lines.length ? lines[lines.length - 1].length : 0;
-                    const timeExtra = lastLen > 38 ? 20 : 0;
-                    // Photo-only: bare 104px photo, no bubble padding/caption.
-                    const bh = photoOnly ? (showName ? 24 : 0) + 128
-                        : 30 + lines.length * 30 + timeExtra + (showName ? 24 : 0) + (m.photo_id ? 144 : 0);
-                    blocks.push({ m: m, lines: lines, showName: showName, bh: bh, photoOnly: photoOnly });
+                    if (m.photo_id) {
+                        // Photo fills its width at cropped aspect (never
+                        // stretched, never letterboxed in a wider bubble);
+                        // caption is a separate bubble below (Alex Dec 17).
+                        const pw = Math.min(340, maxBw);
+                        const slot = photoSlots[m.photo_id];
+                        const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
+                        const ph = Math.round(pw / aspect);
+                        blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
+                            pw: pw, ph: ph, bh: (showName ? 24 : 0) + ph,
+                            photoOnly: !hasCaption });
+                    }
+                    if (hasCaption) {
+                        const lines = wrap(m.what, state.expanded ? 68 : 44, 3);
+                        const size = bubbleSize(lines, fmtWhen(m.when), maxBw);
+                        blocks.push({ m: m, kind: 'text', lines: lines,
+                            showName: m.photo_id ? false : showName,
+                            bw: size.bw, timeOwnLine: size.timeOwnLine,
+                            bh: size.bh + (m.photo_id || !showName ? 0 : 24) });
+                    }
                 });
                 const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
                 cv.scroll = true;
@@ -699,42 +793,41 @@ if (mgu && Canvas) {
                 show.forEach(function (b, bi) {
                     my = b._y;
                     const m = b.m;
-                    const maxLen = Math.max.apply(null, b.lines.map(function (l) { return l.length; }).concat([6]));
-                    const bw = Math.min(innerW * 0.68, Math.max(m.photo_id ? 380 : 200, maxLen * 12 + 110));
-                    if (m.photo_id) ensurePhoto(m.photo_id);
-                    const drawPhoto = function (px, y, pw) {
-                        const ph = photoSlots[m.photo_id];
-                        const phh = 128;
-                        if (ph && ph.slot && cv.image) cv.image(ph.slot, px, y, pw, phh);
-                        else { rr(px, y, pw, phh, 16, '#ffffff26'); txt('Photo', px + pw / 2, y + phh / 2 + 9, 26, '#c9d1dd', false, 'center'); }
-                        const plabel = 'Photo  ' + fmtWhen(m.when);
-                        rr(px + 6, y + phh - 36, 34 + plabel.length * 9, 28, 12, '#00000099');
-                        txt(plabel, px + 20, y + phh - 17, 15, '#ffffff', false);
-                    };
                     const timeTxt = fmtWhen(m.when);
-                    if (b.photoOnly) {
-                        // Native iOS: bare rounded photo, no bubble/caption.
-                        const pw = Math.min(340, innerW * 0.68);
+                    const isLast = b._idx === blocks.length - 1;
+                    if (b.kind === 'photo') {
+                        if (m.photo_id) ensurePhoto(m.photo_id);
                         if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
                         const py = my + (b.showName ? 24 : 0);
-                        drawPhoto(m.from_me ? innerX + innerW - pw : innerX, py, pw);
-                        if (m.from_me && b._idx === blocks.length - 1 && state.scrollY === 0 && m.delivered)
-                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
-                    } else if (m.from_me) {
-                        const x = innerX + innerW - bw;
-                        rr(x, my, bw, b.bh, 22, '#0a84ff');
-                        if (m.photo_id) drawPhoto(x + 14, my + 10, Math.min(340, bw - 28));
-                        b.lines.forEach(function (l, i) { txt(l, x + 22, my + (m.photo_id ? 172 : 38) + i * 30, 22, '#ffffff'); });
-                        txt(timeTxt, x + bw - 16, my + b.bh - 12, 15, '#cce5ff', false, 'right');
-                        if (b._idx === blocks.length - 1 && state.scrollY === 0 && m.delivered)
+                        const px = m.from_me ? innerX + innerW - b.pw : innerX;
+                        const ph = photoSlots[m.photo_id];
+                        if (ph && ph.slot && cv.image) cv.image(ph.slot, px, py, b.pw, b.ph);
+                        else { rr(px, py, b.pw, b.ph, 18, '#ffffff1f'); txt('Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center'); }
+                        if (b.photoOnly && timeTxt) {
+                            // Time pill only (no redundant Photo label);
+                            // caption bubbles carry their own timestamp.
+                            const tw = Math.round(textWidth(timeTxt, 15)) + 28;
+                            rr(px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
+                            txt(timeTxt, px + 22, py + b.ph - 19, 15, '#ffffff', false);
+                        }
+                        if (isLast && m.from_me && state.scrollY === 0 && m.delivered)
                             txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     } else {
+                        const bw = b.bw;
+                        const nameH = b.showName ? 24 : 0;
                         if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
-                        const by = my + (b.showName ? 24 : 0);
-                        rr(innerX, by, bw, b.bh - (b.showName ? 24 : 0), 22, '#22262ef2');
-                        if (m.photo_id) drawPhoto(innerX + 14, by + 10, Math.min(340, bw - 28));
-                        b.lines.forEach(function (l, i) { txt(l, innerX + 22, by + (m.photo_id ? 172 : 38) + i * 30, 22, '#ffffff'); });
-                        txt(timeTxt, innerX + bw - 16, by + (b.bh - (b.showName ? 24 : 0)) - 12, 15, '#8e96a6', false, 'right');
+                        const by = my + nameH;
+                        const x = m.from_me ? innerX + innerW - bw : innerX;
+                        rr(x, by, bw, b.bh - nameH, 22, m.from_me ? '#0a84ff' : '#22262ef2');
+                        b.lines.forEach(function (l, i) { txt(l, x + 22, by + 38 + i * 30, 22, '#ffffff'); });
+                        // Reserved in bubbleSize: inline on last line with
+                        // a gap, or own line below. Never overlaps text.
+                        const timeY = b.timeOwnLine
+                            ? by + 38 + b.lines.length * 30
+                            : by + 40 + (b.lines.length - 1) * 30;
+                        txt(timeTxt, x + bw - 16, timeY, 15, m.from_me ? '#cce5ff' : '#8e96a6', false, 'right');
+                        if (isLast && m.from_me && state.scrollY === 0 && m.delivered)
+                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     }
                     my += b.bh + 14;
                 });
@@ -844,5 +937,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba };
 }
