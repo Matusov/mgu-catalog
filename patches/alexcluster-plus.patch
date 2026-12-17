@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..b25cc19 100644
+index a72b03a..101d946 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..b25cc19 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.39",
++  "version": "0.9.40",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -282,7 +282,7 @@ index 7de9f75..61cf10d 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..ebd3d68 100644
+index 4fbec9c..baa9de7 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,6 +7,10 @@
@@ -370,7 +370,7 @@ index 4fbec9c..ebd3d68 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'AlexClusterPlus/0.9.39 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: { 'User-Agent': 'AlexClusterPlus/0.9.40 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
@@ -712,10 +712,10 @@ index 4fbec9c..ebd3d68 100644
  };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..8675ea5
+index 0000000..6eff366
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,455 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -775,17 +775,11 @@ index 0000000..8675ea5
 +    const t = Number(epochSec) || 0;
 +    if (!t) return '';
 +    const d = easternParts(t);
-+    const now = easternParts(Math.floor((typeof nowMs === 'number' ? nowMs : Date.now()) / 1000));
 +    let h = d.getUTCHours();
 +    const ap = h >= 12 ? 'PM' : 'AM';
 +    h = h % 12 || 12;
-+    const hm = h + ':' + ('0' + d.getUTCMinutes()).slice(-2) + ' ' + ap;
-+    const day = function (x) { return x.getUTCFullYear() + '-' + x.getUTCMonth() + '-' + x.getUTCDate(); };
-+    if (day(d) === day(now)) return hm;
-+    // Prior Eastern day gets the iPhone-style Yesterday label, not a date.
-+    const yest = new Date(now.getTime() - 86400000);
-+    if (day(d) === day(yest)) return 'Yesterday ' + hm;
-+    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm;
++    // Alex Dec 17: time only, no Yesterday/date label (too much text).
++    return h + ':' + ('0' + d.getUTCMinutes()).slice(-2) + ' ' + ap;
 +}
 +function hashKey(str) {
 +    let h = 0x811c9dc5;
@@ -808,8 +802,11 @@ index 0000000..8675ea5
 +    const chats = src.slice(0, 3).map(function (c) {
 +        c = c || {};
 +        const epoch = Math.max(0, Number(c.time || c.when) || 0);
++        // Alex Dec 17: first name only (Maya, not Maya Matusov);
++        // group titles keep their full name.
++        const rawSender = trunc(c.sender || c.who || 'Unknown', 34);
 +        const chat = {
-+            sender: trunc(c.sender || c.who || 'Unknown', 34),
++            sender: c.group ? rawSender : rawSender.split(' ')[0],
 +            time: fmtTime(epoch, nowMs),
 +            epoch: epoch,
 +            preview: trunc(c.preview || '', 180),
@@ -1175,18 +1172,18 @@ index 0000000..8675ea5
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..a5661f7 100644
+index c4199eb..ed088de 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -248,6 +248,51 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -248,6 +248,45 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
 +// AlexCluster+ Messages rows inside the 536x520 right-widget canvas:
 +// 364x312, three equal 104px rows, vertically centered in the wing
-+// (y=104). Alex Dec 17: NO card backing, pure text shadow over the map;
-+// avatar (or group stack / initial) left, name + time, one-line message,
-+// attachment thumb right, service dot on the avatar.
++// (y=104). Alex Dec 17: NO hard card, soft fading scrim over the map;
++// avatar (or group stack / initial) left, first name + time only,
++// attachment thumb right. No blue new/unread bubble (Alex Dec 17).
 +const MESSAGES_CARD = {
 +    x: 24, y: 104, w: 364, h: 312, rowH: 104, radius: 24,
 +    left: 108, right: 376, nameSize: 26, msgSize: 22, timeSize: 16,
@@ -1203,12 +1200,6 @@ index c4199eb..a5661f7 100644
 +function initialOf(name) {
 +    const m = String(name || '').trim().match(/[A-Za-z0-9]/);
 +    return m ? m[0].toUpperCase() : '?';
-+}
-+function serviceDotColor(service) {
-+    const sv = String(service || '').toLowerCase();
-+    if (sv.indexOf('imessage') >= 0) return '#0a84ff';
-+    if (sv.indexOf('sms') >= 0 || sv.indexOf('rcs') >= 0) return '#30d158';
-+    return '';
 +}
 +// Text right edge shrinks when an attachment thumb occupies the row end.
 +function messagesTextRight(chat) {
@@ -1230,7 +1221,7 @@ index c4199eb..a5661f7 100644
  // Frameless motorsport speedometer digits + right-aligned OEM-style unit
  const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
  // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
-@@ -1072,6 +1117,20 @@ class OverlayRenderer {
+@@ -1072,6 +1111,20 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -1251,7 +1242,7 @@ index c4199eb..a5661f7 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1440,6 +1499,7 @@ class OverlayRenderer {
+@@ -1440,6 +1493,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -1259,7 +1250,7 @@ index c4199eb..a5661f7 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1677,14 @@ class OverlayRenderer {
+@@ -1617,8 +1671,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -1275,7 +1266,7 @@ index c4199eb..a5661f7 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1858,16 @@ class OverlayRenderer {
+@@ -1792,6 +1852,16 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -1292,7 +1283,7 @@ index c4199eb..a5661f7 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1907,11 @@ class OverlayRenderer {
+@@ -1831,7 +1901,11 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -1305,7 +1296,7 @@ index c4199eb..a5661f7 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -2120,6 +2200,11 @@ class OverlayRenderer {
+@@ -2120,6 +2194,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -1317,7 +1308,7 @@ index c4199eb..a5661f7 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2156,7 +2241,7 @@ class OverlayRenderer {
+@@ -2156,7 +2235,7 @@ class OverlayRenderer {
                      const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
                      const rwKey = 'M|' + getLanguage() + '|' + rwRect.x + ',' + rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIceCar ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
                          ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -1326,7 +1317,7 @@ index c4199eb..a5661f7 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2249,24 @@ class OverlayRenderer {
+@@ -2164,6 +2243,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -1351,7 +1342,7 @@ index c4199eb..a5661f7 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2801,11 +2904,24 @@ class OverlayRenderer {
+@@ -2801,11 +2898,24 @@ class OverlayRenderer {
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
              cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
@@ -1381,7 +1372,7 @@ index c4199eb..a5661f7 100644
          }
  
          if (!hasMedia) {
-@@ -2879,7 +2995,7 @@ class OverlayRenderer {
+@@ -2879,7 +2989,7 @@ class OverlayRenderer {
          const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
          const rwKey = 'M|' + getLanguage() + '|' + ctx.rwRect.x + ',' + ctx.rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIce ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
              ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -1390,7 +1381,7 @@ index c4199eb..a5661f7 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3044,424 @@ class OverlayRenderer {
+@@ -2928,6 +3038,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -1700,8 +1691,8 @@ index c4199eb..a5661f7 100644
 +    }
 +
 +    // Single avatar, or overlapping group stack (up to 3 participants,
-+    // photo where the relay has one, initial otherwise), service dot
-+    // bottom-right: blue iMessage, green SMS/RCS.
++    // photo where the relay has one, initial otherwise). No service/
++    // unread bubble on the avatar (Alex Dec 17).
 +    _drawChatAvatar(cv, chat, images, cy) {
 +        const card = MESSAGES_CARD;
 +        const imgs = images || {};
@@ -1718,12 +1709,6 @@ index c4199eb..a5661f7 100644
 +        } else {
 +            const img = chat.avatarId ? imgs['a:' + chat.avatarId] : null;
 +            this._drawOneAvatar(cv, chat.sender, img, card.avatarCx, cy, card.avatarR);
-+        }
-+        const dot = serviceDotColor(chat.service);
-+        if (dot) {
-+            const dx = card.avatarCx + 24, dy = cy + 24;
-+            cv.circle(dx, dy, 9, [4, 10, 18, 220]);
-+            cv.circle(dx, dy, 6.5, dot);
 +        }
 +    }
 +
@@ -1761,12 +1746,37 @@ index c4199eb..a5661f7 100644
 +        }
 +    }
 +
++    // Soft shadow/scrim behind the rows (Alex Dec 17): dark superellipse
++    // feathering to transparent on every edge, no hard card border.
++    _drawMessagesScrim(cv) {
++        const card = MESSAGES_CARD;
++        const cx = 208, cy = card.y + card.h / 2, rx = 206, ry = card.h / 2 + 22;
++        const x0 = Math.max(0, cx - rx), x1 = Math.min(cv.w - 1, cx + rx);
++        const y0 = Math.max(0, Math.round(cy - ry)), y1 = Math.min(cv.h - 1, Math.round(cy + ry));
++        const d = cv.d;
++        for (let y = y0; y <= y1; y++) {
++            const ny = (y - cy) / ry, ny4 = ny * ny * ny * ny;
++            for (let x = x0; x <= x1; x++) {
++                const nx = (x - cx) / rx;
++                const dist = Math.pow(nx * nx * nx * nx + ny4, 0.25);
++                let t = (1 - dist) / 0.38;
++                if (t <= 0) continue;
++                if (t > 1) t = 1;
++                const a = Math.round(105 * t * t * (3 - 2 * t));
++                if (!a) continue;
++                const i = (y * cv.w + x) * 4;
++                d[i] = 2; d[i + 1] = 8; d[i + 2] = 16; d[i + 3] = a;
++            }
++        }
++    }
++
 +    _paintRightMessages(cv, messages, previewMode, marqueeInfo, opts) {
 +        cv.clear(COL.clear);
 +        const m = messages || {};
 +        const o = opts || {};
 +        const chats = Array.isArray(m.chats) ? m.chats.slice(0, 3) : [];
-+        // Alex Dec 17: no card, pure shadow. 3 equal 104px rows centered
++        if (chats.length) this._drawMessagesScrim(cv);
++        // Alex Dec 17: no hard card, soft fading scrim. 3 equal rows centered
 +        // in the wing, avatar/group-stack left, one-line message with
 +        // rotating marquee on overflow, attachment thumb right.
 +        const card = MESSAGES_CARD;
@@ -1788,7 +1798,7 @@ index c4199eb..a5661f7 100644
 +                if (c.photoId) this._drawPhotoThumb(cv, c, m.images, rowTop);
 +                const time = c.time || '';
 +                const timeW = time ? Math.ceil(cv.textWidth(time, card.timeSize, { font: 'label' })) : 0;
-+                const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 14), [card.nameSize, 24, 22], 'bold');
++                const nameFit = fitTextLine(cv, c.group ? (c.sender || 'Unknown') : String(c.sender || 'Unknown').split(' ')[0], Math.max(80, width - timeW - 14), [card.nameSize, 24, 22], 'bold');
 +                drawTextBoldShadow(cv, nameFit.text, left, nameY, card.nameSize, COL.white, { font: 'bold', align: 'left' });
 +                if (time) {
 +                    drawTextBoldShadow(cv, time, right, nameY, card.timeSize, COL.mediaTime, { font: 'label', align: 'right' });
@@ -1815,7 +1825,7 @@ index c4199eb..a5661f7 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4240,6 +4774,11 @@ class OverlayRenderer {
+@@ -4240,6 +4787,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -1827,7 +1837,7 @@ index c4199eb..a5661f7 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,6 +4856,8 @@ module.exports = {
+@@ -4317,6 +4869,8 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -1837,7 +1847,7 @@ index c4199eb..a5661f7 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..14c8351 100644
+index 070fcc0..bb59df0 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -1859,7 +1869,7 @@ index 070fcc0..14c8351 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.39",
++      "version": "0.9.40",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -1883,14 +1893,14 @@ index 070fcc0..14c8351 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..2c496f4 100644
+index 7586782..43ce677 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.39",
++  "version": "0.9.40",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -1899,10 +1909,10 @@ index 7586782..2c496f4 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..26f1ed5
+index 0000000..995c065
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,439 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -1939,7 +1949,7 @@ index 0000000..26f1ed5
 +assert.strictEqual(snap.chats.length, 3);
 +assert.strictEqual(snap.chats[0].sender, 'Dana');
 +assert.strictEqual(snap.chats[0].time, '2:14 PM', 'Eastern, not car UTC (would be 7:14 PM)');
-+assert.strictEqual(snap.chats[2].time, 'Yesterday 2:20 PM', 'prior Eastern day: Yesterday, not 12/15');
++assert.strictEqual(snap.chats[2].time, '2:20 PM', 'prior Eastern day: time only, no Yesterday');
 +assert.ok(snap.chats[1].preview.length <= 180);
 +assert.strictEqual(snap.chats[1].preview.length, 120, 'relay cap raise keeps long preview for marquee');
 +assert.strictEqual(summaryKey(snap), summaryKey(JSON.parse(JSON.stringify(snap))));
@@ -1977,10 +1987,12 @@ index 0000000..26f1ed5
 +assert.strictEqual(info0.offsetPx, 0, 'new latest message resets marquee');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info0);
 +function alphaAt(x, y) { return cardCv.d[(y * cardCv.w + x) * 4 + 3]; }
-+assert.strictEqual(alphaAt(380, 400), 0, 'no card backing (Alex Dec 17), pure shadow only');
-+assert.ok(alphaAt(400, 200) === 0, 'no chrome right of tight card');
-+assert.ok(alphaAt(200, 430) === 0, 'no chrome below centered card');
-+assert.ok(alphaAt(200, 90) === 0, 'no chrome above centered card');
++assert.ok(alphaAt(380, 400) < 20, 'scrim fades at corner, no hard card ' + alphaAt(380, 400));
++assert.ok(alphaAt(206, 240) > 80, 'soft scrim behind rows ' + alphaAt(206, 240));
++assert.strictEqual(alphaAt(4, 86), 0, 'scrim fully faded at outer corner');
++assert.ok(alphaAt(400, 200) < 20, 'scrim faded right edge');
++assert.ok(alphaAt(200, 436) < 20, 'scrim faded bottom edge');
++assert.ok(alphaAt(200, 84) < 20, 'scrim faded top edge');
 +const info1 = renderer._messagesMarqueeInfo(cardCv, cardMessages, 'preview', 104000);
 +assert.ok(info1.offsetPx > 0, 'latest line scrolls in place');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info1);
@@ -2153,7 +2165,7 @@ index 0000000..26f1ed5
 +    renderer._paintRightMessages(cv, cardMessages, 'preview', info, { popup: true });
 +    const px = function (x, y) { const i = (y * cv.w + x) * 4; return [cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3]]; };
 +    const edge = px(206, MESSAGES_CARD.y + 1);
-+    assert.strictEqual(edge[3], 0, 'popup has no card border ' + edge);
++    assert.ok(edge[3] < 60, 'popup soft scrim, no hard border ' + edge);
 +    let hintPx = 0;
 +    for (let y = MESSAGES_CARD.y + MESSAGES_CARD.h + 12; y < MESSAGES_CARD.y + MESSAGES_CARD.h + 44; y++) {
 +        for (let x = 60; x < 360; x++) if (px(x, y)[3] > 0) hintPx++;
@@ -2161,7 +2173,7 @@ index 0000000..26f1ed5
 +    assert.ok(hintPx > 100, 'dismiss hint painted below card');
 +}
 +
-+// AlexCluster+ 0.9.37: Eastern time (BMW Messages 8.18.0 logic) + Yesterday.
++// AlexCluster+ 0.9.37 Eastern time; 0.9.40 time only, no day label.
 +// All epochs below are UTC, as the relay sends them and as car JS sees them.
 +{
 +    const utcSec = function (y, mo, d, h, mi) { return Date.UTC(y, mo, d, h, mi || 0) / 1000; };
@@ -2170,13 +2182,13 @@ index 0000000..26f1ed5
 +    // car (UTC) showed 9:10 PM.
 +    assert.strictEqual(fmtTime(utcSec(2026, 11, 16, 21, 10), dec16Evening), '4:10 PM');
 +    assert.strictEqual(fmtTime(utcSec(2026, 11, 16, 5, 5), dec16Evening), '12:05 AM', 'EST midnight hour');
-+    // Prior Eastern day: Yesterday label instead of the date; older keeps date.
-+    assert.strictEqual(fmtTime(utcSec(2026, 11, 15, 21, 10), dec16Evening), 'Yesterday 4:10 PM');
-+    assert.strictEqual(fmtTime(utcSec(2026, 11, 14, 21, 10), dec16Evening), '12/14 4:10 PM');
++    // Prior/older Eastern day: time only, no Yesterday/date (Alex Dec 17).
++    assert.strictEqual(fmtTime(utcSec(2026, 11, 15, 21, 10), dec16Evening), '4:10 PM');
++    assert.strictEqual(fmtTime(utcSec(2026, 11, 14, 21, 10), dec16Evening), '4:10 PM');
 +    // Eastern day boundary, not UTC: 04:30 UTC Dec 16 is 11:30 PM EST Dec 15.
-+    assert.strictEqual(fmtTime(utcSec(2026, 11, 16, 4, 30), dec16Evening), 'Yesterday 11:30 PM');
-+    // Yesterday across the year boundary.
-+    assert.strictEqual(fmtTime(utcSec(2026, 11, 31, 21, 10), Date.UTC(2027, 0, 1, 17, 0, 0)), 'Yesterday 4:10 PM');
++    assert.strictEqual(fmtTime(utcSec(2026, 11, 16, 4, 30), dec16Evening), '11:30 PM');
++    // Across the year boundary: still time only.
++    assert.strictEqual(fmtTime(utcSec(2026, 11, 31, 21, 10), Date.UTC(2027, 0, 1, 17, 0, 0)), '4:10 PM');
 +    // EDT (UTC-4) in summer: 4:10 PM EDT Jul 16 = 20:10 UTC.
 +    assert.strictEqual(fmtTime(utcSec(2026, 6, 16, 20, 10), Date.UTC(2026, 6, 16, 23, 0, 0)), '4:10 PM');
 +    // DST transitions 2026: spring forward Mar 8 07:00 UTC, fall back Nov 1 06:00 UTC.
@@ -2188,16 +2200,16 @@ index 0000000..26f1ed5
 +    assert.strictEqual(fmtTime(utcSec(2026, 10, 1, 6, 0), nov1), '1:00 AM', 'first EST minute');
 +    assert.strictEqual(fmtTime(0, dec16Evening), '');
 +}
-+console.log('eastern time + yesterday tests pass');
++console.log('eastern time only tests pass');
 +
 +// Setting + version wiring.
 +{
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.39');
-+    assert.strictEqual(pkg.version, '0.9.39');
-+    assert.strictEqual(repo.components[1].version, '0.9.39');
++    assert.strictEqual(app.version, '0.9.40');
++    assert.strictEqual(pkg.version, '0.9.40');
++    assert.strictEqual(repo.components[1].version, '0.9.40');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -2322,9 +2334,9 @@ index 0000000..26f1ed5
 +    const px39 = function (x, y) { const i = (y * cv39.w + x) * 4; return [cv39.d[i], cv39.d[i + 1], cv39.d[i + 2], cv39.d[i + 3]]; };
 +    const cy0 = MESSAGES_CARD.y + 52;
 +    assert.ok(px39(MESSAGES_CARD.avatarCx, cy0)[0] > 180, 'Maya avatar photo painted');
-+    assert.strictEqual(px39(MESSAGES_CARD.avatarCx - 31, cy0 - 31)[3], 0, 'avatar corners transparent, no square');
++    assert.ok(px39(MESSAGES_CARD.avatarCx - 31, cy0 - 31)[3] < 130, 'avatar corner only soft scrim, no square');
 +    const dot = px39(MESSAGES_CARD.avatarCx + 24, cy0 + 24);
-+    assert.ok(dot[2] > 200 && dot[0] < 60, 'iMessage blue service dot ' + dot);
++    assert.ok(!(dot[2] > 200 && dot[0] < 60), 'no blue new/service bubble ' + dot);
 +    const cy1 = MESSAGES_CARD.y + 104 + 52;
 +    assert.ok(px39(42, cy1)[1] > 150, 'group stack first participant photo');
 +    const thumb = px39(MESSAGES_CARD.thumbX + 31, MESSAGES_CARD.y + 104 + 52);
@@ -2332,11 +2344,13 @@ index 0000000..26f1ed5
 +    const cy2 = MESSAGES_CARD.y + 208 + 52;
 +    assert.ok(px39(MESSAGES_CARD.avatarCx, cy2)[3] === 255, 'Roman initial fallback painted');
 +    const sdot = px39(MESSAGES_CARD.avatarCx + 24, cy2 + 24);
-+    assert.ok(sdot[1] > 180 && sdot[2] < 120, 'SMS green service dot ' + sdot);
-+    // No card anywhere: empty corners of the old card rect stay clear.
-+    assert.strictEqual(px39(30, MESSAGES_CARD.y + 6)[3], 0, 'no card top-left');
-+    assert.strictEqual(px39(382, MESSAGES_CARD.y + 306)[3], 0, 'no card bottom-right');
-+    console.log('no-card avatar/group/thumb/dot tests pass');
++    assert.ok(!(sdot[1] > 180 && sdot[2] < 120), 'no green service bubble ' + sdot);
++    // Soft scrim only: corners nearly clear, no hard card edge.
++    assert.ok(px39(30, MESSAGES_CARD.y + 6)[3] < 25, 'scrim faded top-left');
++    assert.ok(px39(382, MESSAGES_CARD.y + 306)[3] < 25, 'scrim faded bottom-right');
++    assert.strictEqual(snap39.chats[0].sender, 'Maya', 'first name only');
++    assert.strictEqual(snap39.chats[1].sender, 'Family gc', 'group title kept');
++    console.log('soft-scrim avatar/group/thumb tests pass');
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..04b483f 100644
