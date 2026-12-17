@@ -1,5 +1,8 @@
 'use strict';
-/* BMW Messages 8.22.0 - Dec 17 2026 car photo fixes: timestamp never
+/* BMW Messages 8.22.1 - left list tap fix Dec 17 2026 (Alex: clicking
+   a name sometimes skips down): tap never scroll-anchors, drag
+   threshold 14 -> 26px, row tap suppressed after a drag so release
+   over the next row cannot select it. 8.22.0 - Dec 17 2026 car photo fixes: timestamp never
    overlaps text (bubble reserves its width, own line when capped),
    photo aspect-cropped rounded fill-width with caption as its own
    bubble below, background darkened much more + panels more opaque
@@ -332,6 +335,27 @@ function cropPhotoRgba(w, h, rgba, aspect) {
     }
     return { w: cw, h: ch, rgba: out };
 }
+
+// Left-list tap vs drag (Alex Dec 17: clicking a name sometimes skips
+// down). A tap with slight finger drift crossed the old 14px threshold,
+// became a list drag, scrolled a little, and the release landed on the
+// next row's button. Threshold is now 26px and vertical-dominant.
+function dragGesture(dx, dy) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= 26) return null;
+    return Math.abs(dx) > Math.abs(dy) * 1.5 ? 'swipe' : 'list';
+}
+// Scroll anchoring for programmatic selection only. Returns the new
+// listScrollPx: unchanged when the row is already fully visible, else
+// the minimum scroll to reveal it (never a page jump). Row taps pass
+// anchor=false in select(): the tapped row is by definition on screen,
+// and anchoring a partially-visible bottom row made the list skip down.
+function anchorScrollPx(visIdx, rowH, rowsH, scrollPx) {
+    if (visIdx < 0) return scrollPx;
+    const top = visIdx * rowH, bottom = top + rowH;
+    if (top < scrollPx) return top;
+    if (bottom > scrollPx + rowsH) return bottom - rowsH;
+    return scrollPx;
+}
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
@@ -393,7 +417,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.22.0 starting');
+            log.info('bmw messages 8.22.1 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -402,7 +426,7 @@ if (mgu && Canvas) {
                 expanded: false, relayOk: false, paired: false, error: null,
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
                 hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
-                listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0
+                listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0
             };
             let relayBusy = false, noteTimer = null, forceTimer = null;
             const areaTracker = createAreaTracker();
@@ -567,7 +591,7 @@ if (mgu && Canvas) {
                 relayBusy = false;
                 if (state._changed !== false || state.error) requestRender(); state._changed = undefined;
             }
-            function select(idx) {
+            function select(idx, anchor) {
                 const n = state.conversations.length;
                 if (!n) return;
                 state.selected = ((idx % n) + n) % n;
@@ -575,12 +599,11 @@ if (mgu && Canvas) {
                 state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
-                const rowH = state.geom ? state.geom.rowH : 87;
-                const visIdx = visibleConvs().findIndex(function (c) { return c.id === state.selectedId; });
-                if (visIdx >= 0) {
-                    if (visIdx * rowH < state.listScrollPx) state.listScrollPx = visIdx * rowH;
-                    if ((visIdx + 1) * rowH > state.listScrollPx + ROWS * rowH)
-                        state.listScrollPx = (visIdx + 1 - ROWS) * rowH;
+                if (anchor !== false) {
+                    const rowH = state.geom ? state.geom.rowH : 87;
+                    const rowsH = state.geom ? state.geom.rowsH : ROWS * rowH;
+                    const visIdx = visibleConvs().findIndex(function (c) { return c.id === state.selectedId; });
+                    state.listScrollPx = anchorScrollPx(visIdx, rowH, rowsH, state.listScrollPx);
                 }
                 requestRender();
             }
@@ -681,8 +704,11 @@ if (mgu && Canvas) {
                             const by = Math.max(rowsTop, y + 2);
                             const bh = Math.min(y + rowH - 2, rowsTop + rowsH) - by;
                             if (bh > 12) FS.button(cv, 'row' + c.id, left + 10, by, listW - 20 - (state.swipeId === c.id ? 116 : 0), bh, function () {
+                                // Release after a list drag lands on a
+                                // different row than touch-down: ignore.
+                                if (Date.now() < state.suppressRowTapUntil) return;
                                 if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
-                                select(state.conversations.indexOf(c));
+                                select(state.conversations.indexOf(c), false);
                             }, { r: 18, slop: 0 });
                         }
                     }
@@ -904,9 +930,7 @@ if (mgu && Canvas) {
                     if (phase === 2 && inList) {
                         // Decide once: horizontal = swipe-delete, vertical =
                         // list drag scroll. Small movement = tap select.
-                        if (!gesture && Math.max(Math.abs(dx), Math.abs(dy)) > 14) {
-                            gesture = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'swipe' : 'list';
-                        }
+                        if (!gesture) gesture = dragGesture(dx, dy);
                         if (gesture === 'swipe' && dx < -48) {
                             const vi = Math.floor((touchStart.y - g.rowsTop + (state.listScrollPx - state.listTop * g.rowH)) / g.rowH);
                             if (g.ids[vi] && state.swipeId !== g.ids[vi]) {
@@ -915,6 +939,7 @@ if (mgu && Canvas) {
                             return true;
                         }
                         if (gesture === 'list') {
+                            state.suppressRowTapUntil = Date.now() + 400;
                             state.listScrollPx = Math.min(state.listMaxPx, Math.max(0, startListPx - dy));
                             state.listScrollbarUntil = Date.now() + 900;
                             if (state.swipeId) state.swipeId = null;
@@ -925,6 +950,7 @@ if (mgu && Canvas) {
                     }
                     if (phase === 3) {
                         const took = gesture !== null;
+                        if (took) state.suppressRowTapUntil = Date.now() + 400;
                         touchStart = null; gesture = null;
                         return took; // consumed: no tap-select after drag/swipe
                     }
@@ -937,5 +963,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx };
 }
