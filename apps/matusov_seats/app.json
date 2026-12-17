@@ -1,0 +1,32 @@
+{
+  "id": "matusov_seats",
+  "title": "X7 Seats",
+  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade animation between audited state images. Read only SOME/IP seat interface probe with diagnostics (tap status pill); no seat movement commands are sent in this version.",
+  "version": "1.0.0",
+  "vendor": "custom",
+  "loggingId": "MSTS",
+  "mguHmi": [
+    "ID7"
+  ],
+  "screens": [
+    {
+      "fullscreen": true,
+      "kind": "canvas",
+      "name": "MAIN",
+      "title": "X7 Seats"
+    }
+  ],
+  "settings": [],
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "parked safety check, vehicle speed",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "parked safety check, selector stage P/R/N/D",
+      "statusGearboxDrive": "s"
+    }
+  },
+  "icon": "icon.png",
+  "internet": false
+}

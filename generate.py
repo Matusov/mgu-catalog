@@ -507,8 +507,15 @@ def add_local_apps(sources, merged, exclude_ids):
                     icon_data = fh.read()
                 with open(os.path.join(dist, icon_name), "wb") as fh:
                     fh.write(icon_data)
-                extra["icon"] = (f"https://raw.githubusercontent.com/{SELF_REPO}/"
-                                 f"main/{cfg['path']}/icon.png")
+                if os.path.exists(icon_b64):
+                    # Binary icon.png is not in the repo (connector pushes
+                    # are UTF-8 only; icon ships as icon.png.b64). Serve
+                    # the decoded dist PNG from the catalog release.
+                    extra["icon"] = (f"https://github.com/{SELF_REPO}/releases/"
+                                     f"download/catalog/{icon_name}")
+                else:
+                    extra["icon"] = (f"https://raw.githubusercontent.com/{SELF_REPO}/"
+                                     f"main/{cfg['path']}/icon.png")
                 extra["iconSha256"] = hashlib.sha256(icon_data).hexdigest()
             merged[cid] = hosted_entry(
                 cid, "app", cfg.get("title") or spec.get("title") or cid,

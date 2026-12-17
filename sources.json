@@ -218,6 +218,15 @@
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
       "note": "v8.0.0 Dec 15 2026: page 1 last 5 messages from Mac mini relay (who/what/when, poll 5s, LAN pairing token stored in app settings, never in repo), page 2 native queryMessages test from v7."
+    },
+    {
+      "id": "matusov_seats",
+      "path": "apps/matusov_seats",
+      "title": "X7 Seats",
+      "author": "Matusov",
+      "build": "kit",
+      "kit_repo": "clucraft/jellyfin-idrive",
+      "note": "v1.0.0 Dec 16 2026: X7 rear seat cutaway, 36 audited state combos, 8 glass bottom buttons, seat region crossfade, read only SOME/IP seat interface probe with diagnostics. No movement commands sent until method/enum verified from probe photo."
     }
   ]
 }
