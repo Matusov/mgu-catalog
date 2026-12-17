@@ -51,4 +51,4 @@ jobs:
           if ! gh release view catalog >/dev/null 2>&1; then
             gh release create catalog --title "Catalog" --notes "Aggregated MGU Store catalog. In MGU Store, add Matusov/mgu-catalog as a source and pick Releases."
           fi
-          gh release upload catalog catalog.json dist/*.tgz --clobber
+          gh release upload catalog catalog.json dist/*.tgz dist/*.png --clobber
