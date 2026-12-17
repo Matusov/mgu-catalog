@@ -1,5 +1,12 @@
 'use strict';
-/* BMW Messages 8.23.0 - B minimal black iOS polish (Alex pick Dec 17
+/* BMW Messages 8.23.1 - 2nd left item tap jump fix Dec 17 2026
+   (Alex: clicking 2nd item sometimes jumps to another message):
+   thread looked up by selectedId, not full-list index into the
+   hidden-filtered list (any hidden chat shifted thread by one);
+   row select bound to touch-down row id, release drift or a poll
+   reorder under the finger cannot select a different row; list
+   scroll anchored to first visible chat across poll reorders.
+   Was 8.23.0 - B minimal black iOS polish (Alex pick Dec 17
    2026): pure black, no wallpaper/panels, hairline divider, timestamp
    separators instead of in-bubble times (never overlaps text), Expand
    button removed. Preserves 8.22 photo crop/caption + tap fixes.
@@ -371,6 +378,41 @@ function anchorScrollPx(visIdx, rowH, rowsH, scrollPx) {
     if (bottom > scrollPx + rowsH) return bottom - rowsH;
     return scrollPx;
 }
+// Thread/selection lookup by id, never by index into a differently
+// filtered list. state.selected indexes state.conversations, but draw
+// lists exclude hidden chats: all[selected] shifted by the number of
+// hidden chats above it, so tapping row 2 opened the next thread.
+function convById(convs, id) {
+    for (let i = 0; i < convs.length; i++) if (convs[i].id === id) return convs[i];
+    return convs[0] || null;
+}
+// Row id under a point, using the same geometry the draw used.
+// geom.ids starts at listTop; frac is the partial-row pixel offset.
+function rowIdAtPoint(geom, listScrollPx, listTop, x, y) {
+    if (!geom || x < geom.left || x >= geom.left + geom.listW ||
+        y < geom.rowsTop || y >= geom.rowsTop + geom.rowsH) return null;
+    const frac = listScrollPx - listTop * geom.rowH;
+    const vi = Math.floor((y - geom.rowsTop + frac) / geom.rowH);
+    return geom.ids[vi] || null;
+}
+// A row button may select only the row the finger went down on.
+// Release drift across a boundary, or a 5s poll reordering rows under
+// a held finger, otherwise fires the neighbouring row's button.
+// downId null (no recent list touch, e.g. controller) allows the tap.
+function tapRowAllowed(downId, downAt, rowId, now) {
+    if (!downId) return true;
+    if (now - downAt > 1500) return true; // stale capture, not this tap
+    return downId === rowId;
+}
+// Keep the same chat at the top of the list across a poll reorder:
+// when scrolled down, a new message otherwise shifts every row by
+// one under the user's finger/view. At scroll 0 stay at 0 (newest).
+function anchoredListScrollPx(newIds, anchorId, frac, rowH, maxPx, oldScrollPx) {
+    if (!oldScrollPx || !anchorId) return oldScrollPx || 0;
+    const idx = newIds.indexOf(anchorId);
+    if (idx < 0) return Math.min(oldScrollPx, maxPx);
+    return Math.min(Math.max(0, idx * rowH + frac), maxPx);
+}
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
@@ -432,7 +474,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.23.0 starting');
+            log.info('bmw messages 8.23.1 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -441,7 +483,8 @@ if (mgu && Canvas) {
                 expanded: false, relayOk: false, paired: false, error: null,
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
                 hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
-                listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0
+                listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0,
+                downRowId: null, downRowAt: 0
             };
             let relayBusy = false, noteTimer = null, forceTimer = null;
             const areaTracker = createAreaTracker();
@@ -578,7 +621,19 @@ if (mgu && Canvas) {
                         try { state.paired = ctx.settings.get('relayToken') === token; } catch (e) { state.paired = false; }
                     }
                     const data = await relayTry('/messages', token);
-                    const sig = JSON.stringify(data.conversations||data.messages||[])+JSON.stringify(data.weather||null); const changed = sig !== state._sig; state._sig = sig; state.conversations = normalize(data); state.weather = data.weather || null; state._changed = changed;
+                    const sig = JSON.stringify(data.conversations||data.messages||[])+JSON.stringify(data.weather||null); const changed = sig !== state._sig; state._sig = sig;
+                    // Anchor list scroll to first visible chat so a poll
+                    // reorder cannot shift rows under finger/view.
+                    const anchorVis = visibleConvs();
+                    const anchorId = state.listScrollPx > 0 && anchorVis[state.listTop] ? anchorVis[state.listTop].id : null;
+                    const anchorFrac = state.geom ? state.listScrollPx - state.listTop * state.geom.rowH : 0;
+                    state.conversations = normalize(data); state.weather = data.weather || null; state._changed = changed;
+                    if (anchorId && state.geom) {
+                        const newIds = visibleConvs().map(function (c) { return c.id; });
+                        const maxPx = Math.max(0, newIds.length * state.geom.rowH - state.geom.rowsH);
+                        state.listScrollPx = anchoredListScrollPx(newIds, anchorId, anchorFrac, state.geom.rowH, maxPx, state.listScrollPx);
+                        state.listMaxPx = maxPx;
+                    }
                     const keep = keepSelection(state.conversations, state.selectedId, state.selected);
                     state.selectedId = keep.id; state.selected = keep.idx;
                     // Auto-scroll: at newest (offset 0) stay pinned to newest
@@ -677,7 +732,7 @@ if (mgu && Canvas) {
                 const listW = state.expanded ? 0 : Math.round((right-left-16)*0.36);
                 const threadX = state.expanded ? left : left + listW + 16;
                 const threadW = right - threadX;
-                const selConv = all[state.selected] || all[0];
+                const selConv = convById(all, state.selectedId); // by id: selected indexes unfiltered list
 
                 /* list, no panel on pure black; fractional drag scroll */
                 if (!state.expanded) {
@@ -720,6 +775,9 @@ if (mgu && Canvas) {
                                 // Release after a list drag lands on a
                                 // different row than touch-down: ignore.
                                 if (Date.now() < state.suppressRowTapUntil) return;
+                                // Only the touch-down row may select:
+                                // release drift / poll reorder guard.
+                                if (!tapRowAllowed(state.downRowId, state.downRowAt, c.id, Date.now())) return;
                                 if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
                                 select(state.conversations.indexOf(c), false);
                             }, { r: 18, slop: 0 });
@@ -929,6 +987,8 @@ if (mgu && Canvas) {
                     if (phase === 1) {
                         touchStart = { x: x, y: y }; gesture = null;
                         startListPx = state.listScrollPx;
+                        state.downRowId = rowIdAtPoint(g, state.listScrollPx, state.listTop, x, y);
+                        state.downRowAt = Date.now();
                         return false;
                     }
                     if (!touchStart || !g || state.expanded) return gesture !== null;
@@ -971,5 +1031,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx };
 }

@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap never scrolls list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.23.0",
+  "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap bound to touch-down row, thread by chat id, poll reorder cannot shift list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+  "version": "8.23.1",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
