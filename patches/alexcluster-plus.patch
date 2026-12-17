@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..39a333f 100644
+index a72b03a..b25cc19 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..39a333f 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.38",
++  "version": "0.9.39",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -282,7 +282,7 @@ index 7de9f75..61cf10d 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..b874629 100644
+index 4fbec9c..ebd3d68 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,6 +7,10 @@
@@ -370,7 +370,7 @@ index 4fbec9c..b874629 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'AlexClusterPlus/0.9.38 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: { 'User-Agent': 'AlexClusterPlus/0.9.39 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
@@ -712,10 +712,10 @@ index 4fbec9c..b874629 100644
  };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..43f66d2
+index 0000000..8675ea5
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,458 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -816,6 +816,12 @@ index 0000000..43f66d2
 +            service: trunc(c.service || '', 16),
 +            group: Boolean(c.group),
 +            avatarId: c.avatar_id ? String(c.avatar_id) : '',
++            // Relay v11: group stack + attachment thumb.
++            participants: Array.isArray(c.participants)
++                ? c.participants.slice(0, 8).map(function (x) { return trunc(x, 40); }) : [],
++            participantAvatarIds: Array.isArray(c.participant_avatar_ids)
++                ? c.participant_avatar_ids.slice(0, 8).map(function (x) { return x ? String(x) : ''; }) : [],
++            photoId: (c.photo_id === undefined || c.photo_id === null) ? '' : String(c.photo_id),
 +            // Relay v9 summary fields; null when an older relay omits them.
 +            fromMe: (c.from_me === undefined || c.from_me === null) ? null : Boolean(c.from_me),
 +            unread: (c.unread === undefined || c.unread === null) ? null : Math.max(0, Number(c.unread) || 0),
@@ -901,6 +907,9 @@ index 0000000..43f66d2
 +        this._lastPopupAtMs = 0;
 +        this._lastPopupBySender = {};
 +        this._popupSuppressed = 0;
++        this._images = {};       // 'a:<avatarId>' / 'p:<photoId>' -> {w,h,data}
++        this._imageFails = {};   // key -> last failure ms (retry after 5 min)
++        this._imageBusy = false;
 +        this._loadSeen();
 +    }
 +    _get(key) {
@@ -988,6 +997,11 @@ index 0000000..43f66d2
 +                        preview: mode === 'sender' ? '' : cand.preview,
 +                        unread: cand.unread,
 +                        group: cand.group,
++                        service: cand.service,
++                        avatarId: cand.avatarId,
++                        participants: cand.participants,
++                        participantAvatarIds: cand.participantAvatarIds,
++                        photoId: cand.photoId,
 +                        mode: mode,
 +                        detectedAtMs: now,
 +                        expiresAtMs: now + POPUP_MS,
@@ -1049,6 +1063,7 @@ index 0000000..43f66d2
 +            const data = await this._try('/summary', token);
 +            const ingested = this.ingestSummary(data, Date.now());
 +            if (ingested.changed && typeof this.onChange === 'function') this.onChange();
++            this._fetchImages(token);
 +        } catch (e) {
 +            const msg = clean(e && e.message || e).slice(0, 40);
 +            if (msg !== this._error) {
@@ -1063,6 +1078,66 @@ index 0000000..43f66d2
 +            if (this._retryTimer && typeof this._retryTimer.unref === 'function') this._retryTimer.unref();
 +        }
 +        return this.snapshot();
++    }
++    // Avatar / attachment-thumb pixels for the cluster rows. Relay serves
++    // {w,h,img:base64 RGBA}; avatar is 96x96 circular, photo thumb 96px.
++    // Cached by opaque id; failures retry after 5 minutes; initial-letter
++    // fallback paints meanwhile, so a slow relay never blocks the card.
++    _neededImageKeys() {
++        const keys = [];
++        const chats = this._snap ? this._snap.chats : [];
++        for (let i = 0; i < chats.length; i++) {
++            const c = chats[i];
++            if (c.avatarId) keys.push('a:' + c.avatarId);
++            const pids = c.participantAvatarIds || [];
++            for (let j = 0; j < Math.min(pids.length, 3); j++) {
++                if (pids[j]) keys.push('a:' + pids[j]);
++            }
++            if (c.photoId) keys.push('p:' + c.photoId);
++        }
++        return keys.filter(function (k, idx) { return keys.indexOf(k) === idx; });
++    }
++    async _fetchImages(token) {
++        if (this._imageBusy || this._stopped || !token) return;
++        const now = Date.now();
++        const want = this._neededImageKeys().filter(function (k) {
++            return !this._images[k] && !(this._imageFails[k] && now - this._imageFails[k] < 300000);
++        }, this);
++        if (!want.length) return;
++        this._imageBusy = true;
++        let got = false;
++        for (let i = 0; i < want.length; i++) {
++            const key = want[i];
++            const id = key.slice(2);
++            const path = key.charAt(0) === 'a'
++                ? '/avatar?id=' + encodeURIComponent(id)
++                : '/photo?thumb=1&id=' + encodeURIComponent(id);
++            try {
++                const r = await this._try(path, token);
++                const w = Math.max(0, Number(r && r.w) || 0);
++                const h = Math.max(0, Number(r && r.h) || 0);
++                const data = r && r.img ? Buffer.from(String(r.img), 'base64') : null;
++                if (w > 0 && h > 0 && data && data.length >= w * h * 4) {
++                    this._images[key] = { w: w, h: h, data: data };
++                    delete this._imageFails[key];
++                    got = true;
++                } else {
++                    this._imageFails[key] = Date.now();
++                }
++            } catch (e) {
++                this._imageFails[key] = Date.now();
++            }
++        }
++        // Bound the cache; current top-3 needs at most ~13 images.
++        const all = Object.keys(this._images);
++        if (all.length > 32) {
++            const keep = this._neededImageKeys();
++            for (let i = 0; i < all.length; i++) {
++                if (keep.indexOf(all[i]) < 0) delete this._images[all[i]];
++            }
++        }
++        this._imageBusy = false;
++        if (got && typeof this.onChange === 'function') this.onChange();
 +    }
 +    snapshot(nowMs) {
 +        const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1081,6 +1156,7 @@ index 0000000..43f66d2
 +            popupMode: this.popupMode(),
 +            popupBaselineDone: this._baselineDone,
 +            popupSuppressed: this._popupSuppressed,
++            images: this._images,
 +        };
 +    }
 +    start() {
@@ -1099,25 +1175,62 @@ index 0000000..43f66d2
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..676edb2 100644
+index c4199eb..a5661f7 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -248,6 +248,14 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -248,6 +248,51 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
-+// AlexCluster+ tight Messages card inside the 536x520 right-widget
-+// canvas: 364x312, three equal 104px rows, transparent backing, vertically
-+// centered in the wing (y=104, 68px lower than the old top-anchored y=36).
++// AlexCluster+ Messages rows inside the 536x520 right-widget canvas:
++// 364x312, three equal 104px rows, vertically centered in the wing
++// (y=104). Alex Dec 17: NO card backing, pure text shadow over the map;
++// avatar (or group stack / initial) left, name + time, one-line message,
++// attachment thumb right, service dot on the avatar.
 +const MESSAGES_CARD = {
 +    x: 24, y: 104, w: 364, h: 312, rowH: 104, radius: 24,
-+    left: 44, right: 368, nameSize: 28, msgSize: 22, timeSize: 18,
++    left: 108, right: 376, nameSize: 26, msgSize: 22, timeSize: 16,
++    avatarCx: 60, avatarR: 32, thumbX: 314, thumbSize: 62,
 +};
++const AVATAR_COLORS = ['#0a84ff', '#30b0c7', '#64d2ff', '#bf5af2', '#ff6482',
++    '#ff9f0a', '#30d158', '#ac8e68', '#5e5ce6', '#ff375f'];
++function avatarColor(name) {
++    const str = String(name || '?');
++    let h = 0;
++    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
++    return AVATAR_COLORS[h % AVATAR_COLORS.length];
++}
++function initialOf(name) {
++    const m = String(name || '').trim().match(/[A-Za-z0-9]/);
++    return m ? m[0].toUpperCase() : '?';
++}
++function serviceDotColor(service) {
++    const sv = String(service || '').toLowerCase();
++    if (sv.indexOf('imessage') >= 0) return '#0a84ff';
++    if (sv.indexOf('sms') >= 0 || sv.indexOf('rcs') >= 0) return '#30d158';
++    return '';
++}
++// Text right edge shrinks when an attachment thumb occupies the row end.
++function messagesTextRight(chat) {
++    return chat && chat.photoId ? MESSAGES_CARD.thumbX - 12 : MESSAGES_CARD.right;
++}
++// Paint-cache key without image pixel buffers (snapshot.images is large).
++function messagesPaintKey(messages) {
++    const m = messages || {};
++    const chats = Array.isArray(m.chats) ? m.chats : [];
++    const parts = chats.map((c) => [c.key || '', c.sender || '', c.time || '',
++        c.preview || '', c.service || '', c.avatarId || '', c.photoId || '',
++        (c.participants || []).join(','), (c.participantAvatarIds || []).join(',')
++    ].join('|'));
++    const imgs = m.images ? Object.keys(m.images).sort().join(',') : '';
++    return parts.join('||') + '#' + imgs + '#' + (m.paired ? 'p' : '') +
++        (m.online ? 'o' : '') + (m.error || '');
++}
 +const MESSAGES_POPUP_MS = 8000;
  // Frameless motorsport speedometer digits + right-aligned OEM-style unit
  const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
  // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
-@@ -1072,6 +1080,20 @@ class OverlayRenderer {
+@@ -1072,6 +1117,20 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -1138,7 +1251,7 @@ index c4199eb..676edb2 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1440,6 +1462,7 @@ class OverlayRenderer {
+@@ -1440,6 +1499,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -1146,7 +1259,7 @@ index c4199eb..676edb2 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1640,14 @@ class OverlayRenderer {
+@@ -1617,8 +1677,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -1162,7 +1275,7 @@ index c4199eb..676edb2 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1821,16 @@ class OverlayRenderer {
+@@ -1792,6 +1858,16 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -1179,7 +1292,7 @@ index c4199eb..676edb2 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1870,11 @@ class OverlayRenderer {
+@@ -1831,7 +1907,11 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -1192,7 +1305,7 @@ index c4199eb..676edb2 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -2120,6 +2163,11 @@ class OverlayRenderer {
+@@ -2120,6 +2200,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -1204,7 +1317,7 @@ index c4199eb..676edb2 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2156,7 +2204,7 @@ class OverlayRenderer {
+@@ -2156,7 +2241,7 @@ class OverlayRenderer {
                      const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
                      const rwKey = 'M|' + getLanguage() + '|' + rwRect.x + ',' + rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIceCar ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
                          ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -1213,7 +1326,7 @@ index c4199eb..676edb2 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2212,24 @@ class OverlayRenderer {
+@@ -2164,6 +2249,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -1225,7 +1338,7 @@ index c4199eb..676edb2 100644
 +                    const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messages, previewMode, now);
 +                    const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
 +                    const popupKey = msgPopup.active ? msgPopup.key : '';
-+                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + popupKey + '|' + JSON.stringify(messages || null);
++                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + popupKey + '|' + messagesPaintKey(messages);
 +                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
 +                        this._paintRightMessages(lRw.cv, messages, previewMode, marqueeInfo, { popup: msgPopup.active });
 +                        this.lastRightWidgetKey = rwKey;
@@ -1238,7 +1351,7 @@ index c4199eb..676edb2 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2801,11 +2867,24 @@ class OverlayRenderer {
+@@ -2801,11 +2904,24 @@ class OverlayRenderer {
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
              cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
@@ -1268,7 +1381,7 @@ index c4199eb..676edb2 100644
          }
  
          if (!hasMedia) {
-@@ -2879,7 +2958,7 @@ class OverlayRenderer {
+@@ -2879,7 +2995,7 @@ class OverlayRenderer {
          const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
          const rwKey = 'M|' + getLanguage() + '|' + ctx.rwRect.x + ',' + ctx.rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIce ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
              ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -1277,7 +1390,7 @@ index c4199eb..676edb2 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3007,305 @@ class OverlayRenderer {
+@@ -2928,6 +3044,424 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -1374,7 +1487,6 @@ index c4199eb..676edb2 100644
 +        // Rotate one overflowing row at a time: each gets its full
 +        // pause/scroll/pause/return cycle, then the next. One repaint
 +        // stream, same cost as the single-row marquee.
-+        const width = MESSAGES_CARD.right - MESSAGES_CARD.left;
 +        const mqOpts = {
 +            font: 'label',
 +            startHoldMs: 1400,
@@ -1384,7 +1496,8 @@ index c4199eb..676edb2 100644
 +            maxLen: 220,
 +        };
 +        const probe = chats.map((c) => (c && c.preview)
-+            ? computeTitleMarquee(cv, c.preview, width, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize, 0, mqOpts)
++            ? computeTitleMarquee(cv, c.preview, messagesTextRight(c) - MESSAGES_CARD.left,
++                [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize, 0, mqOpts)
 +            : null);
 +        const cycleMs = (info) => mqOpts.startHoldMs + mqOpts.endHoldMs +
 +            Math.max(900, Math.round((info.overflow / mqOpts.forwardPxPerSec) * 1000)) +
@@ -1419,7 +1532,8 @@ index c4199eb..676edb2 100644
 +        }
 +        const rows = probe.map((info, i) => {
 +            if (!info || !info.scrolling) return info;
-+            return computeTitleMarquee(cv, chats[i].preview, width, [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize,
++            return computeTitleMarquee(cv, chats[i].preview, messagesTextRight(chats[i]) - MESSAGES_CARD.left,
++                [MESSAGES_CARD.msgSize], MESSAGES_CARD.msgSize,
 +                i === activeIndex ? activeElapsed : 0, mqOpts);
 +        });
 +        const active = rows[activeIndex];
@@ -1520,7 +1634,7 @@ index c4199eb..676edb2 100644
 +        const previewMode = ctx.previewMode || s.messagesPreview || 'preview';
 +        const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messagesSnap, previewMode, now);
 +        const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
-+        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + (ctx.popupKey || '') + '|' + JSON.stringify(messagesSnap || null);
++        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + (ctx.popupKey || '') + '|' + messagesPaintKey(messagesSnap);
 +        if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
 +        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo, { popup: Boolean(ctx.popupKey) });
 +        this.lastRightWidgetKey = rwKey;
@@ -1528,23 +1642,136 @@ index c4199eb..676edb2 100644
 +        return true;
 +    }
 +
++    // Alpha-blended scaled image (kit drawImage is opaque-only, which
++    // would square off the relay's circular avatars). Optional rounded
++    // corner mask for the attachment thumb.
++    _drawImageAlpha(cv, img, x, y, w, h, radius) {
++        if (!img || !img.data || !img.w || !img.h) return;
++        const d = cv.d, src = img.data;
++        const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
++        const x1 = Math.min(cv.w, Math.round(x + w)), y1 = Math.min(cv.h, Math.round(y + h));
++        const r = radius || 0;
++        for (let py = y0; py < y1; py++) {
++            const sy = Math.min(img.h - 1, Math.floor((py - y + 0.5) * img.h / h));
++            for (let px = x0; px < x1; px++) {
++                if (r > 0) {
++                    const lx = px - x, ly = py - y;
++                    const qx = Math.max(r - lx, lx - (w - 1 - r), 0);
++                    const qy = Math.max(r - ly, ly - (h - 1 - r), 0);
++                    if (qx * qx + qy * qy > r * r) continue;
++                }
++                const sx = Math.min(img.w - 1, Math.floor((px - x + 0.5) * img.w / w));
++                const si = (sy * img.w + sx) * 4;
++                const sa = src[si + 3];
++                if (sa === 0) continue;
++                const di = (py * cv.w + px) * 4;
++                if (sa === 255 || d[di + 3] === 0) {
++                    d[di] = src[si]; d[di + 1] = src[si + 1];
++                    d[di + 2] = src[si + 2]; d[di + 3] = sa;
++                } else {
++                    const a = sa / 255, da = d[di + 3] / 255;
++                    const outA = a + da * (1 - a);
++                    if (outA > 0) {
++                        d[di] = Math.round((src[si] * a + d[di] * da * (1 - a)) / outA);
++                        d[di + 1] = Math.round((src[si + 1] * a + d[di + 1] * da * (1 - a)) / outA);
++                        d[di + 2] = Math.round((src[si + 2] * a + d[di + 2] * da * (1 - a)) / outA);
++                        d[di + 3] = Math.round(outA * 255);
++                    }
++                }
++            }
++        }
++    }
++
++    _drawInitialAvatar(cv, name, cx, cy, r) {
++        cv.circle(cx + 2, cy + 3, r, [0, 2, 6, 120]);
++        cv.circle(cx, cy, r, avatarColor(name));
++        const size = Math.round(r * 0.95);
++        drawTextBoldShadow(cv, initialOf(name), cx, cy + Math.round(size * 0.36),
++            size, '#ffffff', { font: 'bold', align: 'center' });
++    }
++
++    _drawOneAvatar(cv, name, img, cx, cy, r) {
++        if (img) {
++            cv.circle(cx + 2, cy + 3, r, [0, 2, 6, 120]);
++            this._drawImageAlpha(cv, img, cx - r, cy - r, r * 2, r * 2, 0);
++        } else {
++            this._drawInitialAvatar(cv, name, cx, cy, r);
++        }
++    }
++
++    // Single avatar, or overlapping group stack (up to 3 participants,
++    // photo where the relay has one, initial otherwise), service dot
++    // bottom-right: blue iMessage, green SMS/RCS.
++    _drawChatAvatar(cv, chat, images, cy) {
++        const card = MESSAGES_CARD;
++        const imgs = images || {};
++        if (chat.group && Array.isArray(chat.participants) && chat.participants.length > 1) {
++            const names = chat.participants.slice(0, 3);
++            const ids = chat.participantAvatarIds || [];
++            const centers = names.length === 2 ? [48, 72] : [42, 60, 78];
++            const r = names.length === 2 ? 24 : 21;
++            for (let i = names.length - 1; i >= 0; i--) {
++                const img = ids[i] ? imgs['a:' + ids[i]] : null;
++                cv.circle(centers[i], cy, r + 2, [4, 10, 18, 200]);
++                this._drawOneAvatar(cv, names[i], img, centers[i], cy, r);
++            }
++        } else {
++            const img = chat.avatarId ? imgs['a:' + chat.avatarId] : null;
++            this._drawOneAvatar(cv, chat.sender, img, card.avatarCx, cy, card.avatarR);
++        }
++        const dot = serviceDotColor(chat.service);
++        if (dot) {
++            const dx = card.avatarCx + 24, dy = cy + 24;
++            cv.circle(dx, dy, 9, [4, 10, 18, 220]);
++            cv.circle(dx, dy, 6.5, dot);
++        }
++    }
++
++    _drawPhotoThumb(cv, chat, images, rowTop) {
++        const card = MESSAGES_CARD;
++        const x = card.thumbX, y = rowTop + Math.round((card.rowH - card.thumbSize) / 2);
++        const img = chat.photoId && images ? images['p:' + chat.photoId] : null;
++        cv.roundRect(x + 2, y + 3, card.thumbSize, card.thumbSize, 12, [0, 2, 6, 120]);
++        if (img) {
++            // Cover-crop into the square thumb.
++            const side = Math.min(img.w, img.h);
++            const sx0 = Math.floor((img.w - side) / 2), sy0 = Math.floor((img.h - side) / 2);
++            const d = cv.d, src = img.data, size = card.thumbSize, r = 12;
++            for (let py = 0; py < size; py++) {
++                const sy = sy0 + Math.min(side - 1, Math.floor((py + 0.5) * side / size));
++                for (let px = 0; px < size; px++) {
++                    const qx = Math.max(r - px, px - (size - 1 - r), 0);
++                    const qy = Math.max(r - py, py - (size - 1 - r), 0);
++                    if (qx * qx + qy * qy > r * r) continue;
++                    const sx = sx0 + Math.min(side - 1, Math.floor((px + 0.5) * side / size));
++                    const si = (sy * img.w + sx) * 4;
++                    const di = ((y + py) * cv.w + (x + px)) * 4;
++                    if (di < 0 || di + 3 >= d.length) continue;
++                    d[di] = src[si]; d[di + 1] = src[si + 1];
++                    d[di + 2] = src[si + 2]; d[di + 3] = 255;
++                }
++            }
++        } else {
++            // Attachment placeholder until the thumb lands (or if the
++            // photo is not downloaded on the Mac).
++            cv.roundRect(x, y, card.thumbSize, card.thumbSize, 12, [22, 34, 52, 210]);
++            cv.circle(x + 20, y + 20, 6, '#ffd60a');
++            cv.triangle([[x + 8, y + 50], [x + 26, y + 30], [x + 40, y + 50]], '#30d158');
++            cv.triangle([[x + 28, y + 50], [x + 42, y + 34], [x + 54, y + 50]], '#64d2ff');
++        }
++    }
++
 +    _paintRightMessages(cv, messages, previewMode, marqueeInfo, opts) {
 +        cv.clear(COL.clear);
 +        const m = messages || {};
 +        const o = opts || {};
 +        const chats = Array.isArray(m.chats) ? m.chats.slice(0, 3) : [];
-+        // Alex-approved tight card: 364x312, 3 equal 104px rows, transparent
-+        // backing over the map, no title/status/unread chrome. Latest
-+        // message is a one-line marquee when it overflows.
++        // Alex Dec 17: no card, pure shadow. 3 equal 104px rows centered
++        // in the wing, avatar/group-stack left, one-line message with
++        // rotating marquee on overflow, attachment thumb right.
 +        const card = MESSAGES_CARD;
-+        cv.roundRect(card.x, card.y, card.w, card.h, card.radius, [4, 14, 20, 128]);
-+        if (o.popup) {
-+            cv.strokeRoundRect(card.x + 1, card.y + 1, card.w - 2, card.h - 2, card.radius, 2, [86, 199, 255, 220]);
-+        }
 +        const left = card.left;
-+        const right = card.right;
-+        const width = right - left;
-+        const cx = (left + right) / 2;
++        const cx = (card.x + card.x + card.w) / 2;
 +        if (!chats.length) {
 +            drawTextBoldShadow(cv, m.paired ? 'No messages' : 'Not paired yet', cx, card.y + 150, 28, COL.mediaSub, { font: 'bold', align: 'center' });
 +            drawTextBoldShadow(cv, m.paired ? 'Relay summary empty' : 'Park at home to pair', cx, card.y + 186, 20, COL.tagGray, { font: 'label', align: 'center' });
@@ -1552,11 +1779,16 @@ index c4199eb..676edb2 100644
 +            for (let i = 0; i < chats.length; i++) {
 +                const c = chats[i] || {};
 +                const rowTop = card.y + i * card.rowH;
++                const cy = rowTop + Math.round(card.rowH / 2);
 +                const nameY = rowTop + 42;
 +                const msgY = rowTop + 80;
++                const right = messagesTextRight(c);
++                const width = right - left;
++                this._drawChatAvatar(cv, c, m.images, cy);
++                if (c.photoId) this._drawPhotoThumb(cv, c, m.images, rowTop);
 +                const time = c.time || '';
 +                const timeW = time ? Math.ceil(cv.textWidth(time, card.timeSize, { font: 'label' })) : 0;
-+                const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 14), [card.nameSize], 'bold');
++                const nameFit = fitTextLine(cv, c.sender || 'Unknown', Math.max(80, width - timeW - 14), [card.nameSize, 24, 22], 'bold');
 +                drawTextBoldShadow(cv, nameFit.text, left, nameY, card.nameSize, COL.white, { font: 'bold', align: 'left' });
 +                if (time) {
 +                    drawTextBoldShadow(cv, time, right, nameY, card.timeSize, COL.mediaTime, { font: 'label', align: 'right' });
@@ -1571,7 +1803,7 @@ index c4199eb..676edb2 100644
 +                    }
 +                }
 +                if (i < chats.length - 1) {
-+                    cv.fillRect(left, rowTop + card.rowH, width, 1, [190, 210, 225, 90]);
++                    cv.fillRect(left, rowTop + card.rowH, card.right - left, 1, [190, 210, 225, 70]);
 +                }
 +            }
 +        }
@@ -1583,7 +1815,7 @@ index c4199eb..676edb2 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4240,6 +4618,11 @@ class OverlayRenderer {
+@@ -4240,6 +4774,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -1595,7 +1827,7 @@ index c4199eb..676edb2 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,6 +4700,8 @@ module.exports = {
+@@ -4317,6 +4856,8 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -1605,7 +1837,7 @@ index c4199eb..676edb2 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..35662f9 100644
+index 070fcc0..14c8351 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -1627,7 +1859,7 @@ index 070fcc0..35662f9 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.38",
++      "version": "0.9.39",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -1651,14 +1883,14 @@ index 070fcc0..35662f9 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..68aeaee 100644
+index 7586782..2c496f4 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.38",
++  "version": "0.9.39",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -1667,10 +1899,10 @@ index 7586782..68aeaee 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..116bc54
+index 0000000..26f1ed5
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,435 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -1745,7 +1977,7 @@ index 0000000..116bc54
 +assert.strictEqual(info0.offsetPx, 0, 'new latest message resets marquee');
 +renderer._paintRightMessages(cardCv, cardMessages, 'preview', info0);
 +function alphaAt(x, y) { return cardCv.d[(y * cardCv.w + x) * 4 + 3]; }
-+assert.ok(alphaAt(380, 400) > 90 && alphaAt(380, 400) < 170, 'transparent backing alpha, card centered y104..416');
++assert.strictEqual(alphaAt(380, 400), 0, 'no card backing (Alex Dec 17), pure shadow only');
 +assert.ok(alphaAt(400, 200) === 0, 'no chrome right of tight card');
 +assert.ok(alphaAt(200, 430) === 0, 'no chrome below centered card');
 +assert.ok(alphaAt(200, 90) === 0, 'no chrome above centered card');
@@ -1778,7 +2010,7 @@ index 0000000..116bc54
 +const { MESSAGES_CARD, MESSAGES_POPUP_MS } = require('../apps/id7_cockpit_plus/overlay_renderer');
 +assert.deepStrictEqual(
 +    [MESSAGES_CARD.w, MESSAGES_CARD.h, MESSAGES_CARD.rowH, MESSAGES_CARD.nameSize, MESSAGES_CARD.msgSize, MESSAGES_CARD.timeSize],
-+    [364, 312, 104, 28, 22, 18], 'tight card geometry/fonts');
++    [364, 312, 104, 26, 22, 16], 'row geometry/fonts');
 +assert.strictEqual(MESSAGES_CARD.h, MESSAGES_CARD.rowH * 3, '3 equal rows fill card');
 +assert.strictEqual(MESSAGES_POPUP_MS, 8000);
 +assert.strictEqual(info0.size, 22, 'latest marquee at msg font size');
@@ -1914,14 +2146,14 @@ index 0000000..116bc54
 +    assert.ok(!r3._resolveMessagesPopup(msgs2, Object.assign({}, set, { messagesPopup: 'off' }), t0, 0, '').active);
 +}
 +
-+// Popup paint: accent border + dismiss hint below tight card.
++// Popup paint: no card/border anymore, dismiss hint below rows.
 +{
 +    const cv = new Canvas(536, 520);
 +    const info = renderer._messagesMarqueeInfo(cv, cardMessages, 'preview', 200000);
 +    renderer._paintRightMessages(cv, cardMessages, 'preview', info, { popup: true });
 +    const px = function (x, y) { const i = (y * cv.w + x) * 4; return [cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3]]; };
 +    const edge = px(206, MESSAGES_CARD.y + 1);
-+    assert.ok(edge[2] > 180 && edge[3] > 180, 'popup accent border ' + edge);
++    assert.strictEqual(edge[3], 0, 'popup has no card border ' + edge);
 +    let hintPx = 0;
 +    for (let y = MESSAGES_CARD.y + MESSAGES_CARD.h + 12; y < MESSAGES_CARD.y + MESSAGES_CARD.h + 44; y++) {
 +        for (let x = 60; x < 360; x++) if (px(x, y)[3] > 0) hintPx++;
@@ -1963,9 +2195,9 @@ index 0000000..116bc54
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.38');
-+    assert.strictEqual(pkg.version, '0.9.38');
-+    assert.strictEqual(repo.components[1].version, '0.9.38');
++    assert.strictEqual(app.version, '0.9.39');
++    assert.strictEqual(pkg.version, '0.9.39');
++    assert.strictEqual(repo.components[1].version, '0.9.39');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -2049,6 +2281,62 @@ index 0000000..116bc54
 +    assert.strictEqual(mtS.feedHmiCoverArt({ coverArtId: 9, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, true), false,
 +        'stale spotify poll cannot resurrect over logo');
 +    console.log('radio station logo tests pass');
++}
++
++
++// AlexCluster+ 0.9.39: no card, avatar/group stack/attachment/service dot.
++{
++    const { normalizeSummary: norm39 } = require('../apps/id7_cockpit_plus/messages_tracker');
++    const snap39 = norm39({ unread_total: 0, conversations: [
++        { sender: 'Maya Matusov', time: 1765900000, preview: 'Sure', service: 'iMessage',
++          group: false, avatar_id: 'a'.repeat(24), from_me: false, unread: 1, msg_id: 'm1' },
++        { sender: 'Family gc', time: 1765890000, preview: 'Mom: Attachment: 1 Photo',
++          service: 'iMessage', group: true, participants: ['Mom', 'Dana', 'Maya'],
++          participant_avatar_ids: ['b'.repeat(24), null, 'c'.repeat(24)],
++          photo_id: 42, from_me: false, unread: 0, msg_id: 'm2' },
++        { sender: 'Roman', time: 1765880000, preview: 'I have something i need to do',
++          service: 'SMS', group: false, from_me: false, unread: 0, msg_id: 'm3' },
++    ]}, 1765900000000);
++    assert.deepStrictEqual(snap39.chats[1].participants, ['Mom', 'Dana', 'Maya']);
++    assert.deepStrictEqual(snap39.chats[1].participantAvatarIds, ['b'.repeat(24), '', 'c'.repeat(24)]);
++    assert.strictEqual(snap39.chats[1].photoId, '42');
++    // Fake 96x96 circular avatar (red) + 96x72 photo (green).
++    function fakeImg(w, h, rgb, circular) {
++        const data = Buffer.alloc(w * h * 4);
++        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
++            const i = (y * w + x) * 4;
++            const dx = x - w / 2, dy = y - h / 2;
++            data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
++            data[i + 3] = circular && dx * dx + dy * dy > (w / 2) * (w / 2) ? 0 : 255;
++        }
++        return { w: w, h: h, data: data };
++    }
++    const images = {};
++    images['a:' + 'a'.repeat(24)] = fakeImg(96, 96, [220, 40, 40], true);
++    images['a:' + 'b'.repeat(24)] = fakeImg(96, 96, [40, 220, 40], true);
++    images['p:42'] = fakeImg(96, 72, [40, 40, 220], false);
++    const msgs39 = { paired: true, online: true, chats: snap39.chats, images: images };
++    const cv39 = new Canvas(536, 520);
++    const info39 = renderer._messagesMarqueeInfo(cv39, msgs39, 'preview', 400000);
++    renderer._paintRightMessages(cv39, msgs39, 'preview', info39);
++    const px39 = function (x, y) { const i = (y * cv39.w + x) * 4; return [cv39.d[i], cv39.d[i + 1], cv39.d[i + 2], cv39.d[i + 3]]; };
++    const cy0 = MESSAGES_CARD.y + 52;
++    assert.ok(px39(MESSAGES_CARD.avatarCx, cy0)[0] > 180, 'Maya avatar photo painted');
++    assert.strictEqual(px39(MESSAGES_CARD.avatarCx - 31, cy0 - 31)[3], 0, 'avatar corners transparent, no square');
++    const dot = px39(MESSAGES_CARD.avatarCx + 24, cy0 + 24);
++    assert.ok(dot[2] > 200 && dot[0] < 60, 'iMessage blue service dot ' + dot);
++    const cy1 = MESSAGES_CARD.y + 104 + 52;
++    assert.ok(px39(42, cy1)[1] > 150, 'group stack first participant photo');
++    const thumb = px39(MESSAGES_CARD.thumbX + 31, MESSAGES_CARD.y + 104 + 52);
++    assert.ok(thumb[2] > 180, 'attachment thumb painted ' + thumb);
++    const cy2 = MESSAGES_CARD.y + 208 + 52;
++    assert.ok(px39(MESSAGES_CARD.avatarCx, cy2)[3] === 255, 'Roman initial fallback painted');
++    const sdot = px39(MESSAGES_CARD.avatarCx + 24, cy2 + 24);
++    assert.ok(sdot[1] > 180 && sdot[2] < 120, 'SMS green service dot ' + sdot);
++    // No card anywhere: empty corners of the old card rect stay clear.
++    assert.strictEqual(px39(30, MESSAGES_CARD.y + 6)[3], 0, 'no card top-left');
++    assert.strictEqual(px39(382, MESSAGES_CARD.y + 306)[3], 0, 'no card bottom-right');
++    console.log('no-card avatar/group/thumb/dot tests pass');
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..04b483f 100644
