@@ -2058,7 +2058,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..51590c9 100644
+index c4199eb..094690b 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -2738,7 +2738,7 @@ index c4199eb..51590c9 100644
 +                let t = (1 - dist) / 0.38;
 +                if (t <= 0) continue;
 +                if (t > 1) t = 1;
-+                const a = Math.round(105 * t * t * (3 - 2 * t));
++                const a = Math.round(84 * t * t * (3 - 2 * t)); // 0.9.41: Alex liked 0.9.40 shadow, lighten a bit (105 -> 84)
 +                if (!a) continue;
 +                const i = (y * cv.w + x) * 4;
 +                d[i] = 2; d[i + 1] = 8; d[i + 2] = 16; d[i + 3] = a;
