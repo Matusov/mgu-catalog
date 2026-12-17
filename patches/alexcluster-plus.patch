@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..903f1a7 100644
+index a72b03a..f56f159 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..903f1a7 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.47",
++  "version": "0.9.48",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -2230,7 +2230,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..101b6f5 100644
+index c4199eb..ba5100f 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -2242,7 +2242,7 @@ index c4199eb..101b6f5 100644
  const { computeIceBatteryCharge } = require('./signals');
  const { LayoutStore, resolveWidgetRect } = require('./layout_config');
  
-@@ -248,12 +248,61 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -248,12 +248,63 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
@@ -2291,20 +2291,22 @@ index c4199eb..101b6f5 100644
  const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
  // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
  const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
-+// AlexCluster+ 0.9.47: top outline line only, calibrated against exact
-+// 2020 X7 M50i iDrive 7 Sport cluster + Alex's in-car photo homography.
-+// Stock arc terminations mirror at x674/x1246 (1920-1246=674, right-wing
-+// top calibrated in image_decode WING_TOP_Y). Primary (674,36)-(1246,36),
-+// apex (960,30), 6px rise. Secondary outline and band intentionally omitted.
-+// Layer is supersampled 3x (1920x288 source -> 640x96 dest, bilinear)
-+// with SDF antialiasing: 1x hard-threshold pixels looked pixelated
-+// vs stock.
++// AlexCluster+ 0.9.48: top outline line only, measured from Alex's
++// Dec 17 close photo of his own M coded cluster (no online reference).
++// Stock wing points fit an ellipse arc (photo rms 0.38px); converted
++// with photo scale sx=0.84, sy=0.72 it is apex (960,33), endpoints
++// (674,42)/(1246,42), 9px rise, endpoint slope 0.063. The 0.9.47 line
++// (apex 30, endpoints 36, rise 6) sat 4-5 photo px above stock at both
++// junctions with a visible double line. Secondary outline omitted.
++// Jagged fix: paint 4x supersampled in JS and box-downsample to a 1:1
++// 640x96 layer. The old 1920x288 source downscaled 3x by the renderer
++// with plain bilinear (no mipmaps) aliases; 1:1 cannot.
 +const CLUSTER_OUTLINE_BASE = { x: 640, y: 16, w: 640, h: 96 };
-+const CLUSTER_OUTLINE_SCALE = 3;
++const CLUSTER_OUTLINE_SSAA = 4;
  // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
  const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
  
-@@ -277,7 +326,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
+@@ -277,7 +328,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
  const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
  const PANEL_ALL_LAYERS = [
      'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
@@ -2313,7 +2315,7 @@ index c4199eb..101b6f5 100644
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
  const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
-@@ -491,6 +540,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
+@@ -491,6 +542,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
      return { text: cps.join('').trim() + '...', size: minSz };
  }
  
@@ -2359,7 +2361,7 @@ index c4199eb..101b6f5 100644
  function paintRadialGlow(cv, cx, cy, radius, rgb, peakAlpha) {
      const r0 = rgb && typeof rgb[0] === 'number' ? rgb[0] : 56;
      const g0 = rgb && typeof rgb[1] === 'number' ? rgb[1] : 178;
-@@ -1072,6 +1160,20 @@ class OverlayRenderer {
+@@ -1072,6 +1162,20 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -2380,7 +2382,7 @@ index c4199eb..101b6f5 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1270,9 +1372,12 @@ class OverlayRenderer {
+@@ -1270,9 +1374,12 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -2394,7 +2396,7 @@ index c4199eb..101b6f5 100644
                  if (this.cr && typeof this.cr.drop === 'function') {
                      this.cr.drop(existing.ref);
                  }
-@@ -1295,8 +1400,9 @@ class OverlayRenderer {
+@@ -1295,8 +1402,9 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -2406,7 +2408,7 @@ index c4199eb..101b6f5 100644
              visible: opts.visible !== false,
              contend: opts.contend !== undefined ? opts.contend : false,
          });
-@@ -1305,7 +1411,7 @@ class OverlayRenderer {
+@@ -1305,7 +1413,7 @@ class OverlayRenderer {
              ref,
              target: opts.target,
              rect: { x: opts.x, y: opts.y, w: opts.w, h: opts.h },
@@ -2415,7 +2417,7 @@ index c4199eb..101b6f5 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1438,14 @@ class OverlayRenderer {
+@@ -1332,14 +1440,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -2433,7 +2435,7 @@ index c4199eb..101b6f5 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1546,7 @@ class OverlayRenderer {
+@@ -1440,6 +1548,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -2441,7 +2443,7 @@ index c4199eb..101b6f5 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1724,14 @@ class OverlayRenderer {
+@@ -1617,8 +1726,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -2457,7 +2459,7 @@ index c4199eb..101b6f5 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1905,28 @@ class OverlayRenderer {
+@@ -1792,6 +1907,28 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -2486,7 +2488,7 @@ index c4199eb..101b6f5 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1966,12 @@ class OverlayRenderer {
+@@ -1831,7 +1968,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -2500,7 +2502,7 @@ index c4199eb..101b6f5 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1926,6 +2066,31 @@ class OverlayRenderer {
+@@ -1926,6 +2068,29 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -2515,13 +2517,11 @@ index c4199eb..101b6f5 100644
 +                };
 +                const lOl = this._ensureOrLocal('cluster_outline', Object.assign({
 +                    target: 'panel', visible: true, z: 10,
-+                    iw: olRect.w * CLUSTER_OUTLINE_SCALE,
-+                    ih: olRect.h * CLUSTER_OUTLINE_SCALE,
 +                    sampling: 'bilinear',
 +                }, olRect));
-+                if (lOl._renderedKey !== 'outline-v5-top-line-aa3x' || (this.cr && !lOl.prevBuf)) {
++                if (lOl._renderedKey !== 'outline-v6-measured-ssaa4' || (this.cr && !lOl.prevBuf)) {
 +                    this._paintClusterOutline(lOl.cv);
-+                    lOl._renderedKey = 'outline-v5-top-line-aa3x';
++                    lOl._renderedKey = 'outline-v6-measured-ssaa4';
 +                }
 +                this._setVisible('cluster_outline', true);
 +                this._upload('cluster_outline');
@@ -3115,21 +3115,24 @@ index c4199eb..101b6f5 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4714,60 @@ class OverlayRenderer {
+@@ -4047,6 +4714,73 @@ class OverlayRenderer {
          }
      }
  
-+    // Top outline line only, SDF antialiased at 3x supersample
-+    // (canvas 1920x288 -> dest 640x96, bilinear downscale in renderer).
-+    // Calibrated primary (674,36)-(1246,36), apex (960,30). No secondary
-+    // outline, shell, or red band. No hard thresholds: edge is smoothstep
-+    // coverage over ~1 panel px, glow is exponential falloff, ends feather
-+    // 28px into stock wings. Right end under right widget (x1244, z11 > z10).
++    // Top outline line only. Measured from Alex's close photo: stock
++    // ellipse arc -> apex (960,33), endpoints (674,42)/(1246,42),
++    // y = 33 + 9*u^2 (within 0.2px of the ellipse over the span),
++    // warm core 255,232,214 matching stock 255,230,211 in the photo,
++    // core FWHM ~4 panel px matching stock thickness. Painted 4x
++    // supersampled and box-downsampled here to the 1:1 layer, so the
++    // renderer never downscales it (plain bilinear 3x aliased badly).
++    // Ends feather 28px into the stock wings; right end under the
++    // right widget (x1244, z11 > z10).
 +    _paintClusterOutline(cv) {
 +        cv.clear(COL.clear);
 +        const ox = CLUSTER_OUTLINE_BASE.x;
 +        const oy = CLUSTER_OUTLINE_BASE.y;
-+        const sc = cv.w / CLUSTER_OUTLINE_BASE.w; // 3
++        const ss = CLUSTER_OUTLINE_SSAA;
 +        const x0 = 646;
 +        const x1 = 1274;
 +        const smooth = function (a, b, x) {
@@ -3138,37 +3141,47 @@ index c4199eb..101b6f5 100644
 +        };
 +        const d = cv.d;
 +        for (let px = 0; px < cv.w; px++) {
-+            const wx = ox + (px + 0.5) / sc;
-+            if (wx < x0 || wx > x1) continue;
-+            const u = (wx - 960) / 286;
-+            const yPrimary = 30 + 6 * u * u;
-+            const fade = smooth(x0, x0 + 28, wx) * (1 - smooth(x1 - 28, x1, wx));
-+            if (fade <= 0) continue;
-+            const top = Math.max(0, Math.floor((yPrimary - 8 - oy) * sc));
-+            const bot = Math.min(cv.h, Math.ceil((yPrimary + 8 - oy) * sc));
-+            for (let py = top; py < bot; py++) {
-+                const wy = oy + (py + 0.5) / sc;
-+                const dp = wy - yPrimary;
-+                let r = 0, g = 0, b = 0, a = 0;
-+                const over = function (cr, cg, cb, ca) {
-+                    const sa = clamp(ca, 0, 1) * fade;
-+                    if (sa <= 0) return;
-+                    r = cr * sa + r * (1 - sa);
-+                    g = cg * sa + g * (1 - sa);
-+                    b = cb * sa + b * (1 - sa);
-+                    a = sa + a * (1 - sa);
-+                };
-+                // Soft white glow around the top line only.
-+                over(235, 242, 250, 0.28 * Math.exp(-Math.pow(dp / 2.4, 2)));
-+                // White core: coverage = smoothstep on |distance|,
-+                // half-width 1.4 panel px, AA edge 1 panel px.
-+                over(246, 249, 252, 1 - smooth(0.9, 1.9, Math.abs(dp)));
-+                if (a <= 0.004) continue;
++            const wxC = ox + px + 0.5;
++            if (wxC < x0 - 1 || wxC > x1 + 1) continue;
++            const uC = (wxC - 960) / 286;
++            const yC = 33 + 9 * uC * uC;
++            const py0 = Math.max(0, Math.floor(yC - 9 - oy));
++            const py1 = Math.min(cv.h, Math.ceil(yC + 9 - oy));
++            for (let py = py0; py < py1; py++) {
++                let pr = 0, pg = 0, pb = 0, pa = 0;
++                for (let sx = 0; sx < ss; sx++) {
++                    const wx = ox + px + (sx + 0.5) / ss;
++                    if (wx < x0 || wx > x1) continue;
++                    const u = (wx - 960) / 286;
++                    const yPrimary = 33 + 9 * u * u;
++                    const fade = smooth(x0, x0 + 28, wx) * (1 - smooth(x1 - 28, x1, wx));
++                    if (fade <= 0) continue;
++                    for (let sy = 0; sy < ss; sy++) {
++                        const wy = oy + py + (sy + 0.5) / ss;
++                        const dp = wy - yPrimary;
++                        let r = 0, g = 0, b = 0, a = 0;
++                        const over = function (cr, cg, cb, ca) {
++                            const sa = clamp(ca, 0, 1) * fade;
++                            if (sa <= 0) return;
++                            r = cr * sa + r * (1 - sa);
++                            g = cg * sa + g * (1 - sa);
++                            b = cb * sa + b * (1 - sa);
++                            a = sa + a * (1 - sa);
++                        };
++                        // Soft warm glow, then the warm white core.
++                        over(255, 226, 198, 0.22 * Math.exp(-Math.pow(dp / 2.8, 2)));
++                        over(255, 232, 214, 1 - smooth(1.5, 2.6, Math.abs(dp)));
++                        pr += r * a; pg += g * a; pb += b * a; pa += a;
++                    }
++                }
++                if (pa <= 0.004) continue;
++                const n = ss * ss;
++                const aAvg = pa / n;
 +                const i = (py * cv.w + px) * 4;
-+                d[i] = Math.round(r);
-+                d[i + 1] = Math.round(g);
-+                d[i + 2] = Math.round(b);
-+                d[i + 3] = Math.round(a * 255);
++                d[i] = Math.round(pr / pa);
++                d[i + 1] = Math.round(pg / pa);
++                d[i + 2] = Math.round(pb / pa);
++                d[i + 3] = Math.round(aAvg * 255);
 +            }
 +        }
 +    }
@@ -3176,7 +3189,7 @@ index c4199eb..101b6f5 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +4961,11 @@ class OverlayRenderer {
+@@ -4240,6 +4974,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -3188,7 +3201,7 @@ index c4199eb..101b6f5 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5043,12 @@ module.exports = {
+@@ -4317,8 +5056,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -3197,12 +3210,12 @@ index c4199eb..101b6f5 100644
      SPEED_BASE,
      TURN_CARD_BASE,
 +    CLUSTER_OUTLINE_BASE,
-+    CLUSTER_OUTLINE_SCALE,
++    CLUSTER_OUTLINE_SSAA,
      ETA_PILL_BASE,
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..0068820 100644
+index 070fcc0..e6f8731 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -3224,7 +3237,7 @@ index 070fcc0..0068820 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.47",
++      "version": "0.9.48",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -3248,14 +3261,14 @@ index 070fcc0..0068820 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..6bd7278 100644
+index 7586782..78967a1 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.47",
++  "version": "0.9.48",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -3264,7 +3277,7 @@ index 7586782..6bd7278 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..5bf6410
+index 0000000..88e487c
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,669 @@
@@ -3557,14 +3570,14 @@ index 0000000..5bf6410
 +}
 +console.log('eastern time only tests pass');
 +
-+// AlexCluster+ 0.9.47: calibrated AA top outline line only.
++// AlexCluster+ 0.9.48: top outline measured from Alex's close photo.
 +{
 +    const unitsMod = require('../apps/id7_cockpit_plus/units');
-+    const { CLUSTER_OUTLINE_BASE, CLUSTER_OUTLINE_SCALE } = require('../apps/id7_cockpit_plus/overlay_renderer');
++    const { CLUSTER_OUTLINE_BASE, CLUSTER_OUTLINE_SSAA } = require('../apps/id7_cockpit_plus/overlay_renderer');
 +    assert.deepStrictEqual(
 +        [CLUSTER_OUTLINE_BASE.x, CLUSTER_OUTLINE_BASE.y, CLUSTER_OUTLINE_BASE.w, CLUSTER_OUTLINE_BASE.h],
 +        [640, 16, 640, 96], 'outline layer geometry');
-+    assert.strictEqual(CLUSTER_OUTLINE_SCALE, 3, 'outline supersample 3x');
++    assert.strictEqual(CLUSTER_OUTLINE_SSAA, 4, 'outline SSAA 4x in JS');
 +    const baseModel = function () {
 +        return {
 +            units: unitsMod.US_PRESET,
@@ -3576,8 +3589,8 @@ index 0000000..5bf6410
 +        };
 +    };
 +    const px = function (cv, wx, wy) {
-+        const x = Math.round((wx - CLUSTER_OUTLINE_BASE.x) * CLUSTER_OUTLINE_SCALE);
-+        const y = Math.round((wy - CLUSTER_OUTLINE_BASE.y) * CLUSTER_OUTLINE_SCALE);
++        const x = Math.round(wx - CLUSTER_OUTLINE_BASE.x);
++        const y = Math.round(wy - CLUSTER_OUTLINE_BASE.y);
 +        const i = (y * cv.w + x) * 4;
 +        return [cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3]];
 +    };
@@ -3586,16 +3599,16 @@ index 0000000..5bf6410
 +    assert.strictEqual(rOl.lastSummary.showClusterOutline, true, 'outline shows in FullView');
 +    assert.strictEqual(rOl.layers.cluster_outline.visible, true);
 +    const olCv = rOl.layers.cluster_outline.cv;
-+    assert.deepStrictEqual([olCv.w, olCv.h], [1920, 288], 'outline canvas 3x supersampled');
-+    const primary = px(olCv, 960, 30);
-+    assert.ok(primary[0] > 220 && primary[3] === 255, 'white primary apex ' + primary);
-+    for (const wy of [38, 42, 62, 77, 80, 84]) {
++    assert.deepStrictEqual([olCv.w, olCv.h], [640, 96], 'outline canvas 1:1, SSAA done in JS');
++    const primary = px(olCv, 960, 33);
++    assert.ok(primary[0] > 240 && primary[2] < primary[0] - 20 && primary[3] === 255, 'warm primary apex ' + primary);
++    for (const wy of [24, 62, 77, 80, 84]) {
 +        assert.strictEqual(px(olCv, 960, wy)[3], 0, 'no secondary outline or band at y' + wy);
 +    }
-+    assert.strictEqual(px(olCv, 640, 36)[3], 0, 'feathered before left joint');
-+    assert.ok(px(olCv, 1274, 36)[3] <= 2, 'outline feathered out at right end');
-+    assert.ok(px(olCv, 720, 33)[3] > 200, 'primary reaches left wing joint');
-+    assert.ok(px(olCv, 1200, 34)[3] > 200, 'primary reaches right wing joint');
++    assert.strictEqual(px(olCv, 640, 42)[3], 0, 'feathered before left joint');
++    assert.ok(px(olCv, 1274, 42)[3] <= 2, 'outline feathered out at right end');
++    assert.ok(px(olCv, 720, 39)[3] > 200, 'primary reaches left wing joint');
++    assert.ok(px(olCv, 1200, 39)[3] > 200, 'primary reaches right wing joint');
 +
 +    // Yields: setting off, smart warning, messages popup, turn card.
 +    rOl.render(baseModel(), { enabled: true, clusterOutline: false }, t0 + 1000);
@@ -3631,9 +3644,9 @@ index 0000000..5bf6410
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.47');
-+    assert.strictEqual(pkg.version, '0.9.47');
-+    assert.strictEqual(repo.components[1].version, '0.9.47');
++    assert.strictEqual(app.version, '0.9.48');
++    assert.strictEqual(pkg.version, '0.9.48');
++    assert.strictEqual(repo.components[1].version, '0.9.48');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
