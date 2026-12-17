@@ -1374,14 +1374,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap bound to touch-down row, thread by chat id, poll reorder cannot shift list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap bound to touch-down row, selection by chat id end to end (stale row-button closure after poll cannot jump to oldest chat), poll reorder cannot shift list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.23.1",
+      "version": "8.23.2",
       "artifact": {
-        "name": "matusov_hello_probe@8.23.1.tgz",
-        "size": 956045,
-        "sha256": "742c1468b4c8767a4991b1dbed435dccf3fac05f6e523929a75900c275a4c9e8",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.23.1.tgz"
+        "name": "matusov_hello_probe@8.23.2.tgz",
+        "size": 956491,
+        "sha256": "531670ccfdffd8dc8351452b561c511606e6ef444d703c36bbc147425d838e37",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.23.2.tgz"
       },
       "mguHmi": [
         "ID7"
