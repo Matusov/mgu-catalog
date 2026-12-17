@@ -1,5 +1,5 @@
 'use strict';
-/* X7 Seats 1.3.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.4.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
    Alex design Dec 16 2026: side cutaway state images (36 audited combos),
    8 glass buttons across the bottom, seat-region crossfade down/up.
    Dec 17 in-car photos (1.2.0): cabin image blank dark, only buttons and
@@ -10,19 +10,21 @@
    the GPU, while the smaller crossfade patch did (brief animation).
    Fix: cabin ships as two 600x390 tiles (native touch/chrome kept, no
    chrome:false upstream dialect), pre-registered before first draw.
-   Diagnostics is now paged (Prev/Next/Close, bar and pills hidden while
-   open): page 1 summary, page 2 all seat enums in two numbered columns,
-   then interface pages. The read-only probe scans the head unit master
-   catalog /etc/oap/someip/someip-interfaces.json broadly: interface
-   names AND members (methods/fields/events) for seat, fold, third row,
-   rear, backrest, easy entry, cargo, bench, recline; instances listed;
-   enum literals with those keywords collected. Dec 17 evidence: 29 seat
-   enums, none FOLD/THIRD; SeatCommandProxy and ComfortFunctionIuK live,
-   SeatFunction declared not available; speed 0, gear unknown, Park
-   missing, speed stale. Park/speed are now polled (signals pollMs) so a
-   parked car does not go stale, and raw signal values show in
-   diagnostics. NO movement commands are sent: no verified X7 fold/tilt
-   method, enum, or payload yet; movement stays disabled fail-closed.
+   Dec 17 diagnostics photos (1.3.1, 9 pages): SeatCommandProxy and
+   ComfortFunctionIuK live, SeatFunction declared not available, speed
+   0 fresh, gear never arrived. Key finds: datatype
+   InfrastructureTypes.ControlPaDiFolding and interface
+   de.bmw.body.seat.SeatTargetAdjustment exist in this car catalog.
+   But the 1.3 probe misread the catalog shape (8100 entries, every
+   member count 0, instances not listed, mirror/folder enum noise,
+   enum columns overlapping). 1.4.0 parses interfaces/instanceIDs/
+   datatypes separately, targets PaDi/SeatTargetAdjustment/
+   SeatCommandProxy with resolved enum values and struct members,
+   lists type usages and Park/gear getter candidates, and parses
+   gear from statusActualStageDrive / statusGearSelectionDrive
+   (event-only fields, verified mapping from AlexCluster+).
+   NO movement commands are sent: fold method/payload still
+   unverified; movement stays disabled fail-closed.
    Buttons animate the preview only, requested vs confirmed vs unknown
    state per seat (seat-core.js), preview never marks a seat confirmed. */
 const fs = require('fs');
@@ -71,157 +73,240 @@ function extractSpeed(v, depth) {
     return null;
 }
 function extractGear(v, depth) {
+    /* Verified mappings from AlexCluster+ signals.js (same car family):
+       statusGearboxDrive.statusActualStageDrive: 1=P 2=R 3=N 4=D or
+       letters; DataPowerTrain2.statusGearSelectionDrive: 1=N 2=R 3=P,
+       4=NP unknown, 5..13=D gears, letters N/R/P/NP. Both fields are
+       event-only (no getter), so a parked car may send nothing until
+       the selector moves; raw values show in diagnostics. */
     if (v == null || depth > 4) return null;
-    if (typeof v === 'string') {
-        const s = v.trim().toUpperCase();
-        if (/^[PRND]$/.test(s)) return s;
-        /* literal words only; numeric selector enums stay unmapped
-           (raw value is shown in diagnostics instead of guessing) */
-        if (/^(PARK|PARKING|PARKED)$/.test(s)) return 'P';
-        if (/^(REVERSE)$/.test(s)) return 'R';
-        if (/^(NEUTRAL)$/.test(s)) return 'N';
-        if (/^(DRIVE|DRIVING)$/.test(s)) return 'D';
-        return null;
-    }
     if (typeof v === 'object') {
-        const keys = Object.keys(v);
-        for (let i = 0; i < keys.length; i++) {
-            if (/gear|selector|stage|park/i.test(keys[i])) {
-                const g = extractGear(v[keys[i]], depth + 1);
-                if (g) return g;
-            }
+        if ('statusActualStageDrive' in v) {
+            const x = v.statusActualStageDrive;
+            const st = { 1: 'P', 2: 'R', 3: 'N', 4: 'D',
+                P: 'P', R: 'R', N: 'N', D: 'D' }[x];
+            if (st) return st;
         }
+        if ('statusGearSelectionDrive' in v) {
+            const x = v.statusGearSelectionDrive;
+            let n = typeof x === 'number' ? x : { N: 1, R: 2, P: 3, NP: 4 }[x];
+            if (n === undefined && /^_\d$/.test(String(x))) n = 4 + Number(String(x).slice(1));
+            if (n === 1) return 'N';
+            if (n === 2) return 'R';
+            if (n === 3) return 'P';
+            if (n >= 5 && n <= 13) return 'D';
+            return null;
+        }
+        const keys = Object.keys(v);
         for (let i = 0; i < keys.length; i++) {
             const g = extractGear(v[keys[i]], depth + 1);
             if (g) return g;
         }
+        return null;
+    }
+    if (typeof v === 'string') {
+        const t = v.trim().toUpperCase();
+        if (/^[PRND]$/.test(t)) return t;
+        if (/^(PARK|PARKING|PARKED)$/.test(t)) return 'P';
+        if (/^(REVERSE)$/.test(t)) return 'R';
+        if (/^(NEUTRAL)$/.test(t)) return 'N';
+        if (/^(DRIVE|DRIVING)$/.test(t)) return 'D';
     }
     return null;
 }
 function rawOf(v) {
     try { return trunc(JSON.stringify(v), 110); } catch (e) { return trunc(String(v), 110); }
 }
-/* Keyword tiers for the broad catalog scan. Tier 0 is what a fold /
-   third-row movement path would have to contain; tier 1 is seat
-   adjustment; tier 2 is context (rear/cargo/row) that only counts when
-   a tier 0/1 member is also present, so rear camera etc. stay out. */
-const KW0 = /fold|third|easy.?entry/i;
-const KW1 = /seat|backrest|recline|headrest|bench/i;
-const KW2 = /rear|cargo|row/i;
-function kwTier(s) {
-    s = String(s || '');
-    if (KW0.test(s)) return 0;
-    if (KW1.test(s)) return 1;
-    if (KW2.test(s)) return 2;
-    return 9;
+/* Targeted catalog probe (1.4.0). Real master catalog shape, verified
+   from kit sigdoc/check_signals and cockpit scanSomeipCatalog:
+   { interfaces: { name: { serviceId, fields: {f:{getter,notifier,
+     dataRef}}, methods: {m:{id,...}}, events/broadcasts: {...} } },
+     instanceIDs: { name: { instanceName: id } },
+     datatypes: { ref: { type: 'enum', items: {K: v} } |
+                         { type: 'struct', members: [{name,dataRef}],
+                           extends } | { type: 'typedef'|'array', ... } } }
+   The 1.3 probe walked every dotted key first-wins, so datatype and
+   instanceIDs entries shadowed real interfaces: 8100 "interfaces",
+   0 members everywhere, mirror/folder enum noise (Dec 17 photos).
+   This probe reads the three maps separately, targets PaDi folding /
+   SeatTargetAdjustment / SeatCommandProxy, resolves datatype refs to
+   enum items with values and struct members, finds which interface
+   members reference those types (usages), and lists Park/gear field
+   candidates with getter/notifier. Read only, no commands. */
+function shortName(ref) {
+    const p = String(ref || '').split('.');
+    return p[p.length - 1] || String(ref || '');
 }
-function enumLiterals(raw) {
-    const seen = {}, out = [];
-    const re = /[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){1,8}/g;
-    let m;
-    while ((m = re.exec(String(raw || ''))) && out.length < 400) {
-        const x = m[0];
-        if (x.length > 64 || seen[x]) continue;
-        if (kwTier(x) > 1 && !/^(?:REAR|FRONT)_(?:LEFT|RIGHT)$/.test(x)) continue;
-        seen[x] = true; out.push(x);
+function describeRef(ref, datatypes, depth) {
+    depth = depth || 0;
+    if (!ref || typeof ref !== 'string') return '?';
+    const dt = datatypes && datatypes[ref];
+    const name = shortName(ref);
+    if (!dt || depth > 2) return name;
+    if (dt.type === 'enum') {
+        const items = Object.keys(dt.items || {});
+        const shown = items.slice(0, 18).map(function (k) {
+            return k + '=' + dt.items[k];
+        }).join(', ');
+        return 'enum ' + name + '{' + shown +
+            (items.length > 18 ? ', +' + (items.length - 18) + ' more' : '') + '}';
     }
-    return out.sort(function (a, b) {
-        return kwTier(a) - kwTier(b) || a.localeCompare(b);
+    if (dt.type === 'struct') {
+        let members = [], cur = dt, guard = 0;
+        while (cur && guard++ < 6) {
+            members = (cur.members || []).concat(members);
+            cur = cur.extends ? datatypes[cur.extends] : null;
+        }
+        const shown = members.slice(0, 14).map(function (m) {
+            return m.name + ':' + shortName(m.dataRef);
+        }).join(', ');
+        return 'struct ' + name + '{' + shown +
+            (members.length > 14 ? ', +' + (members.length - 14) + ' more' : '') + '}';
+    }
+    if (dt.type === 'typedef') return describeRef(dt.dataRef || dt.baseType, datatypes, depth + 1);
+    if (dt.type === 'array') return '[' + describeRef(dt.elementDataRef, datatypes, depth + 1) + ']';
+    return (dt.type || 'type') + ' ' + name;
+}
+function collectRefs(v, out, depth) {
+    if (!v || typeof v !== 'object' || depth > 6 || out.length >= 4) return out;
+    Object.keys(v).forEach(function (k) {
+        if (/^(dataRef|elementDataRef|baseType|returnDataRef|inputDataRef|outputDataRef)$/.test(k) &&
+            typeof v[k] === 'string' && out.indexOf(v[k]) < 0) out.push(v[k]);
+        else if (v[k] && typeof v[k] === 'object') collectRefs(v[k], out, depth + 1);
     });
+    return out;
 }
-/* Scan parsed master catalog for seat related interfaces AND members.
-   Structure is BMW firmware data; handle array/object shapes
-   defensively, read only. Every interface is scored by its name and by
-   each method/field/event name, so a fold member hiding inside a
-   generically named interface still surfaces. */
+function memberDetail(def, datatypes) {
+    if (!def || typeof def !== 'object') return '';
+    const bits = [];
+    const id = def.id || def.methodId || def.eventId;
+    if (id) bits.push('id ' + id);
+    if (def.getter) bits.push('get');
+    if (def.setter) bits.push('set');
+    if (def.notifier) bits.push('notify');
+    const refs = collectRefs(def, [], 0);
+    refs.forEach(function (r) { bits.push(describeRef(r, datatypes, 0)); });
+    if (!refs.length) {
+        const keys = Object.keys(def).filter(function (k) {
+            return k !== 'getter' && k !== 'setter' && k !== 'notifier';
+        });
+        if (keys.length) bits.push('keys ' + keys.slice(0, 8).join(','));
+    }
+    return bits.join(' ');
+}
+const NOISE_RE = /mirror|folder/i;
+const TARGET_RE = /padi|seattargetadjustment/i;
+const FOLD_RE = /padi|folding|fold(?!er)|third|easy.?entry/i;
 function probeScan(catalog) {
-    const entries = [];
-    const seen = {};
-    function consider(name, obj) {
-        if (!name || typeof name !== 'string' || seen[name]) return;
-        seen[name] = true;
-        entries.push({ name: name, obj: (obj && typeof obj === 'object') ? obj : {} });
-    }
-    function walk(v, depth) {
-        if (!v || depth > 5) return;
-        if (Array.isArray(v)) { v.forEach(function (x) { walk(x, depth + 1); }); return; }
-        if (typeof v === 'object') {
-            const name = v.name || v.interface || v.id || v.interfaceName;
-            if (typeof name === 'string' && name.indexOf('.') > 0) consider(name, v);
-            Object.keys(v).forEach(function (k) {
-                if (k.indexOf('.') > 0 && v[k] && typeof v[k] === 'object') consider(k, v[k]);
-                else if (depth < 4) walk(v[k], depth + 1);
-            });
-        }
-    }
-    walk(catalog, 0);
-    function memberNames(x) {
-        if (!x) return [];
-        if (Array.isArray(x)) return x.map(function (m) {
-            return (m && typeof m === 'object' && (m.name || m.id)) || String(m);
-        }).filter(function (s) { return s && s !== '[object Object]'; });
-        if (typeof x === 'object') return Object.keys(x);
-        return [String(x)];
-    }
-    function detailOf(o, member) {
-        /* catalog definition of one member, for the Park/speed signals */
-        const groups = ['fields', 'attributes', 'properties', 'methods', 'events'];
-        for (let i = 0; i < groups.length; i++) {
-            const g = o && o[groups[i]];
-            if (g && !Array.isArray(g) && g[member]) return rawOf(g[member]);
-            if (Array.isArray(g)) {
-                for (let j = 0; j < g.length; j++) {
-                    if (g[j] && g[j].name === member) return rawOf(g[j]);
-                }
+    const ifaces = (catalog && catalog.interfaces) || {};
+    const instMap = (catalog && catalog.instanceIDs) || {};
+    const datatypes = (catalog && catalog.datatypes) || {};
+    const names = Object.keys(ifaces);
+    function membersOf(o, groups) {
+        const out = [];
+        groups.forEach(function (g) {
+            const grp = o && o[g];
+            if (grp && typeof grp === 'object') {
+                Object.keys(grp).forEach(function (n) {
+                    out.push({ name: n, def: grp[n] });
+                });
             }
-        }
-        return null;
+        });
+        return out;
     }
-    const matches = [];
-    let safety = {};
-    entries.forEach(function (e) {
-        const o = e.obj;
-        const methods = memberNames(o.methods || o._methods);
-        const fields = memberNames(o.fields || o.attributes || o.properties);
-        const events = memberNames(o.events || o.broadcasts);
-        const instances = memberNames(o.instances || o.instance || o.instanceIds);
-        if (/VehicleInformation$/.test(e.name)) {
-            safety.gearIface = e.name; safety.gearInstances = instances;
-            safety.gearDetail = detailOf(o, 'statusGearboxDrive');
-            safety.gearMembers = fields.concat(methods).filter(function (s) {
-                return /gear|selector|park/i.test(s);
+    const matches = [], usages = [], park = [];
+    names.forEach(function (name) {
+        const o = ifaces[name] || {};
+        const methods = membersOf(o, ['methods']);
+        const fields = membersOf(o, ['fields']);
+        const events = membersOf(o, ['events', 'broadcasts']);
+        const all = methods.map(function (m) { return { kind: 'M', name: m.name, def: m.def }; })
+            .concat(fields.map(function (m) { return { kind: 'F', name: m.name, def: m.def }; }))
+            .concat(events.map(function (m) { return { kind: 'E', name: m.name, def: m.def }; }));
+        /* usages: members whose type refs point at PaDi / target types */
+        all.forEach(function (m) {
+            collectRefs(m.def, [], 0).forEach(function (r) {
+                if (TARGET_RE.test(r) && usages.length < 40)
+                    usages.push(shortName(name) + '.' + m.kind + ':' + m.name + ' -> ' + r);
             });
-        }
-        if (/\.Vehicle2$/.test(e.name)) {
-            safety.speedIface = e.name; safety.speedInstances = instances;
-            safety.speedDetail = detailOf(o, 'statusCarSpeed2');
-        }
-        const all = methods.map(function (s) { return { kind: 'M', name: s }; })
-            .concat(fields.map(function (s) { return { kind: 'F', name: s }; }))
-            .concat(events.map(function (s) { return { kind: 'E', name: s }; }));
-        const hits = all.filter(function (mm) { return kwTier(mm.name) <= 1; });
-        const nameTier = kwTier(e.name);
-        if (nameTier > 1 && !hits.length) return;
-        const tier = Math.min(nameTier, hits.length
-            ? Math.min.apply(null, hits.map(function (mm) { return kwTier(mm.name); })) : 9);
+            if (/gear|selector|park|standstill|transmission/i.test(m.name) &&
+                !/oil|temp|warn|program/i.test(m.name) && m.kind === 'F' && park.length < 30) {
+                park.push(name + '.' + m.name + ' ' + memberDetail(m.def, datatypes));
+            }
+        });
+        if (NOISE_RE.test(name) && !TARGET_RE.test(name)) return;
+        const foldHits = all.filter(function (m) {
+            return FOLD_RE.test(m.name) && !NOISE_RE.test(m.name);
+        });
+        let tier = 9;
+        if (TARGET_RE.test(name)) tier = 0;
+        else if (/seatcommandproxy/i.test(name)) tier = 1;
+        else if (foldHits.length) tier = 1;
+        else if (/comfortfunctioniuk|seatfunction/i.test(name)) tier = 2;
+        else if (/seat/i.test(name)) tier = 3;
+        else if (all.some(function (m) { return /seat/i.test(m.name); })) tier = 4;
+        if (tier > 4) return;
+        const detail = function (list) {
+            return list.map(function (m) {
+                return { name: m.name, detail: memberDetail(m.def, datatypes) };
+            });
+        };
         matches.push({
-            name: e.name, tier: tier, instances: instances.slice(0, 6),
-            methods: methods, fields: fields, events: events,
-            hits: hits.map(function (mm) { return mm.kind + ':' + mm.name; })
+            name: name, tier: tier,
+            instances: Object.keys(instMap[name] || {}),
+            serviceId: o.serviceId || null,
+            methods: detail(methods), fields: detail(fields), events: detail(events),
+            hits: foldHits.map(function (m) { return m.kind + ':' + m.name; })
         });
     });
     matches.sort(function (a, b) {
         return a.tier - b.tier || b.hits.length - a.hits.length ||
             a.name.localeCompare(b.name);
     });
-    return { total: entries.length, matches: matches, safety: safety };
+    /* targeted datatypes + seat/PaDi enums with values (no mirror noise) */
+    const types = [], enums = [];
+    Object.keys(datatypes).forEach(function (ref) {
+        const dt = datatypes[ref] || {};
+        if (/padi|seattargetadjustment|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability/i.test(ref) &&
+            types.length < 24) {
+            types.push({ name: ref, detail: describeRef(ref, datatypes, 0) });
+            collectRefs(dt, [], 0).forEach(function (r) {
+                if (TARGET_RE.test(r) && usages.length < 40)
+                    usages.push('type ' + shortName(ref) + ' -> ' + r);
+            });
+        }
+        if (dt.type === 'enum' && /seat|padi/i.test(ref) && !NOISE_RE.test(ref)) {
+            enums.push({ name: ref, items: Object.keys(dt.items || {}).map(function (k) {
+                return k + '=' + dt.items[k];
+            }) });
+        }
+    });
+    types.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    enums.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    /* Park/speed definitions from the real maps */
+    const safety = {};
+    [['gear', 'de.bmw.infrastructure.VehicleInformation', ['statusGearboxDrive', 'DataPowerTrain2']],
+     ['speed', 'de.bmw.infotainment.vehicle.Vehicle2', ['statusCarSpeed2']]
+    ].forEach(function (spec) {
+        const o = ifaces[spec[1]];
+        safety[spec[0] + 'Iface'] = o ? spec[1] : null;
+        safety[spec[0] + 'Instances'] = Object.keys(instMap[spec[1]] || {});
+        safety[spec[0] + 'Fields'] = o ? Object.keys(o.fields || {}) : [];
+        safety[spec[0] + 'Detail'] = spec[2].map(function (f) {
+            const def = o && o.fields && o.fields[f];
+            return f + ': ' + (def ? memberDetail(def, datatypes) : 'not in catalog');
+        });
+    });
+    return {
+        total: names.length, datatypeCount: Object.keys(datatypes).length,
+        matches: matches, usages: usages, types: types, enums: enums,
+        park: park, safety: safety
+    };
 }
 
-/* Diagnostics pages as plain line lists, built pure so the preview
-   harness and tests render exactly what the car draws. Each page is
-   {title, lines:[{t,size,color,bold,x}]}; the enum page uses two
-   columns via x offsets. Lines are pre-wrapped/truncated to fit the
-   panel at the stated size (char width estimated conservatively). */
+/* Diagnostics pages as plain line lists, built pure so tests render
+   exactly what the car draws. Max 11 lines per page at size 17-20,
+   every line pre-wrapped to panel width: no overlap, no columns. */
 const DIAG = { w: 1420, lineH: 30, maxLines: 11 };
 function wrapLine(s, size, width) {
     const max = Math.max(12, Math.floor((width || DIAG.w) / (size * 0.60)));
@@ -244,118 +329,104 @@ function wrapLine(s, size, width) {
 function diagPages(d) {
     const pages = [];
     const L = function (t, size, color, bold, x) {
-        return { t: t, size: size || 19, color: color || '#dce8f5', bold: !!bold, x: x || 0 };
+        return { t: t, size: size || 18, color: color || '#dce8f5', bold: !!bold, x: x || 0 };
     };
-    const push = function (lines, t, size, color, bold, x) {
-        wrapLine(t, size || 19, DIAG.w - (x || 0)).forEach(function (s) {
-            lines.push(L(s, size, color, bold, x));
+    let cur = null;
+    const startPage = function (title) {
+        cur = { title: title, lines: [] };
+        pages.push(cur);
+    };
+    const push = function (t, size, color, bold, x) {
+        wrapLine(t, size || 18, DIAG.w - (x || 0)).forEach(function (s) {
+            if (cur.lines.length >= DIAG.maxLines) startPage(cur.title + ' (cont)');
+            cur.lines.push(L(s, size, color, bold, x));
         });
     };
     /* page 1: summary */
-    const s1 = [];
-    push(s1, 'No movement commands sent. Movement disabled, fail-closed.', 20, '#ffd60a', true);
-    push(s1, 'Speed ' + (d.speed == null ? 'unknown' : d.speed) +
+    startPage('X7 Seats diagnostics 1: summary');
+    push('No movement commands sent. Movement disabled, fail-closed.', 20, '#ffd60a', true);
+    push('Speed ' + (d.speed == null ? 'unknown' : d.speed) +
         ' (age ' + d.speedAge + '), gear ' + (d.gear || 'unknown') +
         ' (age ' + d.gearAge + '), connected ' + d.connected, 20, '#ffffff');
-    push(s1, 'Safety gate: ' + (d.gateReasons.join('; ') || 'allowed'), 18, '#ffd60a');
-    push(s1, 'Raw gear: ' + (d.rawGear || 'none yet'), 17, '#8e96a6');
-    push(s1, 'Raw speed: ' + (d.rawSpeed || 'none yet'), 17, '#8e96a6');
+    push('Safety gate: ' + (d.gateReasons.join('; ') || 'allowed'), 18, '#ffd60a');
+    push('Raw gear: ' + (d.rawGear || 'none yet'), 17, '#8e96a6');
+    push('Raw speed: ' + (d.rawSpeed || 'none yet'), 17, '#8e96a6');
     [['2L', '2R'], ['3L', '3R']].forEach(function (pair) {
-        push(s1, pair.map(function (k) {
+        push(pair.map(function (k) {
             const st = d.seatStates[k];
             return k + ' req ' + STATE_NAMES[st.requested] + ' / confirmed ' +
                 (st.confirmed == null ? 'UNKNOWN' : STATE_NAMES[st.confirmed]) +
                 ' / ' + st.operation;
         }).join('    '), 19, '#dce8f5');
     });
-    push(s1, 'SeatCommandProxy: ' + (d.iface.proxy || 'unknown') +
+    push('SeatCommandProxy: ' + (d.iface.proxy || 'unknown') +
         '   ComfortFunctionIuK: ' + (d.iface.comfort || 'unknown') +
         '   SeatFunction: ' + (d.iface.seatfn || 'unknown'), 19, '#ffffff', true);
     if (d.probe) {
-        const foldHits = d.probe.enums.filter(function (e) { return kwTier(e) === 0; });
-        const tier0 = d.probe.matches.filter(function (m) { return m.tier === 0; });
-        push(s1, 'Catalog: ' + d.probe.total + ' interfaces, ' + d.probe.matches.length +
-            ' seat matches (' + tier0.length + ' fold/third/easy-entry), ' +
-            d.probe.enums.length + ' seat enums (' + foldHits.length + ' fold/third).', 19, '#dce8f5');
-        push(s1, foldHits.length
-            ? 'Fold/third enums: ' + foldHits.join(', ')
-            : 'No FOLD or THIRD enum in catalog. No verified movement path yet.',
-            19, foldHits.length ? '#4ade80' : '#ffd60a', true);
+        push('Catalog: ' + d.probe.total + ' interfaces, ' + d.probe.datatypeCount +
+            ' datatypes, ' + d.probe.matches.length + ' seat interfaces, ' +
+            d.probe.usages.length + ' PaDi/target usages.', 19, '#dce8f5');
+        const top = d.probe.matches.slice(0, 4).map(function (m) { return shortName(m.name); });
+        push('Top targets: ' + (top.join(', ') || 'none'), 19, '#4ade80', true);
     } else {
-        push(s1, 'Catalog read failed: ' + (d.probeError || 'pending'), 19, '#ffd60a', true);
+        push('Catalog read failed: ' + (d.probeError || 'pending'), 19, '#ffd60a', true);
     }
-    push(s1, 'Cabin image: ' + d.imageInfo, 17, '#8e96a6');
-    pages.push({ title: 'X7 Seats diagnostics 1: summary', lines: s1 });
+    push('Cabin image: ' + d.imageInfo, 17, '#8e96a6');
     if (!d.probe) return pages;
-    /* page 2: every enum, two numbered columns, one photo */
-    const enums = d.probe.enums;
-    const perCol = Math.ceil(enums.length / 2) || 1;
-    const eLines = [];
-    for (let i = 0; i < perCol; i++) {
-        const a = enums[i], b = enums[i + perCol];
-        if (a) eLines.push(L((i + 1) + '. ' + a, 19,
-            kwTier(a) === 0 ? '#4ade80' : '#eaf2fb', kwTier(a) === 0, 0));
-            eLines[eLines.length - 1].row = i;
-        if (b) eLines.push(L((i + perCol + 1) + '. ' + b, 19,
-            kwTier(b) === 0 ? '#4ade80' : '#eaf2fb', kwTier(b) === 0, DIAG.w / 2));
-            eLines[eLines.length - 1].row = i;
-    }
-    pages.push({
-        title: 'Seat enums in X7 catalog (' + enums.length + '), green = fold/third/easy',
-        lines: eLines, columns: true, rows: perCol
-    });
-    /* interface pages: one block per match, members listed, paged by
-       line count so nothing overlaps the nav buttons */
-    let cur = [], curTitle = null, pageNo = 3;
-    const flush = function () {
-        if (cur.length) pages.push({ title: curTitle, lines: cur });
-        cur = []; pageNo++;
-    };
-    const addLines = function (block) {
-        if (cur.length && cur.length + block.length > DIAG.maxLines) flush();
-        if (!cur.length) curTitle = 'Seat interfaces, page ' + pageNo +
-            ' (M method, F field, E event)';
-        block.forEach(function (ln) { cur.push(ln); });
-    };
-    const shown = d.probe.matches.slice(0, 30);
-    shown.forEach(function (m) {
-        const block = [];
-        push(block, (m.tier === 0 ? '* ' : '') + m.name, 19,
-            m.tier === 0 ? '#4ade80' : '#ffffff', true);
-        push(block, 'instances: ' + (m.instances.length ? m.instances.join(', ') : 'not listed') +
-            '   members: ' + m.methods.length + 'M ' + m.fields.length + 'F ' +
+    /* targeted interfaces, members with resolved types */
+    const shown = d.probe.matches.slice(0, 14);
+    shown.forEach(function (m, idx) {
+        startPage('Target interface ' + (idx + 1) + ' of ' + shown.length +
+            (d.probe.matches.length > shown.length
+                ? ' (+' + (d.probe.matches.length - shown.length) + ' more in log)' : ''));
+        push(m.name, 19, m.tier === 0 ? '#4ade80' : '#ffffff', true);
+        push('instances: ' + (m.instances.join(', ') || 'none listed') +
+            (m.serviceId ? '   serviceId ' + m.serviceId : '') +
+            '   ' + m.methods.length + 'M ' + m.fields.length + 'F ' +
             m.events.length + 'E', 17, '#8e96a6', false, 24);
-        if (m.hits.length) push(block, 'keyword members: ' + m.hits.join(', '),
-            18, m.tier === 0 ? '#4ade80' : '#dce8f5', false, 24);
-        const rest = m.methods.map(function (s) { return 'M:' + s; })
-            .concat(m.fields.map(function (s) { return 'F:' + s; }))
-            .concat(m.events.map(function (s) { return 'E:' + s; }))
-            .filter(function (s) { return m.hits.indexOf(s) < 0; });
-        if (rest.length) push(block, 'other: ' + rest.slice(0, 14).join(', ') +
-            (rest.length > 14 ? ', +' + (rest.length - 14) + ' more' : ''),
-            16, '#8e96a6', false, 24);
-        addLines(block);
+        if (m.hits.length) push('fold hits: ' + m.hits.join(', '), 18, '#4ade80', true, 24);
+        [['M', m.methods], ['F', m.fields], ['E', m.events]].forEach(function (grp) {
+            grp[1].forEach(function (mm) {
+                push(grp[0] + ' ' + mm.name + (mm.detail ? '  ' + mm.detail : ''),
+                    17, '#dce8f5', false, 24);
+            });
+        });
+        if (!m.methods.length && !m.fields.length && !m.events.length)
+            push('no members in catalog entry', 17, '#ffd60a', false, 24);
     });
-    if (d.probe.matches.length > shown.length) {
-        const block = [];
-        push(block, '+' + (d.probe.matches.length - shown.length) +
-            ' more seat matches in app log.', 18, '#ffd60a');
-        addLines(block);
-    }
-    /* Park/speed catalog definitions, for the gear-unknown problem */
+    /* who references PaDi / SeatTargetAdjustment types */
+    startPage('PaDi / SeatTargetAdjustment usages (' + d.probe.usages.length + ')');
+    if (!d.probe.usages.length)
+        push('No interface member references a PaDi or SeatTargetAdjustment type.', 18, '#ffd60a');
+    d.probe.usages.forEach(function (u) { push(u, 17, '#dce8f5'); });
+    /* targeted datatypes, enum values and struct members resolved */
+    startPage('Target datatypes (' + d.probe.types.length + ')');
+    if (!d.probe.types.length) push('No PaDi/seat target datatypes found.', 18, '#ffd60a');
+    d.probe.types.forEach(function (t) {
+        push(t.name, 18, '#ffffff', true);
+        push(t.detail, 17, '#dce8f5', false, 24);
+    });
+    /* seat/PaDi enums with values, paged, single column */
+    startPage('Seat/PaDi enums with values (' + d.probe.enums.length + ' types)');
+    if (!d.probe.enums.length) push('No seat/PaDi enum datatypes found.', 18, '#ffd60a');
+    d.probe.enums.forEach(function (e) {
+        push(e.name, 18, '#ffffff', true);
+        push(e.items.join(', ') || 'no items', 17, '#dce8f5', false, 24);
+    });
+    /* Park/gear candidates + VehicleInformation fields */
     const sf = d.probe.safety || {};
-    const sBlock = [];
-    push(sBlock, 'Park/speed signal definitions in catalog', 19, '#ffffff', true);
-    push(sBlock, 'Gear iface: ' + (sf.gearIface || 'not found') + ' instances: ' +
-        ((sf.gearInstances || []).join(', ') || 'not listed'), 17, '#dce8f5', false, 24);
-    if (sf.gearMembers && sf.gearMembers.length)
-        push(sBlock, 'gear members: ' + sf.gearMembers.join(', '), 17, '#dce8f5', false, 24);
-    if (sf.gearDetail) push(sBlock, 'statusGearboxDrive def: ' + sf.gearDetail, 16, '#8e96a6', false, 24);
-    push(sBlock, 'Speed iface: ' + (sf.speedIface || 'not found') + ' instances: ' +
-        ((sf.speedInstances || []).join(', ') || 'not listed'), 17, '#dce8f5', false, 24);
-    if (sf.speedDetail) push(sBlock, 'statusCarSpeed2 def: ' + sf.speedDetail, 16, '#8e96a6', false, 24);
-    addLines(sBlock);
-    flush();
+    startPage('Park/gear signal candidates');
+    push('Gear iface: ' + (sf.gearIface || 'not found') + ' instances: ' +
+        ((sf.gearInstances || []).join(', ') || 'none listed'), 18, '#ffffff', true);
+    (sf.gearDetail || []).forEach(function (s) { push(s, 17, '#dce8f5', false, 24); });
+    push('VehicleInformation fields: ' + ((sf.gearFields || []).join(', ') || 'none'),
+        17, '#8e96a6', false, 24);
+    push('Speed iface: ' + (sf.speedIface || 'not found') + ' instances: ' +
+        ((sf.speedInstances || []).join(', ') || 'none listed'), 18, '#ffffff', true);
+    (sf.speedDetail || []).forEach(function (s) { push(s, 17, '#dce8f5', false, 24); });
+    push('Other gear/park fields (getter = readable while parked):', 18, '#ffffff', true);
+    if (!d.probe.park.length) push('none found', 17, '#ffd60a', false, 24);
+    d.probe.park.forEach(function (p) { push(p, 17, '#dce8f5', false, 24); });
     return pages;
 }
 
@@ -366,7 +437,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.3.0 starting');
+            log.info('x7 seats 1.4.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -479,16 +550,22 @@ if (mgu) {
             /* ---- read-only probe ---- */
             try {
                 const raw = fs.readFileSync('/etc/oap/someip/someip-interfaces.json', 'utf8');
-                state.probe = probeScan(JSON.parse(raw)); state.probe.enums = enumLiterals(raw);
+                state.probe = probeScan(JSON.parse(raw));
                 log.info('seats probe: ' + state.probe.total + ' interfaces, ' +
-                    state.probe.matches.length + ' seat matches, ' +
-                    state.probe.enums.length + ' seat enums');
+                    state.probe.datatypeCount + ' datatypes, ' +
+                    state.probe.matches.length + ' seat interfaces, ' +
+                    state.probe.usages.length + ' usages');
                 state.probe.matches.forEach(function (m) {
-                    log.info('seats probe match tier' + m.tier + ' ' + m.name +
-                        ' inst=' + m.instances.join(',') +
-                        ' hits=' + m.hits.join(','));
+                    log.info('seats probe tier' + m.tier + ' ' + m.name +
+                        ' inst=' + m.instances.join(',') + ' hits=' + m.hits.join(',') +
+                        ' M=' + m.methods.map(function (x) { return x.name; }).join(',') +
+                        ' F=' + m.fields.map(function (x) { return x.name; }).join(','));
                 });
-                log.info('seats probe enums: ' + state.probe.enums.join(', '));
+                state.probe.usages.forEach(function (u) { log.info('seats probe usage ' + u); });
+                state.probe.types.forEach(function (t) {
+                    log.info('seats probe type ' + t.name + ' ' + t.detail);
+                });
+                state.probe.park.forEach(function (p) { log.info('seats probe park ' + p); });
             } catch (e) {
                 state.probeError = String(e && e.message || e);
                 log.info('seats probe failed ' + state.probeError);
@@ -505,12 +582,15 @@ if (mgu) {
                         state.rawSpeed = rawOf(v); state.connected = true;
                     }
                 }, log, { pollMs: 2000 }).catch(function () {});
+                const onGear = function (v) {
+                    const g = extractGear(v, 0);
+                    if (g) { state.gear = g; state.gearAt = Date.now(); }
+                    state.rawGear = rawOf(v); state.connected = true;
+                };
                 signals.watch('de.bmw.infrastructure.VehicleInformation', '1', {
-                    statusGearboxDrive: function (v) {
-                        state.gear = extractGear(v, 0); state.gearAt = Date.now();
-                        state.rawGear = rawOf(v); state.connected = true;
-                    }
-                }, log, { pollMs: 2000 }).catch(function () {});
+                    statusGearboxDrive: onGear,
+                    DataPowerTrain2: onGear
+                }, log).catch(function () {});
                 [['proxy','com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl','Inst1','seatProxySeatOperationStatus'],
                  ['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
                  ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
@@ -829,5 +909,5 @@ if (mgu) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, enumLiterals, diagPages, kwTier, wrapLine, DIAG, REGIONS, core };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, describeRef, diagPages, wrapLine, DIAG, REGIONS, core };
 }

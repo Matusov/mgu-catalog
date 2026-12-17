@@ -1,129 +1,169 @@
 'use strict';
-/* X7 Seats 1.3.0 probe/diagnostics tests. Run:
-   node test/probe-diag.test.js
-   Fixtures are synthetic catalog shapes; no vehicle I/O. */
+/* Probe + diagnostics tests against the REAL master catalog shape:
+   {interfaces, instanceIDs, datatypes}. Dec 17 car evidence baked in:
+   ControlPaDiFolding datatype, SeatTargetAdjustment interface,
+   mirror/folder noise that must be excluded, event-only gear. */
 const assert = require('assert');
-const app = require('../main');
-const core = require('../seat-core');
+const app = require('../main.js');
+const core = require('../seat-core.js');
+
 let passed = 0, failed = 0;
 function test(name, fn) {
     try { fn(); passed++; console.log('ok - ' + name); }
-    catch (e) { failed++; console.log('FAIL - ' + name + ': ' + (e && e.message || e)); }
+    catch (e) { failed++; console.log('FAIL - ' + name + ': ' + e.message); }
 }
 
 const catalog = {
-    interfaces: [
-        { name: 'com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl',
-          instances: ['Inst1'],
-          methods: [{ name: 'startSeatOperation' }, { name: 'stopSeatOperation' }],
-          fields: { seatProxySeatOperationStatus: {} } },
-        { name: 'de.bmw.infotainment.misc.ComfortFunctionIuK', instances: ['1'],
-          fields: { seatAdjustmentDRR: {}, seatAdjustmentPSR: {}, statusSeatMassageRL: {} } },
-        { name: 'de.bmw.infotainment.misc.SeatFunction', instances: ['1'],
-          fields: { controlSeatAdjustment: {}, controlSeatMemory: {} } },
-        /* fold member hiding in a generically named interface */
-        { name: 'de.bmw.infotainment.misc.BodyFunction', instances: ['1', '2'],
-          methods: [{ name: 'foldThirdRowSeat' }, { name: 'openTrunk' }],
-          fields: { rearBackrestState: {} } },
-        /* rear context only: must stay out */
-        { name: 'de.bmw.infotainment.camera.RearCamera', instances: ['1'],
-          fields: { rearCameraState: {} } },
-        { name: 'de.bmw.infrastructure.VehicleInformation', instances: ['1'],
-          fields: { statusGearboxDrive: { type: 'enum' }, statusParkBrake: {} } },
-        { name: 'de.bmw.infotainment.vehicle.Vehicle2', instances: ['1'],
-          fields: { statusCarSpeed2: { type: 'struct' } } }
-    ]
+    interfaces: {
+        'de.bmw.body.seat.SeatTargetAdjustment': {
+            serviceId: 1234,
+            methods: { startTargetAdjustment: { id: 7, inputDataRef:
+                'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentSeatTypeStruct' } },
+            fields: { statusTargetAdjustment: { notifier: { id: 9 }, dataRef:
+                'de.bmw.body.seattypes.SeatTypes.StatusTargetAdjustmentSeatStruct' } },
+            events: {}
+        },
+        'com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl': {
+            methods: { startSeatOperation: { id: 1 }, aliveSeatOperation: { id: 2 },
+                stopSeatOperation: { id: 3 } },
+            fields: { seatProxySeatOperationStatus: { getter: { id: 4 }, notifier: { id: 5 },
+                dataRef: 'x.SeatOperationSchedule' } }
+        },
+        'de.bmw.bodytypes.BodyTypes.ControlExteriorMirrorFoldingMirror_3': {
+            fields: { mirrorFolded: { getter: { id: 1 } } }
+        },
+        'de.bmw.messaging.FolderType': { fields: { folderId: { getter: { id: 1 } } } },
+        'de.bmw.infrastructure.VehicleInformation': {
+            fields: {
+                statusGearboxDrive: { notifier: { id: 11 }, dataRef: 'x.GearboxDriveStruct' },
+                DataPowerTrain2: { notifier: { id: 12 }, dataRef: 'x.DataPowerTrain2Struct' },
+                statusParkingBrake: { getter: { id: 13 }, notifier: { id: 14 },
+                    dataRef: 'x.ParkingBrakeEnum' }
+            }
+        },
+        'de.bmw.infotainment.vehicle.Vehicle2': {
+            fields: { statusCarSpeed2: { getter: { id: 1 }, notifier: { id: 2 },
+                dataRef: 'x.SpeedStruct' } }
+        },
+        'de.bmw.body.PaDiControl': {
+            fields: { controlPaDiFolding: { getter: { id: 1 }, setter: { id: 2 },
+                notifier: { id: 3 },
+                dataRef: 'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding' } }
+        }
+    },
+    instanceIDs: {
+        'de.bmw.body.seat.SeatTargetAdjustment': { SeatTargetAdjustmentInst1: 1 },
+        'de.bmw.infrastructure.VehicleInformation': { '1': 1 },
+        'de.bmw.infotainment.vehicle.Vehicle2': { '1': 1 }
+    },
+    datatypes: {
+        'de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding': {
+            type: 'enum', items: { PADI_FOLD_IN: 1, PADI_FOLD_OUT: 2 } },
+        'de.bmw.body.seattypes.SeatTypes.TargetAdjustmentSeatTypeStruct': {
+            type: 'struct', members: [
+                { name: 'seatPosition', dataRef: 'x.SeatPosition' },
+                { name: 'target', dataRef: 'x.SeatMovementType' } ] },
+        'de.bmw.body.seattypes.SeatTypes.StatusTargetAdjustmentSeatStruct': {
+            type: 'struct', members: [ { name: 'reached', dataRef: 'x.TargetReachedType' } ] },
+        'x.SeatMovementType': { type: 'enum', items: { SEAT_TILT_UP: 3, SEAT_TILT_DOWN: 4 } },
+        'x.MirrorFoldEnum': { type: 'enum', items: { MIRROR_FOLDED: 1 } }
+    }
 };
 
-test('probe finds seat interfaces and hidden fold member, excludes rear camera', function () {
+test('probe parses real shape, targets first, noise excluded', function () {
     const p = app.probeScan(catalog);
     assert.strictEqual(p.total, 7);
+    assert.strictEqual(p.datatypeCount, 5);
     const names = p.matches.map(function (m) { return m.name; });
-    assert(names.some(function (n) { return /SeatCommandProxyCtrl$/.test(n); }));
-    assert(names.some(function (n) { return /BodyFunction$/.test(n); }));
-    assert(!names.some(function (n) { return /RearCamera$/.test(n); }));
-    const body = p.matches.find(function (m) { return /BodyFunction$/.test(m.name); });
-    assert.strictEqual(body.tier, 0);
-    assert(body.hits.indexOf('M:foldThirdRowSeat') >= 0);
-    assert.deepStrictEqual(body.instances, ['1', '2']);
-    assert.strictEqual(p.matches[0].tier, 0, 'tier 0 sorts first');
+    assert(names.slice(0,2).indexOf('de.bmw.body.seat.SeatTargetAdjustment') >= 0, names.join(','));
+    assert(!names.some(function (n) { return /Mirror|Folder/.test(n); }), names.join(','));
+    const sta = p.matches.filter(function (m) { return /SeatTargetAdjustment/.test(m.name); })[0];
+    assert.deepStrictEqual(sta.instances, ['SeatTargetAdjustmentInst1']);
+    assert.strictEqual(sta.methods[0].name, 'startTargetAdjustment');
+    assert(/struct TargetAdjustmentSeatTypeStruct\{seatPosition:SeatPosition/.test(
+        sta.methods[0].detail), sta.methods[0].detail);
+    const proxy = p.matches.filter(function (m) { return /SeatCommandProxyCtrl/.test(m.name); })[0];
+    assert(proxy && proxy.methods.length === 3 && proxy.fields.length === 1);
 });
 
-test('probe captures Park/speed catalog definitions', function () {
+test('usages find who references ControlPaDiFolding', function () {
     const p = app.probeScan(catalog);
-    assert(/VehicleInformation$/.test(p.safety.gearIface));
-    assert(p.safety.gearMembers.indexOf('statusGearboxDrive') >= 0);
-    assert(p.safety.gearDetail.indexOf('enum') >= 0);
-    assert(/Vehicle2$/.test(p.safety.speedIface));
+    assert(p.usages.some(function (u) {
+        return /PaDiControl\.F:controlPaDiFolding -> .*ControlPaDiFolding/.test(u);
+    }), p.usages.join(' | '));
+    const t = p.types.filter(function (x) { return /ControlPaDiFolding/.test(x.name); })[0];
+    assert(t && /PADI_FOLD_IN=1/.test(t.detail), t && t.detail);
 });
 
-test('enum scan keeps seat enums, surfaces fold/third first, drops noise', function () {
-    const raw = JSON.stringify({ a: ['SEAT_HEATING', 'SEAT_FOLD_THIRD_ROW',
-        'FRONT_LEFT', 'REAR_RIGHT', 'SOME_RANDOM_ENUM', 'SEAT_POSITION'] });
-    const enums = app.enumLiterals(raw);
-    assert.strictEqual(enums[0], 'SEAT_FOLD_THIRD_ROW');
-    assert(enums.indexOf('SEAT_HEATING') >= 0);
-    assert(enums.indexOf('FRONT_LEFT') >= 0);
-    assert.strictEqual(enums.indexOf('SOME_RANDOM_ENUM'), -1);
+test('enums are seat/PaDi only, with values, no mirror noise', function () {
+    const p = app.probeScan(catalog);
+    const flat = p.enums.map(function (e) { return e.name + ' ' + e.items.join(','); }).join(' ');
+    assert(/PADI_FOLD_OUT=2/.test(flat), flat);
+    assert(/SEAT_TILT_UP=3/.test(flat), flat);
+    assert(!/MIRROR_FOLDED/.test(flat), flat);
 });
 
-test('gear extraction maps literal words only, never numeric guesses', function () {
-    assert.strictEqual(app.extractGear('P'), 'P');
-    assert.strictEqual(app.extractGear({ selectorStage: 'PARK' }), 'P');
-    assert.strictEqual(app.extractGear({ statusGearboxDrive: 3 }), null);
-    assert.strictEqual(app.extractGear(null), null);
+test('park candidates list getter fields, gear detail event-only', function () {
+    const p = app.probeScan(catalog);
+    assert(p.park.some(function (s) { return /statusParkingBrake get notify/.test(s); }),
+        p.park.join(' | '));
+    assert.deepStrictEqual(p.safety.gearInstances, ['1']);
+    assert(/statusGearboxDrive: notify/.test(p.safety.gearDetail[0]), p.safety.gearDetail[0]);
+    assert(p.safety.gearFields.indexOf('DataPowerTrain2') >= 0);
 });
 
-function diagFixture() {
-    const probe = app.probeScan(catalog);
-    probe.enums = [];
-    for (let i = 1; i <= 29; i++) probe.enums.push('SEAT_ENUM_' + i);
+test('gear parsing uses verified stage/selection mappings', function () {
+    assert.strictEqual(app.extractGear({ statusActualStageDrive: 1 }, 0), 'P');
+    assert.strictEqual(app.extractGear({ statusActualStageDrive: 4 }, 0), 'D');
+    assert.strictEqual(app.extractGear({ statusActualStageDrive: 'R' }, 0), 'R');
+    assert.strictEqual(app.extractGear({ statusGearSelectionDrive: 3 }, 0), 'P');
+    assert.strictEqual(app.extractGear({ statusGearSelectionDrive: 7 }, 0), 'D');
+    assert.strictEqual(app.extractGear({ statusGearSelectionDrive: 4 }, 0), null);
+    assert.strictEqual(app.extractGear({ nested: { statusActualStageDrive: 3 } }, 0), 'N');
+    assert.strictEqual(app.extractGear(null, 0), null);
+});
+
+function diagState(probe) {
+    const states = core.createSeatStates();
     return {
-        speed: 0, gear: null, speedAge: '42s', gearAge: 'never',
-        rawSpeed: '{"value":0}', rawGear: null, connected: true,
-        gateReasons: ['operation not verified for this vehicle',
-            'Park signal missing', 'speed signal stale'],
-        seatStates: core.createSeatStates(),
+        speed: 0, speedAge: '0s', gear: null, gearAge: 'never', connected: true,
+        gateReasons: ['operation not verified for this vehicle', 'Park signal missing'],
+        rawGear: 'none yet', rawSpeed: '{"speedVehicleCentreOfGravity":0}',
+        seatStates: states,
         iface: { proxy: 'live', comfort: 'live', seatfn: 'declared, not available' },
         probe: probe, probeError: null,
-        imageInfo: '1200x390 as 2 tiles of 600x390 (native picture cap 1024), shown 0000'
+        imageInfo: '1200x390 as 2 tiles of 600x390, shown 0000'
     };
 }
 
-test('diagnostics page 2 lists all 29 enums in two numbered columns', function () {
-    const pages = app.diagPages(diagFixture());
-    const page = pages[1];
-    assert(page.columns);
-    assert.strictEqual(page.lines.length, 29);
-    assert.strictEqual(page.lines[0].t, '1. SEAT_ENUM_1');
-    assert(page.lines.some(function (l) { return l.t === '29. SEAT_ENUM_29'; }));
-    assert(page.lines.some(function (l) { return l.x > 0; }), 'second column present');
-    page.lines.forEach(function (l) {
-        assert(l.row >= 0 && l.row < page.rows);
-    });
-});
-
-test('diagnostics pages fit: bounded lines, no line wider than panel', function () {
-    const pages = app.diagPages(diagFixture());
-    assert(pages.length >= 3);
-    pages.forEach(function (page) {
-        if (!page.columns) assert(page.lines.length <= app.DIAG.maxLines + 4,
-            page.title + ' has ' + page.lines.length + ' lines');
-        page.lines.forEach(function (l) {
-            const w = l.t.length * l.size * 0.60 + l.x;
-            assert(w <= app.DIAG.w + 40, 'too wide: ' + l.t);
+test('diagnostics pages fit, single column, no overlap possible', function () {
+    const pages = app.diagPages(diagState(app.probeScan(catalog)));
+    assert(pages.length >= 6, 'pages ' + pages.length);
+    pages.forEach(function (pg) {
+        assert(pg.lines.length <= app.DIAG.maxLines,
+            pg.title + ' has ' + pg.lines.length + ' lines');
+        pg.lines.forEach(function (l) {
+            assert(l.size >= 17, 'font too small ' + l.size);
+            const w = (l.x || 0) + l.t.length * l.size * 0.60;
+            assert(w <= app.DIAG.w + 1, 'line too wide: ' + l.t);
+            assert(!l.columns, 'no column layout');
         });
     });
-    assert(/No FOLD or THIRD enum/.test(
-        pages[0].lines.map(function (l) { return l.t; }).join(' ')));
+    const all = pages.map(function (pg) {
+        return pg.title + '\n' + pg.lines.map(function (l) { return l.t; }).join('\n');
+    }).join('\n');
+    assert(/ControlPaDiFolding/.test(all));
+    assert(/SeatTargetAdjustment/.test(all));
+    assert(/PADI_FOLD_IN=1/.test(all));
+    assert(/statusParkingBrake/.test(all));
+    assert(!/MIRROR_FOLDED/.test(all));
 });
 
-test('cabin tiles stay under the 1024 native picture cap', function () {
-    const IMG = require('../images');
-    assert.strictEqual(IMG.w, 1200);
-    assert(IMG.w > 1024, 'single slot would be dropped by renderer');
-    assert(600 <= 1024 && IMG.h <= 1024);
-    assert.strictEqual(Math.ceil(IMG.w / 600), 2);
+test('diagnostics without probe still renders summary', function () {
+    const d = diagState(null); d.probeError = 'ENOENT';
+    const pages = app.diagPages(d);
+    assert.strictEqual(pages.length, 1);
+    assert(/Catalog read failed/.test(pages[0].lines.map(function (l) { return l.t; }).join(' ')));
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');

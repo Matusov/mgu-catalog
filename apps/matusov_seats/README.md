@@ -22,6 +22,26 @@ does not go stale; raw signal values and catalog definitions show in
 diagnostics. Movement remains disabled, fail-closed, no invented
 enums or payloads.
 
+Version 1.4.0 (Dec 17 2026 diagnostics photos, 9 pages): the car
+catalog contains datatype `InfrastructureTypes.ControlPaDiFolding`
+and interface `de.bmw.body.seat.SeatTargetAdjustment`, plus live
+SeatCommandProxy/ComfortFunctionIuK; SeatFunction declared not
+available; speed 0 fresh, gear never arrived. The 1.3 probe misread
+the master catalog shape (8100 entries counting datatypes, every
+member count 0, instances not listed, mirror/folder enum noise,
+overlapping enum columns). 1.4.0 parses `interfaces`,
+`instanceIDs`, and `datatypes` separately: targeted
+PaDi/SeatTargetAdjustment/SeatCommandProxy interfaces with
+instances, methods/fields/events and resolved enum values/struct
+members, which members reference those types, seat/PaDi enums with
+values, and Park/gear field candidates with getter/notifier.
+Gear now parses `statusActualStageDrive` (1=P 2=R 3=N 4=D) and
+`DataPowerTrain2.statusGearSelectionDrive`, the verified
+AlexCluster+ mapping; both are event-only with no getter, so a
+parked car may send nothing until the selector moves. Movement
+remains disabled, fail-closed, no invented payloads. Next evidence:
+the targeted diagnostics pages from the car.
+
 Version 1.2.0 implements the Dec 16 2026 audit recommendations:
 
 - **Fail-closed safety.** Physical movement requires fresh (5s),
@@ -84,7 +104,7 @@ node test/seat-core.test.js
 node test/probe-diag.test.js
 ```
 
-20 mocked core tests plus 7 probe/diagnostics tests: configuration validation, Max Passengers/Cargo
+20 mocked core tests plus probe/diagnostics tests: configuration validation, Max Passengers/Cargo
 planning, left/right independence, fail-closed safety (missing,
 stale, invalid, moving, disconnected, unsupported, conflict),
 preview-never-confirms, and the operation runner (confirmed
