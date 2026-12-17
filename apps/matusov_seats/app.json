@@ -1,8 +1,8 @@
 {
   "id": "matusov_seats",
   "title": "X7 Seats",
-  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Read-only live test (tap status pill, 2 diag pages): exact PaDi owner interface discovered by controlPaDi/statusPaDi field names (guessed de.bmw.infrastructure.ControlPaDi was wrong, 1.6.0 photo; wrapper rotation/translation/display-distance/seat fields indicate passenger display), SeatTargetAdjustment watched on inst 1 only (1.7.1: SeatTargetAdjustmentInst1 does not exist on this unit and broke install), live target/status values and getCurrentPosition replies for seat ids 0-3. No seat movement commands are sent in this version.",
-  "version": "1.7.1",
+  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
+  "version": "1.8.0",
   "vendor": "custom",
   "loggingId": "MSTS",
   "mguHmi": [

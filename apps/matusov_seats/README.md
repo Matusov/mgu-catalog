@@ -163,3 +163,16 @@ connectivity; diagnostics need the car.
 full interface name shown page 1 (guessed name was wrong in 1.6.0 photo;
 wrapper rotation/translation/display-distance indicates passenger display,
 not seat). SeatTargetAdjustment watched on inst 1 only. No movement command.
+
+1.8.0: read-only capture build (Claude patches via Alex). Diag page 1 leads
+with SeatCommandProxyCtrl live status and start/alive/stop method details;
+page 2 puts live target/status, getCurrentPosition ids 0-5 and proxyStatus
+at the top so wrapping cannot slice them off. seatProxySeatOperationStatus
+changes are recorded with timestamps and logged (`seats live proxyStatus`);
+raw seatcommandproxy catalog members log as `seats probe raw ...`.
+seat-core gains a verified-only proxy executor skeleton (commandMap null,
+not wired up). Movement still disabled fail-closed; no command sent.
+Next evidence needed: app log `seats probe raw ...SeatCommandProxyCtrl...`
+lines plus `seats live proxyStatus` / `getCurrentPosition` lines during a
+native 3rd-row fold, and `seats probe park` lines to find a getter-backed
+Park field (gear is event-only, so the 5s freshness gate cannot pass parked).

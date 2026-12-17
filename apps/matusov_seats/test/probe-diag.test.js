@@ -171,20 +171,26 @@ function diagState(probe) {
             controlPaDi: '{"folding":"FOLD"}', statusPaDi: '{"folding":1}',
             targetField: '{"clientID":"HARDBUTTON"}',
             targetStatus: '{"commandTargetAdjustment":"START"}',
-            positions: { 0: '{"statusResponse":"OK","seatAxisList":[]}' },
+            proxyStatus: '{"seatOperationState":"IDLE"}',
+            positions: { 0: '{"statusResponse":"OK","seatAxisList":[]}',
+                4: '{"statusResponse":"OK","seatAxisList":[1]}',
+                5: '{"statusResponse":"OK","seatAxisList":[2]}' },
             changes: ['13:10:00 statusPaDi baseline {"folding":1}',
                 '13:11:00 statusPaDi -> {"folding":4}'] },
         imageInfo: '1200x390 as 2 tiles of 600x390, shown 0000'
     };
 }
 
-test('diagnostics capped at 2 pages: PaDi live test, then target live', function () {
+test('diagnostics capped at 2 pages: proxy live first, then target live', function () {
     const pages = app.diagPages(diagState(app.probeScan(catalog)));
     assert.strictEqual(pages.length, 2, 'pages ' + pages.length);
-    assert(/1\/2: PaDi live test/.test(pages[0].title), pages[0].title);
+    assert(/1\/2: SeatCommandProxy live/.test(pages[0].title), pages[0].title);
     assert(/2\/2: SeatTargetAdjustment live/.test(pages[1].title), pages[1].title);
     const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
     const p2 = pages[1].lines.map(function (l) { return l.t; }).join('\n');
+    assert(/proxyStatus: \{"seatOperationState":"IDLE"\}/.test(p1), p1);
+    assert(/startSeatOperation/.test(p1) && /aliveSeatOperation/.test(p1) &&
+        /stopSeatOperation/.test(p1), p1);
     assert(/PassengerDisplayControl/.test(p1), p1);
     assert(/controlPaDi now:/.test(p1) && /statusPaDi now:/.test(p1), p1);
     assert(/13:11:00 statusPaDi/.test(p1), p1);
@@ -193,8 +199,13 @@ test('diagnostics capped at 2 pages: PaDi live test, then target live', function
     assert(/SeatTargetAdjustment/.test(p2) && /getCurrentPosition/.test(p2), p2);
     assert(/setTargetPosition/.test(p2) && /cancelTargetPosition/.test(p2), p2);
     assert(/CARINGCAR=19/.test(p2) && /HARDBUTTONDRIVER=14/.test(p2), p2);
-    assert(/targetAdjustmentSeat now:/.test(p2), p2);
-    assert(/getCurrentPosition \(read-only\): seat 0=/.test(p2), p2);
+    assert(/targetAdjustmentSeat: \{"clientID":"HARDBUTTON"\}/.test(p2), p2);
+    assert(/statusTargetAdjustmentSeat: /.test(p2), p2);
+    assert(/getCurrentPosition \(0-5\): 0=/.test(p2) && /4=/.test(p2) && /5=/.test(p2), p2);
+    assert(/proxyStatus: /.test(p2), p2);
+    /* live values lead page 2, before any static member list */
+    assert(p2.indexOf('targetAdjustmentSeat:') < p2.indexOf('setTargetPosition'), p2);
+    assert(p2.indexOf('getCurrentPosition (0-5):') < p2.indexOf('setTargetPosition'), p2);
     pages.forEach(function (pg) {
         assert(pg.lines.length <= app.DIAG.maxLines,
             pg.title + ' has ' + pg.lines.length + ' lines');
@@ -234,6 +245,10 @@ test('diagnostics stays 2 pages even with huge probe results', function () {
         return pg.lines.map(function (l) { return l.t; }).join('\n');
     }).join('\n');
     assert(/READ-ONLY LIVE TEST/.test(all), all);
+    const p2lines = pages[1].lines.map(function (l) { return l.t; }).join('\n');
+    assert(/targetAdjustmentSeat: /.test(p2lines), p2lines);
+    assert(/getCurrentPosition \(0-5\):/.test(p2lines), p2lines);
+    assert(/proxyStatus: /.test(p2lines), p2lines);
 });
 
 test('diagnostics without probe still renders summary', function () {

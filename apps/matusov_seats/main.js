@@ -1,5 +1,16 @@
 'use strict';
-/* X7 Seats 1.6.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.8.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.8.0 (Dec 17 2026, Claude capture patches via Alex, verified
+   against code): SeatCommandProxyCtrl seatProxySeatOperationStatus
+   is now recorded (was discarded) and polled 1s; diag page 1 leads
+   with proxy live status + start/alive/stop method details, page 2
+   puts live target/status/positions/proxyStatus at the TOP so the
+   17-line wrap cap cannot slice them off; getCurrentPosition polls
+   seat ids 0-5 reusing the watch proxy; raw catalog dump in the app
+   log now includes seatcommandproxy members. Still read-only:
+   movement disabled fail-closed, no command sent. Gear staleness
+   unchanged: check 'seats probe park' log lines for a getter-backed
+   Park field before any relaxation.
    Alex design Dec 16 2026: side cutaway state images (36 audited combos),
    8 glass buttons across the bottom, seat-region crossfade down/up.
    Dec 17 in-car photos (1.2.0): cabin image blank dark, only buttons and
@@ -321,7 +332,7 @@ function probeScan(catalog) {
     const types = [], enums = [];
     Object.keys(datatypes).forEach(function (ref) {
         const dt = datatypes[ref] || {};
-        if (/padi|seattargetadjustment|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability|consumerid|seattypes/i.test(ref) &&
+        if (/padi|seattargetadjustment|seatcommandproxy|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability|consumerid|seattypes/i.test(ref) &&
             types.length < 40) {
             types.push({ name: ref, detail: describeRef(ref, datatypes, 0) });
             collectRefs(dt, [], 0).forEach(function (r) {
@@ -395,7 +406,9 @@ function wrapLine(s, size, width) {
     return out;
 }
 function diagPages(d) {
-    /* 1.6.0 read-only live test, hard cap 2 pages. Page 1: ControlPaDi
+    /* 1.8.0 read-only live test, hard cap 2 pages, live values first
+       on both pages. Page 1: SeatCommandProxyCtrl status/methods,
+       changes, compact PaDi. (1.6.0 page 1 was ControlPaDi
        identity, current controlPaDi/statusPaDi values, timestamped
        changes, wrapper members and the full folding enum. Page 2:
        SeatTargetAdjustment members, full ConsumerIdType and target
@@ -426,6 +439,7 @@ function diagPages(d) {
                 '), connected ' + d.connected, 19, '#ffffff'),
             L('Safety gate: ' + (d.gateReasons.join('; ') || 'allowed'), 17, '#ffd60a'),
             L('Catalog read failed: ' + (d.probeError || 'pending'), 18, '#ffd60a', true),
+            L('proxyStatus: ' + (live.proxyStatus || 'none yet'), 17, '#4ade80'),
             L('Live PaDi: ' + (live.padiError || live.statusPaDi || 'not read yet'), 17),
             L('Cabin image: ' + d.imageInfo, 17, '#8e96a6')
         ]) }];
@@ -437,21 +451,29 @@ function diagPages(d) {
     const ifaceOf = function (re) {
         return probe.matches.filter(function (m) { return re.test(m.name); })[0];
     };
-    /* page 1: PaDi live test */
-    const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
+    /* page 1 (1.8.0): SeatCommandProxyCtrl live status first, then
+       start/alive/stop method details, newest changes, compact PaDi.
+       Live values lead both pages so the 17-line wrap cap can never
+       slice them off (Claude capture patch, verified: page 2 live
+       lines were last and got truncated). PaDi wrapper/folding enum
+       detail moved to the app log only. */
+    const proxyIface = ifaceOf(/SeatCommandProxyCtrl$/);
     const p1 = [
         L('READ-ONLY LIVE TEST. No command sent. Speed ' +
             (d.speed == null ? '?' : d.speed) + ' gear ' + (d.gear || '?') +
             ' proxy ' + (d.iface.proxy || '?') + ' comfort ' + (d.iface.comfort || '?'),
             17, '#ffd60a', true),
-        L(padi ? padi.name + '  inst: ' + (padi.instances.join(', ') || 'none') +
-            (padi.serviceId ? '  serviceId ' + padi.serviceId : '')
-            : 'PaDi owner: none with controlPaDi/statusPaDi fields', 17, '#4ade80', true),
-        L('PaDi watch: ' + (live.padiAvail || 'starting') +
-            (live.padiError ? '  error: ' + live.padiError : ''), 17, '#ffffff'),
-        L('controlPaDi now: ' + (live.controlPaDi || 'not read yet'), 17, '#dce8f5'),
-        L('statusPaDi now: ' + (live.statusPaDi || 'not read yet'), 17, '#dce8f5')
+        L('proxyStatus: ' + (live.proxyStatus || 'none yet'), 17, '#4ade80', true),
+        L(proxyIface ? proxyIface.name + '  inst: ' +
+            (proxyIface.instances.join(', ') || 'none') +
+            (proxyIface.serviceId ? '  serviceId ' + proxyIface.serviceId : '')
+            : 'SeatCommandProxyCtrl: not found in catalog', 17, '#4ade80', true)
     ];
+    if (proxyIface) {
+        proxyIface.methods.concat(proxyIface.fields).forEach(function (m) {
+            p1.push(L(m.name + (m.detail ? '  ' + m.detail : ''), 17, '#dce8f5', false, 24));
+        });
+    }
     const changes = live.changes || [];
     if (changes.length) {
         p1.push(L('Changes (newest last):', 17, '#ffffff', true));
@@ -460,23 +482,34 @@ function diagPages(d) {
         p1.push(L('Changes: none yet. Baseline above; fold 3rd row natively, then return.',
             17, '#ffd60a'));
     }
-    const wrapper = typeOf(/ControlPaDiWrapper$/);
-    p1.push(L(wrapper ? shortName(wrapper.name) + '  ' + wrapper.detail
-        : 'ControlPaDiWrapper datatype: not found', 17, '#dce8f5'));
-    const statusWrapper = typeOf(/StatusPaDiWrapper$/);
-    if (statusWrapper)
-        p1.push(L(shortName(statusWrapper.name) + '  ' + statusWrapper.detail, 17, '#dce8f5'));
+    const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
+    p1.push(L(padi ? 'PaDi owner: ' + padi.name + '  inst: ' +
+        (padi.instances.join(', ') || 'none') + '  watch: ' +
+        (live.padiAvail || 'starting') +
+        (live.padiError ? '  error: ' + live.padiError : '')
+        : 'PaDi owner: none with controlPaDi/statusPaDi fields', 17, '#dce8f5'));
+    p1.push(L('statusPaDi now: ' + (live.statusPaDi || 'not read yet') +
+        '  controlPaDi now: ' + (live.controlPaDi || 'not read yet'), 17, '#dce8f5'));
     const folding = typeOf(/ControlPaDiFolding$/);
-    p1.push(L(folding ? shortName(folding.name) + '  ' + folding.detail
-        : 'ControlPaDiFolding datatype: not found', 17, '#4ade80'));
-    p1.push(L('Owner above is exact catalog interface for controlPaDi/statusPaDi. ' +
-        'PaDi may be a folding display, not a seat. No seat selection seen yet.',
-        17, '#ffd60a'));
-    p1.push(L('Test: CAR > Settings > Seat comfort > Fold down third row. ' +
-        'Watch statusPaDi/target changes here. Full dump in app log.', 17, '#8e96a6'));
-    /* page 2: SeatTargetAdjustment live */
+    if (folding)
+        p1.push(L(shortName(folding.name) + '  ' + folding.detail, 17, '#4ade80'));
+    p1.push(L('PaDi may be a folding display, not a seat. ' +
+        'Test: CAR > Settings > Seat comfort > Fold down third row, ' +
+        'then return here. Full dump in app log.', 17, '#8e96a6'));
+    /* page 2: live values at the TOP, static members below */
     const sta = ifaceOf(/SeatTargetAdjustment$/);
-    const p2 = [];
+    const p2 = [
+        L('targetAdjustmentSeat: ' + (live.targetField || 'none yet'), 17, '#ffffff', true),
+        L('statusTargetAdjustmentSeat: ' + (live.targetStatus || 'none yet'), 17, '#ffffff', true)
+    ];
+    const pos = live.positions || {};
+    const posKeys = Object.keys(pos).sort();
+    p2.push(L('getCurrentPosition (0-5): ' + (posKeys.length
+        ? posKeys.map(function (k) { return k + '=' + pos[k]; }).join(' | ')
+        : (live.targetError || 'not read yet')), 17, '#4ade80'));
+    p2.push(L('proxyStatus: ' + (live.proxyStatus || 'none yet'), 17, '#4ade80'));
+    p2.push(L('Gate: ' + (d.gateReasons.join('; ') || 'allowed') +
+        '  Raw gear: ' + (d.rawGear || 'none yet'), 17, '#ffd60a'));
     if (sta) {
         p2.push(L(sta.name + '  inst: ' + (sta.instances.join(', ') || 'none') +
             (sta.serviceId ? '  serviceId ' + sta.serviceId : '') +
@@ -498,17 +531,8 @@ function diagPages(d) {
         const t = typeOf(new RegExp(n + '$'));
         if (t) p2.push(L(shortName(t.name) + '  ' + t.detail, 17, '#dce8f5'));
     });
-    p2.push(L('targetAdjustmentSeat now: ' + (live.targetField || 'not read yet'), 17, '#ffffff'));
-    p2.push(L('statusTargetAdjustmentSeat event: ' + (live.targetStatus || 'none yet'), 17, '#ffffff'));
-    const pos = live.positions || {};
-    const posKeys = Object.keys(pos).sort();
-    p2.push(L('getCurrentPosition (read-only): ' + (posKeys.length
-        ? posKeys.map(function (k) { return 'seat ' + k + '=' + pos[k]; }).join(' | ')
-        : (live.targetError || 'not read yet')), 17, '#dce8f5'));
-    p2.push(L('Gate: ' + (d.gateReasons.join('; ') || 'allowed') +
-        '  Raw gear: ' + (d.rawGear || 'none yet'), 17, '#ffd60a'));
     return [
-        { title: 'X7 Seats diag 1/2: PaDi live test', lines: wrapAll(p1) },
+        { title: 'X7 Seats diag 1/2: SeatCommandProxy live', lines: wrapAll(p1) },
         { title: 'X7 Seats diag 2/2: SeatTargetAdjustment live', lines: wrapAll(p2) }
     ];
 }
@@ -520,7 +544,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.7.1 starting');
+            log.info('x7 seats 1.8.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -648,7 +672,7 @@ if (mgu) {
                         grp[1].forEach(function (mm) {
                             log.info('seats probe member ' + m.name + '.' +
                                 grp[0] + ':' + mm.name + ' ' + mm.detail);
-                            if (/padi|seattargetadjustment/i.test(m.name))
+                            if (/padi|seattargetadjustment|seatcommandproxy/i.test(m.name))
                                 log.info('seats probe raw ' + m.name + '.' + mm.name +
                                     ' ' + (mm.raw || ''));
                         });
@@ -687,16 +711,6 @@ if (mgu) {
                     statusGearboxDrive: onGear,
                     DataPowerTrain2: onGear
                 }, log).catch(function () {});
-                [['proxy','com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl','Inst1','seatProxySeatOperationStatus'],
-                 ['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
-                 ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
-                ].forEach(function (w) {
-                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; state.connected = true; };
-                    signals.watch(w[1], w[2], handlers, log).then(function (sub) {
-                        state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
-                        log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
-                    }).catch(function (e) { state.iface[w[0]] = 'error ' + trunc(e && e.message || e, 40); });
-                });
                 /* 1.6.0 read-only live test. ControlPaDi is declared
                    optional with getter/notify only (never setter);
                    the full interface name is discovered from the car
@@ -723,6 +737,36 @@ if (mgu) {
                     state.connected = true;
                     if (state.diag) requestRender();
                 };
+                /* 1.8.0: record EVERY SeatCommandProxyCtrl status change.
+                   start/alive/stop is the dead-man's-switch pattern for
+                   motorized seats; during a native 3rd-row fold the
+                   status payload is the capture that can verify the
+                   command mapping. Read-only: no start/alive/stop call
+                   is ever sent from here. */
+                signals.watch(
+                    'com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl',
+                    'Inst1',
+                    { seatProxySeatOperationStatus: function (v) {
+                        state.iface.proxy = 'live';
+                        recordLive('proxyStatus', v);
+                    } },
+                    log, { pollMs: 1000 }
+                ).then(function (sub) {
+                    state.iface.proxy = sub && sub.available ? 'available' : 'declared, not available';
+                    state.proxySub = sub || null;
+                    log.info('seats iface proxy ' + state.iface.proxy);
+                }).catch(function (e) {
+                    state.iface.proxy = 'error ' + trunc(e && e.message || e, 40);
+                });
+                [['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
+                 ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
+                ].forEach(function (w) {
+                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; state.connected = true; };
+                    signals.watch(w[1], w[2], handlers, log).then(function (sub) {
+                        state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
+                        log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
+                    }).catch(function (e) { state.iface[w[0]] = 'error ' + trunc(e && e.message || e, 40); });
+                });
                 const padiMatch = state.probe && ((state.probe.padiOwners || [])[0] ||
                     state.probe.matches.filter(function (m) {
                         return /(^|\.)ControlPaDi$/.test(m.name);
@@ -745,28 +789,31 @@ if (mgu) {
                 });
                 const staIface = 'de.bmw.body.seat.SeatTargetAdjustment';
                 live.targetAvail = 'watching inst 1';
-                ['1'].forEach(function (staInst) {
-                signals.watch(staIface, staInst, {
+                let posProxy = null, posBusy = false;
+                signals.watch(staIface, '1', {
                     targetAdjustmentSeat: function (v) { recordLive('targetField', v); }
                 }, log, { pollMs: 1000 }).then(function (sub) {
-                    live.targetAvail = (sub && sub.available ? 'available' : 'declared, not available') + ' inst ' + staInst;
+                    live.targetAvail = (sub && sub.available ? 'available' : 'declared, not available') + ' inst 1';
                     if (sub && sub.error) live.targetError = trunc(sub.error, 120);
-                    if (sub && sub.proxy && signals.on) {
-                        signals.on(sub.proxy, 'statusTargetAdjustmentSeat', function (v) {
-                            recordLive('targetStatus', v);
-                        }, log).catch(function () {});
+                    if (sub && sub.proxy) {
+                        posProxy = sub.proxy; // reuse, no duplicate proxy
+                        if (signals.on) {
+                            signals.on(sub.proxy, 'statusTargetAdjustmentSeat', function (v) {
+                                recordLive('targetStatus', v);
+                            }, log).catch(function () {});
+                        }
                     }
                     log.info('seats live target ' + live.targetAvail);
                     if (state.diag) requestRender();
                 }).catch(function (e) {
                     live.targetError = trunc(e && e.message || e, 120);
                 });
-                });
-                let posProxy = null, posBusy = false;
                 const readPositions = function () {
-                    if (!state.diag || posBusy || !signals.proxy || !signals.call) return;
+                    if (!state.diag || posBusy || !signals.call) return;
                     posBusy = true;
-                    const ids = [0, 1, 2, 3];
+                    /* ids 0-5: front, 2nd row, and 3rd row (commonly
+                       4/5 on a 6/7-seat X7); 0-3 missed the 3rd row. */
+                    const ids = [0, 1, 2, 3, 4, 5];
                     const step = function (i) {
                         if (i >= ids.length) { posBusy = false; if (state.diag) requestRender(); return; }
                         const call = signals.call(posProxy, 'getCurrentPosition',
@@ -775,19 +822,20 @@ if (mgu) {
                             setTimeout(function () { rej(new Error('timeout')); }, 3500);
                         })]).then(function (r) {
                             let raw;
-                            try { raw = trunc(JSON.stringify(r), 180); }
-                            catch (e) { raw = trunc(String(r), 180); }
+                            try { raw = trunc(JSON.stringify(r), 140); }
+                            catch (e) { raw = trunc(String(r), 140); }
                             if (live.positions[ids[i]] !== raw) {
                                 live.positions[ids[i]] = raw;
                                 log.info('seats live getCurrentPosition seat ' + ids[i] + ' ' + raw);
                             }
                             step(i + 1);
                         }).catch(function (e) {
-                            live.positions[ids[i]] = 'error ' + trunc(e && e.message || e, 60);
+                            live.positions[ids[i]] = 'err:' + trunc(e && e.message || e, 40);
                             step(i + 1);
                         });
                     };
                     if (posProxy) { step(0); return; }
+                    if (!signals.proxy) { posBusy = false; return; }
                     signals.proxy(staIface, '1').then(function (px) {
                         posProxy = px;
                         live.targetAvail = px && px.isAvailable && px.isAvailable()

@@ -154,6 +154,55 @@ function runnerWith(executor, safetyOver) {
         assert.strictEqual(calls, 0);
     });
 
+    await test('proxy executor without verified commandMap sends nothing', async function () {
+        let calls = 0;
+        const exec = core.createProxyExecutor({
+            signals: { call: function () { calls++; return Promise.resolve({}); } },
+            getProxy: function () { return {}; },
+            safety: function () { return { allowed: true, reasons: [] }; },
+            commandMap: null
+        });
+        let err = null;
+        try { await exec({ seat: '3L', from: 0, to: 1 }); } catch (e) { err = e; }
+        assert(err && /not verified/.test(err.message), err && err.message);
+        assert.strictEqual(calls, 0);
+    });
+    await test('proxy executor aborts and stops when gate turns false', async function () {
+        const methods = [];
+        let gateCalls = 0;
+        const exec = core.createProxyExecutor({
+            signals: { call: function (px, m) { methods.push(m); return Promise.resolve({}); } },
+            getProxy: function () { return {}; },
+            safety: function () {
+                gateCalls++;
+                return gateCalls < 2 ? { allowed: true, reasons: [] }
+                    : { allowed: false, reasons: ['vehicle not in Park'] };
+            },
+            commandMap: function () { return { start: {}, alive: {}, stop: {} }; },
+            aliveMs: 5
+        });
+        let err = null;
+        try { await exec({ seat: '3L', from: 0, to: 1 }); } catch (e) { err = e; }
+        assert(err && /aborted/.test(err.message), err && err.message);
+        assert.strictEqual(methods[0], 'startSeatOperation');
+        assert(methods.indexOf('aliveSeatOperation') > 0, methods.join(','));
+        assert.strictEqual(methods[methods.length - 1], 'stopSeatOperation');
+    });
+    await test('proxy executor resolves only on verified confirmation', async function () {
+        const methods = [];
+        const exec = core.createProxyExecutor({
+            signals: { call: function (px, m) { methods.push(m); return Promise.resolve({}); } },
+            getProxy: function () { return {}; },
+            safety: function () { return { allowed: true, reasons: [] }; },
+            commandMap: function () { return { start: {}, alive: {}, stop: {} }; },
+            isConfirmed: function () { return true; },
+            aliveMs: 5
+        });
+        const res = await exec({ seat: '3R', from: 0, to: 1 });
+        assert.strictEqual(res.confirmed, 1);
+        assert.strictEqual(methods[methods.length - 1], 'stopSeatOperation');
+    });
+
     console.log(passed + ' passed, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })();

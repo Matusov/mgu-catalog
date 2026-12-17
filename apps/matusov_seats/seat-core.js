@@ -172,6 +172,73 @@ function createOperationRunner(opts) {
         }
     };
 }
+/* Verified-only SeatCommandProxyCtrl executor skeleton (1.8.0,
+   Claude patch via Alex). NOT wired up in main.js: commandMap stays
+   null until the car log confirms exact start/alive/stop payload
+   fields and a confirmation signal, so executeStep always rejects
+   and no seat command can be sent. Once verified, pass the result
+   as opts.executor to createOperationRunner; the alive keepalive
+   re-checks the safety gate every tick and stops the seat if the
+   gate turns false mid-move (dead-man's switch). */
+function createProxyExecutor(opts) {
+    const signals = opts.signals;
+    const getProxy = opts.getProxy;     // () -> SeatCommandProxyCtrl proxy
+    const safety = opts.safety;         // () -> evaluateSafety result
+    const commandMap = opts.commandMap; // null until verified from car log
+    const aliveMs = opts.aliveMs > 0 ? opts.aliveMs : 250;
+    const isConfirmed = opts.isConfirmed; // (step) -> bool, verified only
+
+    return function executeStep(step) {
+        if (!commandMap) {
+            return Promise.reject(new Error('command mapping not verified'));
+        }
+        const payload = commandMap(step);
+        const px = getProxy();
+        if (!px || !payload) {
+            return Promise.reject(new Error('proxy or payload unavailable'));
+        }
+        let aliveTimer = null;
+        let stopped = false;
+        const stopNow = function () {
+            if (stopped) return;
+            stopped = true;
+            if (aliveTimer) { clearInterval(aliveTimer); aliveTimer = null; }
+            try {
+                const r = signals.call(px, 'stopSeatOperation', payload.stop || {}, 1500);
+                if (r && r.catch) r.catch(function () {});
+            } catch (e) { /* stop is best-effort, never throws */ }
+        };
+        return signals.call(px, 'startSeatOperation', payload.start, 2500).then(function () {
+            return new Promise(function (resolve, reject) {
+                aliveTimer = setInterval(function () {
+                    const gate = safety();
+                    if (!gate.allowed) {
+                        stopNow();
+                        reject(new Error('aborted: ' + gate.reasons.join('; ')));
+                        return;
+                    }
+                    if (isConfirmed && isConfirmed(step)) {
+                        stopNow();
+                        resolve({ confirmed: step.to });
+                        return;
+                    }
+                    Promise.resolve()
+                        .then(function () {
+                            return signals.call(px, 'aliveSeatOperation', payload.alive || {}, 1000);
+                        })
+                        .catch(function () {
+                            stopNow();
+                            reject(new Error('aliveSeatOperation failed'));
+                        });
+                }, aliveMs);
+            });
+        }).catch(function (err) {
+            stopNow();
+            throw err;
+        });
+    };
+}
+
 function requestedOf(states) {
     const out = {};
     SEATS.forEach(function (k) { out[k] = states[k].requested; });
@@ -188,5 +255,6 @@ module.exports = {
     MAX_PASSENGERS, MAX_CARGO,
     keyOf, validateConfig, planSteps, evaluateSafety,
     createSeatStates, applyPreviewRequest, createOperationRunner,
+    createProxyExecutor,
     requestedOf, confirmedOf
 };
