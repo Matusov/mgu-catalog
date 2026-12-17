@@ -1,5 +1,7 @@
 'use strict';
-/* BMW Messages 8.18.0 - dark glass design Dec 16 2026 (Alex mockup).
+/* BMW Messages 8.21.0 - scaled-up dark glass Dec 17 2026 (Alex: 4 people
+   left instead of 5, bigger text/bubbles/avatar/header both panes,
+   darker smoother dithered background, no banding around the image).
    Contact photo avatars: relay avatar_id (null for groups/no photo),
    /avatar 96x96 circle-alpha RGBA in slots 9100..9111, initials fallback.
    Read-only split view from Mac mini relay. Native kit page 1600x520 logical;
@@ -200,8 +202,8 @@ function threadWindow(heights, availH, offset, extraBottom) {
     let total = offset === 0 ? (extraBottom || 0) : 0;
     let start = end;
     for (let i = end - 1; i >= 0; i--) {
-        if (total + heights[i] + 12 > availH && start < end) break;
-        total += heights[i] + 12;
+        if (total + heights[i] + 14 > availH && start < end) break;
+        total += heights[i] + 14;
         start = i;
     }
     return { start: start, end: end, offset: offset, maxOffset: maxOffset, total: total };
@@ -239,7 +241,7 @@ function createRenderQueue(render) {
 function threadLayout(heights, availH, scrollY, extraBottom) {
     const n = heights.length;
     let total = extraBottom || 0;
-    heights.forEach(function (h, i) { total += h + (i ? 12 : 0); });
+    heights.forEach(function (h, i) { total += h + (i ? 14 : 0); });
     const maxScrollY = Math.max(0, total - availH);
     scrollY = Math.min(Math.max(0, scrollY || 0), maxScrollY);
     const topY = availH - total + scrollY; // relative to availTop
@@ -248,7 +250,7 @@ function threadLayout(heights, availH, scrollY, extraBottom) {
     heights.forEach(function (h, i) {
         items.push({ index: i, y: y, h: h, visible: y + h > 0 && y < availH,
                      clippedTop: y < 0, clippedBottom: y + h > availH });
-        y += h + 12;
+        y += h + 14;
     });
     return { total: total, maxScrollY: maxScrollY, scrollY: scrollY, items: items };
 }
@@ -313,7 +315,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.17.0 starting');
+            log.info('bmw messages 8.21.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -441,7 +443,7 @@ if (mgu && Canvas) {
                 noteTimer = setTimeout(function () { state.note = null; noteTimer = null; requestRender(); }, 2500);
                 requestRender();
             }
-            const ROWS = 5;
+            const ROWS = 4; // Alex Dec 17: 4 people, bigger scale
 
             async function fetchRelay() {
                 if (relayBusy) return;
@@ -493,7 +495,7 @@ if (mgu && Canvas) {
                 state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
-                const rowH = state.geom ? state.geom.rowH : 64;
+                const rowH = state.geom ? state.geom.rowH : 87;
                 const visIdx = visibleConvs().findIndex(function (c) { return c.id === state.selectedId; });
                 if (visIdx >= 0) {
                     if (visIdx * rowH < state.listScrollPx) state.listScrollPx = visIdx * rowH;
@@ -548,10 +550,10 @@ if (mgu && Canvas) {
                 };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 if (!all.length) {
-                    rr(left, panelY, right - left, panelH, 22, '#12151b7a');
+                    rr(left, panelY, right - left, panelH, 22, '#12151b8c');
                     const msg = state.error || 'Loading your messages...';
-                    wrap(msg, 72, 2).forEach(function (l, i) {
-                        txt(l, (left + right) / 2, panelY + panelH / 2 - 10 + i * 34, 26, state.error ? '#ffd60a' : '#e6ecf8', false, 'center');
+                    wrap(msg, 64, 2).forEach(function (l, i) {
+                        txt(l, (left + right) / 2, panelY + panelH / 2 - 12 + i * 40, 30, state.error ? '#ffd60a' : '#e6ecf8', false, 'center');
                     });
                     return cv;
                 }
@@ -562,9 +564,9 @@ if (mgu && Canvas) {
 
                 /* list panel, borderless dark glass; fractional drag scroll */
                 if (!state.expanded) {
-                    rr(left, panelY, listW, panelH, 22, '#12151b7a');
-                    const rowsTop = panelY + 94;
-                    const rowH = Math.floor((panelY + panelH - rowsTop - 10) / ROWS);
+                    rr(left, panelY, listW, panelH, 22, '#12151b8c');
+                    const rowsTop = panelY + 110;
+                    const rowH = Math.floor((panelY + panelH - rowsTop - 6) / ROWS);
                     const rowsH = rowH * ROWS;
                     state.listMaxPx = Math.max(0, convs.length * rowH - rowsH);
                     state.listScrollPx = Math.min(Math.max(0, state.listScrollPx), state.listMaxPx);
@@ -572,7 +574,7 @@ if (mgu && Canvas) {
                     const frac = state.listScrollPx - state.listTop * rowH;
                     state.geom = { left: left, listW: listW, rowsTop: rowsTop, rowH: rowH, rowsH: rowsH,
                         ids: convs.slice(state.listTop, state.listTop + ROWS + 1).map(function (c) { return c.id; }) };
-                    if (!convs.length) txt('No chats in this filter', left + 22, rowsTop + 40, 18, '#8e96a6', false);
+                    if (!convs.length) txt('No chats in this filter', left + 24, rowsTop + 48, 21, '#8e96a6', false);
                     for (let vi = 0; vi < ROWS + 1; vi++) {
                         const i = state.listTop + vi;
                         if (i >= convs.length) break;
@@ -581,105 +583,105 @@ if (mgu && Canvas) {
                         const sel = selConv && c.id === selConv.id;
                         const nextSel = i + 1 < convs.length && selConv && convs[i + 1].id === selConv.id;
                         if (sel) {
-                            rr(left + 10, y + 2, listW - 20, rowH - 4, 16, '#282f3dc4');
-                            rr(left + 14, y + (rowH - 30) / 2, 4, 30, 2, '#0a84ff');
+                            rr(left + 10, y + 2, listW - 20, rowH - 4, 18, '#282f3dc4');
+                            rr(left + 14, y + (rowH - 36) / 2, 5, 36, 2, '#0a84ff');
                         } else if (i < convs.length - 1 && !nextSel) {
-                            cv.fillRect(left + 84, y + rowH - 1, listW - 104, 1, '#232833');
+                            cv.fillRect(left + 100, y + rowH - 1, listW - 120, 1, '#232833');
                         }
-                        avatar(left + 58, y + rowH / 2, 22, c.who, c.avatar_id);
-                        txt(trunc(c.who, 24), left + 88, y + Math.round(rowH * 0.42), 19, '#ffffff', true);
-                        txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.42), 14, '#8e96a6', false, 'right');
-                        txt(trunc(c.preview, 38), left + 88, y + Math.round(rowH * 0.76), 15, '#8e96a6', false);
+                        avatar(left + 64, y + rowH / 2, 28, c.who, c.avatar_id);
+                        txt(trunc(c.who, 22), left + 106, y + Math.round(rowH * 0.43), 24, '#ffffff', true);
+                        txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.43), 16, '#8e96a6', false, 'right');
+                        txt(trunc(c.preview, 36), left + 106, y + Math.round(rowH * 0.76), 19, '#8e96a6', false);
                         if (state.swipeId === c.id) {
-                            rr(left + listW - 112, y + 8, 92, rowH - 16, 14, '#ff453a');
-                            txt('Delete', left + listW - 66, y + rowH / 2 + 6, 17, '#ffffff', true, 'center');
-                            if (FS) FS.button(cv, 'del' + c.id, left + listW - 112, Math.max(rowsTop, y + 8), 92, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 14, slop: 0 });
+                            rr(left + listW - 124, y + 8, 104, rowH - 16, 16, '#ff453a');
+                            txt('Delete', left + listW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
+                            if (FS) FS.button(cv, 'del' + c.id, left + listW - 124, Math.max(rowsTop, y + 8), 104, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 16, slop: 0 });
                         }
                         if (FS) {
                             const by = Math.max(rowsTop, y + 2);
                             const bh = Math.min(y + rowH - 2, rowsTop + rowsH) - by;
-                            if (bh > 12) FS.button(cv, 'row' + c.id, left + 10, by, listW - 20 - (state.swipeId === c.id ? 104 : 0), bh, function () {
+                            if (bh > 12) FS.button(cv, 'row' + c.id, left + 10, by, listW - 20 - (state.swipeId === c.id ? 116 : 0), bh, function () {
                                 if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
                                 select(state.conversations.indexOf(c));
-                            }, { r: 16, slop: 0 });
+                            }, { r: 18, slop: 0 });
                         }
                     }
                     // Header mask bar over partial top row, then title/filters.
-                    rr(left + 8, panelY + 8, listW - 16, 80, 16, '#1c212bf2');
-                    txt('Messages', left + 22, panelY + 36, 28, '#ffffff', true);
+                    rr(left + 8, panelY + 8, listW - 16, 96, 18, '#1c212bf2');
+                    txt('Messages', left + 24, panelY + 46, 34, '#ffffff', true);
                     const filters = [['all', 'All'], ['groups', 'Groups']];
-                    let fx = left + 22;
+                    let fx = left + 24;
                     filters.forEach(function (f) {
-                        const w = 24 + f[1].length * 9;
+                        const w = 30 + f[1].length * 11;
                         const on = state.filter === f[0];
-                        if (on) rr(fx, panelY + 52, w, 30, 15, '#2b313e');
-                        txt(f[1], fx + w / 2, panelY + 73, 16, on ? '#ffffff' : '#8e96a6', on, 'center');
-                        if (FS) FS.button(cv, 'filter' + f[0], fx, panelY + 52, w, 30, function () {
+                        if (on) rr(fx, panelY + 60, w, 36, 18, '#2b313e');
+                        txt(f[1], fx + w / 2, panelY + 85, 19, on ? '#ffffff' : '#8e96a6', on, 'center');
+                        if (FS) FS.button(cv, 'filter' + f[0], fx, panelY + 60, w, 36, function () {
                             state.filter = f[0]; state.listScrollPx = 0; state.note = null;
                             requestRender();
-                        }, { r: 15, slop: 0 });
-                        fx += w + 10;
+                        }, { r: 18, slop: 0 });
+                        fx += w + 12;
                     });
                     // Bottom mask strip under rows area.
-                    cv.fillRect(left + 8, rowsTop + rowsH, listW - 16, panelY + panelH - (rowsTop + rowsH), '#12151b');
+                    rr(left + 8, rowsTop + rowsH, listW - 16, Math.max(0, panelY + panelH - (rowsTop + rowsH) - 4), 12, '#101318');
                     // Brief iOS-style list scrollbar while scrolling.
                     if (state.listMaxPx > 0 && Date.now() < state.listScrollbarUntil) {
-                        const thumbH = Math.max(36, Math.round(rowsH * rowsH / (convs.length * rowH)));
+                        const thumbH = Math.max(44, Math.round(rowsH * rowsH / (convs.length * rowH)));
                         const thumbY = rowsTop + Math.round((rowsH - thumbH) * state.listScrollPx / state.listMaxPx);
-                        rr(left + listW - 9, thumbY, 4, thumbH, 2, '#ffffff59');
+                        rr(left + listW - 10, thumbY, 5, thumbH, 2, '#ffffff59');
                     }
                     if (state.note || state.error) txt(state.note || state.error,
-                        left + 22, panelY + panelH - 12, 14, '#ffd60a', false);
+                        left + 24, panelY + panelH - 12, 16, '#ffd60a', false);
                     if (state.lastHidden && state.note) {
-                        rr(left + listW - 92, panelY + panelH - 38, 72, 28, 14, '#2b313e');
-                        txt('Undo', left + listW - 56, panelY + panelH - 19, 15, '#ffffff', true, 'center');
-                        if (FS) FS.button(cv, 'undoHide', left + listW - 92, panelY + panelH - 38, 72, 28, function () {
+                        rr(left + listW - 104, panelY + panelH - 44, 84, 34, 17, '#2b313e');
+                        txt('Undo', left + listW - 62, panelY + panelH - 21, 17, '#ffffff', true, 'center');
+                        if (FS) FS.button(cv, 'undoHide', left + listW - 104, panelY + panelH - 44, 84, 34, function () {
                             state.hiddenIds = state.hiddenIds.filter(function (id) { return id !== state.lastHidden.id; });
                             saveHidden(); state.lastHidden = null; state.note = null; requestRender();
-                        }, { r: 14, slop: 0 });
+                        }, { r: 17, slop: 0 });
                     }
                 }
 
                 /* thread panel, dark glass */
-                rr(threadX, panelY, threadW, panelH, 22, '#12151b7a');
+                rr(threadX, panelY, threadW, panelH, 22, '#12151b8c');
                 const c = selConv;
-                const headH = 62;
+                const headH = 76;
                 const sub = [c.service, c.group ? 'group' : ''].filter(Boolean).join('  ');
                 const drawThreadHeader = function () {
-                    rr(threadX + 8, panelY + 8, threadW - 16, headH, 16, '#1c212bb8');
-                    avatar(threadX + 46, panelY + 8 + headH / 2, 23, c.who, c.avatar_id);
-                    txt(trunc(c.who, state.expanded ? 44 : 30), threadX + 78, panelY + 36, 21, '#ffffff', true);
-                    txt(sub, threadX + 78, panelY + 56, 14, '#8e96a6', false);
+                    rr(threadX + 8, panelY + 8, threadW - 16, headH, 18, '#1c212bc8');
+                    avatar(threadX + 52, panelY + 8 + headH / 2, 29, c.who, c.avatar_id);
+                    txt(trunc(c.who, state.expanded ? 38 : 26), threadX + 92, panelY + 44, 26, '#ffffff', true);
+                    txt(sub, threadX + 92, panelY + 68, 16, '#8e96a6', false);
                     const expLabel = state.expanded ? 'Split' : 'Expand';
-                    rr(threadX + threadW - 104, panelY + 23, 88, 32, 16, '#2b313e');
-                    txt(expLabel, threadX + threadW - 60, panelY + 45, 15, '#d8e0ec', false, 'center');
+                    rr(threadX + threadW - 120, panelY + 27, 104, 38, 19, '#2b313e');
+                    txt(expLabel, threadX + threadW - 68, panelY + 53, 17, '#d8e0ec', false, 'center');
                     if (FS) FS.button(cv, 'threadHead', threadX + 8, panelY + 8, threadW - 16, headH, function () {
                         state.expanded = !state.expanded; requestRender();
-                    }, { r: 16, slop: 0 });
+                    }, { r: 18, slop: 0 });
                 };
                 // Header drawn once, after bubbles + clip mask below.
                 // bubbles
-                const innerX = threadX + 24, innerW = threadW - 48;
-                const availTop = panelY + headH + 18, availBottom = panelY + panelH - 30; // safe bottom inset, newest bubble fully above panel edge
+                const innerX = threadX + 26, innerW = threadW - 52;
+                const availTop = panelY + headH + 18, availBottom = panelY + panelH - 22; // safe bottom inset, newest bubble fully above panel edge
                 const blocks = [];
                 c.messages.forEach(function (m) {
                     const photoOnly = !!m.photo_id && (!m.what || m.what === 'Photo');
-                    const lines = photoOnly ? [] : wrap(m.what, state.expanded ? 82 : 52, 3);
+                    const lines = photoOnly ? [] : wrap(m.what, state.expanded ? 68 : 44, 3);
                     const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
                     const lastLen = lines.length ? lines[lines.length - 1].length : 0;
-                    const timeExtra = lastLen > 34 ? 16 : 0;
+                    const timeExtra = lastLen > 38 ? 20 : 0;
                     // Photo-only: bare 104px photo, no bubble padding/caption.
-                    const bh = photoOnly ? (showName ? 20 : 0) + 104
-                        : 24 + lines.length * 24 + timeExtra + (showName ? 20 : 0) + (m.photo_id ? 118 : 0);
+                    const bh = photoOnly ? (showName ? 24 : 0) + 128
+                        : 30 + lines.length * 30 + timeExtra + (showName ? 24 : 0) + (m.photo_id ? 144 : 0);
                     blocks.push({ m: m, lines: lines, showName: showName, bh: bh, photoOnly: photoOnly });
                 });
-                const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 20 : 0;
+                const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
                 cv.scroll = true;
                 const availH = availBottom - availTop;
                 if (state.pendingFresh > 0 && state.scrollY > 0) {
                     // Keep reading place: shift by fresh bubble heights.
                     let add = 0;
-                    blocks.slice(-state.pendingFresh).forEach(function (b) { add += b.bh + 12; });
+                    blocks.slice(-state.pendingFresh).forEach(function (b) { add += b.bh + 14; });
                     state.scrollY += add;
                 }
                 state.pendingFresh = 0;
@@ -698,43 +700,43 @@ if (mgu && Canvas) {
                     my = b._y;
                     const m = b.m;
                     const maxLen = Math.max.apply(null, b.lines.map(function (l) { return l.length; }).concat([6]));
-                    const bw = Math.min(innerW * 0.68, Math.max(m.photo_id ? 340 : 170, maxLen * 10 + 92));
+                    const bw = Math.min(innerW * 0.68, Math.max(m.photo_id ? 380 : 200, maxLen * 12 + 110));
                     if (m.photo_id) ensurePhoto(m.photo_id);
                     const drawPhoto = function (px, y, pw) {
                         const ph = photoSlots[m.photo_id];
-                        const phh = 104;
+                        const phh = 128;
                         if (ph && ph.slot && cv.image) cv.image(ph.slot, px, y, pw, phh);
-                        else { rr(px, y, pw, phh, 14, '#ffffff26'); txt('Photo', px + pw / 2, y + phh / 2 + 8, 22, '#c9d1dd', false, 'center'); }
+                        else { rr(px, y, pw, phh, 16, '#ffffff26'); txt('Photo', px + pw / 2, y + phh / 2 + 9, 26, '#c9d1dd', false, 'center'); }
                         const plabel = 'Photo  ' + fmtWhen(m.when);
-                        rr(px + 6, y + phh - 32, 30 + plabel.length * 8, 24, 10, '#00000099');
-                        txt(plabel, px + 18, y + phh - 15, 13, '#ffffff', false);
+                        rr(px + 6, y + phh - 36, 34 + plabel.length * 9, 28, 12, '#00000099');
+                        txt(plabel, px + 20, y + phh - 17, 15, '#ffffff', false);
                     };
                     const timeTxt = fmtWhen(m.when);
                     if (b.photoOnly) {
                         // Native iOS: bare rounded photo, no bubble/caption.
-                        const pw = Math.min(300, innerW * 0.68);
-                        if (b.showName) txt(trunc(m.who, 30), innerX + 6, my + 14, 14, '#64d2ff', true);
-                        const py = my + (b.showName ? 20 : 0);
+                        const pw = Math.min(340, innerW * 0.68);
+                        if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
+                        const py = my + (b.showName ? 24 : 0);
                         drawPhoto(m.from_me ? innerX + innerW - pw : innerX, py, pw);
                         if (m.from_me && b._idx === blocks.length - 1 && state.scrollY === 0 && m.delivered)
-                            txt('Delivered', innerX + innerW, my + b.bh + 16, 13, '#8e96a6', false, 'right');
+                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     } else if (m.from_me) {
                         const x = innerX + innerW - bw;
-                        rr(x, my, bw, b.bh, 18, '#0a84ff');
-                        if (m.photo_id) drawPhoto(x + 12, my + 10, Math.min(300, bw - 24));
-                        b.lines.forEach(function (l, i) { txt(l, x + 18, my + (m.photo_id ? 142 : 30) + i * 24, 18, '#ffffff'); });
-                        txt(timeTxt, x + bw - 14, my + b.bh - 10, 13, '#cce5ff', false, 'right');
+                        rr(x, my, bw, b.bh, 22, '#0a84ff');
+                        if (m.photo_id) drawPhoto(x + 14, my + 10, Math.min(340, bw - 28));
+                        b.lines.forEach(function (l, i) { txt(l, x + 22, my + (m.photo_id ? 172 : 38) + i * 30, 22, '#ffffff'); });
+                        txt(timeTxt, x + bw - 16, my + b.bh - 12, 15, '#cce5ff', false, 'right');
                         if (b._idx === blocks.length - 1 && state.scrollY === 0 && m.delivered)
-                            txt('Delivered', innerX + innerW, my + b.bh + 16, 13, '#8e96a6', false, 'right');
+                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     } else {
-                        if (b.showName) txt(trunc(m.who, 30), innerX + 6, my + 14, 14, '#64d2ff', true);
-                        const by = my + (b.showName ? 20 : 0);
-                        rr(innerX, by, bw, b.bh - (b.showName ? 20 : 0), 18, '#22262ef2');
-                        if (m.photo_id) drawPhoto(innerX + 12, by + 10, Math.min(300, bw - 24));
-                        b.lines.forEach(function (l, i) { txt(l, innerX + 18, by + (m.photo_id ? 142 : 30) + i * 24, 18, '#ffffff'); });
-                        txt(timeTxt, innerX + bw - 14, by + (b.bh - (b.showName ? 20 : 0)) - 10, 13, '#8e96a6', false, 'right');
+                        if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
+                        const by = my + (b.showName ? 24 : 0);
+                        rr(innerX, by, bw, b.bh - (b.showName ? 24 : 0), 22, '#22262ef2');
+                        if (m.photo_id) drawPhoto(innerX + 14, by + 10, Math.min(340, bw - 28));
+                        b.lines.forEach(function (l, i) { txt(l, innerX + 22, by + (m.photo_id ? 172 : 38) + i * 30, 22, '#ffffff'); });
+                        txt(timeTxt, innerX + bw - 16, by + (b.bh - (b.showName ? 24 : 0)) - 12, 15, '#8e96a6', false, 'right');
                     }
-                    my += b.bh + 12;
+                    my += b.bh + 14;
                 });
                 // Clip mask: bubbles drawn continuous, then OPAQUE panel
                 // strips repainted over overflow above availTop / below
@@ -749,13 +751,13 @@ if (mgu && Canvas) {
                 // pills (Alex Dec 16). Thumb bottom = newest (scrollY 0).
                 if (layout.maxScrollY > 0 && Date.now() < state.scrollbarUntil) {
                     const trackH = availH - 16;
-                    const thumbH = Math.max(36, Math.round(trackH * availH / (availH + layout.maxScrollY)));
+                    const thumbH = Math.max(44, Math.round(trackH * availH / (availH + layout.maxScrollY)));
                     const fracUp = state.scrollY / layout.maxScrollY; // 0 newest, 1 oldest
                     const thumbY = availTop + 8 + Math.round((trackH - thumbH) * (1 - fracUp));
-                    rr(threadX + threadW - 11, thumbY, 4, thumbH, 2, '#ffffff59');
+                    rr(threadX + threadW - 12, thumbY, 5, thumbH, 2, '#ffffff59');
                 }
                 if (state.expanded && (state.note || state.error))
-                    txt(state.note || state.error, threadX + 24, panelY + panelH - 12, 14, '#ffd60a', false);
+                    txt(state.note || state.error, threadX + 26, panelY + panelH - 12, 16, '#ffd60a', false);
                 return cv;
             }
 
