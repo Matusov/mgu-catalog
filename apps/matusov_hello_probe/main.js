@@ -1,5 +1,16 @@
 'use strict';
-/* BMW Messages 8.23.1 - 2nd left item tap jump fix Dec 17 2026
+/* BMW Messages 8.23.2 - old Precision chat randomly popping selected
+   fix Dec 17 2026 (Alex photo): row buttons close over conversation
+   OBJECTS from the draw that registered them; every 5s poll replaces
+   state.conversations with fresh objects, and an unchanged-data poll
+   suppresses the redraw, so buttons keep stale closures. Tap then did
+   conversations.indexOf(staleObject) = -1 and select(-1) wrapped modulo
+   to the LAST (oldest) chat, the Dec 15 Precision photo thread. Now
+   selection is by conversation id end to end: row button, hideChat,
+   poll keepSelection (missing/hidden selected falls to first visible,
+   never the same-index neighbour), photo/avatar prefetch. select()
+   ignores out-of-range instead of wrapping.
+   Was 8.23.1 - 2nd left item tap jump fix Dec 17 2026
    (Alex: clicking 2nd item sometimes jumps to another message):
    thread looked up by selectedId, not full-list index into the
    hidden-filtered list (any hidden chat shifted thread by one);
@@ -236,12 +247,26 @@ function threadWindow(heights, availH, offset, extraBottom) {
     }
     return { start: start, end: end, offset: offset, maxOffset: maxOffset, total: total };
 }
-// Selection survives polls by conversation id.
-function keepSelection(convs, selectedId, selectedIdx) {
+// Selection survives polls by conversation id. If the selected chat
+// leaves the relay top-12 or is hidden, fall to the first VISIBLE chat
+// (newest), never to whatever now sits at the old index: index fallback
+// randomly reselected an unrelated old chat on poll (8.23.2).
+function keepSelection(convs, selectedId, hiddenIds) {
     if (!convs.length) return { id: null, idx: 0 };
-    for (let i = 0; i < convs.length; i++) if (convs[i].id === selectedId) return { id: selectedId, idx: i };
-    const idx = Math.min(Math.max(0, selectedIdx || 0), convs.length - 1);
-    return { id: convs[idx].id, idx: idx };
+    const hidden = hiddenIds || [];
+    for (let i = 0; i < convs.length; i++)
+        if (convs[i].id === selectedId && hidden.indexOf(convs[i].id) < 0)
+            return { id: selectedId, idx: i };
+    for (let i = 0; i < convs.length; i++)
+        if (hidden.indexOf(convs[i].id) < 0) return { id: convs[i].id, idx: i };
+    return { id: convs[0].id, idx: 0 };
+}
+// Index of a conversation id in the CURRENT list, -1 when absent.
+// Row buttons must resolve through this at tap time: their closure
+// object goes stale every poll (see 8.23.2 header).
+function indexOfId(convs, id) {
+    for (let i = 0; i < convs.length; i++) if (convs[i].id === id) return i;
+    return -1;
 }
 
 // Coalesced immediate render queue: tap renders now, frames arriving
@@ -416,9 +441,10 @@ function anchoredListScrollPx(newIds, anchorId, frac, rowH, maxPx, oldScrollPx) 
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
-function photoPrefetchIds(convs, selectedIdx, limit) {
+function photoPrefetchIds(convs, selectedId, limit) {
     const order = [];
-    if (convs[selectedIdx]) order.push(convs[selectedIdx]);
+    const sel = convs[indexOfId(convs, selectedId)];
+    if (sel) order.push(sel);
     convs.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
     const ids = [];
     order.forEach(function (c) {
@@ -430,9 +456,10 @@ function photoPrefetchIds(convs, selectedIdx, limit) {
 }
 // Conversation avatars to warm in background: selected first, then the
 // top two conversations. Group/no-photo rows (avatar_id null) skipped.
-function avatarPrefetchIds(convs, selectedIdx, limit) {
+function avatarPrefetchIds(convs, selectedId, limit) {
     const order = [];
-    if (convs[selectedIdx]) order.push(convs[selectedIdx]);
+    const sel = convs[indexOfId(convs, selectedId)];
+    if (sel) order.push(sel);
     convs.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
     const ids = [];
     order.forEach(function (c) {
@@ -474,7 +501,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.23.1 starting');
+            log.info('bmw messages 8.23.2 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -496,7 +523,7 @@ if (mgu && Canvas) {
                 state.hiddenIds.push(c.id); saveHidden();
                 state.lastHidden = c; state.swipeId = null;
                 const vis = visibleConvs();
-                if (vis.length && c.id === state.selectedId) select(state.conversations.indexOf(vis[0]));
+                if (vis.length && c.id === state.selectedId) selectById(vis[0].id);
                 setNote('Hidden here only. Tap Undo to restore.');
             }
             const photoSlots = {}, photoBusy = {}, slotOwners = {};
@@ -558,7 +585,7 @@ if (mgu && Canvas) {
                 photoBusy[id] = false;
             }
             function prefetchPhotos() {
-                const ids = photoPrefetchIds(state.conversations, state.selected, 6)
+                const ids = photoPrefetchIds(visibleConvs(), state.selectedId, 6)
                     .filter(function (id) { return !photoSlots[id] && !photoBusy[id]; });
                 let next = 0;
                 const worker = async function () {
@@ -590,7 +617,7 @@ if (mgu && Canvas) {
                 avatarBusy[id] = false;
             }
             function prefetchAvatars() {
-                const ids = avatarPrefetchIds(state.conversations, state.selected, 3)
+                const ids = avatarPrefetchIds(visibleConvs(), state.selectedId, 3)
                     .filter(function (id) { return (!avatarSlots[id] || avatarSlots[id].none) && !avatarBusy[id]; });
                 let next = 0;
                 const worker = async function () {
@@ -634,7 +661,7 @@ if (mgu && Canvas) {
                         state.listScrollPx = anchoredListScrollPx(newIds, anchorId, anchorFrac, state.geom.rowH, maxPx, state.listScrollPx);
                         state.listMaxPx = maxPx;
                     }
-                    const keep = keepSelection(state.conversations, state.selectedId, state.selected);
+                    const keep = keepSelection(state.conversations, state.selectedId, state.hiddenIds);
                     state.selectedId = keep.id; state.selected = keep.idx;
                     // Auto-scroll: at newest (offset 0) stay pinned to newest
                     // as messages arrive. Scrolled up reading older: keep
@@ -661,10 +688,16 @@ if (mgu && Canvas) {
                 relayBusy = false;
                 if (state._changed !== false || state.error) requestRender(); state._changed = undefined;
             }
+            function selectById(id, anchor) {
+                const idx = indexOfId(state.conversations, id);
+                if (idx >= 0) select(idx, anchor);
+            }
             function select(idx, anchor) {
                 const n = state.conversations.length;
-                if (!n) return;
-                state.selected = ((idx % n) + n) % n;
+                // No modulo wrap: select(-1) from a stale indexOf used
+                // to jump to the oldest chat (8.23.2 Precision pop).
+                if (!n || idx < 0 || idx >= n) return;
+                state.selected = idx;
                 state.selectedId = state.conversations[state.selected].id;
                 state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
@@ -779,7 +812,7 @@ if (mgu && Canvas) {
                                 // release drift / poll reorder guard.
                                 if (!tapRowAllowed(state.downRowId, state.downRowAt, c.id, Date.now())) return;
                                 if (state.swipeId && state.swipeId !== c.id) state.swipeId = null;
-                                select(state.conversations.indexOf(c), false);
+                                selectById(c.id, false); // id, not stale closure object (8.23.2)
                             }, { r: 18, slop: 0 });
                         }
                     }
@@ -1031,5 +1064,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId };
 }
