@@ -1386,8 +1386,27 @@
       "mguHmi": [
         "ID7"
       ],
-      "icon": "https://raw.githubusercontent.com/Matusov/mgu-catalog/main/apps/matusov_hello_probe/icon.png",
+      "icon": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe.png",
       "iconSha256": "c575ede673239ecfbba5914cda5877f5283c973f932bb36417f0d01a7e12335f"
+    },
+    {
+      "id": "matusov_seats",
+      "kind": "app",
+      "title": "X7 Seats",
+      "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade animation between audited state images. Read only SOME/IP seat interface probe with diagnostics (tap status pill); no seat movement commands are sent in this version.",
+      "author": "Matusov",
+      "version": "1.0.0",
+      "artifact": {
+        "name": "matusov_seats@1.0.0.tgz",
+        "size": 2488999,
+        "sha256": "9d6af7997cf1fdb06ecb7494754a3aff91de357f7a247531fcb03841bc305a78",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.0.0.tgz"
+      },
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats.png",
+      "iconSha256": "faf20bb071dc7158846141d5c3634229f7d049cae056e24df9a3a78c59569f25"
     },
     {
       "id": "mdev_homeassistant",
