@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..a3c6e16 100644
+index a72b03a..ebe69eb 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..a3c6e16 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.51",
++  "version": "0.9.52",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -2569,7 +2569,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..084cff8 100644
+index c4199eb..aa0d19f 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -2864,10 +2864,10 @@ index c4199eb..084cff8 100644
 +                // Static bitmap: paint + upload only when (re)created.
 +                // Reconnect nulls prevBuf on every layer, so needsPaint
 +                // also covers re-upload after cluster-render restarts.
-+                const needsPaint = lOl._renderedKey !== 'outline-v8-raised-short-dim' || (this.cr && !lOl.prevBuf);
++                const needsPaint = lOl._renderedKey !== 'outline-v9-thin-dim' || (this.cr && !lOl.prevBuf);
 +                if (needsPaint) {
 +                    this._paintClusterOutline(lOl.cv);
-+                    lOl._renderedKey = 'outline-v8-raised-short-dim';
++                    lOl._renderedKey = 'outline-v9-thin-dim';
 +                }
 +                this._setVisible('cluster_outline', true);
 +                if (needsPaint) this._upload('cluster_outline');
@@ -3513,11 +3513,11 @@ index c4199eb..084cff8 100644
 +                        // 0.9.50: old code multiplied premultiplied RGB
 +                        // by alpha again in the accumulator, turning the
 +                        // glow/feather dark brown-black (color * a).
-+                        const ga = 0.18 * Math.exp(-Math.pow(dp / 2.8, 2));
-+                        const ca = 1 - smooth(1.5, 2.6, Math.abs(dp));
-+                        const r = 242 * ca + (242 * ga) * (1 - ca);
-+                        const g = 220 * ca + (214 * ga) * (1 - ca);
-+                        const b = 203 * ca + (188 * ga) * (1 - ca);
++                        const ga = 0.12 * Math.exp(-Math.pow(dp / 2.0, 2));
++                        const ca = 1 - smooth(0.9, 1.9, Math.abs(dp));
++                        const r = 226 * ca + (214 * ga) * (1 - ca);
++                        const g = 206 * ca + (196 * ga) * (1 - ca);
++                        const b = 189 * ca + (180 * ga) * (1 - ca);
 +                        const a = ca + ga * (1 - ca);
 +                        pr += r * fade;
 +                        pg += g * fade;
@@ -3564,7 +3564,7 @@ index c4199eb..084cff8 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..3f78da4 100644
+index 070fcc0..efbee4d 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -3586,7 +3586,7 @@ index 070fcc0..3f78da4 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.51",
++      "version": "0.9.52",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -3610,14 +3610,14 @@ index 070fcc0..3f78da4 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..edc65da 100644
+index 7586782..4d20a15 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.51",
++  "version": "0.9.52",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -3626,7 +3626,7 @@ index 7586782..edc65da 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..51bf1dc
+index 0000000..0863448
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,850 @@
@@ -3950,7 +3950,7 @@ index 0000000..51bf1dc
 +    const olCv = rOl.layers.cluster_outline.cv;
 +    assert.deepStrictEqual([olCv.w, olCv.h], [640, 96], 'outline canvas 1:1, SSAA done in JS');
 +    const primary = px(olCv, 960, 30);
-+    assert.ok(primary[0] > 230 && primary[0] < 250 && primary[2] < primary[0] - 20 && primary[3] === 255, 'warm primary apex ' + primary);
++    assert.ok(primary[0] > 215 && primary[0] < 235 && primary[2] < primary[0] - 20 && primary[3] === 255, 'warm primary apex ' + primary);
 +    for (const wy of [20, 62, 77, 80, 84]) {
 +        assert.strictEqual(px(olCv, 960, wy)[3], 0, 'no secondary outline or band at y' + wy);
 +    }
@@ -3989,8 +3989,8 @@ index 0000000..51bf1dc
 +    // 0.9.50 Claude outline fixes: straight-alpha glow/feather (no
 +    // double-premultiply dark halo), fixed panel coords (no cx/cy user
 +    // nudge), upload only when painted.
-+    const glow = px(olCv, 960, 34);
-+    assert.ok(glow[3] > 0 && glow[3] < 40, 'glow alpha low at apex+4 ' + glow);
++    const glow = px(olCv, 960, 33);
++    assert.ok(glow[3] > 0 && glow[3] < 40, 'glow alpha low at apex+3 ' + glow);
 +    assert.ok(glow[0] > 200 && glow[1] > 180, 'glow stays warm straight-alpha, not dark ' + glow);
 +    const featherPx = px(olCv, 667, 39);
 +    assert.ok(featherPx[3] > 40 && featherPx[3] < 220, 'feather mid-alpha at left joint ' + featherPx);
@@ -4014,9 +4014,9 @@ index 0000000..51bf1dc
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.51');
-+    assert.strictEqual(pkg.version, '0.9.51');
-+    assert.strictEqual(repo.components[1].version, '0.9.51');
++    assert.strictEqual(app.version, '0.9.52');
++    assert.strictEqual(pkg.version, '0.9.52');
++    assert.strictEqual(repo.components[1].version, '0.9.52');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
