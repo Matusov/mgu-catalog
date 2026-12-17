@@ -226,7 +226,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v1.0.0 Dec 16 2026: X7 rear seat cutaway, 36 audited state combos, 8 glass bottom buttons, seat region crossfade, read only SOME/IP seat interface probe with diagnostics. No movement commands sent until method/enum verified from probe photo."
+      "note": "v1.2.0 Dec 16 2026: audit hardening. Fail-closed Park/speed safety gate, requested vs confirmed vs unknown seat state model, preview never confirms physical state, rapid taps coalesce, mocked tests. Physical movement disabled, no verified X7 fold/tilt command mapping yet; read only probe diagnostics."
     }
   ]
 }

@@ -1,5 +1,5 @@
 'use strict';
-/* X7 Seats 1.1.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.2.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
    Alex design Dec 16 2026: side cutaway state images (36 audited combos),
    8 glass buttons across the bottom, seat-region crossfade down/up.
    Read-only SOME/IP probe: scans the head unit master catalog
@@ -12,9 +12,13 @@
    This version declares those interfaces, watches availability, and dumps
    exact SEAT_* enum literals from the X7 catalog in diagnostics.
    NO movement commands are sent: no verified X7 fold enum yet.
-   Buttons animate the preview only. Parked check via speed/gear signals
-   when available; animation is blocked while clearly moving. */
+   Buttons animate the preview only. Audit 1.2.0: fail-closed safety
+   gate (missing/stale Park or speed rejects physical movement),
+   requested vs confirmed vs unknown state per seat (seat-core.js),
+   preview never marks a seat confirmed, rapid taps coalesce to the
+   latest target, physical execution disabled while unverified. */
 const fs = require('fs');
+const core = require('./seat-core');
 const zlib = require('zlib');
 
 const SEATS = ['2L', '2R', '3L', '3R'];
@@ -134,16 +138,19 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.1.0 starting');
+            log.info('x7 seats 1.2.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
             const state = {
-                seats: { '2L': 0, '2R': 0, '3L': 0, '3R': 0 },
+                seats: { '2L': 0, '2R': 0, '3L': 0, '3R': 0 }, // visual/preview config
+                seatStates: core.createSeatStates(), // requested vs confirmed vs unknown
                 shownKey: '0000', anim: null, queue: [], busy: false,
-                note: 'Preview only, no movement yet',
+                pendingTarget: null, pendingLabel: null, animGen: 0,
+                note: 'Preview only, physical state unknown',
                 diag: false, probe: null, probeError: null, iface: {},
-                speed: null, gear: null
+                speed: null, gear: null, speedAt: null, gearAt: null,
+                connected: false
             };
 
             /* ---- images: base + combo diffs, palette index ---- */
@@ -238,25 +245,39 @@ if (mgu) {
             try {
                 const signals = require('./kit/signals');
                 signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
-                    statusCarSpeed2: function (v) { state.speed = extractSpeed(v, 0); }
+                    statusCarSpeed2: function (v) { state.speed = extractSpeed(v, 0); state.speedAt = Date.now(); state.connected = true; }
                 }, log).catch(function () {});
                 signals.watch('de.bmw.infrastructure.VehicleInformation', '1', {
-                    statusGearboxDrive: function (v) { state.gear = extractGear(v, 0); }
+                    statusGearboxDrive: function (v) { state.gear = extractGear(v, 0); state.gearAt = Date.now(); state.connected = true; }
                 }, log).catch(function () {});
                 [['proxy','com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl','Inst1','seatProxySeatOperationStatus'],
                  ['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
                  ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
                 ].forEach(function (w) {
-                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; };
+                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; state.connected = true; };
                     signals.watch(w[1], w[2], handlers, log).then(function (sub) {
                         state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
                         log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
                     }).catch(function (e) { state.iface[w[0]] = 'error ' + trunc(e && e.message || e, 40); });
                 });
             } catch (e) { log.info('signals kit missing ' + e); }
+            /* Clearly moving only on a fresh speed signal; used to
+               pause preview animation, never to permit movement. */
             function moving() {
-                if (state.gear === 'P') return false;
-                return state.speed != null && state.speed > 3 && state.speed < 250;
+                return state.speed != null && state.speedAt != null &&
+                    Date.now() - state.speedAt <= core.SIGNAL_MAX_AGE_MS &&
+                    state.speed > 3 && state.speed < 250;
+            }
+            /* Fail-closed gate for any future physical movement.
+               supported stays false: no X7 fold/tilt command mapping
+               is verified, so physical execution is disabled. */
+            function safetyGate() {
+                return core.evaluateSafety({
+                    gear: state.gear, gearAt: state.gearAt,
+                    speed: state.speed, speedAt: state.speedAt,
+                    now: Date.now(), connected: state.connected,
+                    supported: false, conflict: state.busy
+                });
             }
 
             /* ---- render queue, coalesced ---- */
@@ -275,34 +296,61 @@ if (mgu) {
             }
             function forceRender() { requestRender(); scheduleRender(450); }
 
-            /* ---- animation: one seat at a time, 460ms crossfade ---- */
+            /* ---- animation: one seat at a time, 460ms crossfade.
+               Preview only: updates requested state, never confirmed.
+               Rapid taps coalesce to the latest target; a generation
+               token stops stale ticks from overwriting newer state. */
             function animateTo(target, label) {
-                if (state.busy) return;
+                const v = core.validateConfig(target);
+                if (!v.ok) { state.note = 'Invalid: ' + v.errors[0]; requestRender(); return; }
                 if (moving()) {
-                    state.note = 'Park to move seats';
+                    state.note = 'Park to preview seats';
                     requestRender();
                     return;
                 }
-                const steps = stepsTo(state.seats, target);
-                if (!steps.length) { state.note = label + ' already set'; requestRender(); return; }
+                core.applyPreviewRequest(state.seatStates, target);
+                if (state.busy) {
+                    state.pendingTarget = target;
+                    state.pendingLabel = label;
+                    state.note = label + ' queued';
+                    requestRender();
+                    return;
+                }
+                const plan = core.planSteps(state.seats, target);
+                if (!plan.steps.length) { state.note = label + ' already shown (preview)'; requestRender(); return; }
                 state.busy = true;
-                state.queue = steps.map(function (k) { return { seat: k, to: target[k] }; });
+                state.queue = plan.steps.map(function (st) { return { seat: st.seat, to: st.to }; });
                 state.queueLabel = label;
                 nextStep();
+            }
+            function cancelAnimation() {
+                state.animGen++;
+                state.anim = null;
+                state.queue = [];
+                state.pendingTarget = null;
+                state.busy = false;
+                SEATS.forEach(function (k, i) { state.seats[k] = Number(state.shownKey[i]); });
             }
             function nextStep() {
                 const step = state.queue.shift();
                 if (!step) {
                     state.busy = false;
-                    state.note = state.queueLabel + ' done. Preview only';
+                    state.note = state.queueLabel + ' shown. Preview, not confirmed';
                     requestRender();
+                    if (state.pendingTarget) {
+                        const t = state.pendingTarget, l = state.pendingLabel;
+                        state.pendingTarget = null; state.pendingLabel = null;
+                        animateTo(t, l);
+                    }
                     return;
                 }
                 state.seats[step.seat] = step.to;
                 const toKey = keyOf(state.seats);
-                state.note = ['Raising ', 'Folding ', 'Tilting '][step.to] + step.seat + '...';
-                state.anim = { seat: step.seat, toKey: toKey, start: Date.now() };
+                state.note = ['Raising ', 'Folding ', 'Tilting '][step.to] + step.seat + ' (preview)...';
+                const gen = ++state.animGen;
+                state.anim = { seat: step.seat, toKey: toKey, start: Date.now(), progress: 0 };
                 const tick = function () {
+                    if (gen !== state.animGen || !state.anim) return; // superseded
                     const p = Math.min(1, (Date.now() - state.anim.start) / 460);
                     state.anim.progress = p * p * (3 - 2 * p); // smoothstep
                     requestRender();
@@ -345,10 +393,14 @@ if (mgu) {
                 const probeTxt = state.probe
                     ? 'Seat interfaces: ' + state.probe.matches.length + ' of ' + state.probe.total
                     : 'Probe: ' + trunc(state.probeError || 'pending', 34);
-                const status = state.note + '  |  ' + probeTxt;
-                const sw = 30 + status.length * 8.2;
+                const gate = safetyGate();
+                const connTxt = state.connected ? 'Vehicle signals live' : 'Vehicle signals unavailable';
+                const status = state.note + '  |  ' + connTxt + '  |  Movement disabled: ' +
+                    (gate.reasons[0] || 'unverified');
+                const statusShown = trunc(status, 96);
+                const sw = Math.min(A.right - A.x, 30 + statusShown.length * 8.2);
                 rr(A.right - sw, A.y, sw, 38, 19, '#0a111cb8');
-                txt(status, A.right - sw / 2, A.y + 25, 16, '#dce8f5', false, 'center');
+                txt(statusShown, A.right - sw / 2, A.y + 25, 16, '#dce8f5', false, 'center');
                 if (FS) FS.button(cv, 'diag', A.right - sw, A.y, sw, 38, function () {
                     state.diag = !state.diag; requestRender();
                 }, { r: 19, slop: 4 });
@@ -436,13 +488,21 @@ if (mgu) {
                     txt('X7 Seats diagnostics, read only probe', dx + 26, dy + 40, 24, '#ffffff', true);
                     txt('No movement commands sent. Speed ' +
                         (state.speed == null ? 'unknown' : state.speed) + ', gear ' +
-                        (state.gear || 'unknown') + (moving() ? ', MOVING' : ''),
+                        (state.gear || 'unknown') + (moving() ? ', MOVING' : '') +
+                        ', connected ' + state.connected,
                         dx + 26, dy + 72, 17, '#b9c9dc', false);
+                    txt('Safety gate (fail-closed): ' + trunc(gate.reasons.join('; ') || 'allowed', 104),
+                        dx + 26, dy + 96, 15, '#ffd60a', false);
+                    txt(SEATS.map(function (k) {
+                        const st = state.seatStates[k];
+                        return k + ' req ' + STATE_NAMES[st.requested] + ' / confirmed ' +
+                            (st.confirmed == null ? 'UNKNOWN' : STATE_NAMES[st.confirmed]) + ' / ' + st.operation;
+                    }).join('   '), dx + 26, dy + 120, 14, '#dce8f5', false);
                     txt('SeatCommandProxy: ' + (state.iface.proxy || 'unknown') +
                         '   ComfortFunctionIuK: ' + (state.iface.comfort || 'unknown') +
                         '   SeatFunction: ' + (state.iface.seatfn || 'unknown'),
-                        dx + 26, dy + 98, 16, '#dce8f5', false);
-                    let ly = dy + 130;
+                        dx + 26, dy + 144, 16, '#dce8f5', false);
+                    let ly = dy + 172;
                     if (state.probe && state.probe.enums && state.probe.enums.length) {
                         txt('Seat enums in X7 catalog (' + state.probe.enums.length + '):', dx + 26, ly, 16, '#ffd60a', true); ly += 24;
                         let line = '';
@@ -481,12 +541,15 @@ if (mgu) {
             scheduleRender(700);
             if (typeof ctx.onLayout === 'function') ctx.onLayout(forceRender);
             if (ctx.ui && typeof ctx.ui.onVisible === 'function')
-                ctx.ui.onVisible(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
+                ctx.ui.onVisible(function (name, on) {
+                    if (name !== 'MAIN') return;
+                    if (on) forceRender(); else cancelAnimation();
+                });
             if (ctx.ui && typeof ctx.ui.onFocus === 'function')
                 ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
         }
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, enumLiterals, REGIONS };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, enumLiterals, REGIONS, core };
 }

@@ -1,8 +1,8 @@
 {
   "id": "matusov_seats",
   "title": "X7 Seats",
-  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade animation between audited state images. Read only SOME/IP seat interface probe with diagnostics (tap status pill); G12 Rear Comfort interface probe (SeatCommandProxy, ComfortFunctionIuK, SeatFunction) with exact seat enum dump in diagnostics; no seat movement commands are sent in this version.",
-  "version": "1.1.0",
+  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview animation between audited state images. Preview state is requested state only, never confirmed physical state. Fail-closed safety gate: missing or stale Park/speed signals reject physical movement, and movement stays disabled until an X7 command mapping is verified. Read only SOME/IP seat interface probe with diagnostics (tap status pill); no seat movement commands are sent in this version.",
+  "version": "1.2.0",
   "vendor": "custom",
   "loggingId": "MSTS",
   "mguHmi": [
