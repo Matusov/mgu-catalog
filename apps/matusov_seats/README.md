@@ -162,5 +162,4 @@ connectivity; diagnostics need the car.
 1.7.0: PaDi owner discovered by controlPaDi/statusPaDi field names, exact
 full interface name shown page 1 (guessed name was wrong in 1.6.0 photo;
 wrapper rotation/translation/display-distance indicates passenger display,
-not seat). SeatTargetAdjustment watched on inst 1 and
-SeatTargetAdjustmentInst1. No movement command.
+not seat). SeatTargetAdjustment watched on inst 1 only. No movement command.

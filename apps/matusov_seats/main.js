@@ -520,7 +520,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.7.0 starting');
+            log.info('x7 seats 1.7.1 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -744,8 +744,8 @@ if (mgu) {
                     if (state.diag) requestRender();
                 });
                 const staIface = 'de.bmw.body.seat.SeatTargetAdjustment';
-                live.targetAvail = 'watching inst 1 + SeatTargetAdjustmentInst1';
-                ['1', 'SeatTargetAdjustmentInst1'].forEach(function (staInst) {
+                live.targetAvail = 'watching inst 1';
+                ['1'].forEach(function (staInst) {
                 signals.watch(staIface, staInst, {
                     targetAdjustmentSeat: function (v) { recordLive('targetField', v); }
                 }, log, { pollMs: 1000 }).then(function (sub) {
