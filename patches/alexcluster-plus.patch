@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..7b4e50b 100644
+index a72b03a..77efdb6 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..7b4e50b 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.49",
++  "version": "0.9.50",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -537,7 +537,7 @@ index 7de9f75..8e53624 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..5df3a12 100644
+index 4fbec9c..7c3d7dc 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -701,7 +701,7 @@ index 4fbec9c..5df3a12 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AlexClusterPlus/0.9.49)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AlexClusterPlus/0.9.50)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
@@ -2569,7 +2569,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..ba5100f 100644
+index c4199eb..c40e5c7 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -2841,16 +2841,19 @@ index c4199eb..ba5100f 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1926,6 +2068,29 @@ class OverlayRenderer {
+@@ -1926,6 +2068,36 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
 +            // 1a2b. Aligned cluster outline continuation (z10, below turn
 +            // card z15 / right widget z11; yields per outlineYieldReason)
 +            if (showClusterOutline) {
++                // No cx/cy here: clusterNudgeX/Y is the user layout nudge
++                // for the outer readouts; the stock BMW wings never move,
++                // so the outline stays at fixed panel coordinates.
 +                const olRect = {
-+                    x: CLUSTER_OUTLINE_BASE.x + cx,
-+                    y: CLUSTER_OUTLINE_BASE.y + cy,
++                    x: Math.round(CLUSTER_OUTLINE_BASE.x),
++                    y: Math.round(CLUSTER_OUTLINE_BASE.y),
 +                    w: CLUSTER_OUTLINE_BASE.w,
 +                    h: CLUSTER_OUTLINE_BASE.h,
 +                };
@@ -2858,12 +2861,16 @@ index c4199eb..ba5100f 100644
 +                    target: 'panel', visible: true, z: 10,
 +                    sampling: 'bilinear',
 +                }, olRect));
-+                if (lOl._renderedKey !== 'outline-v6-measured-ssaa4' || (this.cr && !lOl.prevBuf)) {
++                // Static bitmap: paint + upload only when (re)created.
++                // Reconnect nulls prevBuf on every layer, so needsPaint
++                // also covers re-upload after cluster-render restarts.
++                const needsPaint = lOl._renderedKey !== 'outline-v7-premult-fix' || (this.cr && !lOl.prevBuf);
++                if (needsPaint) {
 +                    this._paintClusterOutline(lOl.cv);
-+                    lOl._renderedKey = 'outline-v6-measured-ssaa4';
++                    lOl._renderedKey = 'outline-v7-premult-fix';
 +                }
 +                this._setVisible('cluster_outline', true);
-+                this._upload('cluster_outline');
++                if (needsPaint) this._upload('cluster_outline');
 +            } else {
 +                this._setVisible('cluster_outline', false);
 +            }
@@ -2871,7 +2878,7 @@ index c4199eb..ba5100f 100644
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -2120,6 +2285,11 @@ class OverlayRenderer {
+@@ -2120,6 +2292,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -2883,7 +2890,7 @@ index c4199eb..ba5100f 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2156,7 +2326,8 @@ class OverlayRenderer {
+@@ -2156,7 +2333,8 @@ class OverlayRenderer {
                      const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
                      const rwKey = 'M|' + getLanguage() + '|' + rwRect.x + ',' + rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIceCar ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
                          ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -2893,7 +2900,7 @@ index c4199eb..ba5100f 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2335,24 @@ class OverlayRenderer {
+@@ -2164,6 +2342,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -2918,7 +2925,7 @@ index c4199eb..ba5100f 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2436,13 +2625,16 @@ class OverlayRenderer {
+@@ -2436,13 +2632,16 @@ class OverlayRenderer {
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -2937,7 +2944,7 @@ index c4199eb..ba5100f 100644
                  prevBuf: null,
                  visible: opts.visible !== false,
              };
-@@ -2764,7 +2956,14 @@ class OverlayRenderer {
+@@ -2764,7 +2963,14 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -2953,7 +2960,7 @@ index c4199eb..ba5100f 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2801,11 +3000,41 @@ class OverlayRenderer {
+@@ -2801,11 +3007,41 @@ class OverlayRenderer {
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
              cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
@@ -3000,7 +3007,7 @@ index c4199eb..ba5100f 100644
          }
  
          if (!hasMedia) {
-@@ -2879,7 +3108,8 @@ class OverlayRenderer {
+@@ -2879,7 +3115,8 @@ class OverlayRenderer {
          const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
          const rwKey = 'M|' + getLanguage() + '|' + ctx.rwRect.x + ',' + ctx.rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIce ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
              ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -3010,7 +3017,7 @@ index c4199eb..ba5100f 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3158,443 @@ class OverlayRenderer {
+@@ -2928,6 +3165,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -3454,7 +3461,7 @@ index c4199eb..ba5100f 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4714,73 @@ class OverlayRenderer {
+@@ -4047,6 +4721,75 @@ class OverlayRenderer {
          }
      }
  
@@ -3474,11 +3481,13 @@ index c4199eb..ba5100f 100644
 +        const ss = CLUSTER_OUTLINE_SSAA;
 +        const x0 = 646;
 +        const x1 = 1274;
++        const feather = 28;
 +        const smooth = function (a, b, x) {
 +            const t = clamp((x - a) / (b - a), 0, 1);
 +            return t * t * (3 - 2 * t);
 +        };
 +        const d = cv.d;
++        const n = ss * ss;
 +        for (let px = 0; px < cv.w; px++) {
 +            const wxC = ox + px + 0.5;
 +            if (wxC < x0 - 1 || wxC > x1 + 1) continue;
@@ -3493,34 +3502,34 @@ index c4199eb..ba5100f 100644
 +                    if (wx < x0 || wx > x1) continue;
 +                    const u = (wx - 960) / 286;
 +                    const yPrimary = 33 + 9 * u * u;
-+                    const fade = smooth(x0, x0 + 28, wx) * (1 - smooth(x1 - 28, x1, wx));
++                    const fade = smooth(x0, x0 + feather, wx) * (1 - smooth(x1 - feather, x1, wx));
 +                    if (fade <= 0) continue;
 +                    for (let sy = 0; sy < ss; sy++) {
 +                        const wy = oy + py + (sy + 0.5) / ss;
 +                        const dp = wy - yPrimary;
-+                        let r = 0, g = 0, b = 0, a = 0;
-+                        const over = function (cr, cg, cb, ca) {
-+                            const sa = clamp(ca, 0, 1) * fade;
-+                            if (sa <= 0) return;
-+                            r = cr * sa + r * (1 - sa);
-+                            g = cg * sa + g * (1 - sa);
-+                            b = cb * sa + b * (1 - sa);
-+                            a = sa + a * (1 - sa);
-+                        };
-+                        // Soft warm glow, then the warm white core.
-+                        over(255, 226, 198, 0.22 * Math.exp(-Math.pow(dp / 2.8, 2)));
-+                        over(255, 232, 214, 1 - smooth(1.5, 2.6, Math.abs(dp)));
-+                        pr += r * a; pg += g * a; pb += b * a; pa += a;
++                        // Composite glow then core at full strength
++                        // (premultiplied), apply end fade once.
++                        // 0.9.50: old code multiplied premultiplied RGB
++                        // by alpha again in the accumulator, turning the
++                        // glow/feather dark brown-black (color * a).
++                        const ga = 0.22 * Math.exp(-Math.pow(dp / 2.8, 2));
++                        const ca = 1 - smooth(1.5, 2.6, Math.abs(dp));
++                        const r = 255 * ca + (255 * ga) * (1 - ca);
++                        const g = 232 * ca + (226 * ga) * (1 - ca);
++                        const b = 214 * ca + (198 * ga) * (1 - ca);
++                        const a = ca + ga * (1 - ca);
++                        pr += r * fade;
++                        pg += g * fade;
++                        pb += b * fade;
++                        pa += a * fade;
 +                    }
 +                }
 +                if (pa <= 0.004) continue;
-+                const n = ss * ss;
-+                const aAvg = pa / n;
 +                const i = (py * cv.w + px) * 4;
 +                d[i] = Math.round(pr / pa);
 +                d[i + 1] = Math.round(pg / pa);
 +                d[i + 2] = Math.round(pb / pa);
-+                d[i + 3] = Math.round(aAvg * 255);
++                d[i + 3] = Math.round((pa / n) * 255);
 +            }
 +        }
 +    }
@@ -3528,7 +3537,7 @@ index c4199eb..ba5100f 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +4974,11 @@ class OverlayRenderer {
+@@ -4240,6 +4983,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -3540,7 +3549,7 @@ index c4199eb..ba5100f 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5056,12 @@ module.exports = {
+@@ -4317,8 +5065,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -3554,7 +3563,7 @@ index c4199eb..ba5100f 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..0c79e9e 100644
+index 070fcc0..5f1b8c5 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -3576,7 +3585,7 @@ index 070fcc0..0c79e9e 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.49",
++      "version": "0.9.50",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -3600,14 +3609,14 @@ index 070fcc0..0c79e9e 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..eaab8b9 100644
+index 7586782..b7930b2 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.49",
++  "version": "0.9.50",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -3616,10 +3625,10 @@ index 7586782..eaab8b9 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..13aee71
+index 0000000..553b682
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,829 @@
+@@ -0,0 +1,850 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -3975,6 +3984,27 @@ index 0000000..13aee71
 +    assert.strictEqual(rOl.lastSummary.outlineYieldReason, 'nav_turn');
 +    rOl.render(baseModel(), { enabled: true, mapHostMode: 'native' }, t0 + 5000);
 +    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline hidden in native map mode');
++
++    // 0.9.50 Claude outline fixes: straight-alpha glow/feather (no
++    // double-premultiply dark halo), fixed panel coords (no cx/cy user
++    // nudge), upload only when painted.
++    const glow = px(olCv, 960, 37);
++    assert.ok(glow[3] > 0 && glow[3] < 40, 'glow alpha low at apex+4 ' + glow);
++    assert.ok(glow[0] > 200 && glow[1] > 180, 'glow stays warm straight-alpha, not dark ' + glow);
++    const featherPx = px(olCv, 660, 43);
++    assert.ok(featherPx[3] > 40 && featherPx[3] < 220, 'feather mid-alpha at left joint ' + featherPx);
++    assert.ok(featherPx[0] > 200, 'feather fades warm, not gray/black ' + featherPx);
++    const rNudge = new OverlayRenderer({ allowPanel: true });
++    let outlineUploads = 0;
++    const origUpload = rNudge._upload.bind(rNudge);
++    rNudge._upload = function (name, force) { if (name === 'cluster_outline') outlineUploads++; return origUpload(name, force); };
++    rNudge.render(baseModel(), { enabled: true, clusterNudgeX: 12, clusterNudgeY: -12 }, t0);
++    assert.deepStrictEqual([rNudge.layers.cluster_outline.rect.x, rNudge.layers.cluster_outline.rect.y],
++        [640, 16], 'outline ignores clusterNudgeX/Y');
++    assert.strictEqual(outlineUploads, 1, 'outline uploaded once on paint');
++    rNudge.render(baseModel(), { enabled: true, clusterNudgeX: 12, clusterNudgeY: -12 }, t0 + 1000);
++    rNudge.render(baseModel(), { enabled: true }, t0 + 2000);
++    assert.strictEqual(outlineUploads, 1, 'static outline not re-uploaded per frame');
 +}
 +console.log('cluster outline tests pass');
 +
@@ -3983,9 +4013,9 @@ index 0000000..13aee71
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.49');
-+    assert.strictEqual(pkg.version, '0.9.49');
-+    assert.strictEqual(repo.components[1].version, '0.9.49');
++    assert.strictEqual(app.version, '0.9.50');
++    assert.strictEqual(pkg.version, '0.9.50');
++    assert.strictEqual(repo.components[1].version, '0.9.50');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
