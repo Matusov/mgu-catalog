@@ -136,9 +136,17 @@ function diagState(probe) {
     };
 }
 
-test('diagnostics pages fit, single column, no overlap possible', function () {
+test('diagnostics capped at 2 pages: usages, then target+Park', function () {
     const pages = app.diagPages(diagState(app.probeScan(catalog)));
-    assert(pages.length >= 6, 'pages ' + pages.length);
+    assert.strictEqual(pages.length, 2, 'pages ' + pages.length);
+    assert(/1\/2: PaDi usages/.test(pages[0].title), pages[0].title);
+    assert(/2\/2: SeatTargetAdjustment \+ Park/.test(pages[1].title), pages[1].title);
+    const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
+    const p2 = pages[1].lines.map(function (l) { return l.t; }).join('\n');
+    assert(/controlPaDiFolding -> .*ControlPaDiFolding \[set get notify\]/.test(p1), p1);
+    assert(/SeatTargetAdjustment/.test(p2) && /startTargetAdjustment/.test(p2), p2);
+    assert(/PADI_FOLD_IN=1/.test(p2), p2);
+    assert(/statusParkingBrake/.test(p2), p2);
     pages.forEach(function (pg) {
         assert(pg.lines.length <= app.DIAG.maxLines,
             pg.title + ' has ' + pg.lines.length + ' lines');
@@ -157,6 +165,30 @@ test('diagnostics pages fit, single column, no overlap possible', function () {
     assert(/PADI_FOLD_IN=1/.test(all));
     assert(/statusParkingBrake/.test(all));
     assert(!/MIRROR_FOLDED/.test(all));
+});
+
+test('diagnostics stays 2 pages even with huge probe results', function () {
+    const probe = app.probeScan(catalog);
+    for (let i = 0; i < 30; i++)
+        probe.usages.push('Iface' + i + '.F:field' + i +
+            ' -> de.bmw.infrastructuretypes.InfrastructureTypes.ControlPaDiFolding [get]');
+    for (let i = 0; i < 20; i++)
+        probe.park.push('de.bmw.X.field' + i + ' get notify enum ParkEnum{ON=1}');
+    const sta = probe.matches.filter(function (m) {
+        return /SeatTargetAdjustment/.test(m.name);
+    })[0];
+    for (let i = 0; i < 20; i++)
+        sta.fields.push({ name: 'extraField' + i, detail: 'get struct Big{member:value}' });
+    const pages = app.diagPages(diagState(probe));
+    assert.strictEqual(pages.length, 2);
+    pages.forEach(function (pg) {
+        assert(pg.lines.length <= app.DIAG.maxLines, pg.title);
+    });
+    const all = pages.map(function (pg) {
+        return pg.lines.map(function (l) { return l.t; }).join('\n');
+    }).join('\n');
+    assert(/more usages in app log/.test(all), all);
+    assert(/more members in app log/.test(all), all);
 });
 
 test('diagnostics without probe still renders summary', function () {

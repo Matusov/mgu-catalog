@@ -1,8 +1,8 @@
 {
   "id": "matusov_seats",
   "title": "X7 Seats",
-  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Read-only targeted SOME/IP probe (tap status pill): ControlPaDiFolding and SeatTargetAdjustment interfaces, methods, fields, instances, resolved enum values and struct members, type usages, Park/gear candidates. No seat movement commands are sent in this version.",
-  "version": "1.4.0",
+  "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Read-only targeted SOME/IP probe (tap status pill), diagnostics capped at 2 pages: page 1 key usages of ControlPaDiFolding/SeatTargetAdjustment (setters/methods first), page 2 SeatTargetAdjustment members, ControlPaDiFolding enum values, Park/gear. Full dump in app log. No seat movement commands are sent in this version.",
+  "version": "1.5.0",
   "vendor": "custom",
   "loggingId": "MSTS",
   "mguHmi": [

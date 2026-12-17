@@ -1,5 +1,5 @@
 'use strict';
-/* X7 Seats 1.4.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.5.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
    Alex design Dec 16 2026: side cutaway state images (36 audited combos),
    8 glass buttons across the bottom, seat-region crossfade down/up.
    Dec 17 in-car photos (1.2.0): cabin image blank dark, only buttons and
@@ -23,6 +23,10 @@
    lists type usages and Park/gear getter candidates, and parses
    gear from statusActualStageDrive / statusGearSelectionDrive
    (event-only fields, verified mapping from AlexCluster+).
+   1.5.0 (Dec 17 voice, too many pages): diagnostics hard-capped at
+   2 pages. Page 1 key usages only (setters/methods first), page 2
+   SeatTargetAdjustment members, ControlPaDiFolding enum values and
+   Park/gear. Full member/enum dump goes to the app log instead.
    NO movement commands are sent: fold method/payload still
    unverified; movement stays disabled fail-closed.
    Buttons animate the preview only, requested vs confirmed vs unknown
@@ -226,8 +230,14 @@ function probeScan(catalog) {
         /* usages: members whose type refs point at PaDi / target types */
         all.forEach(function (m) {
             collectRefs(m.def, [], 0).forEach(function (r) {
-                if (TARGET_RE.test(r) && usages.length < 40)
-                    usages.push(shortName(name) + '.' + m.kind + ':' + m.name + ' -> ' + r);
+                if (TARGET_RE.test(r) && usages.length < 40) {
+                    const fl = [];
+                    if (m.def && m.def.setter) fl.push('set');
+                    if (m.def && m.def.getter) fl.push('get');
+                    if (m.def && m.def.notifier) fl.push('notify');
+                    usages.push(shortName(name) + '.' + m.kind + ':' + m.name +
+                        ' -> ' + r + (fl.length ? ' [' + fl.join(' ') + ']' : ''));
+                }
             });
             if (/gear|selector|park|standstill|transmission/i.test(m.name) &&
                 !/oil|temp|warn|program/i.test(m.name) && m.kind === 'F' && park.length < 30) {
@@ -297,6 +307,20 @@ function probeScan(catalog) {
             return f + ': ' + (def ? memberDetail(def, datatypes) : 'not in catalog');
         });
     });
+    /* Command candidates first: ControlPaDiFolding before
+       SeatTargetAdjustment, setters/methods before getter-only,
+       interface members before datatype references. */
+    usages.sort(function (a, b) {
+        const score = function (u) {
+            let n = 0;
+            if (/ControlPaDiFolding/.test(u)) n -= 40;
+            if (/SeatTargetAdjustment/.test(u)) n -= 20;
+            if (/\[set/.test(u) || /\.M:/.test(u)) n -= 10;
+            if (/^type /.test(u)) n += 30;
+            return n;
+        };
+        return score(a) - score(b) || a.localeCompare(b);
+    });
     return {
         total: names.length, datatypeCount: Object.keys(datatypes).length,
         matches: matches, usages: usages, types: types, enums: enums,
@@ -327,107 +351,104 @@ function wrapLine(s, size, width) {
     return out;
 }
 function diagPages(d) {
-    const pages = [];
+    /* Dec 17 voice: limit diagnostics to 1-2 pages. Page 1 = key
+       usages (who references ControlPaDiFolding / SeatTargetAdjustment,
+       setters and methods first). Page 2 = SeatTargetAdjustment
+       members, ControlPaDiFolding enum values, Park/gear. Everything
+       else stays in the app log, not on screen. Hard cap 2 pages,
+       max 11 lines each, every line truncated to one photo line. */
     const L = function (t, size, color, bold, x) {
-        return { t: t, size: size || 18, color: color || '#dce8f5', bold: !!bold, x: x || 0 };
+        return { t: trunc(t, 132), size: size || 18, color: color || '#dce8f5',
+            bold: !!bold, x: x || 0 };
     };
-    let cur = null;
-    const startPage = function (title) {
-        cur = { title: title, lines: [] };
-        pages.push(cur);
-    };
-    const push = function (t, size, color, bold, x) {
-        wrapLine(t, size || 18, DIAG.w - (x || 0)).forEach(function (s) {
-            if (cur.lines.length >= DIAG.maxLines) startPage(cur.title + ' (cont)');
-            cur.lines.push(L(s, size, color, bold, x));
-        });
-    };
-    /* page 1: summary */
-    startPage('X7 Seats diagnostics 1: summary');
-    push('No movement commands sent. Movement disabled, fail-closed.', 20, '#ffd60a', true);
-    push('Speed ' + (d.speed == null ? 'unknown' : d.speed) +
-        ' (age ' + d.speedAge + '), gear ' + (d.gear || 'unknown') +
-        ' (age ' + d.gearAge + '), connected ' + d.connected, 20, '#ffffff');
-    push('Safety gate: ' + (d.gateReasons.join('; ') || 'allowed'), 18, '#ffd60a');
-    push('Raw gear: ' + (d.rawGear || 'none yet'), 17, '#8e96a6');
-    push('Raw speed: ' + (d.rawSpeed || 'none yet'), 17, '#8e96a6');
-    [['2L', '2R'], ['3L', '3R']].forEach(function (pair) {
-        push(pair.map(function (k) {
-            const st = d.seatStates[k];
-            return k + ' req ' + STATE_NAMES[st.requested] + ' / confirmed ' +
-                (st.confirmed == null ? 'UNKNOWN' : STATE_NAMES[st.confirmed]) +
-                ' / ' + st.operation;
-        }).join('    '), 19, '#dce8f5');
-    });
-    push('SeatCommandProxy: ' + (d.iface.proxy || 'unknown') +
-        '   ComfortFunctionIuK: ' + (d.iface.comfort || 'unknown') +
-        '   SeatFunction: ' + (d.iface.seatfn || 'unknown'), 19, '#ffffff', true);
-    if (d.probe) {
-        push('Catalog: ' + d.probe.total + ' interfaces, ' + d.probe.datatypeCount +
-            ' datatypes, ' + d.probe.matches.length + ' seat interfaces, ' +
-            d.probe.usages.length + ' PaDi/target usages.', 19, '#dce8f5');
-        const top = d.probe.matches.slice(0, 4).map(function (m) { return shortName(m.name); });
-        push('Top targets: ' + (top.join(', ') || 'none'), 19, '#4ade80', true);
-    } else {
-        push('Catalog read failed: ' + (d.probeError || 'pending'), 19, '#ffd60a', true);
+    if (!d.probe) {
+        return [{ title: 'X7 Seats diag 1/1: summary', lines: [
+            L('No movement commands sent. Movement disabled, fail-closed.', 20, '#ffd60a', true),
+            L('Speed ' + (d.speed == null ? 'unknown' : d.speed) + ' (age ' + d.speedAge +
+                '), gear ' + (d.gear || 'unknown') + ' (age ' + d.gearAge +
+                '), connected ' + d.connected, 20, '#ffffff'),
+            L('Safety gate: ' + (d.gateReasons.join('; ') || 'allowed'), 18, '#ffd60a'),
+            L('Catalog read failed: ' + (d.probeError || 'pending'), 19, '#ffd60a', true),
+            L('Cabin image: ' + d.imageInfo, 17, '#8e96a6')
+        ] }];
     }
-    push('Cabin image: ' + d.imageInfo, 17, '#8e96a6');
-    if (!d.probe) return pages;
-    /* targeted interfaces, members with resolved types */
-    const shown = d.probe.matches.slice(0, 14);
-    shown.forEach(function (m, idx) {
-        startPage('Target interface ' + (idx + 1) + ' of ' + shown.length +
-            (d.probe.matches.length > shown.length
-                ? ' (+' + (d.probe.matches.length - shown.length) + ' more in log)' : ''));
-        push(m.name, 19, m.tier === 0 ? '#4ade80' : '#ffffff', true);
-        push('instances: ' + (m.instances.join(', ') || 'none listed') +
-            (m.serviceId ? '   serviceId ' + m.serviceId : '') +
-            '   ' + m.methods.length + 'M ' + m.fields.length + 'F ' +
-            m.events.length + 'E', 17, '#8e96a6', false, 24);
-        if (m.hits.length) push('fold hits: ' + m.hits.join(', '), 18, '#4ade80', true, 24);
-        [['M', m.methods], ['F', m.fields], ['E', m.events]].forEach(function (grp) {
-            grp[1].forEach(function (mm) {
-                push(grp[0] + ' ' + mm.name + (mm.detail ? '  ' + mm.detail : ''),
-                    17, '#dce8f5', false, 24);
-            });
+    const probe = d.probe;
+    /* page 1: usages */
+    const p1 = [
+        L('No movement. Speed ' + (d.speed == null ? '?' : d.speed) +
+            ' gear ' + (d.gear || '?') + ' proxy ' + (d.iface.proxy || '?') +
+            ' comfort ' + (d.iface.comfort || '?') +
+            ' seatfn ' + (d.iface.seatfn || '?'), 18, '#ffd60a', true),
+        L('Usages of ControlPaDiFolding / SeatTargetAdjustment (' +
+            probe.usages.length + ', setters/methods first):', 19, '#ffffff', true)
+    ];
+    if (!probe.usages.length)
+        p1.push(L('No interface member references a PaDi or SeatTargetAdjustment type.', 18, '#ffd60a'));
+    probe.usages.slice(0, 8).forEach(function (u) {
+        p1.push(L(u, 17, /ControlPaDiFolding/.test(u) ? '#4ade80' : '#dce8f5'));
+    });
+    if (probe.usages.length > 8)
+        p1.push(L('+' + (probe.usages.length - 8) + ' more usages in app log. Catalog: ' +
+            probe.total + ' interfaces, ' + probe.matches.length + ' seat interfaces.',
+            17, '#8e96a6'));
+    else
+        p1.push(L('Catalog: ' + probe.total + ' interfaces, ' + probe.datatypeCount +
+            ' datatypes, ' + probe.matches.length + ' seat interfaces. Full dump in app log.',
+            17, '#8e96a6'));
+    /* page 2: SeatTargetAdjustment + ControlPaDiFolding + Park */
+    const p2 = [];
+    const sta = probe.matches.filter(function (m) {
+        return /SeatTargetAdjustment/i.test(m.name);
+    })[0];
+    if (sta) {
+        p2.push(L(sta.name + '  inst: ' + (sta.instances.join(', ') || 'none') +
+            (sta.serviceId ? '  serviceId ' + sta.serviceId : ''), 18, '#4ade80', true));
+        const members = sta.methods.map(function (m) { return ['M', m]; })
+            .concat(sta.fields.map(function (m) { return ['F', m]; }))
+            .concat(sta.events.map(function (m) { return ['E', m]; }));
+        members.sort(function (a, b) {
+            const score = function (m) {
+                return /fold|target|control|start|stop/i.test(m[1].name) ? 0 : 1;
+            };
+            return score(a) - score(b);
         });
-        if (!m.methods.length && !m.fields.length && !m.events.length)
-            push('no members in catalog entry', 17, '#ffd60a', false, 24);
+        if (!members.length) p2.push(L('no members in catalog entry', 17, '#ffd60a', false, 24));
+        members.slice(0, 4).forEach(function (m) {
+            p2.push(L(m[0] + ' ' + m[1].name + (m[1].detail ? '  ' + m[1].detail : ''),
+                17, '#dce8f5', false, 24));
+        });
+        if (members.length > 4)
+            p2.push(L('+' + (members.length - 4) + ' more members in app log', 17, '#8e96a6', false, 24));
+    } else {
+        p2.push(L('SeatTargetAdjustment interface: not found in catalog', 18, '#ffd60a', true));
+    }
+    const padiType = probe.types.filter(function (t) {
+        return /ControlPaDiFolding/.test(t.name);
+    })[0];
+    p2.push(L(padiType ? padiType.name + '  ' + padiType.detail
+        : 'ControlPaDiFolding datatype: not found', 17, '#4ade80'));
+    const sf = probe.safety || {};
+    p2.push(L('Park gear: ' + ((sf.gearDetail || []).join(' | ') || 'no gear fields') +
+        '  inst: ' + ((sf.gearInstances || []).join(', ') || 'none'), 17, '#ffffff'));
+    const parkSorted = (probe.park || []).slice().sort(function (a, b) {
+        const score = function (p) {
+            let n = 0;
+            if (/ get/.test(p)) n -= 20;
+            if (/parkingbrake|park/i.test(p)) n -= 10;
+            if (/selector|gear/i.test(p)) n -= 5;
+            return n;
+        };
+        return score(a) - score(b) || a.localeCompare(b);
     });
-    /* who references PaDi / SeatTargetAdjustment types */
-    startPage('PaDi / SeatTargetAdjustment usages (' + d.probe.usages.length + ')');
-    if (!d.probe.usages.length)
-        push('No interface member references a PaDi or SeatTargetAdjustment type.', 18, '#ffd60a');
-    d.probe.usages.forEach(function (u) { push(u, 17, '#dce8f5'); });
-    /* targeted datatypes, enum values and struct members resolved */
-    startPage('Target datatypes (' + d.probe.types.length + ')');
-    if (!d.probe.types.length) push('No PaDi/seat target datatypes found.', 18, '#ffd60a');
-    d.probe.types.forEach(function (t) {
-        push(t.name, 18, '#ffffff', true);
-        push(t.detail, 17, '#dce8f5', false, 24);
-    });
-    /* seat/PaDi enums with values, paged, single column */
-    startPage('Seat/PaDi enums with values (' + d.probe.enums.length + ' types)');
-    if (!d.probe.enums.length) push('No seat/PaDi enum datatypes found.', 18, '#ffd60a');
-    d.probe.enums.forEach(function (e) {
-        push(e.name, 18, '#ffffff', true);
-        push(e.items.join(', ') || 'no items', 17, '#dce8f5', false, 24);
-    });
-    /* Park/gear candidates + VehicleInformation fields */
-    const sf = d.probe.safety || {};
-    startPage('Park/gear signal candidates');
-    push('Gear iface: ' + (sf.gearIface || 'not found') + ' instances: ' +
-        ((sf.gearInstances || []).join(', ') || 'none listed'), 18, '#ffffff', true);
-    (sf.gearDetail || []).forEach(function (s) { push(s, 17, '#dce8f5', false, 24); });
-    push('VehicleInformation fields: ' + ((sf.gearFields || []).join(', ') || 'none'),
-        17, '#8e96a6', false, 24);
-    push('Speed iface: ' + (sf.speedIface || 'not found') + ' instances: ' +
-        ((sf.speedInstances || []).join(', ') || 'none listed'), 18, '#ffffff', true);
-    (sf.speedDetail || []).forEach(function (s) { push(s, 17, '#dce8f5', false, 24); });
-    push('Other gear/park fields (getter = readable while parked):', 18, '#ffffff', true);
-    if (!d.probe.park.length) push('none found', 17, '#ffd60a', false, 24);
-    d.probe.park.forEach(function (p) { push(p, 17, '#dce8f5', false, 24); });
-    return pages;
+    p2.push(L('Park getter: ' + (parkSorted[0] || 'none found') +
+        (parkSorted.length > 1 ? '  (+' + (parkSorted.length - 1) + ' more in log)' : ''),
+        17, '#dce8f5'));
+    p2.push(L('Gate: ' + (d.gateReasons.join('; ') || 'allowed') +
+        '  Raw gear: ' + (d.rawGear || 'none yet'), 17, '#ffd60a'));
+    return [
+        { title: 'X7 Seats diag 1/2: PaDi usages', lines: p1.slice(0, DIAG.maxLines) },
+        { title: 'X7 Seats diag 2/2: SeatTargetAdjustment + Park', lines: p2.slice(0, DIAG.maxLines) }
+    ];
 }
 
 let mgu = null, record = null;
@@ -437,7 +458,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.4.0 starting');
+            log.info('x7 seats 1.5.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -560,6 +581,15 @@ if (mgu) {
                         ' inst=' + m.instances.join(',') + ' hits=' + m.hits.join(',') +
                         ' M=' + m.methods.map(function (x) { return x.name; }).join(',') +
                         ' F=' + m.fields.map(function (x) { return x.name; }).join(','));
+                    [['M', m.methods], ['F', m.fields], ['E', m.events]].forEach(function (grp) {
+                        grp[1].forEach(function (mm) {
+                            log.info('seats probe member ' + shortName(m.name) + '.' +
+                                grp[0] + ':' + mm.name + ' ' + mm.detail);
+                        });
+                    });
+                });
+                state.probe.enums.forEach(function (e) {
+                    log.info('seats probe enum ' + e.name + ' ' + e.items.join(','));
                 });
                 state.probe.usages.forEach(function (u) { log.info('seats probe usage ' + u); });
                 state.probe.types.forEach(function (t) {

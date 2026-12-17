@@ -7,6 +7,14 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.5.0 (Dec 17 2026 voice, diagnostics had too many pages):
+diagnostics hard-capped at 2 pages. Page 1 is key usages only: who
+references ControlPaDiFolding / SeatTargetAdjustment, setters and
+methods first. Page 2 is SeatTargetAdjustment members,
+ControlPaDiFolding enum values, and Park/gear. The full member and
+enum dump goes to the app log instead of the screen. Movement
+remains disabled, fail-closed.
+
 Version 1.3.0 (Dec 17 2026 in-car photos): cabin image was blank dark
 because the native mgu-render/1 renderer only sends pixel pictures up
 to 1024 px per side and the cabin was one 1200x390 slot; it now ships
