@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..3c15445 100644
+index a72b03a..8108be9 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..3c15445 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.41",
++  "version": "0.9.42",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -322,7 +322,7 @@ index 152f07c..88cbd23 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..e5a66dc 100644
+index 7de9f75..22c5546 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -436,7 +436,7 @@ index 7de9f75..e5a66dc 100644
                  : 'No active media';
              const bcInfo = 'Page: ' + rwPage.toUpperCase() + ' (BC clicks: ' + (md.bcClicks || 0) +
                  (md.lastBcSource ? ' via ' + md.lastBcSource : '') +
-@@ -690,6 +716,59 @@ mgu.run({
+@@ -690,6 +716,60 @@ mgu.run({
                  mdTrack
              );
  
@@ -484,7 +484,8 @@ index 7de9f75..e5a66dc 100644
 +                ' | MPtuner ' + (tunerProbe
 +                    ? (tunerProbe.inst + ' keys=' + (tunerProbe.keys || []).join(',') + ' cover=' + tunerProbe.cover)
 +                    : 'NONE') +
-+                ' | MPmeta ' + (mpProbeSummary || '-'));
++                ' | MPmeta ' + (mpProbeSummary || '-') +
++                ' | asm ' + ((md.chunkAssemblers || []).join(' ') || '-'));
 +            const scan = md.someipScan || null;
 +            setTwoRow('DIAG_SOMEIP',
 +                'SOME/IP catalog ' + (scan && scan.ok
@@ -497,7 +498,7 @@ index 7de9f75..e5a66dc 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..907ef61 100644
+index 4fbec9c..46b2d10 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -523,18 +524,6 @@ index 4fbec9c..907ef61 100644
  }
  
 -function discoverMediaPlayerInstances(signalsApi) {
--    const list = [];
--    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
--        try {
--            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
--            const ins = cfg && cfg.instances;
--            let raw = [];
--            if (Array.isArray(ins)) {
--                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
--            } else if (ins && typeof ins === 'object') {
--                raw = Object.keys(ins);
--            } else if (typeof ins === 'string' && ins !== '*') {
--                raw = [ins];
 +// AlexCluster+ radio art: identify an FM/HD station from metadata text so
 +// stale phone art can be cleared and a station logo fetched when the tuner
 +// publishes no coverArt. Conservative: a US callsign (WHYY, WMMR, KROQ) or
@@ -600,25 +589,19 @@ index 4fbec9c..907ef61 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'AlexClusterPlus/0.9.41 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: { 'User-Agent': 'AlexClusterPlus/0.9.42 (private BMW cluster)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
 +                stationHttpGet(res.headers.location, asJson, redirectsLeft - 1).then(
 +                    (v) => finish(resolve, v), (e) => finish(reject, e));
 +                return;
-             }
--            for (let i = 0; i < raw.length; i++) {
--                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
--                if (!name || name === '*') continue;
--                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
--                if (list.indexOf(name) < 0) list.push(name);
++            }
 +            if (res.statusCode < 200 || res.statusCode >= 300) {
 +                res.resume();
 +                finish(reject, new Error('HTTP ' + res.statusCode));
 +                return;
-             }
--        } catch (e) { /* fallback below */ }
++            }
 +            const chunks = [];
 +            let total = 0;
 +            res.on('data', (d) => {
@@ -651,9 +634,29 @@ index 4fbec9c..907ef61 100644
 +        raw = Object.keys(ins);
 +    } else if (typeof ins === 'string' && ins !== '*') {
 +        raw = [ins];
-     }
++    }
+     const list = [];
+-    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
+-        try {
+-            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
+-            const ins = cfg && cfg.instances;
+-            let raw = [];
+-            if (Array.isArray(ins)) {
+-                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
+-            } else if (ins && typeof ins === 'object') {
+-                raw = Object.keys(ins);
+-            } else if (typeof ins === 'string' && ins !== '*') {
+-                raw = [ins];
+-            }
+-            for (let i = 0; i < raw.length; i++) {
+-                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
+-                if (!name || name === '*') continue;
+-                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
+-                if (list.indexOf(name) < 0) list.push(name);
+-            }
+-        } catch (e) { /* fallback below */ }
+-    }
 -    if (!list.length) return ['CarPlayMedia'];
-+    const list = [];
 +    for (let i = 0; i < raw.length; i++) {
 +        const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
 +        if (!name || name === '*') continue;
@@ -1067,10 +1070,14 @@ index 4fbec9c..907ef61 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -560,6 +1005,17 @@ class MediaTracker {
+@@ -559,7 +1004,20 @@ class MediaTracker {
+         this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
-         this._chunkState = null; // { id, totalSize, buf, written }
+-        this._chunkState = null; // { id, totalSize, buf, written }
++        this._chunkState = null; // latest assembler (diag/back-compat alias)
++        this._chunkAssemblers = Object.create(null); // cid -> bitmap assembler; CID/fond/FoMo interleave safely
++        this._chunkRefetchTimer = null;
 +        this.radioArtProbe = null; this.radioArtProbeCount = 0; this._staleCoverId = ''; // private fork: last coverArt event shape, no image bytes
 +        this.radioArtProbeByKey = Object.create(null); // 'inst|sink' -> last probe for that instance/sink
 +        this._hmiInstancesDiscovered = []; this._hmiWatched = ['HMI_CID']; this._hmiSubs = [];
@@ -1085,7 +1092,7 @@ index 4fbec9c..907ef61 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -696,6 +1152,17 @@ class MediaTracker {
+@@ -696,6 +1154,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -1103,7 +1110,7 @@ index 4fbec9c..907ef61 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1170,26 @@ class MediaTracker {
+@@ -703,16 +1172,26 @@ class MediaTracker {
          }
      }
  
@@ -1132,7 +1139,7 @@ index 4fbec9c..907ef61 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1206,10 @@ class MediaTracker {
+@@ -729,9 +1208,10 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -1144,7 +1151,7 @@ index 4fbec9c..907ef61 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -797,12 +1275,16 @@ class MediaTracker {
+@@ -797,12 +1277,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -1167,7 +1174,7 @@ index 4fbec9c..907ef61 100644
      }
  
      refresh() {
-@@ -816,9 +1298,18 @@ class MediaTracker {
+@@ -816,9 +1300,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -1187,7 +1194,7 @@ index 4fbec9c..907ef61 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -1074,9 +1565,52 @@ class MediaTracker {
+@@ -1074,9 +1567,55 @@ class MediaTracker {
          }
      }
  
@@ -1223,7 +1230,10 @@ index 4fbec9c..907ef61 100644
          if (!isObj(v)) return false;
 -        if (v.sink === 1 || v.sink === 2 || v.sink === 'FOND_LEFT' || v.sink === 'FOND_RIGHT') return false;
 +        this._probeCoverArt(v, fromPoll, inst);
-+        const fondSink = v.sink === 1 || v.sink === 2 || v.sink === 'FOND_LEFT' || v.sink === 'FOND_RIGHT';
++        const sinkNum = (typeof v.sink === 'number' || (typeof v.sink === 'string' && /^\d+$/.test(v.sink.trim())))
++            ? Number(v.sink) : null;
++        const fondSink = sinkNum === 1 || sinkNum === 2 ||
++            (typeof v.sink === 'string' && /FOND|REAR/i.test(v.sink));
 +        // Non-CID HmiMediaState instances (runtime-discovered only) and
 +        // fond sinks are fallback art sources: they may fill a missing
 +        // cover, never displace fresh CID/native art, and an empty event
@@ -1242,7 +1252,7 @@ index 4fbec9c..907ef61 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,18 +1620,20 @@ class MediaTracker {
+@@ -1086,20 +1625,37 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -1253,57 +1263,136 @@ index 4fbec9c..907ef61 100644
          const cidRaw = normId(v.coverArtId);
          const trkRaw = normId(v.trackId);
 -        const cid = (cidRaw ? cidRaw : 'noid') + ':' + trkRaw;
+-        const rawTotal = typeof v.totalSize === 'number' && isFinite(v.totalSize) ? v.totalSize : -1;
+-        const totalSize = rawTotal > 0 ? rawTotal : (chunk && chunk.length > 0 ? chunk.length : 0);
+-        const offset = typeof v.offset === 'number' && isFinite(v.offset) && v.offset >= 0 ? v.offset : 0;
 +        const cid = (inst || 'HMI_CID') + '|' + (v.sink === undefined ? '-' : String(v.sink)) + '|' + (cidRaw ? cidRaw : 'noid') + ':' + trkRaw;
-         const rawTotal = typeof v.totalSize === 'number' && isFinite(v.totalSize) ? v.totalSize : -1;
-         const totalSize = rawTotal > 0 ? rawTotal : (chunk && chunk.length > 0 ? chunk.length : 0);
-         const offset = typeof v.offset === 'number' && isFinite(v.offset) && v.offset >= 0 ? v.offset : 0;
++        // totalSize/offset may arrive as numeric strings or Int64-ish
++        // objects depending on the SOME/IP bridge; coerce, never guess 0.
++        const numField = (x) => {
++            if (typeof x === 'number' && isFinite(x)) return x;
++            if (typeof x === 'string' && x.trim() !== '' && isFinite(Number(x))) return Number(x);
++            if (x && typeof x === 'object') {
++                if (typeof x.value === 'number' && isFinite(x.value)) return x.value;
++                if (typeof x.low === 'number' && isFinite(x.low)) return (Number(x.high) || 0) * 4294967296 + (x.low >>> 0);
++            }
++            return null;
++        };
++        const rawTotal = numField(v.totalSize);
++        const totalSize = rawTotal !== null && rawTotal > 0 ? Math.floor(rawTotal)
++            : (chunk && chunk.length > 0 ? chunk.length : 0);
++        const rawOffset = numField(v.offset);
++        const offset = rawOffset !== null && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
  
          if (!chunk || chunk.length === 0 || totalSize <= 0) {
 -            if (fromPoll) return false;
 +            outcome(uriStr ? 'uri-unusable' : (fallbackOnly ? 'empty-fallback' : 'empty'));
 +            if (fromPoll || fallbackOnly) return false;
              if (totalSize === 0) {
-                 this._chunkState = null;
+-                this._chunkState = null;
++                // Empty/no-art event must not abort in-flight chunk
++                // assemblers: interleaved empty fond/CID events are exactly
++                // how chunked native art used to die before completing.
                  const wallNow = Date.now();
-@@ -1126,12 +1662,14 @@ class MediaTracker {
+                 this._lastEmptyCoverAt = wallNow;
+                 if (this._coverPending || !this.cover) {
+@@ -1126,39 +1682,73 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
 -        if (totalSize > MAX_BYTES) return false;
 +        if (totalSize > MAX_BYTES) { outcome('too-large'); return false; }
  
++        if (offset >= totalSize) { outcome('offset-oob'); return false; }
          if (offset === 0 && chunk.length >= totalSize) {
-             this._chunkState = null;
+-            this._chunkState = null;
              const full = chunk.length === totalSize ? chunk : chunk.slice(0, totalSize);
 -            return this._applyCoverBytes(cid, full, Boolean(syncDecode));
+-        }
+-
+-        // Multi-chunk CoverArt reassembly: require chunk 0 to start, reject orphaned/gapped trailing chunks
+-        if (offset === 0) {
+-            this._chunkState = {
+-                id: cid,
+-                totalSize,
+-                buf: Buffer.alloc(totalSize),
+-                written: 0,
 +            const applied = this._applyCoverBytes(cid, full, Boolean(syncDecode), Boolean(fromPoll));
 +            outcome(applied ? 'applied' : 'rejected-bytes');
 +            return applied;
-         }
- 
-         // Multi-chunk CoverArt reassembly: require chunk 0 to start, reject orphaned/gapped trailing chunks
-@@ -1143,6 +1681,7 @@ class MediaTracker {
-                 written: 0,
++        }
++
++        // Multi-chunk reassembly, bitmap style (Afterglow-proven shape):
++        // HMI cover chunks may arrive out of order, duplicated, gapped, or
++        // interleaved across sinks/instances (CID + fond rear screens).
++        // The old in-order single-state assembler rejected orphan/gapped
++        // chunks and let a fond chunk reset CID progress, so chunked
++        // native radio art could never complete. Track filled bytes per
++        // assembler key; complete only when every byte is present.
++        let st = this._chunkAssemblers[cid];
++        if (!st || st.totalSize !== totalSize || (st.done && offset === 0)) {
++            st = {
++                id: cid, totalSize, buf: Buffer.alloc(totalSize),
++                bits: new Uint8Array((totalSize + 7) >> 3),
++                filled: 0, written: 0, done: false, at: Date.now(), refetches: 0,
              };
-         } else if (!this._chunkState || this._chunkState.id !== cid || this._chunkState.totalSize !== totalSize || offset > this._chunkState.written) {
-+            outcome('orphan-chunk');
-             return false;
+-        } else if (!this._chunkState || this._chunkState.id !== cid || this._chunkState.totalSize !== totalSize || offset > this._chunkState.written) {
+-            return false;
++            this._chunkAssemblers[cid] = st;
++            const keys = Object.keys(this._chunkAssemblers);
++            if (keys.length > 6) {
++                keys.sort((a, b) => this._chunkAssemblers[a].at - this._chunkAssemblers[b].at);
++                while (keys.length > 6) delete this._chunkAssemblers[keys.shift()];
++            }
          }
-         const st = this._chunkState;
-@@ -1154,8 +1693,11 @@ class MediaTracker {
-         if (st.written >= st.totalSize) {
-             const doneBuf = st.buf;
-             this._chunkState = null;
+-        const st = this._chunkState;
++        if (st.done) { outcome('chunk-dup-done'); return false; }
++        const prevFilled = st.filled;
+         const copyLen = Math.max(0, Math.min(chunk.length, st.totalSize - offset));
+         if (copyLen > 0) {
+             chunk.copy(st.buf, offset, 0, copyLen);
+-            st.written = Math.max(st.written, offset + copyLen);
+-        }
+-        if (st.written >= st.totalSize) {
+-            const doneBuf = st.buf;
+-            this._chunkState = null;
 -            return this._applyCoverBytes(cid, doneBuf, Boolean(syncDecode));
-+            const applied2 = this._applyCoverBytes(cid, doneBuf, Boolean(syncDecode), Boolean(fromPoll));
++            for (let i = offset; i < offset + copyLen; i++) {
++                const m = 1 << (i & 7), j = i >> 3;
++                if (!(st.bits[j] & m)) { st.bits[j] |= m; st.filled++; }
++            }
++            st.written = st.filled;
++            st.at = Date.now();
++            if (st.filled > prevFilled) st.refetches = 0;
++        }
++        this._chunkState = st;
++        if (st.filled >= st.totalSize) {
++            st.done = true;
++            const applied2 = this._applyCoverBytes(cid, st.buf, Boolean(syncDecode), Boolean(fromPoll));
 +            outcome(applied2 ? 'applied-chunked' : 'rejected-bytes');
 +            return applied2;
++        }
++        outcome('chunk-pending:' + st.filled + '/' + st.totalSize);
++        // A getValue poll returns the latest chunk; if event delivery
++        // dropped pieces, a few spaced polls can still fill gaps. Cap
++        // per assembler and reset the cap whenever progress is made.
++        if (!this._chunkRefetchTimer && st.refetches < 4 && !this._stopped) {
++            st.refetches++;
++            this._chunkRefetchTimer = setTimeout(() => {
++                this._chunkRefetchTimer = null;
++                if (!this._stopped) this._queryCoverArtNow();
++            }, 900);
++            if (this._chunkRefetchTimer && typeof this._chunkRefetchTimer.unref === 'function') {
++                this._chunkRefetchTimer.unref();
++            }
          }
-+        outcome('chunk-pending:' + st.written + '/' + st.totalSize);
          return false;
      }
- 
-@@ -1240,6 +1782,15 @@ class MediaTracker {
+-
+     feedMediaPlayerState(v, nowMs, instName) {
+         const now = typeof nowMs === 'number' ? nowMs : Date.now();
+         let raw = isObj(v)
+@@ -1240,6 +1830,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1319,7 +1408,7 @@ index 4fbec9c..907ef61 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1283,6 +1834,17 @@ class MediaTracker {
+@@ -1283,6 +1882,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -1337,7 +1426,7 @@ index 4fbec9c..907ef61 100644
              return;
          }
  
-@@ -1496,6 +2058,110 @@ class MediaTracker {
+@@ -1496,6 +2106,110 @@ class MediaTracker {
          };
      }
  
@@ -1448,7 +1537,7 @@ index 4fbec9c..907ef61 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1596,6 +2262,18 @@ class MediaTracker {
+@@ -1596,6 +2310,18 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -1467,7 +1556,7 @@ index 4fbec9c..907ef61 100644
          return {
              active,
              everActive: Boolean(this._everActive || active),
-@@ -1608,11 +2286,25 @@ class MediaTracker {
+@@ -1608,11 +2334,29 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -1484,6 +1573,10 @@ index 4fbec9c..907ef61 100644
 +            radioArtProbe: this.radioArtProbe,
 +            radioArtProbeCount: this.radioArtProbeCount,
 +            radioArtProbeByKey: this.radioArtProbeByKey,
++            chunkAssemblers: Object.keys(this._chunkAssemblers || {}).map((k) => {
++                const a = this._chunkAssemblers[k];
++                return k + ':' + a.filled + '/' + a.totalSize + (a.done ? ' done' : '');
++            }),
 +            hmiInstancesDiscovered: this._hmiInstancesDiscovered.slice(),
 +            hmiWatched: this._hmiWatched.slice(),
 +            mpInstancesDiscovered: this._mpInstancesDiscovered.slice(),
@@ -1494,7 +1587,7 @@ index 4fbec9c..907ef61 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2316,7 @@ class MediaTracker {
+@@ -1624,6 +2368,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -1502,7 +1595,7 @@ index 4fbec9c..907ef61 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2337,42 @@ class MediaTracker {
+@@ -1644,26 +2389,42 @@ class MediaTracker {
              }
          };
  
@@ -1558,7 +1651,15 @@ index 4fbec9c..907ef61 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1714,6 +2423,7 @@ class MediaTracker {
+@@ -1705,6 +2466,7 @@ class MediaTracker {
+             this._hmiEmptyTimer = null;
+         }
+         this._cancelCoverTimers();
++        if (this._chunkRefetchTimer) { clearTimeout(this._chunkRefetchTimer); this._chunkRefetchTimer = null; }
+         for (let i = 0; i < this._subs.length; i++) {
+             const s = this._subs[i];
+             try {
+@@ -1714,6 +2476,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -1566,7 +1667,7 @@ index 4fbec9c..907ef61 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +2441,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +2494,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -1578,7 +1679,7 @@ index 4fbec9c..907ef61 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +2478,17 @@ module.exports = {
+@@ -1766,5 +2531,17 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
@@ -2823,7 +2924,7 @@ index c4199eb..094690b 100644
      TURN_CARD_BASE,
      ETA_PILL_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..cc37b21 100644
+index 070fcc0..cc78c52 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -2845,7 +2946,7 @@ index 070fcc0..cc37b21 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.41",
++      "version": "0.9.42",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -2869,14 +2970,14 @@ index 070fcc0..cc37b21 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..e74cdcf 100644
+index 7586782..41a37a3 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.41",
++  "version": "0.9.42",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -2885,7 +2986,7 @@ index 7586782..e74cdcf 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..a5bb258
+index 0000000..028ae45
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,573 @@
@@ -3183,9 +3284,9 @@ index 0000000..a5bb258
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.41');
-+    assert.strictEqual(pkg.version, '0.9.41');
-+    assert.strictEqual(repo.components[1].version, '0.9.41');
++    assert.strictEqual(app.version, '0.9.42');
++    assert.strictEqual(pkg.version, '0.9.42');
++    assert.strictEqual(repo.components[1].version, '0.9.42');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -3463,7 +3564,7 @@ index 0000000..a5bb258
 +    console.log('0.9.41 radio tile/probe/dark-logo tests pass');
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
-index d8896d9..031f5f6 100644
+index d8896d9..d6fcdef 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -1606,7 +1606,7 @@ function inBox(x, y, box) {
@@ -3649,7 +3750,38 @@ index d8896d9..031f5f6 100644
          assert.strictEqual(mt4b.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace (empty->meta order)');
          mt4b.stop();
  
-@@ -4419,17 +4420,19 @@ function inBox(x, y, box) {
+@@ -4403,11 +4404,28 @@ function inBox(x, y, box) {
+         assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 6, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
+         const seqBefore = mt6._decodeSeq;
+         const coverIdBefore = mt6.cover.id;
+-        assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 60, totalSize: iconPng.length, offset: 16, coverArt: iconPng.slice(16) }, true, false), false, 'Orphaned trailing chunk must be rejected');
++        assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 60, totalSize: iconPng.length, offset: 16, coverArt: iconPng.slice(16) }, true, false), false, 'Trailing chunk first must buffer, not apply');
+         assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 61, totalSize: 64, offset: 0, coverArt: Buffer.alloc(64, 0x00) }, true, false), false, 'Non-JPEG/PNG garbage buffer must be rejected');
+-        assert.strictEqual(mt6._decodeSeq, seqBefore, 'Rejected orphan/garbage packets must not bump _decodeSeq');
++        assert.strictEqual(mt6._decodeSeq, seqBefore, 'Buffered/garbage packets must not bump _decodeSeq');
+         assert.strictEqual(mt6.cover.id, coverIdBefore, 'Existing cover must remain intact after orphan/garbage packets');
+         mt6.stop();
++
++        // 7. AlexCluster+ 0.9.42 native radio art: chunks out of order,
++        // interleaved CID/fond, duplicate pieces, string totalSize/offset.
++        const mt7 = new MediaTracker();
++        mt7.feedHmiMetadata({ firstLineText: 'WHYY HD1', firstLineType: 3, secondLineText: 'Morning Edition', secondLineType: 1, trackId: 7 }, Date.now());
++        const third = Math.floor(iconPng.length / 3);
++        const pieces = [iconPng.slice(0, third), iconPng.slice(third, third * 2), iconPng.slice(third * 2)];
++        const offs = [0, third, third * 2];
++        // trailing piece first (orphan under old assembler), fond interleave, duplicate
++        assert.strictEqual(mt7.feedHmiCoverArt({ coverArtId: 70, trackId: 7, sink: 0, totalSize: String(iconPng.length), offset: String(offs[2]), coverArt: pieces[2] }, true, false), false);
++        assert.strictEqual(mt7.feedHmiCoverArt({ coverArtId: 71, trackId: 7, sink: '1', totalSize: iconPng.length, offset: 0, coverArt: pieces[0] }, true, false), false);
++        assert.strictEqual(mt7.feedHmiCoverArt({ coverArtId: 70, trackId: 7, sink: 0, totalSize: iconPng.length, offset: offs[2], coverArt: pieces[2] }, true, false), false, 'duplicate piece must not double-count');
++        assert.strictEqual(mt7.feedHmiCoverArt({ coverArtId: 70, trackId: 7, sink: 0, totalSize: iconPng.length, offset: offs[1], coverArt: pieces[1] }, true, false), false);
++        assert.strictEqual(mt7.feedHmiCoverArt({ coverArtId: 70, trackId: 7, sink: 0, totalSize: iconPng.length, offset: 0, coverArt: pieces[0] }, true, false), true, 'out-of-order CID chunks must complete native art');
++        assert(mt7.cover && mt7.cover.d && mt7.cover.kind !== 'station', 'native chunked art must be applied');
++        assert(mt7.snapshot(Date.now(), false).chunkAssemblers.some((x) => /done$/.test(x)), 'diag must show completed assembler');
++        mt7.stop();
+     });
+ 
+     /* 37. v0.9.25 Bluetooth & USB Multi-Instance MediaPlayer Regressions */
+@@ -4419,17 +4437,19 @@ function inBox(x, y, box) {
  
          // 1. Instance discovery filters out overlay/chime and prioritizes CarPlay, BT, USB, AA
          const mockSigApi = {
