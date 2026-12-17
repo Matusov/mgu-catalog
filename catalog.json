@@ -1374,14 +1374,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Borderless dark glass split view over much darker dithered stone BMW wallpaper, 4 chats left with bigger text, bigger thread bubbles/avatar/header right, timestamp reserved in bubble width (own line when capped, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, Expand/Split, swipe-left local hide, tap never scrolls list (drag threshold + post-drag tap suppression). No fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap never scrolls list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.22.1",
+      "version": "8.23.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.22.1.tgz",
-        "size": 955246,
-        "sha256": "1294c04dd162e573ec61d0cabf77af458904ae9cee3a4ea6e74c59e9bd04b50b",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.22.1.tgz"
+        "name": "matusov_hello_probe@8.23.0.tgz",
+        "size": 955305,
+        "sha256": "7a00ed27add0267007690c2a489e750270e6f5f8790c5859a58c3c6634fa598f",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.23.0.tgz"
       },
       "mguHmi": [
         "ID7"
