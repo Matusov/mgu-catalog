@@ -7,6 +7,21 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.3.0 (Dec 17 2026 in-car photos): cabin image was blank dark
+because the native mgu-render/1 renderer only sends pixel pictures up
+to 1024 px per side and the cabin was one 1200x390 slot; it now ships
+as two 600x390 tiles. Diagnostics is paged (Prev/Next/Close, seat bar
+and pills hidden while open): summary, all seat enums in two numbered
+columns, then seat interface pages with instances and members. The
+probe scans interface names and members for seat/fold/third row/rear/
+backrest/easy entry/cargo/bench/recline. Dec 17 evidence: 29 seat
+enums, none FOLD/THIRD; SeatCommandProxy and ComfortFunctionIuK live,
+SeatFunction declared not available; speed 0, gear unknown, Park
+missing, speed stale. Park/speed now poll every 2s so a parked car
+does not go stale; raw signal values and catalog definitions show in
+diagnostics. Movement remains disabled, fail-closed, no invented
+enums or payloads.
+
 Version 1.2.0 implements the Dec 16 2026 audit recommendations:
 
 - **Fail-closed safety.** Physical movement requires fresh (5s),
@@ -66,9 +81,10 @@ evidence needed before movement can be enabled.
 
 ```
 node test/seat-core.test.js
+node test/probe-diag.test.js
 ```
 
-20 mocked tests: configuration validation, Max Passengers/Cargo
+20 mocked core tests plus 7 probe/diagnostics tests: configuration validation, Max Passengers/Cargo
 planning, left/right independence, fail-closed safety (missing,
 stale, invalid, moving, disconnected, unsupported, conflict),
 preview-never-confirms, and the operation runner (confirmed
