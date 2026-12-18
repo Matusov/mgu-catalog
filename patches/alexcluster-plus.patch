@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..8737ee0 100644
+index a72b03a..9648bdc 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..8737ee0 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.65",
++  "version": "0.9.66",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -2999,7 +2999,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..ad2e0e2 100644
+index c4199eb..fedbc0a 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -3936,7 +3936,7 @@ index c4199eb..ad2e0e2 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4724,129 @@ class OverlayRenderer {
+@@ -4047,6 +4724,130 @@ class OverlayRenderer {
          }
      }
  
@@ -3967,7 +3967,7 @@ index c4199eb..ad2e0e2 100644
 +        const ox = CLUSTER_OUTLINE_BASE.x;
 +        const oy = CLUSTER_OUTLINE_BASE.y;
 +        const cx = 960 - ox;
-+        const pxPerDeg = 4.6;    // 0.9.61: narrower band (was 5.2)
++        const pxPerDeg = 7.0;    // 0.9.66 (Alex): narrower span (was 4.6) - ~90deg across
 +        const col = [238, 242, 248, 235];
 +        const labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 +        // 0.9.60: the band follows the outline arc (y = 30 + 14u^2, halfW 286)
@@ -3979,6 +3979,8 @@ index c4199eb..ad2e0e2 100644
 +        // 1246..1260 fade) - it used to run wider than the line.
 +        const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 +        for (let deg = 0; deg < 360; deg += 5) {
++            const isMajor = deg % 45 === 0;
++            if (!isMajor && deg % 10 !== 0) continue;   // 0.9.66: ticks every 10 deg (was 5)
 +            let d = deg - headingDeg;
 +            while (d > 180) d -= 360;
 +            while (d < -180) d += 360;
@@ -3986,14 +3988,13 @@ index c4199eb..ad2e0e2 100644
 +            if (x < 6 || x > cv.w - 8) continue;
 +            const fade = sstep(660, 674, ox + x) * (1 - sstep(1246, 1260, ox + x));
 +            if (fade <= 0.02) continue;
-+            const tickCol = [238, 242, 248, Math.round(235 * fade)];
++            const tickCol = [238, 242, 248, Math.round(190 * fade)];
 +            const tickBase = tickBaseAt(x);
-+            const isMajor = deg % 45 === 0;
-+            const isMid = deg % 15 === 0;
-+            const len = isMajor ? 11 : (isMid ? 8 : 4);
++            const isMid = deg % 30 === 0;
++            const len = isMajor ? 10 : (isMid ? 7 : 4);
 +            cv.fillRect(x, tickBase - len, 2, len, tickCol);
 +            if (isMajor) {
-+                cv.text(labels[deg / 45], x + 1, tickBase - len - 8, 20, tickCol, { font: 'bold', align: 'center' });
++                cv.text(labels[deg / 45], x + 1, tickBase - len - 8, 18, tickCol, { font: 'bold', align: 'center' });
 +            }
 +        }
 +        // fixed heading marker: triangle pointing up at the centre
@@ -4066,7 +4067,7 @@ index c4199eb..ad2e0e2 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +5040,11 @@ class OverlayRenderer {
+@@ -4240,6 +5041,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4078,7 +4079,7 @@ index c4199eb..ad2e0e2 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5122,12 @@ module.exports = {
+@@ -4317,8 +5123,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4125,7 +4126,7 @@ index 70caf57..5bab44d 100644
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..99020e7 100644
+index 070fcc0..9d3bbd1 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4147,7 +4148,7 @@ index 070fcc0..99020e7 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.65",
++      "version": "0.9.66",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4171,14 +4172,14 @@ index 070fcc0..99020e7 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..bbcc53a 100644
+index 7586782..f7389a6 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.65",
++  "version": "0.9.66",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
