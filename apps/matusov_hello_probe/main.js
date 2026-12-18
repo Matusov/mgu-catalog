@@ -1,5 +1,13 @@
 'use strict';
-/* BMW Messages 8.24.0 tap photo fullscreen, video parked frame-play, link sheet. Was 8.23.2 - old Precision chat randomly popping selected
+/* BMW Messages 8.24.1 photo thumbnail retry (Alex Dec 17 night photo:
+   DnA photo stuck on grey Photo placeholder). ensurePhoto cached a
+   failed fetch as {none:true} forever, so one transient failure
+   (relay restart, network) placeholdered that photo for the whole
+   session. Now failures carry a timestamp and retry after 20s,
+   same as avatars; prefetch includes failed ids again. Photo/media
+   fetches also get real timeouts (10s/20s, was 3s for everything:
+   one slow sips/Funnel call pinned the placeholder).
+   Was 8.24.0 tap photo fullscreen, video parked frame-play, link sheet. Was 8.23.2 - old Precision chat randomly popping selected
    fix Dec 17 2026 (Alex photo): row buttons close over conversation
    OBJECTS from the draw that registered them; every 5s poll replaces
    state.conversations with fresh objects, and an unchanged-data poll
@@ -564,12 +572,12 @@ if (mgu && Canvas) {
                 state.lastEndpoint = name;
                 try { ctx.settings.set('relayEndpoint', name); } catch (e) {}
             }
-            async function relayTry(path, token, maxBytes) {
+            async function relayTry(path, token, maxBytes, timeoutMs) {
                 const order = endpointOrder(state.lastEndpoint);
                 let lastErr = null;
                 for (let i = 0; i < order.length; i++) {
                     try {
-                        const r = await relayGet(endpointBase(order[i]), path, token, 3000, maxBytes);
+                        const r = await relayGet(endpointBase(order[i]), path, token, timeoutMs || 3000, maxBytes);
                         rememberEndpoint(order[i]);
                         return r;
                     } catch (e) { lastErr = e; }
@@ -577,12 +585,13 @@ if (mgu && Canvas) {
                 throw lastErr || new Error('relay unreachable');
             }
             async function ensurePhoto(id) {
-                if (!id || photoSlots[id] || photoBusy[id] || !record) return;
+                if (!id || photoBusy[id] || !record) return;
+                if (photoSlots[id] && !(photoSlots[id].none && Date.now() - (photoSlots[id].at || 0) > 20000)) return;
                 photoBusy[id] = true;
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/photo?id=' + id, token);
+                    const r = await relayTry('/photo?id=' + id, token, null, 10000);
                     const raw = Buffer.from(r.img, 'base64');
                     if (raw.length === r.w * r.h * 4) {
                         const cropped = cropPhotoRgba(r.w, r.h, raw, photoAspect(r.w, r.h));
@@ -595,13 +604,13 @@ if (mgu && Canvas) {
                         record.setImage(slot, r.w, r.h, rgba);
                         photoSlots[id] = { slot: slot, w: r.w, h: r.h };
                         requestRender();
-                    } else photoSlots[id] = { none: true };
-                } catch (e) { photoSlots[id] = { none: true }; }
+                    } else photoSlots[id] = { none: true, at: Date.now() };
+                } catch (e) { photoSlots[id] = { none: true, at: Date.now() }; }
                 photoBusy[id] = false;
             }
             function prefetchPhotos() {
                 const ids = photoPrefetchIds(visibleConvs(), state.selectedId, 6)
-                    .filter(function (id) { return !photoSlots[id] && !photoBusy[id]; });
+                    .filter(function (id) { return (!photoSlots[id] || photoSlots[id].none) && !photoBusy[id]; });
                 let next = 0;
                 const worker = async function () {
                     while (next < ids.length) { const id = ids[next++]; await ensurePhoto(id); }
@@ -616,7 +625,7 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/avatar?id=' + encodeURIComponent(id), token);
+                    const r = await relayTry('/avatar?id=' + encodeURIComponent(id), token, null, 6000);
                     const rgba = Buffer.from(r.img, 'base64');
                     if (rgba.length === r.w * r.h * 4) {
                         const slot = 9100 + (avatarSeq++ % 12);
@@ -654,7 +663,7 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/media?id=' + id, token, 16777216);
+                    const r = await relayTry('/media?id=' + id, token, 16777216, 20000);
                     const rgba = Buffer.from(r.img, 'base64');
                     if (rgba.length !== r.w * r.h * 4) throw new Error('bad media');
                     record.setImage(9200, r.w, r.h, rgba);
@@ -676,7 +685,7 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/frame?id=' + v.id + '&t=' + v.t.toFixed(2), token, 16777216);
+                    const r = await relayTry('/frame?id=' + v.id + '&t=' + v.t.toFixed(2), token, 16777216, 10000);
                     const rgba = Buffer.from(r.img, 'base64');
                     if (rgba.length === r.w * r.h * 4 && state.viewer === v) {
                         record.setImage(9200, r.w, r.h, rgba);

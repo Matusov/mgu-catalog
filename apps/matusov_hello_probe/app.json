@@ -2,7 +2,7 @@
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
   "description": "Read only messages from the Mac mini relay. Tap photo fullscreen large, tap video parked frame playback (no audio), tap link sheet (Beem-Net handoff unverified). B minimal black iOS, 4 chats, avatars, swipe-left local hide, selection by chat id. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.24.0",
+  "version": "8.24.1",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
