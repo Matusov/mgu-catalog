@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.66",
+      "version": "0.9.67",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.66.tgz",
-        "size": 5144318,
-        "sha256": "e099e3724dba85b975a55f3f9efac6fd57a122bb86f228a8f8ed41e1c9c17311",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.66.tgz"
+        "name": "id7_cockpit_plus@0.9.67.tgz",
+        "size": 5144350,
+        "sha256": "1f57dded534220158a35338f3f9996c5e4ca5d91ef561b57cecca2479590b48f",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.67.tgz"
       },
       "mguHmi": [
         "ID7"
