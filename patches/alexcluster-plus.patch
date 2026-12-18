@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..8a0be1f 100644
+index a72b03a..aafe264 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..8a0be1f 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.58",
++  "version": "0.9.59",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -4035,7 +4035,7 @@ index c4199eb..a75eac5 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 70caf57..7011598 100644
+index 70caf57..5bab44d 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
 @@ -2176,6 +2176,20 @@ class SignalHub {
@@ -4063,12 +4063,12 @@ index 70caf57..7011598 100644
              frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
              gLong,
              gLat: l.gLat !== undefined ? l.gLat : null,
-+            headingDeg: (l.headingDeg !== undefined && now - (l.headingAt || 0) < 10000) ? l.headingDeg : null,
++            headingDeg: (typeof l.headingDeg === 'number' && isFinite(l.headingDeg)) ? l.headingDeg : null,  // 0.9.59: hold last heading (compass must not vanish when stopped)
              pedalPct: l.pedalPct !== undefined ? l.pedalPct : null,
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..1038e01 100644
+index 070fcc0..0744730 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4090,7 +4090,7 @@ index 070fcc0..1038e01 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.58",
++      "version": "0.9.59",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4114,14 +4114,14 @@ index 070fcc0..1038e01 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..9eeadaf 100644
+index 7586782..cf7d739 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.58",
++  "version": "0.9.59",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
