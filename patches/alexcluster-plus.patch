@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..f460a82 100644
+index a72b03a..d76bacd 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..f460a82 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.63",
++  "version": "0.9.64",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -2999,7 +2999,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..f9cee10 100644
+index c4199eb..cf012cd 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -3441,7 +3441,22 @@ index c4199eb..f9cee10 100644
          }
  
          if (!hasMedia) {
-@@ -2843,15 +3076,15 @@ class OverlayRenderer {
+@@ -2820,7 +3053,13 @@ class OverlayRenderer {
+             this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
+         }
+ 
+-        const subRaw = media.artist || media.source || '';
++        // 0.9.64 (Alex): never show the raw HMI source tag. Radio shows
++        // LIVE AUDIO; HMI isn't a user-facing string.
++        const dispSource = (v) => {
++            const sv = String(v || '');
++            return (!sv || /^hmi$/i.test(sv)) ? '' : sv;
++        };
++        const subRaw = media.artist || dispSource(media.source) || (isRadio && media.station ? String(media.station.label || '') : '');
+         if (subRaw) {
+             const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
+             drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
+@@ -2843,15 +3082,15 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -3457,12 +3472,12 @@ index c4199eb..f9cee10 100644
          } else {
 -            const liveTag = media.playing === false ? tr('PAUSED') : (media.source || tr('LIVE AUDIO'));
 -            drawMediaTxt(cv, liveTag, barX1, 416, 20, media.playing === false ? COL.amber : COL.mediaTime, { font: 'label', align: 'right' });
-+            const liveTag = uiPaused ? tr('PAUSED') : (media.source || tr('LIVE AUDIO'));
++            const liveTag = uiPaused ? tr('PAUSED') : (isRadio ? tr('LIVE AUDIO') : (dispSource(media.source) || tr('LIVE AUDIO')));
 +            drawMediaTxt(cv, liveTag, barX1, 416, 20, uiPaused ? COL.amber : COL.mediaTime, { font: 'label', align: 'right' });
          }
      }
  
-@@ -2875,11 +3108,12 @@ class OverlayRenderer {
+@@ -2875,11 +3114,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -3477,7 +3492,7 @@ index c4199eb..f9cee10 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3162,443 @@ class OverlayRenderer {
+@@ -2928,6 +3168,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -3921,7 +3936,7 @@ index c4199eb..f9cee10 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4718,123 @@ class OverlayRenderer {
+@@ -4047,6 +4724,123 @@ class OverlayRenderer {
          }
      }
  
@@ -4045,7 +4060,7 @@ index c4199eb..f9cee10 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +5028,11 @@ class OverlayRenderer {
+@@ -4240,6 +5034,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4057,7 +4072,7 @@ index c4199eb..f9cee10 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5110,12 @@ module.exports = {
+@@ -4317,8 +5116,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4104,7 +4119,7 @@ index 70caf57..5bab44d 100644
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..058510c 100644
+index 070fcc0..f932531 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4126,7 +4141,7 @@ index 070fcc0..058510c 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.63",
++      "version": "0.9.64",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4150,14 +4165,14 @@ index 070fcc0..058510c 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..4619681 100644
+index 7586782..235121b 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.63",
++  "version": "0.9.64",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
