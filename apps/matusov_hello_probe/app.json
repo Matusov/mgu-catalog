@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Read only messages from the Mac mini relay. B minimal black iOS: pure black, no wallpaper or panels, hairline divider, 4 chats left bigger text, centered timestamp separators at day changes (no in-bubble times, never overlaps text), photo aspect cropped rounded fill width with caption as separate bubble, real filters, drag scroll to newest, group sender names, contact photo avatars with initial fallback, swipe-left local hide, tap bound to touch-down row, selection by chat id end to end (stale row-button closure after poll cannot jump to oldest chat), poll reorder cannot shift list. No Expand button, no fake controls, no top clock, no unread dots. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.23.2",
+  "description": "Read only messages from the Mac mini relay. Tap photo fullscreen large, tap video parked frame playback (no audio), tap link sheet (Beem-Net handoff unverified). B minimal black iOS, 4 chats, avatars, swipe-left local hide, selection by chat id. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+  "version": "8.24.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -17,7 +17,12 @@
     }
   ],
   "settings": [],
-  "signals": {},
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "parked check for video playback, vehicle speed",
+      "statusCarSpeed2": "rs"
+    }
+  },
   "icon": "icon.png",
   "internet": true
 }

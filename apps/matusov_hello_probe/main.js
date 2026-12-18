@@ -1,5 +1,5 @@
 'use strict';
-/* BMW Messages 8.23.2 - old Precision chat randomly popping selected
+/* BMW Messages 8.24.0 tap photo fullscreen, video parked frame-play, link sheet. Was 8.23.2 - old Precision chat randomly popping selected
    fix Dec 17 2026 (Alex photo): row buttons close over conversation
    OBJECTS from the draw that registered them; every 5s poll replaces
    state.conversations with fresh objects, and an unchanged-data poll
@@ -66,7 +66,7 @@ function relayLookup(host, options, cb) {
         cb(null, addrs[0], 4);
     });
 }
-function relayGet(base, path, token, timeoutMs) {
+function relayGet(base, path, token, timeoutMs, maxBytes) {
     return new Promise(function (resolve, reject) {
         const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(base + path);
         if (!m) return reject(new Error('bad relay address'));
@@ -79,7 +79,7 @@ function relayGet(base, path, token, timeoutMs) {
         }, function (res) {
             let buf = '';
             res.setEncoding('utf8');
-            res.on('data', function (d) { buf += d; if (buf.length > 1048576) req.abort(); });
+            res.on('data', function (d) { buf += d; if (buf.length > (maxBytes || 1048576)) req.abort(); });
             res.on('end', function () {
                 let v = null;
                 try { v = JSON.parse(buf); } catch (e) {}
@@ -222,9 +222,9 @@ function normalize(data) {
             ? c.participant_avatars.map(function (a) { return (typeof a === 'string' && a) ? a : null; })
             : [];
         c.messages = c.messages.slice(-30).map(function (m) {
-            return { who: clean(m.who) || 'Unknown', what: clean(m.what) || (m.photo_id ? 'Photo' : ''), when: m.when,
+            return { who: clean(m.who) || 'Unknown', what: clean(m.what) || (m.photo_id ? 'Photo' : (m.video_id ? 'Video' : '')), when: m.when,
                      from_me: !!m.from_me, delivered: !!m.delivered, service: clean(m.service || ''),
-                     photo_id: m.photo_id || null };
+                     photo_id: m.photo_id || null, video_id: m.video_id || null };
         });
     });
     return convs;
@@ -438,6 +438,21 @@ function anchoredListScrollPx(newIds, anchorId, frac, rowH, maxPx, oldScrollPx) 
     if (idx < 0) return Math.min(oldScrollPx, maxPx);
     return Math.min(Math.max(0, idx * rowH + frac), maxPx);
 }
+
+// Links in message text: http/https only, trailing punctuation trimmed.
+function extractUrls(text) {
+    const out = [], re = /https?:\/\/[^\s<>"']+/g; let m;
+    while ((m = re.exec(String(text || '')))) {
+        const u = m[0].replace(/[),.;!?]+$/, '');
+        if (u.length > 10 && out.indexOf(u) < 0) out.push(u);
+    }
+    return out.slice(0, 3);
+}
+// Video plays only parked: fresh speed 0 required, unknown = blocked.
+function parkedOk(speed, speedAt, now) {
+    return speed !== null && speed !== undefined && Number(speed) === 0 &&
+        speedAt && (now - speedAt) < 6000;
+}
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
@@ -501,7 +516,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.23.2 starting');
+            log.info('bmw messages 8.24.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             const state = {
@@ -511,7 +526,7 @@ if (mgu && Canvas) {
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
                 hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
                 listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0,
-                downRowId: null, downRowAt: 0
+                downRowId: null, downRowAt: 0, viewer: null, speed: null, speedAt: 0
             };
             let relayBusy = false, noteTimer = null, forceTimer = null;
             const areaTracker = createAreaTracker();
@@ -549,12 +564,12 @@ if (mgu && Canvas) {
                 state.lastEndpoint = name;
                 try { ctx.settings.set('relayEndpoint', name); } catch (e) {}
             }
-            async function relayTry(path, token) {
+            async function relayTry(path, token, maxBytes) {
                 const order = endpointOrder(state.lastEndpoint);
                 let lastErr = null;
                 for (let i = 0; i < order.length; i++) {
                     try {
-                        const r = await relayGet(endpointBase(order[i]), path, token, 3000);
+                        const r = await relayGet(endpointBase(order[i]), path, token, 3000, maxBytes);
                         rememberEndpoint(order[i]);
                         return r;
                     } catch (e) { lastErr = e; }
@@ -626,6 +641,73 @@ if (mgu && Canvas) {
                 // Background only, never awaited by fetch/tap path.
                 worker(); worker();
             }
+
+            // Fullscreen viewer: photo large, video frame-play parked, link sheet.
+            let viewerTimer = null;
+            function stopViewerTimer() { if (viewerTimer) { clearInterval(viewerTimer); viewerTimer = null; } }
+            async function openViewer(kind, id, label) {
+                stopViewerTimer();
+                state.viewer = { kind: kind, id: id, label: label || '', slot: 0, w: 0, h: 0,
+                    loading: true, error: null, playing: false, t: 0, url: kind === 'link' ? label : null };
+                requestRender();
+                if (kind === 'link') { state.viewer.loading = false; requestRender(); return; }
+                try {
+                    let token = null;
+                    try { token = ctx.settings.get('relayToken'); } catch (e) {}
+                    const r = await relayTry('/media?id=' + id, token, 16777216);
+                    const rgba = Buffer.from(r.img, 'base64');
+                    if (rgba.length !== r.w * r.h * 4) throw new Error('bad media');
+                    record.setImage(9200, r.w, r.h, rgba);
+                    if (state.viewer && state.viewer.id === id) {
+                        state.viewer.slot = 9200; state.viewer.w = r.w; state.viewer.h = r.h;
+                        state.viewer.loading = false;
+                    }
+                } catch (e) {
+                    if (state.viewer) { state.viewer.loading = false; state.viewer.error = 'Media not on Mac yet'; }
+                }
+                requestRender();
+            }
+            async function videoFrame() {
+                const v = state.viewer;
+                if (!v || v.kind !== 'video' || !v.playing) return;
+                if (!parkedOk(state.speed, state.speedAt, Date.now())) {
+                    v.playing = false; v.error = 'Parked only'; stopViewerTimer(); requestRender(); return;
+                }
+                try {
+                    let token = null;
+                    try { token = ctx.settings.get('relayToken'); } catch (e) {}
+                    const r = await relayTry('/frame?id=' + v.id + '&t=' + v.t.toFixed(2), token, 16777216);
+                    const rgba = Buffer.from(r.img, 'base64');
+                    if (rgba.length === r.w * r.h * 4 && state.viewer === v) {
+                        record.setImage(9200, r.w, r.h, rgba);
+                        v.slot = 9200; v.w = r.w; v.h = r.h; v.error = null;
+                    }
+                    v.t += 0.25;
+                } catch (e) { v.playing = false; v.error = 'Video frames unavailable'; stopViewerTimer(); }
+                requestRender();
+            }
+            function toggleVideo() {
+                const v = state.viewer; if (!v) return;
+                if (v.playing) { v.playing = false; stopViewerTimer(); requestRender(); return; }
+                if (!parkedOk(state.speed, state.speedAt, Date.now())) {
+                    v.error = 'Parked only (speed unknown)'; requestRender(); return;
+                }
+                v.playing = true; v.error = null;
+                stopViewerTimer(); viewerTimer = setInterval(videoFrame, 250); videoFrame();
+                requestRender();
+            }
+            // Parked speed signal (optional; absence blocks video only).
+            try {
+                const signals = require('./kit/signals');
+                signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
+                    statusCarSpeed2: function (v) {
+                        const n = typeof v === 'number' ? v :
+                            (v && typeof v.value === 'number' ? v.value :
+                            (v && typeof v.speed === 'number' ? v.speed : null));
+                        if (n !== null) { state.speed = n; state.speedAt = Date.now(); }
+                    }
+                }, log, { pollMs: 2000 }).catch(function () {});
+            } catch (e) {}
             function setNote(msg) {
                 state.note = msg;
                 if (noteTimer) clearTimeout(noteTimer);
@@ -874,14 +956,14 @@ if (mgu && Canvas) {
                     if (needsTimeSeparator(prevWhen, m.when))
                         blocks.push({ m: m, kind: 'sep', lines: [], bh: 34 });
                     if (m.when) prevWhen = m.when;
-                    const hasCaption = !m.photo_id || (m.what && m.what !== 'Photo');
+                    const hasCaption = (!m.photo_id && !m.video_id) || (m.what && m.what !== 'Photo' && m.what !== 'Video');
                     const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
-                    if (m.photo_id) {
+                    if (m.photo_id || m.video_id) {
                         // Photo fills its width at cropped aspect (never
                         // stretched, never letterboxed in a wider bubble);
                         // caption is a separate bubble below (Alex Dec 17).
                         const pw = Math.min(340, maxBw);
-                        const slot = photoSlots[m.photo_id];
+                        const slot = photoSlots[m.photo_id || m.video_id];
                         const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
                         const ph = Math.round(pw / aspect);
                         blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
@@ -892,9 +974,9 @@ if (mgu && Canvas) {
                         const lines = wrap(m.what, 44, 3);
                         const size = bubbleSize(lines, '', maxBw); // B: separator carries time
                         blocks.push({ m: m, kind: 'text', lines: lines,
-                            showName: m.photo_id ? false : showName,
+                            showName: (m.photo_id || m.video_id) ? false : showName,
                             bw: size.bw, timeOwnLine: size.timeOwnLine,
-                            bh: size.bh + (m.photo_id || !showName ? 0 : 24) });
+                            bh: size.bh + ((m.photo_id || m.video_id) || !showName ? 0 : 24) });
                     }
                 });
                 const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
@@ -932,7 +1014,11 @@ if (mgu && Canvas) {
                         const px = m.from_me ? innerX + innerW - b.pw : innerX;
                         const ph = photoSlots[m.photo_id];
                         if (ph && ph.slot && cv.image) cv.image(ph.slot, px, py, b.pw, b.ph);
-                        else { rr(px, py, b.pw, b.ph, 18, '#ffffff1f'); txt('Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center'); }
+                        else { rr(px, py, b.pw, b.ph, 18, '#ffffff1f'); txt(m.video_id ? 'Video' : 'Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center'); }
+                        if (m.video_id) { disc(px + b.pw / 2, py + b.ph / 2, 34, '#0a6ee6'); txt('Play', px + b.pw / 2, py + b.ph / 2 + 7, 18, '#ffffff', true, 'center'); }
+                        if (FS) FS.button(cv, 'media' + (m.photo_id || m.video_id), px, py, b.pw, b.ph, function () {
+                            openViewer(m.video_id ? 'video' : 'photo', m.video_id || m.photo_id, m.who);
+                        }, { r: 18, slop: 0 });
                         if (b.photoOnly && timeTxt) {
                             // Time pill only (no redundant Photo label);
                             // caption bubbles carry their own timestamp.
@@ -950,6 +1036,10 @@ if (mgu && Canvas) {
                         const x = m.from_me ? innerX + innerW - bw : innerX;
                         rr(x, by, bw, b.bh - nameH, 22, m.from_me ? '#0a6ee6' : '#242831');
                         b.lines.forEach(function (l, i) { txt(l, x + 22, by + 38 + i * 30, 22, '#ffffff'); });
+                        const urls = extractUrls(m.what);
+                        if (urls.length && FS) FS.button(cv, 'link' + m.when + urls[0].length, x, by, bw, b.bh - nameH, function () {
+                            openViewer('link', null, urls[0]);
+                        }, { r: 22, slop: 0 });
                         // B: no in-bubble timestamp; separator above carries it.
                         if (isLast && m.from_me && state.scrollY === 0 && m.delivered)
                             txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
@@ -976,6 +1066,35 @@ if (mgu && Canvas) {
                 }
                 if (state.expanded && (state.note || state.error))
                     txt(state.note || state.error, threadX + 26, panelY + panelH - 12, 16, '#ffd60a', false);
+                if (state.viewer) {
+                    const v = state.viewer;
+                    cv.fillRect(0, 0, 1600, fullH, '#000000');
+                    if (v.kind === 'link') {
+                        txt('Open link', left + 40, panelY + 90, 34, '#ffffff', true);
+                        wrap(v.url, 72, 3).forEach(function (l, i) { txt(l, left + 40, panelY + 150 + i * 34, 24, '#64d2ff'); });
+                        txt('Beem-Net has no verified link handoff yet.', left + 40, panelY + 280, 21, '#8e96a6');
+                        txt('Open Beem-Net and enter this address.', left + 40, panelY + 316, 21, '#8e96a6');
+                    } else if (v.slot && cv.image) {
+                        const maxW = right - left - 80, maxH = panelH - 110;
+                        const sc = Math.min(maxW / v.w, maxH / v.h);
+                        const dw = Math.round(v.w * sc), dh = Math.round(v.h * sc);
+                        cv.image(v.slot, left + (right - left - dw) / 2, panelY + 20 + (maxH - dh) / 2, dw, dh);
+                    } else {
+                        txt(v.loading ? 'Loading...' : (v.error || 'No media'), (left + right) / 2, panelY + panelH / 2, 28, '#c9d1dd', false, 'center');
+                    }
+                    if (v.kind === 'video') {
+                        const label = v.playing ? 'Pause' : 'Play';
+                        rr((left + right) / 2 - 90, bottom - 76, 180, 56, 28, '#0a6ee6');
+                        txt(label, (left + right) / 2, bottom - 40, 24, '#ffffff', true, 'center');
+                        if (FS) FS.button(cv, 'viewerPlay', (left + right) / 2 - 90, bottom - 76, 180, 56, toggleVideo, { r: 28, slop: 0 });
+                        if (v.error) txt(v.error, (left + right) / 2, bottom - 92, 19, '#ffd60a', false, 'center');
+                    }
+                    rr(right - 150, panelY + 18, 130, 52, 26, '#242831');
+                    txt('Close', right - 85, panelY + 52, 22, '#ffffff', true, 'center');
+                    if (FS) FS.button(cv, 'viewerClose', right - 150, panelY + 18, 130, 52, function () {
+                        stopViewerTimer(); state.viewer = null; requestRender();
+                    }, { r: 26, slop: 0 });
+                }
                 return cv;
             }
 
@@ -1064,5 +1183,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk };
 }
