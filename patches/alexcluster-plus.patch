@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..9648bdc 100644
+index a72b03a..dad5e7f 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..9648bdc 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.66",
++  "version": "0.9.67",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -2999,7 +2999,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..fedbc0a 100644
+index c4199eb..7ab2ead 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -3253,7 +3253,7 @@ index c4199eb..fedbc0a 100644
 +                        : (activeAlert ? 'smart_alert'
 +                            : (msgPopup.active ? 'messages_popup'
 +                                : (hudCallYield ? 'call' : ''))))));
-+        const showClusterOutline = !outlineYieldReason;
++        const showClusterOutline = false;   // 0.9.67 (Alex): top outline line removed completely
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
@@ -3309,7 +3309,7 @@ index c4199eb..fedbc0a 100644
 +            // up-pointing triangle at the centre; sits under the outline arc,
 +            // above the ///M badge. Yields with the outline.
 +            const headingDeg = (t && typeof t.headingDeg === 'number' && isFinite(t.headingDeg)) ? t.headingDeg : null;
-+            if (showClusterOutline && headingDeg !== null) {
++            if (headingDeg !== null && (outlineYieldReason === '' || outlineYieldReason === 'off')) {
 +                const cpRect = {
 +                    x: Math.round(CLUSTER_OUTLINE_BASE.x),
 +                    y: Math.round(CLUSTER_OUTLINE_BASE.y),
@@ -3967,14 +3967,14 @@ index c4199eb..fedbc0a 100644
 +        const ox = CLUSTER_OUTLINE_BASE.x;
 +        const oy = CLUSTER_OUTLINE_BASE.y;
 +        const cx = 960 - ox;
-+        const pxPerDeg = 7.0;    // 0.9.66 (Alex): narrower span (was 4.6) - ~90deg across
++        const pxPerDeg = 8.75;   // 0.9.67 (Alex): 20% shorter span (was 7.0)
 +        const col = [238, 242, 248, 235];
 +        const labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 +        // 0.9.60: the band follows the outline arc (y = 30 + 14u^2, halfW 286)
 +        // so the ticks keep a constant gap under the white line.
 +        // 0.9.61: raised (gap 44 -> 34) and slightly smaller ticks/labels.
 +        const arcY = (wx) => { const u = (wx - 960) / 286; return 26 + 14 * u * u; };
-+        const tickBaseAt = (xl) => Math.round(arcY(ox + xl) + 34) - oy;
++        const tickBaseAt = (xl) => Math.round(arcY(ox + xl) + 26) - oy;   // 0.9.67: raised a bit (was 34)
 +        // 0.9.65 (Alex): the band ends where the line ends (same 660..674 /
 +        // 1246..1260 fade) - it used to run wider than the line.
 +        const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -4126,7 +4126,7 @@ index 70caf57..5bab44d 100644
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..9d3bbd1 100644
+index 070fcc0..764989a 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4148,7 +4148,7 @@ index 070fcc0..9d3bbd1 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.66",
++      "version": "0.9.67",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4172,14 +4172,14 @@ index 070fcc0..9d3bbd1 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..f7389a6 100644
+index 7586782..37f04cf 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.66",
++  "version": "0.9.67",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4188,10 +4188,10 @@ index 7586782..f7389a6 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..a64f300
+index 0000000..a40076d
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,895 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -4481,93 +4481,39 @@ index 0000000..a64f300
 +}
 +console.log('eastern time only tests pass');
 +
-+// AlexCluster+ 0.9.48: top outline measured from Alex's close photo.
++// 0.9.67 (Alex): the top outline line is removed; the compass band stays.
 +{
 +    const unitsMod = require('../apps/id7_cockpit_plus/units');
 +    const { CLUSTER_OUTLINE_BASE, CLUSTER_OUTLINE_SSAA } = require('../apps/id7_cockpit_plus/overlay_renderer');
 +    assert.deepStrictEqual(
 +        [CLUSTER_OUTLINE_BASE.x, CLUSTER_OUTLINE_BASE.y, CLUSTER_OUTLINE_BASE.w, CLUSTER_OUTLINE_BASE.h],
-+        [640, 16, 640, 96], 'outline layer geometry');
++        [640, 16, 640, 96], 'compass layer geometry');
 +    assert.strictEqual(CLUSTER_OUTLINE_SSAA, 4, 'outline SSAA 4x in JS');
 +    const baseModel = function () {
 +        return {
 +            units: unitsMod.US_PRESET,
 +            profile: { vehicleType: 'ice', engineOn: true, mode: 'gas_warm', isEv: false, isCold: false, coldCeilingRpm: null, alert: null },
 +            efficiency: { evKmPerKwh: null, fuelLPer100km: 7.4, isDfco: false },
-+            telemetry: { speedKmh: 0, rpm: 700, stage: 'P', program: '', gear: 0,
++            telemetry: { speedKmh: 0, rpm: 700, stage: 'P', program: '', gear: 0, headingDeg: 0,
 +                media: { active: true, title: 'All The Stars', artist: 'Kendrick Lamar', cover: null, playing: true, bcStep: 0 } },
 +            messages: { paired: true, online: true, chats: [] },
 +        };
 +    };
-+    const px = function (cv, wx, wy) {
-+        const x = Math.round(wx - CLUSTER_OUTLINE_BASE.x);
-+        const y = Math.round(wy - CLUSTER_OUTLINE_BASE.y);
-+        const i = (y * cv.w + x) * 4;
-+        return [cv.d[i], cv.d[i + 1], cv.d[i + 2], cv.d[i + 3]];
-+    };
 +    const rOl = new OverlayRenderer({ allowPanel: true });
 +    rOl.render(baseModel(), { enabled: true }, t0);
-+    assert.strictEqual(rOl.lastSummary.showClusterOutline, true, 'outline shows in FullView');
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, true);
-+    const olCv = rOl.layers.cluster_outline.cv;
-+    assert.deepStrictEqual([olCv.w, olCv.h], [640, 96], 'outline canvas 1:1, SSAA done in JS');
-+    const primary = px(olCv, 960, 26);
-+    assert.ok(primary[0] > 205 && primary[0] < 225 && primary[2] > primary[0] - 16 && primary[3] === 255, 'neutral primary apex (0.9.55 tint match) ' + primary);
-+    for (const wy of [20, 62, 77, 80, 84]) {
-+        assert.strictEqual(px(olCv, 960, wy)[3], 0, 'no secondary outline or band at y' + wy);
-+    }
-+    assert.strictEqual(px(olCv, 640, 39)[3], 0, 'feathered before left joint');
-+    assert.ok(px(olCv, 1260, 39)[3] <= 2, 'outline feathered out at right end');
-+    assert.ok(px(olCv, 720, 36)[3] > 200, 'primary reaches left wing joint');
-+    assert.ok(px(olCv, 1200, 36)[3] > 200, 'primary reaches right wing joint');
-+
-+    // Yields: setting off, smart warning, messages popup, turn card.
-+    rOl.render(baseModel(), { enabled: true, clusterOutline: false }, t0 + 1000);
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline setting off hides');
-+    assert.strictEqual(rOl.lastSummary.outlineYieldReason, 'off');
-+    const warnModel = baseModel();
-+    warnModel.profile.alert = { id: 'tpms', severity: 'amber', label: 'Tire Pressure Low', hudText: 'Tire Pressure Low' };
-+    rOl.render(warnModel, { enabled: true }, t0 + 2000);
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline yields to warning');
-+    assert.strictEqual(rOl.lastSummary.outlineYieldReason, 'smart_alert');
-+    const popModel = baseModel();
-+    popModel.messages = { paired: true, online: true, chats: [],
-+        popup: { key: 'id:outline1', sender: 'Dana', preview: 'hi', mode: 'preview', holdUntilMs: t0 + 60000 } };
-+    rOl.render(popModel, { enabled: true, messagesPopup: 'preview' }, t0 + 3000);
-+    assert.strictEqual(rOl.lastSummary.messagesPopupActive, true, 'popup active for yield test');
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline yields to popup');
-+    assert.strictEqual(rOl.lastSummary.outlineYieldReason, 'messages_popup');
++    assert.strictEqual(rOl.lastSummary.showClusterOutline, false, 'top outline line removed (0.9.67)');
++    assert.ok(!rOl.layers.cluster_outline || rOl.layers.cluster_outline.visible === false, 'outline layer never shown');
++    assert.strictEqual(rOl.layers.cluster_compass.visible, true, 'compass band shows in FullView with a heading');
++    assert.deepStrictEqual([rOl.layers.cluster_compass.cv.w, rOl.layers.cluster_compass.cv.h], [640, 96], 'compass canvas 1:1');
 +    const turnModel = baseModel();
 +    turnModel.telemetry.navRouteActive = true;
 +    turnModel.telemetry.hudNav = { routeActive: true, turnDistMeters: 120,
 +        show: { dir: 'LEFT', dist: '120', unit: 'm', road: 'Centre Blvd' }, eta: null };
 +    rOl.render(turnModel, { enabled: true, turnCardTriggerM: '350' }, t0 + 4000);
 +    assert.strictEqual(rOl.layers.guidance_turn_card.visible, true, 'turn card active for yield test');
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline yields to turn card');
-+    assert.strictEqual(rOl.lastSummary.outlineYieldReason, 'nav_turn');
++    assert.strictEqual(rOl.layers.cluster_compass.visible, false, 'compass yields to turn card');
 +    rOl.render(baseModel(), { enabled: true, mapHostMode: 'native' }, t0 + 5000);
-+    assert.strictEqual(rOl.layers.cluster_outline.visible, false, 'outline hidden in native map mode');
-+
-+    // 0.9.50 Claude outline fixes: straight-alpha glow/feather (no
-+    // double-premultiply dark halo), fixed panel coords (no cx/cy user
-+    // nudge), upload only when painted.
-+    const glow = px(olCv, 960, 29);
-+    assert.ok(glow[3] > 0 && glow[3] < 40, 'glow alpha low at apex+3 ' + glow);
-+    assert.ok(glow[0] > 190 && glow[1] > 180, 'glow stays neutral-warm straight-alpha, not dark ' + glow);
-+    const featherPx = px(olCv, 667, 41);
-+    assert.ok(featherPx[3] > 40 && featherPx[3] < 220, 'feather mid-alpha at left joint ' + featherPx);
-+    assert.ok(featherPx[0] > 190, 'feather fades neutral-warm, not gray/black ' + featherPx);
-+    const rNudge = new OverlayRenderer({ allowPanel: true });
-+    let outlineUploads = 0;
-+    const origUpload = rNudge._upload.bind(rNudge);
-+    rNudge._upload = function (name, force) { if (name === 'cluster_outline') outlineUploads++; return origUpload(name, force); };
-+    rNudge.render(baseModel(), { enabled: true, clusterNudgeX: 12, clusterNudgeY: -12 }, t0);
-+    assert.deepStrictEqual([rNudge.layers.cluster_outline.rect.x, rNudge.layers.cluster_outline.rect.y],
-+        [640, 16], 'outline ignores clusterNudgeX/Y');
-+    assert.strictEqual(outlineUploads, 1, 'outline uploaded once on paint');
-+    rNudge.render(baseModel(), { enabled: true, clusterNudgeX: 12, clusterNudgeY: -12 }, t0 + 1000);
-+    rNudge.render(baseModel(), { enabled: true }, t0 + 2000);
-+    assert.strictEqual(outlineUploads, 1, 'static outline not re-uploaded per frame');
++    assert.strictEqual(rOl.layers.cluster_compass.visible, false, 'compass hidden in native map mode');
 +}
 +console.log('cluster outline tests pass');
 +
