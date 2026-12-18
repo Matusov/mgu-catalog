@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..ebe69eb 100644
+index a72b03a..08217ea 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..ebe69eb 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.52",
++  "version": "0.9.53",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -98,7 +98,7 @@ index a72b03a..ebe69eb 100644
          "turnCardTriggerM",
          "turnCardAlign",
          "turnCardScale",
-@@ -559,6 +570,21 @@
+@@ -559,6 +570,36 @@
            "DIAG_MEDIA",
            "Right Widget (Media & BC Button)"
          ],
@@ -114,13 +114,28 @@ index a72b03a..ebe69eb 100644
 +        ],
 +        [
 +          "tworow",
++          "DIAG_RADIOART2",
++          "Radio Art Per-Instance / Tuner (private)"
++        ],
++        [
++          "tworow",
++          "DIAG_RADIOART3",
++          "Radio Art MP Meta / Cover Source (private)"
++        ],
++        [
++          "tworow",
 +          "DIAG_SOMEIP",
 +          "SOME/IP Catalog Tuner/Art Scan (private)"
++        ],
++        [
++          "tworow",
++          "DIAG_SOMEIP2",
++          "SOME/IP Tuner/Art Hits Cont. (private)"
 +        ],
          [
            "tworow",
            "DIAG_CHARGING",
-@@ -600,7 +626,7 @@
+@@ -600,7 +641,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -129,7 +144,7 @@ index a72b03a..ebe69eb 100644
        "type": "bool",
        "default": true
      },
-@@ -678,6 +704,52 @@
+@@ -678,6 +719,52 @@
        "type": "bool",
        "default": true
      },
@@ -182,7 +197,7 @@ index a72b03a..ebe69eb 100644
      {
        "key": "hudNavMode",
        "label": "HUD during navigation",
-@@ -1419,6 +1491,12 @@
+@@ -1419,6 +1506,12 @@
        "type": "bool",
        "default": true
      },
@@ -195,7 +210,7 @@ index a72b03a..ebe69eb 100644
      {
        "key": "turnCardTriggerM",
        "label": "Turn card trigger distance",
-@@ -2203,5 +2281,6 @@
+@@ -2203,5 +2296,6 @@
          ]
        }
      }
@@ -358,7 +373,7 @@ index 152f07c..88cbd23 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..8e53624 100644
+index 7de9f75..3bc9eff 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -472,7 +487,7 @@ index 7de9f75..8e53624 100644
                  : 'No active media';
              const bcInfo = 'Page: ' + rwPage.toUpperCase() + ' (BC clicks: ' + (md.bcClicks || 0) +
                  (md.lastBcSource ? ' via ' + md.lastBcSource : '') +
-@@ -690,6 +716,63 @@ mgu.run({
+@@ -690,6 +716,80 @@ mgu.run({
                  mdTrack
              );
  
@@ -505,39 +520,56 @@ index 7de9f75..8e53624 100644
 +                const pr = md.mpMetaProbeByInst[inst];
 +                return inst + '{' + (pr.keys || []).join(',') + ' cover=' + pr.cover + '}';
 +            }).join(' ');
++            // Native RHMI tworow truncates at ~95 chars, no wrap, so
++            // every diag line below stays <=92 chars and the probe is
++            // split across rows (car photo cut per/MPtuner/hits off).
++            const clip92 = (t2) => String(t2 || '').slice(0, 92);
++            const chunk92 = (t2) => {
++                const out = [];
++                let rest = String(t2 || '');
++                while (rest.length > 92) { out.push(rest.slice(0, 92)); rest = rest.slice(92); }
++                out.push(rest);
++                return out;
++            };
 +            setTwoRow('DIAG_RADIOART',
-+                'RadioArt ev=' + (md.radioArtProbeCount || 0) +
-+                ' HMIcfg[' + joinCap(md.hmiInstancesDiscovered) + '] watch[' + joinCap(md.hmiWatched) + ']' +
-+                ' MP[' + joinCap(md.mpInstancesDiscovered, 10) + '] watch[' + joinCap(md.mpWatched, 10) + ']',
-+                (probe
++                clip92('RadioArt ev=' + (md.radioArtProbeCount || 0) +
++                ' HMIcfg[' + joinCap(md.hmiInstancesDiscovered) + '] watch[' + joinCap(md.hmiWatched) + ']'),
++                clip92(probe
 +                    ? ('last ' + (probe.inst || '?') + ' sink=' + probe.sink + ' ' + (probe.outcome || '?') +
 +                        (probe.fromPoll ? ' poll' : ' event') +
 +                        ' keys=' + (probe.keys || []).join(',') +
 +                        ' magic=' + (probe.magic || '--') + ' total=' + probe.totalSize +
 +                        ' chunk=' + probe.chunkLen + ' uri=' + (probe.uri || '-'))
-+                    : 'last NONE (no HMI coverArt event/poll value seen)') +
-+                ' | per ' + (perKey || '-') +
-+                ' | MPtuner ' + (tunerProbe
++                    : 'last NONE (no HMI coverArt event/poll value seen)'));
++            setTwoRow('DIAG_RADIOART2',
++                clip92('per ' + (perKey || '-')),
++                clip92('MPtuner ' + (tunerProbe
 +                    ? (tunerProbe.inst + ' keys=' + (tunerProbe.keys || []).join(',') + ' cover=' + tunerProbe.cover)
 +                    : 'NONE') +
-+                ' | MPmeta ' + (mpProbeSummary || '-') +
-+                ' | asm ' + ((md.chunkAssemblers || []).join(' ') || '-') +
++                ' | MP[' + joinCap(md.mpInstancesDiscovered, 10) + '] watch[' + joinCap(md.mpWatched, 10) + ']'));
++            setTwoRow('DIAG_RADIOART3',
++                clip92('MPmeta ' + (mpProbeSummary || '-')),
++                clip92('asm ' + ((md.chunkAssemblers || []).join(' ') || '-') +
 +                ' | coverSrc=' + (md.coverSource || '-') +
 +                ' station=' + (md.station ? md.station.label : '-') +
-+                ' logo=' + (md.stationLogoState || '-'));
++                ' logo=' + (md.stationLogoState || '-')));
 +            const scan = md.someipScan || null;
++            const hitsChunks = chunk92('hits: ' + (scan && scan.hits && scan.hits.length
++                ? scan.hits.join(' | ') : '-'));
 +            setTwoRow('DIAG_SOMEIP',
-+                'SOME/IP catalog ' + (scan && scan.ok
++                clip92('SOME/IP catalog ' + (scan && scan.ok
 +                    ? ('ok ifaces=' + scan.ifaceCount + ' HMI[' + joinCap(scan.hmiInstances) +
 +                        '] MP[' + joinCap(scan.mpInstances, 10) + ']')
-+                    : ('unreadable ' + (scan ? (scan.error || '') : 'not scanned'))),
-+                'tuner/art hits: ' + (scan && scan.hits && scan.hits.length
-+                    ? scan.hits.join(' | ').slice(0, 520) : '-'));
++                    : ('unreadable ' + (scan ? (scan.error || '') : 'not scanned')))),
++                hitsChunks[0] || 'hits: -');
++            setTwoRow('DIAG_SOMEIP2',
++                hitsChunks[1] || 'hits cont: -',
++                hitsChunks[2] || (hitsChunks.length > 3 ? hitsChunks.slice(3).join('').slice(0, 92) : 'hits cont: -'));
              const chg = t.charging || {};
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..7c3d7dc 100644
+index 4fbec9c..d426fb7 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -553,7 +585,7 @@ index 4fbec9c..7c3d7dc 100644
  const { foldAscii } = require('./hud_nav_renderer');
  
  const COVER_SIDE = 176;
-@@ -36,43 +40,476 @@ function sourceLabelForInstance(inst) {
+@@ -36,43 +40,488 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -938,17 +970,29 @@ index 4fbec9c..7c3d7dc 100644
 +        if (/MediaPlayer$/.test(iface)) scan.mpInstances = ifaceInstances[iface].slice();
 +    });
 +    const ranked = [];
++    const seenArtMember = Object.create(null);
 +    Object.keys(ifaceMembers).forEach((iface) => {
++        // Datatype pseudo-ifaces (HmiMediaStateTypes.CoverArt) flooded
++        // the hits list with coverArt duplicates in the car photo and
++        // hid any real alternate tuner/art interface behind them.
++        if (/Types(\.|$)/.test(iface)) return;
 +        const members = Object.keys(ifaceMembers[iface]);
 +        const artMembers = members.filter((m) => ART_MEMBER_RE.test(m));
 +        const tunerMembers = members.filter((m) => TUNER_RE.test(m) && !ART_MEMBER_RE.test(m));
-+        artMembers.forEach((m) => ranked.push({ rank: 0, text: shortIface(iface) + '.' + m }));
-+        if (TUNER_RE.test(iface)) {
-+            ranked.push({ rank: 1, text: shortIface(iface) +
++        const isTuner = TUNER_RE.test(iface);
++        artMembers.forEach((m) => {
++            const key = m.toLowerCase();
++            if (!isTuner && seenArtMember[key]) return;
++            seenArtMember[key] = 1;
++            ranked.push({ rank: isTuner ? 0 : 1, text: shortIface(iface) + '.' + m +
++                (ifaceInstances[iface].length ? '[' + ifaceInstances[iface].slice(0, 3).join(',') + ']' : '') });
++        });
++        if (isTuner) {
++            ranked.push({ rank: 2, text: shortIface(iface) +
 +                (ifaceInstances[iface].length ? '[' + ifaceInstances[iface].slice(0, 4).join(',') + ']' : '') +
 +                (members.length ? '{' + members.slice(0, 6).join(',') + '}' : '') });
 +        }
-+        tunerMembers.forEach((m) => ranked.push({ rank: 2, text: shortIface(iface) + '.' + m }));
++        tunerMembers.forEach((m) => ranked.push({ rank: 3, text: shortIface(iface) + '.' + m }));
 +    });
 +    ranked.sort((a, b) => a.rank - b.rank || (a.text < b.text ? -1 : 1));
 +    const seenHit = Object.create(null);
@@ -1053,7 +1097,7 @@ index 4fbec9c..7c3d7dc 100644
  }
  
  function fnv1aHex(buf) {
-@@ -172,6 +609,83 @@ function isNoSourcePlaceholder(s) {
+@@ -172,6 +621,83 @@ function isNoSourcePlaceholder(s) {
      return /^(no active entertainment source|no entertainment source|no media( playing| source)?|no device connected|no source|entertainment|无启动的娱乐源|无可用娱乐源|未连接设备|未播放媒体|無啟動的娛樂源|無可用娛樂源)$/i.test(s.trim());
  }
  
@@ -1137,7 +1181,7 @@ index 4fbec9c..7c3d7dc 100644
  function parseMediaPlayerMetadata(meta) {
      const list = Array.isArray(meta) ? meta : (isObj(meta) && Array.isArray(meta.metadata) ? meta.metadata : null);
      if (list) {
-@@ -408,30 +922,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +934,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -1180,7 +1224,7 @@ index 4fbec9c..7c3d7dc 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -468,6 +986,18 @@ function parseTimeStruct(v) {
+@@ -468,6 +998,18 @@ function parseTimeStruct(v) {
      };
  }
  
@@ -1199,7 +1243,7 @@ index 4fbec9c..7c3d7dc 100644
  function toBytesBuffer(raw) {
      if (!raw) return null;
      if (Buffer.isBuffer(raw)) return raw;
-@@ -477,10 +1007,22 @@ function toBytesBuffer(raw) {
+@@ -477,10 +1019,22 @@ function toBytesBuffer(raw) {
          if (raw instanceof ArrayBuffer) return Buffer.from(raw);
      }
      if (Array.isArray(raw) && raw.length > 0) return Buffer.from(raw);
@@ -1226,7 +1270,7 @@ index 4fbec9c..7c3d7dc 100644
          }
          return null;
      }
-@@ -559,7 +1101,19 @@ class MediaTracker {
+@@ -559,7 +1113,19 @@ class MediaTracker {
          this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
@@ -1247,7 +1291,7 @@ index 4fbec9c..7c3d7dc 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -610,16 +1164,18 @@ class MediaTracker {
+@@ -610,16 +1176,18 @@ class MediaTracker {
          if (this.coverCache.length > 8) this.coverCache.length = 8;
      }
  
@@ -1270,7 +1314,7 @@ index 4fbec9c..7c3d7dc 100644
              clearTimeout(this._coverRefetchTimer3);
              this._coverRefetchTimer3 = null;
          }
-@@ -696,6 +1252,17 @@ class MediaTracker {
+@@ -696,6 +1264,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -1288,7 +1332,7 @@ index 4fbec9c..7c3d7dc 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1270,41 @@ class MediaTracker {
+@@ -703,16 +1282,41 @@ class MediaTracker {
          }
      }
  
@@ -1333,7 +1377,7 @@ index 4fbec9c..7c3d7dc 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1321,14 @@ class MediaTracker {
+@@ -729,9 +1333,14 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -1350,7 +1394,7 @@ index 4fbec9c..7c3d7dc 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -765,7 +1362,8 @@ class MediaTracker {
+@@ -765,7 +1374,8 @@ class MediaTracker {
          this._coverRefetchTimer = setTimeout(() => {
              this._coverRefetchTimer = null;
              if (this._stopped) return;
@@ -1360,7 +1404,7 @@ index 4fbec9c..7c3d7dc 100644
                  this._queryCoverArtNow();
              }
          }, 450);
-@@ -776,7 +1374,8 @@ class MediaTracker {
+@@ -776,7 +1386,8 @@ class MediaTracker {
          this._coverRefetchTimer2 = setTimeout(() => {
              this._coverRefetchTimer2 = null;
              if (this._stopped) return;
@@ -1370,7 +1414,7 @@ index 4fbec9c..7c3d7dc 100644
                  this._queryCoverArtNow();
              }
          }, 1800);
-@@ -787,7 +1386,8 @@ class MediaTracker {
+@@ -787,7 +1398,8 @@ class MediaTracker {
          this._coverRefetchTimer3 = setTimeout(() => {
              this._coverRefetchTimer3 = null;
              if (this._stopped) return;
@@ -1380,7 +1424,7 @@ index 4fbec9c..7c3d7dc 100644
                  this._queryCoverArtNow();
              }
          }, 3200);
-@@ -797,12 +1397,16 @@ class MediaTracker {
+@@ -797,12 +1409,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -1403,7 +1447,7 @@ index 4fbec9c..7c3d7dc 100644
      }
  
      refresh() {
-@@ -816,9 +1420,18 @@ class MediaTracker {
+@@ -816,9 +1432,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -1423,7 +1467,7 @@ index 4fbec9c..7c3d7dc 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -839,7 +1452,7 @@ class MediaTracker {
+@@ -839,7 +1464,7 @@ class MediaTracker {
          }
      }
  
@@ -1432,7 +1476,7 @@ index 4fbec9c..7c3d7dc 100644
          const filePath = typeof rawPath === 'string' ? rawPath.replace(/^file:\/\/(?:localhost)?/i, '').trim() : '';
          if (!filePath || filePath.length > 360 || filePath.indexOf('..') >= 0) return;
          const fseq = ++this._coverFileSeq;
-@@ -853,7 +1466,7 @@ class MediaTracker {
+@@ -853,7 +1478,7 @@ class MediaTracker {
              this._coverFileRetryTimer = setTimeout(() => {
                  this._coverFileRetryTimer = null;
                  if (!this._stopped && fseq === this._coverFileSeq) {
@@ -1441,7 +1485,7 @@ index 4fbec9c..7c3d7dc 100644
                  }
              }, 700);
              if (this._coverFileRetryTimer && typeof this._coverFileRetryTimer.unref === 'function') {
-@@ -879,7 +1492,7 @@ class MediaTracker {
+@@ -879,7 +1504,7 @@ class MediaTracker {
                          onFail();
                          return;
                      }
@@ -1450,7 +1494,7 @@ index 4fbec9c..7c3d7dc 100644
                      if (!ok) onFail();
                  });
              });
-@@ -1004,7 +1617,12 @@ class MediaTracker {
+@@ -1004,7 +1629,12 @@ class MediaTracker {
          }
          const trackIdChanged = parsed.trackId !== null && prevTrackId !== null && parsed.trackId !== prevTrackId;
          const albumChanged = Boolean(prevAlbum && parsed.album && parsed.album !== prevAlbum);
@@ -1464,7 +1508,7 @@ index 4fbec9c..7c3d7dc 100644
          if (!prevKey || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
              if (prevKey) this.time = null;
              this._lastHmiProg = null;
-@@ -1074,9 +1692,59 @@ class MediaTracker {
+@@ -1074,9 +1704,59 @@ class MediaTracker {
          }
      }
  
@@ -1526,7 +1570,7 @@ index 4fbec9c..7c3d7dc 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,23 +1754,38 @@ class MediaTracker {
+@@ -1086,23 +1766,38 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -1573,7 +1617,7 @@ index 4fbec9c..7c3d7dc 100644
                      if (!this._coverClearAt) {
                          this._coverClearAt = wallNow + 5000;
                      }
-@@ -1126,39 +1809,82 @@ class MediaTracker {
+@@ -1126,39 +1821,82 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
@@ -1678,7 +1722,7 @@ index 4fbec9c..7c3d7dc 100644
      feedMediaPlayerState(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          let raw = isObj(v)
-@@ -1240,6 +1966,15 @@ class MediaTracker {
+@@ -1240,6 +1978,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1694,7 +1738,7 @@ index 4fbec9c..7c3d7dc 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1274,8 +2009,11 @@ class MediaTracker {
+@@ -1274,8 +2021,11 @@ class MediaTracker {
          const artistChanged = Boolean(prev && prevArtist && parsed.artist && prevArtist !== parsed.artist);
          const albumChanged = Boolean(prev && prevAlbum && parsed.album && prevAlbum !== parsed.album);
          const coverFileChanged = Boolean(parsed.coverFile && (!prev || parsed.coverFile !== prev.coverFile));
@@ -1708,7 +1752,7 @@ index 4fbec9c..7c3d7dc 100644
  
          slot.meta = parsed;
          slot.metaAt = now;
-@@ -1283,6 +2021,17 @@ class MediaTracker {
+@@ -1283,6 +2033,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -1726,7 +1770,7 @@ index 4fbec9c..7c3d7dc 100644
              return;
          }
  
-@@ -1305,7 +2054,7 @@ class MediaTracker {
+@@ -1305,7 +2066,7 @@ class MediaTracker {
          if (parsed.coverBytes && hasImageMagic(parsed.coverBytes)) {
              this._applyCoverBytes('mp:' + slot.inst, parsed.coverBytes, false);
          } else if (parsed.coverFile && (coverFileChanged || !this.cover || this._coverPending)) {
@@ -1735,7 +1779,7 @@ index 4fbec9c..7c3d7dc 100644
          } else if (trackChanged && !isLyricOnlyUpdate) {
              this._scheduleCoverRefetch();
          }
-@@ -1345,7 +2094,7 @@ class MediaTracker {
+@@ -1345,7 +2106,7 @@ class MediaTracker {
          if (durationChanged || trackRestarted) {
              this._markTrackChanged();
              if (slot.meta && slot.meta.coverFile) {
@@ -1744,7 +1788,7 @@ index 4fbec9c..7c3d7dc 100644
              } else {
                  this._scheduleCoverRefetch();
              }
-@@ -1496,6 +2245,126 @@ class MediaTracker {
+@@ -1496,6 +2257,126 @@ class MediaTracker {
          };
      }
  
@@ -1871,7 +1915,7 @@ index 4fbec9c..7c3d7dc 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1504,13 +2373,14 @@ class MediaTracker {
+@@ -1504,13 +2385,14 @@ class MediaTracker {
          }
          if (this._coverClearAt && now >= this._coverClearAt) {
              this._coverClearAt = 0;
@@ -1887,7 +1931,7 @@ index 4fbec9c..7c3d7dc 100644
          const h = this.hmiMeta;
          const activeMp = this._pickActiveMp();
          const m = activeMp ? activeMp.meta : this.mpMeta;
-@@ -1528,24 +2398,31 @@ class MediaTracker {
+@@ -1528,24 +2410,31 @@ class MediaTracker {
          ));
  
          if (mpFresherThanHmi) {
@@ -1919,7 +1963,7 @@ index 4fbec9c..7c3d7dc 100644
              title = this.hmiMain.l3 || this.hmiMain.l1;
              artist = this.hmiMain.l3 ? (this.hmiMain.l1 || this.hmiMain.l2 || '') : (this.hmiMain.l2 || '');
          }
-@@ -1596,11 +2473,31 @@ class MediaTracker {
+@@ -1596,11 +2485,31 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -1952,7 +1996,7 @@ index 4fbec9c..7c3d7dc 100644
              title,
              artist,
              album,
-@@ -1608,11 +2505,30 @@ class MediaTracker {
+@@ -1608,11 +2517,30 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -1984,7 +2028,7 @@ index 4fbec9c..7c3d7dc 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2540,7 @@ class MediaTracker {
+@@ -1624,6 +2552,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -1992,7 +2036,7 @@ index 4fbec9c..7c3d7dc 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2561,42 @@ class MediaTracker {
+@@ -1644,26 +2573,42 @@ class MediaTracker {
              }
          };
  
@@ -2048,7 +2092,7 @@ index 4fbec9c..7c3d7dc 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1705,6 +2638,16 @@ class MediaTracker {
+@@ -1705,6 +2650,16 @@ class MediaTracker {
              this._hmiEmptyTimer = null;
          }
          this._cancelCoverTimers();
@@ -2065,7 +2109,7 @@ index 4fbec9c..7c3d7dc 100644
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -1714,6 +2657,7 @@ class MediaTracker {
+@@ -1714,6 +2669,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -2073,7 +2117,7 @@ index 4fbec9c..7c3d7dc 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +2675,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +2687,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -2085,7 +2129,7 @@ index 4fbec9c..7c3d7dc 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +2712,21 @@ module.exports = {
+@@ -1766,5 +2724,21 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
@@ -2569,7 +2613,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..aa0d19f 100644
+index c4199eb..89f9f03 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -2864,10 +2908,10 @@ index c4199eb..aa0d19f 100644
 +                // Static bitmap: paint + upload only when (re)created.
 +                // Reconnect nulls prevBuf on every layer, so needsPaint
 +                // also covers re-upload after cluster-render restarts.
-+                const needsPaint = lOl._renderedKey !== 'outline-v9-thin-dim' || (this.cr && !lOl.prevBuf);
++                const needsPaint = lOl._renderedKey !== 'outline-v10-thinner5-darker' || (this.cr && !lOl.prevBuf);
 +                if (needsPaint) {
 +                    this._paintClusterOutline(lOl.cv);
-+                    lOl._renderedKey = 'outline-v9-thin-dim';
++                    lOl._renderedKey = 'outline-v10-thinner5-darker';
 +                }
 +                this._setVisible('cluster_outline', true);
 +                if (needsPaint) this._upload('cluster_outline');
@@ -2960,15 +3004,20 @@ index c4199eb..aa0d19f 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2801,11 +3007,41 @@ class OverlayRenderer {
+@@ -2800,12 +3006,45 @@ class OverlayRenderer {
+             }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
-             cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
+-            cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
 -            cv.roundRect(fgCx - 29, coverY + 98, 26, 22, 11, noteCol);
 -            cv.roundRect(fgCx + 7, coverY + 90, 26, 22, 11, noteCol);
 -            cv.fillRect(fgCx - 8, coverY + 52, 5, 56, noteCol);
 -            cv.fillRect(fgCx + 28, coverY + 46, 5, 54, noteCol);
 -            cv.fillRect(fgCx - 8, coverY + 46, 41, 8, noteCol);
++            // No border around the radio station art tile (Alex).
++            if (!tile && !(hasMedia && media.station)) {
++                cv.strokeRoundRect(coverX, coverY, coverSide, coverSide, 4, 2, COL.tileRim);
++            }
 +            if (tile) {
 +                // Dark song/program tile: what's playing big, artist/program
 +                // secondary, station callsign small at the top.
@@ -3007,7 +3056,7 @@ index c4199eb..aa0d19f 100644
          }
  
          if (!hasMedia) {
-@@ -2879,7 +3115,8 @@ class OverlayRenderer {
+@@ -2879,7 +3118,8 @@ class OverlayRenderer {
          const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
          const rwKey = 'M|' + getLanguage() + '|' + ctx.rwRect.x + ',' + ctx.rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIce ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
              ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
@@ -3017,7 +3066,7 @@ index c4199eb..aa0d19f 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3165,443 @@ class OverlayRenderer {
+@@ -2928,6 +3168,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -3461,7 +3510,7 @@ index c4199eb..aa0d19f 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4721,76 @@ class OverlayRenderer {
+@@ -4047,6 +4724,76 @@ class OverlayRenderer {
          }
      }
  
@@ -3513,11 +3562,11 @@ index c4199eb..aa0d19f 100644
 +                        // 0.9.50: old code multiplied premultiplied RGB
 +                        // by alpha again in the accumulator, turning the
 +                        // glow/feather dark brown-black (color * a).
-+                        const ga = 0.12 * Math.exp(-Math.pow(dp / 2.0, 2));
-+                        const ca = 1 - smooth(0.9, 1.9, Math.abs(dp));
-+                        const r = 226 * ca + (214 * ga) * (1 - ca);
-+                        const g = 206 * ca + (196 * ga) * (1 - ca);
-+                        const b = 189 * ca + (180 * ga) * (1 - ca);
++                        const ga = 0.11 * Math.exp(-Math.pow(dp / 1.9, 2));
++                        const ca = 1 - smooth(0.85, 1.8, Math.abs(dp));
++                        const r = 215 * ca + (203 * ga) * (1 - ca);
++                        const g = 196 * ca + (186 * ga) * (1 - ca);
++                        const b = 180 * ca + (171 * ga) * (1 - ca);
 +                        const a = ca + ga * (1 - ca);
 +                        pr += r * fade;
 +                        pg += g * fade;
@@ -3538,7 +3587,7 @@ index c4199eb..aa0d19f 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +4984,11 @@ class OverlayRenderer {
+@@ -4240,6 +4987,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -3550,7 +3599,7 @@ index c4199eb..aa0d19f 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5066,12 @@ module.exports = {
+@@ -4317,8 +5069,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -3564,7 +3613,7 @@ index c4199eb..aa0d19f 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..efbee4d 100644
+index 070fcc0..bcf665d 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -3586,7 +3635,7 @@ index 070fcc0..efbee4d 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.52",
++      "version": "0.9.53",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -3610,14 +3659,14 @@ index 070fcc0..efbee4d 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..4d20a15 100644
+index 7586782..0f33842 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.52",
++  "version": "0.9.53",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -3626,7 +3675,7 @@ index 7586782..4d20a15 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..0863448
+index 0000000..eb6ad45
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,850 @@
@@ -3950,7 +3999,7 @@ index 0000000..0863448
 +    const olCv = rOl.layers.cluster_outline.cv;
 +    assert.deepStrictEqual([olCv.w, olCv.h], [640, 96], 'outline canvas 1:1, SSAA done in JS');
 +    const primary = px(olCv, 960, 30);
-+    assert.ok(primary[0] > 215 && primary[0] < 235 && primary[2] < primary[0] - 20 && primary[3] === 255, 'warm primary apex ' + primary);
++    assert.ok(primary[0] > 205 && primary[0] < 225 && primary[2] < primary[0] - 20 && primary[3] === 255, 'warm primary apex ' + primary);
 +    for (const wy of [20, 62, 77, 80, 84]) {
 +        assert.strictEqual(px(olCv, 960, wy)[3], 0, 'no secondary outline or band at y' + wy);
 +    }
@@ -4014,9 +4063,9 @@ index 0000000..0863448
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.52');
-+    assert.strictEqual(pkg.version, '0.9.52');
-+    assert.strictEqual(repo.components[1].version, '0.9.52');
++    assert.strictEqual(app.version, '0.9.53');
++    assert.strictEqual(pkg.version, '0.9.53');
++    assert.strictEqual(repo.components[1].version, '0.9.53');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -4730,7 +4779,7 @@ index d8896d9..d6fcdef 100644
          const discovered = discoverMediaPlayerInstances(mockSigApi);
          assert(discovered.indexOf('OapGenericOverlay') < 0, 'Overlay sink must be excluded from MediaPlayer discovery');
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
-index 8319d59..9a7ced1 100644
+index 8319d59..68fb4b5 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 @@ -144,7 +144,7 @@
@@ -4803,7 +4852,7 @@ index 8319d59..9a7ced1 100644
    "Dismissed via BC: ": "已通过 BC 关闭：",
    "Showing: ": "正在预览：",
    "Media card show album line": "多媒体卡片显示专辑名称 (三行模式)",
-@@ -456,5 +452,18 @@
+@@ -456,5 +452,21 @@
    "HOT": "偏热",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -4812,6 +4861,9 @@ index 8319d59..9a7ced1 100644
 +  "Right widget: Messages (private)": "右侧小部件：消息",
 +  "Messages Widget & Radio Art (private)": "消息小部件与电台封面（私有）",
 +  "Radio Native Art Probe (private)": "电台原生封面探针（私有）",
++  "Radio Art Per-Instance / Tuner (private)": "电台封面逐实例/调谐器（私有）",
++  "Radio Art MP Meta / Cover Source (private)": "电台封面 MP 元数据/来源（私有）",
++  "SOME/IP Tuner/Art Hits Cont. (private)": "SOME/IP 调谐器/封面命中续（私有）",
 +  "SOME/IP Catalog Tuner/Art Scan (private)": "SOME/IP 目录调谐器/封面扫描（私有）",
 +  "Messages card preview": "消息卡片预览",
 +  "Sender + preview": "发件人 + 预览",
@@ -4824,7 +4876,7 @@ index 8319d59..9a7ced1 100644
 +  "Enable AlexCluster+": "启用 AlexCluster+"
  }
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
-index 38b55f4..3b98325 100644
+index 38b55f4..729f778 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 @@ -144,7 +144,7 @@
@@ -4897,7 +4949,7 @@ index 38b55f4..3b98325 100644
    "Dismissed via BC: ": "已透過 BC 關閉：",
    "Showing: ": "正在預覽：",
    "Media card show album line": "多媒體卡片顯示專輯名稱 (三行模式)",
-@@ -456,5 +452,18 @@
+@@ -456,5 +452,21 @@
    "HOT": "偏熱",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -4906,6 +4958,9 @@ index 38b55f4..3b98325 100644
 +  "Right widget: Messages (private)": "右側小工具：訊息",
 +  "Messages Widget & Radio Art (private)": "訊息小工具與電台封面（私有）",
 +  "Radio Native Art Probe (private)": "電台原生封面探針（私有）",
++  "Radio Art Per-Instance / Tuner (private)": "電台封面逐實例/調諧器（私有）",
++  "Radio Art MP Meta / Cover Source (private)": "電台封面 MP 元資料/來源（私有）",
++  "SOME/IP Tuner/Art Hits Cont. (private)": "SOME/IP 調諧器/封面命中續（私有）",
 +  "SOME/IP Catalog Tuner/Art Scan (private)": "SOME/IP 目錄調諧器/封面掃描（私有）",
 +  "Messages card preview": "訊息卡片預覽",
 +  "Sender + preview": "寄件人 + 預覽",
