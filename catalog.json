@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.54",
+      "version": "0.9.55",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.54.tgz",
-        "size": 5142583,
-        "sha256": "53ccf9d1e5482ab4170e4229628979dd3b3ba6fcb53e366bd8bb24b84543d530",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.54.tgz"
+        "name": "id7_cockpit_plus@0.9.55.tgz",
+        "size": 5142756,
+        "sha256": "af7e5dd4750b436ed965aa992be3a5170b435de33584b9cc43b2d4e780b5b433",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.55.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1376,12 +1376,12 @@
       "title": "BMW Messages",
       "description": "Read only messages from the Mac mini relay. Tap photo fullscreen large, tap video parked frame playback (no audio), tap link sheet (Beem-Net handoff unverified). B minimal black iOS, 4 chats, avatars, swipe-left local hide, selection by chat id. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.24.0",
+      "version": "8.24.1",
       "artifact": {
-        "name": "matusov_hello_probe@8.24.0.tgz",
-        "size": 957254,
-        "sha256": "2a8e17c965533a50dac625142cb785ef943f527d53d2c77840fdb9c20f98067d",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.24.0.tgz"
+        "name": "matusov_hello_probe@8.24.1.tgz",
+        "size": 957425,
+        "sha256": "0bdf97a8c62679a283a4ceddf423ea36d2cc10fb10dfc6331ec89812b1880c3c",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.24.1.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1609,12 +1609,12 @@
       "title": "Datalog",
       "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.221",
+      "version": "1.3.222",
       "artifact": {
-        "name": "p96_datalog@1.3.221.tgz",
-        "size": 1791507,
-        "sha256": "40bb461c0af70b8082a4aa0967dcd1ebf75100584266b1494fe1edbecbeab046",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.221.tgz"
+        "name": "p96_datalog@1.3.222.tgz",
+        "size": 1791504,
+        "sha256": "1543c51ad12031891078289bfec4169128f3ada23d798041791420073a8aea6f",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.222.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1632,7 +1632,7 @@
           "description": "Paget96 Garage: заезды на 402 м с отрезками и временем с поправкой на погоду, круговой таймер, который запоминает любую трассу, лист диностенда, наддув и вестгейт, воздух, шины, температуры, состав топлива и доля E85, журнал заездов и сравнение"
         }
       },
-      "highest": "1.3.221",
+      "highest": "1.3.222",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
     },
@@ -1741,12 +1741,12 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.214",
+      "version": "0.1.215",
       "artifact": {
-        "name": "p96_hud@0.1.214.tgz",
-        "size": 1627806,
-        "sha256": "13900a79d41d141743c19071cac849ce7876cd24a5cd0d1a20aaaab7692c7fd5",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.214.tgz"
+        "name": "p96_hud@0.1.215.tgz",
+        "size": 1627804,
+        "sha256": "21c3a2930355c8b6d0ed31992c0c002c66fe317d3300df648cb34967b87c7d63",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.215.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1766,7 +1766,7 @@
           "description": "Проекционный дисплей в стиле OS X: передача, ваши значения и обороты с точкой переключения, лампы переключения для трека, следующий поворот; здесь он показан так, как его видит водитель"
         }
       },
-      "highest": "0.1.214",
+      "highest": "0.1.215",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
