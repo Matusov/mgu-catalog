@@ -832,14 +832,14 @@
       "id": "cluster_info",
       "kind": "app",
       "title": "Cluster Info",
-      "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), and turn signal arrows on the HUD",
+      "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), a heated steering wheel telltale, and turn signal arrows on the HUD",
       "author": "eroobeeroo",
-      "version": "1.8.3",
+      "version": "1.9.0",
       "artifact": {
-        "name": "cluster_info@1.8.3.tgz",
-        "size": 838373,
-        "sha256": "10ad94ef897bbd098809c21300c2dcc95849cede85e7244405f18a6873fe5640",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.8.3.tgz"
+        "name": "cluster_info@1.9.0.tgz",
+        "size": 839968,
+        "sha256": "b944f2fb4d07f96be54b7fc938011b9b613f6378917abff27eb98be86af0594e",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.9.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.55",
+      "version": "0.9.56",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.55.tgz",
-        "size": 5142756,
-        "sha256": "af7e5dd4750b436ed965aa992be3a5170b435de33584b9cc43b2d4e780b5b433",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.55.tgz"
+        "name": "id7_cockpit_plus@0.9.56.tgz",
+        "size": 5142836,
+        "sha256": "121756476dcd220536d1387690895e9931d264603ff8bea29dc33decd88ce7e6",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.56.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -2044,12 +2044,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.22.18",
+      "version": "0.22.19",
       "artifact": {
-        "name": "threeads_cluster@0.22.18.tgz",
-        "size": 4770077,
-        "sha256": "3dafcbea6e263ef73917701eff8f03ff5e7838cf39c27de8fc6e752036ef2992",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.18.tgz"
+        "name": "threeads_cluster@0.22.19.tgz",
+        "size": 4771143,
+        "sha256": "451f00a04e8190df9d1c5ed029dc78501b2d820c13f43be8b18385df63d5847c",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.19.tgz"
       },
       "mguHmi": [
         "ID7"
