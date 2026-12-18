@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..08217ea 100644
+index a72b03a..475a2c2 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..08217ea 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.53",
++  "version": "0.9.54",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -373,7 +373,7 @@ index 152f07c..88cbd23 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..3bc9eff 100644
+index 7de9f75..a78d528 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -487,7 +487,7 @@ index 7de9f75..3bc9eff 100644
                  : 'No active media';
              const bcInfo = 'Page: ' + rwPage.toUpperCase() + ' (BC clicks: ' + (md.bcClicks || 0) +
                  (md.lastBcSource ? ' via ' + md.lastBcSource : '') +
-@@ -690,6 +716,80 @@ mgu.run({
+@@ -690,6 +716,81 @@ mgu.run({
                  mdTrack
              );
  
@@ -551,6 +551,7 @@ index 7de9f75..3bc9eff 100644
 +                clip92('MPmeta ' + (mpProbeSummary || '-')),
 +                clip92('asm ' + ((md.chunkAssemblers || []).join(' ') || '-') +
 +                ' | coverSrc=' + (md.coverSource || '-') +
++                ' web=' + (md.radioArtState || '-') +
 +                ' station=' + (md.station ? md.station.label : '-') +
 +                ' logo=' + (md.stationLogoState || '-')));
 +            const scan = md.someipScan || null;
@@ -569,7 +570,7 @@ index 7de9f75..3bc9eff 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..d426fb7 100644
+index 4fbec9c..276dde6 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -585,7 +586,7 @@ index 4fbec9c..d426fb7 100644
  const { foldAscii } = require('./hud_nav_renderer');
  
  const COVER_SIDE = 176;
-@@ -36,43 +40,488 @@ function sourceLabelForInstance(inst) {
+@@ -36,43 +40,638 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -595,18 +596,6 @@ index 4fbec9c..d426fb7 100644
  }
  
 -function discoverMediaPlayerInstances(signalsApi) {
--    const list = [];
--    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
--        try {
--            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
--            const ins = cfg && cfg.instances;
--            let raw = [];
--            if (Array.isArray(ins)) {
--                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
--            } else if (ins && typeof ins === 'object') {
--                raw = Object.keys(ins);
--            } else if (typeof ins === 'string' && ins !== '*') {
--                raw = [ins];
 +// AlexCluster+ radio art: identify an FM/HD station from metadata text so
 +// stale phone art can be cleared and a station logo fetched when the tuner
 +// publishes no coverArt. Conservative: a US callsign (WHYY, WMMR, KROQ) or
@@ -722,7 +711,7 @@ index 4fbec9c..d426fb7 100644
 +}
 +
 +// Small capped GET (JSON or image bytes), few redirects, uplink DNS.
-+function stationHttpGet(url, asJson, redirectsLeft) {
++function stationHttpGet(url, asJson, redirectsLeft, headersOpt) {
 +    return new Promise((resolve, reject) => {
 +        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(String(url || ''));
 +        if (!m) return reject(new Error('bad url'));
@@ -733,27 +722,21 @@ index 4fbec9c..d426fb7 100644
 +        const req = lib.request({
 +            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
 +            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: stationLookup,
-+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AlexClusterPlus/0.9.50)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' },
++            headers: Object.assign({ 'User-Agent': 'Mozilla/5.0 (compatible; AlexClusterPlus/0.9.54)', Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*' }, headersOpt || {}),
 +        }, (res) => {
 +            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
 +                res.resume();
 +                const nextUrl = resolveRedirectUrl(url, res.headers.location);
 +                if (!nextUrl) { finish(reject, new Error('bad redirect')); return; }
-+                stationHttpGet(nextUrl, asJson, redirectsLeft - 1).then(
++                stationHttpGet(nextUrl, asJson, redirectsLeft - 1, headersOpt).then(
 +                    (v) => finish(resolve, v), (e) => finish(reject, e));
 +                return;
-             }
--            for (let i = 0; i < raw.length; i++) {
--                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
--                if (!name || name === '*') continue;
--                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
--                if (list.indexOf(name) < 0) list.push(name);
++            }
 +            if (res.statusCode < 200 || res.statusCode >= 300) {
 +                res.resume();
 +                finish(reject, new Error('HTTP ' + res.statusCode));
 +                return;
-             }
--        } catch (e) { /* fallback below */ }
++            }
 +            const chunks = [];
 +            let total = 0;
 +            res.on('data', (d) => {
@@ -787,13 +770,33 @@ index 4fbec9c..d426fb7 100644
 +    } else if (typeof ins === 'string' && ins !== '*') {
 +        raw = [ins];
 +    }
-+    const list = [];
+     const list = [];
+-    if (signalsApi && typeof signalsApi.loadConfig === 'function') {
+-        try {
+-            const cfg = signalsApi.loadConfig('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer');
+-            const ins = cfg && cfg.instances;
+-            let raw = [];
+-            if (Array.isArray(ins)) {
+-                raw = ins.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
+-            } else if (ins && typeof ins === 'object') {
+-                raw = Object.keys(ins);
+-            } else if (typeof ins === 'string' && ins !== '*') {
+-                raw = [ins];
+-            }
+-            for (let i = 0; i < raw.length; i++) {
+-                const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
+-                if (!name || name === '*') continue;
+-                if (/overlay|chime|speech|tts|nav/i.test(name)) continue;
+-                if (list.indexOf(name) < 0) list.push(name);
+-            }
+-        } catch (e) { /* fallback below */ }
+-    }
+-    if (!list.length) return ['CarPlayMedia'];
 +    for (let i = 0; i < raw.length; i++) {
 +        const name = typeof raw[i] === 'string' || typeof raw[i] === 'number' ? String(raw[i]).trim() : '';
 +        if (!name || name === '*') continue;
 +        if (list.indexOf(name) < 0) list.push(name);
-     }
--    if (!list.length) return ['CarPlayMedia'];
++    }
 +    return list;
 +}
 +
@@ -1053,7 +1056,9 @@ index 4fbec9c..d426fb7 100644
 +    const distinct = (t) => {
 +        const v = String(t || '').trim();
 +        return v && !isStationishText(v, station) ? v : '';
-+    };
+     };
+-    list.sort((a, b) => rank(a) - rank(b));
+-    return list.slice(0, 10);
 +    let tileTitle = distinct(title);
 +    let secondary = '';
 +    if (tileTitle) {
@@ -1091,13 +1096,161 @@ index 4fbec9c..d426fb7 100644
 +        secondary: secondary || '',
 +        callsign: String(station.callsign),
 +        label: String(station.label || station.callsign),
-     };
--    list.sort((a, b) => rank(a) - rank(b));
--    return list.slice(0, 10);
++    };
++}
++
++
++// AlexCluster+ 0.9.54 internet radio artwork workaround. Native tuner
++// art still wins; when the head unit publishes none, exact-match the
++// song/program against multiple no-key sources (iTunes, Deezer,
++// MusicBrainz + Cover Art Archive; iTunes/Deezer podcasts for programs)
++// and use that art until native bytes arrive. Exact normalized
++// artist+title only: a wrong cover is worse than the station logo.
++function normalizeArtText(v) {
++    let t = String(v || '').trim();
++    if (!t) return '';
++    if (typeof t.normalize === 'function') {
++        t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
++    }
++    t = t.toLowerCase()
++        .replace(/&/g, ' and ')
++        .replace(/['’]/g, '')
++        .replace(/\((?:feat\.?|ft\.?|featuring)[^)]*\)/g, ' ')
++        .replace(/\[(?:feat\.?|ft\.?|featuring)[^\]]*\]/g, ' ')
++        .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.*$/, '')
++        .replace(/\((?:[^)]*\b(?:remaster(?:ed)?|radio edit|single version|explicit|clean version)\b[^)]*)\)/g, ' ')
++        .replace(/\s+-\s+(?:remaster(?:ed)?(?:\s+\d{4})?|radio edit|single version|explicit|clean version)\s*$/, '')
++        .replace(/[^a-z0-9]+/g, ' ')
++        .replace(/\s+/g, ' ')
++        .trim();
++    if (t.indexOf('the ') === 0) t = t.slice(4);
++    return t;
++}
++
++function artTextExact(a, b) {
++    const x = normalizeArtText(a), y = normalizeArtText(b);
++    return Boolean(x && y && x === y);
++}
++
++function isStationSloganText(text, station) {
++    const raw = String(text || '').trim();
++    if (!raw) return true;
++    if (isStationishText(raw, station)) return true;
++    return /(?:#\s*1|number one|hit music|today'?s (?:best|hits)|more music|best music|philly'?s|philadelphia'?s).*\bstation\b/i.test(raw) ||
++        /\bstation\b.*(?:#\s*1|hit music)/i.test(raw) ||
++        /^(?:philly|philadelphia)'?s\s+#\s*1\b/i.test(raw);
++}
++
++function radioArtQuery(tile, station) {
++    if (!tile || !tile.title || isStationSloganText(tile.title, station)) return null;
++    let title = String(tile.title).trim();
++    let artist = String(tile.secondary || '').trim();
++    if (artist && (isStationSloganText(artist, station) || isStationishText(artist, station))) artist = '';
++    if (!artist) {
++        // RDS sometimes packs "Artist - Song" into one line with the
++        // station in the artist field.
++        const m = /^(.{2,60}?)\s+[-–—]\s+(.{2,80})$/.exec(title);
++        if (m && !isStationSloganText(m[1], station) && !isStationSloganText(m[2], station)) {
++            artist = m[1].trim();
++            title = m[2].trim();
++        }
++    }
++    if (!title || isStationSloganText(title, station)) return null;
++    return {
++        title,
++        artist,
++        key: normalizeArtText(artist) + '|' + normalizeArtText(title),
++    };
++}
++
++function itunesArtworkUrl(row) {
++    const raw = String((row && (row.artworkUrl600 || row.artworkUrl100 || row.artworkUrl60)) || '').trim();
++    if (!/^https:\/\/[^/]*mzstatic\.com\//i.test(raw)) return '';
++    return raw.replace(/\/\d+x\d+bb\.(jpg|png)/i, '/600x600bb.$1');
++}
++
++function pickItunesSong(results, query) {
++    const rows = Array.isArray(results) ? results : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (r.kind && r.kind !== 'song') continue;
++        if (!artTextExact(r.trackName, query.title)) continue;
++        if (!artTextExact(r.artistName, query.artist)) continue;
++        const url = itunesArtworkUrl(r);
++        if (url) return url;
++    }
++    return '';
++}
++
++function pickDeezerSong(data, query) {
++    const rows = Array.isArray(data) ? data : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (!artTextExact(r.title, query.title) && !artTextExact(r.title_short, query.title)) continue;
++        if (!r.artist || !artTextExact(r.artist.name, query.artist)) continue;
++        const album = r.album || {};
++        const url = String(album.cover_xl || album.cover_big || album.cover_medium || '').trim();
++        if (/^https:\/\/[^/]*dzcdn\.net\//i.test(url)) return url;
++    }
++    return '';
++}
++
++function pickMusicBrainzReleases(recordings, query) {
++    const rows = Array.isArray(recordings) ? recordings : [];
++    const out = [];
++    rows.forEach((r) => {
++        if (!r || !artTextExact(r.title, query.title)) return;
++        const credits = Array.isArray(r['artist-credit']) ? r['artist-credit'] : [];
++        const joined = credits.map((c) => (c && (c.name || (c.artist && c.artist.name))) || '').filter(Boolean).join(' ');
++        const anyExact = credits.some((c) => artTextExact(c && (c.name || (c.artist && c.artist.name)), query.artist));
++        if (!anyExact && !artTextExact(joined, query.artist)) return;
++        (Array.isArray(r.releases) ? r.releases : []).forEach((rel) => {
++            if (!rel || !/^[0-9a-f-]{36}$/i.test(String(rel.id || ''))) return;
++            if (out.some((x) => x.id === rel.id)) return;
++            const caa = rel['cover-art-archive'] || {};
++            out.push({
++                id: rel.id,
++                score: Number(r.score) || 0,
++                front: caa.front === true ? 1 : 0,
++                official: /^official$/i.test(String(rel.status || '')) ? 1 : 0,
++                date: String(rel.date || '9999'),
++            });
++        });
++    });
++    out.sort((a, b) => (b.front - a.front) || (b.official - a.official) ||
++        (b.score - a.score) || (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
++    return out.slice(0, 5).map((x) => x.id);
++}
++
++function pickItunesPodcast(results, query) {
++    const rows = (Array.isArray(results) ? results : []).filter((r) =>
++        r && artTextExact(r.collectionName || r.trackName, query.title) && itunesArtworkUrl(r));
++    if (!rows.length) return '';
++    if (query.artist) {
++        const withArtist = rows.filter((r) => artTextExact(r.artistName, query.artist));
++        if (withArtist.length) return itunesArtworkUrl(withArtist[0]);
++    }
++    // Exact program title with a single candidate is unambiguous; several
++    // same-name shows with a mismatched publisher are not.
++    const artists = {};
++    rows.forEach((r) => { artists[normalizeArtText(r.artistName)] = 1; });
++    if (Object.keys(artists).length === 1) return itunesArtworkUrl(rows[0]);
++    return '';
++}
++
++function pickDeezerPodcast(data, query) {
++    const rows = Array.isArray(data) ? data : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (!artTextExact(r.title, query.title)) continue;
++        const url = String(r.picture_xl || r.picture_big || r.picture_medium || '').trim();
++        if (/^https:\/\/[^/]*dzcdn\.net\//i.test(url)) return url;
++    }
++    return '';
  }
  
  function fnv1aHex(buf) {
-@@ -172,6 +621,83 @@ function isNoSourcePlaceholder(s) {
+@@ -172,6 +771,83 @@ function isNoSourcePlaceholder(s) {
      return /^(no active entertainment source|no entertainment source|no media( playing| source)?|no device connected|no source|entertainment|无启动的娱乐源|无可用娱乐源|未连接设备|未播放媒体|無啟動的娛樂源|無可用娛樂源)$/i.test(s.trim());
  }
  
@@ -1181,7 +1334,7 @@ index 4fbec9c..d426fb7 100644
  function parseMediaPlayerMetadata(meta) {
      const list = Array.isArray(meta) ? meta : (isObj(meta) && Array.isArray(meta.metadata) ? meta.metadata : null);
      if (list) {
-@@ -408,30 +934,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +1084,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -1224,7 +1377,7 @@ index 4fbec9c..d426fb7 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -468,6 +998,18 @@ function parseTimeStruct(v) {
+@@ -468,6 +1148,18 @@ function parseTimeStruct(v) {
      };
  }
  
@@ -1243,7 +1396,7 @@ index 4fbec9c..d426fb7 100644
  function toBytesBuffer(raw) {
      if (!raw) return null;
      if (Buffer.isBuffer(raw)) return raw;
-@@ -477,10 +1019,22 @@ function toBytesBuffer(raw) {
+@@ -477,10 +1169,22 @@ function toBytesBuffer(raw) {
          if (raw instanceof ArrayBuffer) return Buffer.from(raw);
      }
      if (Array.isArray(raw) && raw.length > 0) return Buffer.from(raw);
@@ -1270,7 +1423,7 @@ index 4fbec9c..d426fb7 100644
          }
          return null;
      }
-@@ -559,7 +1113,19 @@ class MediaTracker {
+@@ -559,7 +1263,28 @@ class MediaTracker {
          this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
@@ -1288,10 +1441,19 @@ index 4fbec9c..d426fb7 100644
 +        this._stationLogoCache = Object.create(null); // key -> {bytes|null, at, state}
 +        this._stationLogoTimer = null;
 +        this.stationLogoState = ''; // diag: '', fetching, ok, none, error
++        this._httpGet = typeof o.httpGet === 'function' ? o.httpGet : stationHttpGet;
++        this._radioArtCache = Object.create(null); // query key -> {bytes,source,at,state}
++        this._radioArtTimer = null;
++        this._radioArtKey = '';
++        this._radioArtQuery = null;
++        this._radioArtSinceMs = 0;
++        this._radioArtSeq = 0;
++        this._radioArtFetchingKey = '';
++        this.radioArtState = ''; // diag: waiting/fetching/ok-<source>/none/native
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -610,16 +1176,18 @@ class MediaTracker {
+@@ -610,16 +1335,18 @@ class MediaTracker {
          if (this.coverCache.length > 8) this.coverCache.length = 8;
      }
  
@@ -1314,7 +1476,7 @@ index 4fbec9c..d426fb7 100644
              clearTimeout(this._coverRefetchTimer3);
              this._coverRefetchTimer3 = null;
          }
-@@ -696,6 +1264,17 @@ class MediaTracker {
+@@ -696,6 +1423,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -1332,7 +1494,7 @@ index 4fbec9c..d426fb7 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1282,41 @@ class MediaTracker {
+@@ -703,16 +1441,47 @@ class MediaTracker {
          }
      }
  
@@ -1343,12 +1505,18 @@ index 4fbec9c..d426fb7 100644
 -        const key = fnv1aHex(buf);
 +        // Kind prefixes the key: the same bytes as native art and as the
 +        // dark-processed station logo are different thumbs.
-+        const coverKind = kind === 'station' ? 'station' : 'native';
++        const coverKind = kind === 'station' ? 'station' : (kind === 'web' ? 'web' : 'native');
 +        const key = coverKind + ':' + fnv1aHex(buf);
 +        if (fromPoll && this._coverPending && this._staleCoverId && key === this._staleCoverId) return false;
 +        // While a radio station is active, previous-source (Spotify/CarPlay)
 +        // bytes must never resurrect over the station logo, poll or event.
-+        if (this._station && this._staleCoverId && key === this._staleCoverId) return false;
++        if (this._station && coverKind !== 'web' && this._staleCoverId && key === this._staleCoverId) return false;
++        // Priority: native > internet (web) > station logo. Internet art
++        // never displaces fresh native art; a late logo never displaces
++        // internet art. Native arriving later always overrides both.
++        if (coverKind === 'web' && this.cover && this.cover.kind === 'native' &&
++            this._coverUpdatedAt >= this._lastTrackChangeAt) return false;
++        if (coverKind === 'station' && this.cover && this.cover.kind === 'web') return false;
 +        // 0.9.45 source priority: while a radio station is active, cover
 +        // bytes from a non-tuner MediaPlayer (paused CarPlay/Audible) or
 +        // a bare file path must never displace radio art/logo. HMI_CID,
@@ -1368,7 +1536,7 @@ index 4fbec9c..d426fb7 100644
          this._coverClearAt = 0;
          this._coverPending = false;
 -        this._cancelCoverTimers();
-+        this._cancelCoverTimers(coverKind === 'station');
++        this._cancelCoverTimers(coverKind === 'station' || coverKind === 'web');
          this._coverUpdatedAt = Date.now();
 +        this._coverSource = String(_hintKey || '');
          const cached = this._cacheGet(key);
@@ -1377,7 +1545,7 @@ index 4fbec9c..d426fb7 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1333,14 @@ class MediaTracker {
+@@ -729,9 +1498,14 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -1394,7 +1562,7 @@ index 4fbec9c..d426fb7 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -765,7 +1374,8 @@ class MediaTracker {
+@@ -765,7 +1539,8 @@ class MediaTracker {
          this._coverRefetchTimer = setTimeout(() => {
              this._coverRefetchTimer = null;
              if (this._stopped) return;
@@ -1404,7 +1572,7 @@ index 4fbec9c..d426fb7 100644
                  this._queryCoverArtNow();
              }
          }, 450);
-@@ -776,7 +1386,8 @@ class MediaTracker {
+@@ -776,7 +1551,8 @@ class MediaTracker {
          this._coverRefetchTimer2 = setTimeout(() => {
              this._coverRefetchTimer2 = null;
              if (this._stopped) return;
@@ -1414,7 +1582,7 @@ index 4fbec9c..d426fb7 100644
                  this._queryCoverArtNow();
              }
          }, 1800);
-@@ -787,7 +1398,8 @@ class MediaTracker {
+@@ -787,7 +1563,8 @@ class MediaTracker {
          this._coverRefetchTimer3 = setTimeout(() => {
              this._coverRefetchTimer3 = null;
              if (this._stopped) return;
@@ -1424,7 +1592,7 @@ index 4fbec9c..d426fb7 100644
                  this._queryCoverArtNow();
              }
          }, 3200);
-@@ -797,12 +1409,16 @@ class MediaTracker {
+@@ -797,12 +1574,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -1447,7 +1615,7 @@ index 4fbec9c..d426fb7 100644
      }
  
      refresh() {
-@@ -816,9 +1432,18 @@ class MediaTracker {
+@@ -816,9 +1597,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -1467,7 +1635,7 @@ index 4fbec9c..d426fb7 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -839,7 +1464,7 @@ class MediaTracker {
+@@ -839,7 +1629,7 @@ class MediaTracker {
          }
      }
  
@@ -1476,7 +1644,7 @@ index 4fbec9c..d426fb7 100644
          const filePath = typeof rawPath === 'string' ? rawPath.replace(/^file:\/\/(?:localhost)?/i, '').trim() : '';
          if (!filePath || filePath.length > 360 || filePath.indexOf('..') >= 0) return;
          const fseq = ++this._coverFileSeq;
-@@ -853,7 +1478,7 @@ class MediaTracker {
+@@ -853,7 +1643,7 @@ class MediaTracker {
              this._coverFileRetryTimer = setTimeout(() => {
                  this._coverFileRetryTimer = null;
                  if (!this._stopped && fseq === this._coverFileSeq) {
@@ -1485,7 +1653,7 @@ index 4fbec9c..d426fb7 100644
                  }
              }, 700);
              if (this._coverFileRetryTimer && typeof this._coverFileRetryTimer.unref === 'function') {
-@@ -879,7 +1504,7 @@ class MediaTracker {
+@@ -879,7 +1669,7 @@ class MediaTracker {
                          onFail();
                          return;
                      }
@@ -1494,7 +1662,7 @@ index 4fbec9c..d426fb7 100644
                      if (!ok) onFail();
                  });
              });
-@@ -1004,7 +1629,12 @@ class MediaTracker {
+@@ -1004,7 +1794,12 @@ class MediaTracker {
          }
          const trackIdChanged = parsed.trackId !== null && prevTrackId !== null && parsed.trackId !== prevTrackId;
          const albumChanged = Boolean(prevAlbum && parsed.album && parsed.album !== prevAlbum);
@@ -1508,7 +1676,7 @@ index 4fbec9c..d426fb7 100644
          if (!prevKey || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
              if (prevKey) this.time = null;
              this._lastHmiProg = null;
-@@ -1074,9 +1704,59 @@ class MediaTracker {
+@@ -1074,9 +1869,59 @@ class MediaTracker {
          }
      }
  
@@ -1570,7 +1738,7 @@ index 4fbec9c..d426fb7 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,23 +1766,38 @@ class MediaTracker {
+@@ -1086,23 +1931,38 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -1617,7 +1785,7 @@ index 4fbec9c..d426fb7 100644
                      if (!this._coverClearAt) {
                          this._coverClearAt = wallNow + 5000;
                      }
-@@ -1126,39 +1821,82 @@ class MediaTracker {
+@@ -1126,39 +1986,82 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
@@ -1722,7 +1890,7 @@ index 4fbec9c..d426fb7 100644
      feedMediaPlayerState(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          let raw = isObj(v)
-@@ -1240,6 +1978,15 @@ class MediaTracker {
+@@ -1240,6 +2143,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1738,7 +1906,7 @@ index 4fbec9c..d426fb7 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1274,8 +2021,11 @@ class MediaTracker {
+@@ -1274,8 +2186,11 @@ class MediaTracker {
          const artistChanged = Boolean(prev && prevArtist && parsed.artist && prevArtist !== parsed.artist);
          const albumChanged = Boolean(prev && prevAlbum && parsed.album && prevAlbum !== parsed.album);
          const coverFileChanged = Boolean(parsed.coverFile && (!prev || parsed.coverFile !== prev.coverFile));
@@ -1752,7 +1920,7 @@ index 4fbec9c..d426fb7 100644
  
          slot.meta = parsed;
          slot.metaAt = now;
-@@ -1283,6 +2033,17 @@ class MediaTracker {
+@@ -1283,6 +2198,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -1770,7 +1938,7 @@ index 4fbec9c..d426fb7 100644
              return;
          }
  
-@@ -1305,7 +2066,7 @@ class MediaTracker {
+@@ -1305,7 +2231,7 @@ class MediaTracker {
          if (parsed.coverBytes && hasImageMagic(parsed.coverBytes)) {
              this._applyCoverBytes('mp:' + slot.inst, parsed.coverBytes, false);
          } else if (parsed.coverFile && (coverFileChanged || !this.cover || this._coverPending)) {
@@ -1779,7 +1947,7 @@ index 4fbec9c..d426fb7 100644
          } else if (trackChanged && !isLyricOnlyUpdate) {
              this._scheduleCoverRefetch();
          }
-@@ -1345,7 +2106,7 @@ class MediaTracker {
+@@ -1345,7 +2271,7 @@ class MediaTracker {
          if (durationChanged || trackRestarted) {
              this._markTrackChanged();
              if (slot.meta && slot.meta.coverFile) {
@@ -1788,7 +1956,7 @@ index 4fbec9c..d426fb7 100644
              } else {
                  this._scheduleCoverRefetch();
              }
-@@ -1496,6 +2257,126 @@ class MediaTracker {
+@@ -1496,6 +2422,288 @@ class MediaTracker {
          };
      }
  
@@ -1821,7 +1989,7 @@ index 4fbec9c..d426fb7 100644
 +                clearTimeout(this._stationLogoTimer);
 +                this._stationLogoTimer = null;
 +            }
-+            if (station && this.cover && this.cover.kind !== 'station') {
++            if (station && this.cover && this.cover.kind !== 'station' && this.cover.kind !== 'web') {
 +                // Art from the previous source (Spotify/CarPlay/Audible)
 +                // sitting under radio text: clear now regardless of age
 +                // (0.9.44 kept art younger than 1.5s forever, blocking the
@@ -1834,10 +2002,11 @@ index 4fbec9c..d426fb7 100644
 +                this.coverRev++;
 +            }
 +        }
-+        if (!station) return;
++        if (!station) { this._maybeRadioArt(null, null, now); return; }
++        this._maybeRadioArt(station, radioTile, now);
 +        // Self-heal: non-station art retained from before the station
 +        // became active (paused Audible under Q102) clears on sight.
-+        if (this.cover && this.cover.kind !== 'station' &&
++        if (this.cover && this.cover.kind !== 'station' && this.cover.kind !== 'web' &&
 +            this._coverUpdatedAt < this._stationSinceMs &&
 +            String(this._coverSource || '').indexOf('mp:') === 0 &&
 +            !isTunerInstance(String(this._coverSource).slice(3))) {
@@ -1879,6 +2048,167 @@ index 4fbec9c..d426fb7 100644
 +        if (this._stationLogoTimer && typeof this._stationLogoTimer.unref === 'function') this._stationLogoTimer.unref();
 +    }
 +
++
++    _nativeCoverFresh() {
++        return Boolean(this.cover && this.cover.kind === 'native' &&
++            this._coverUpdatedAt >= this._lastTrackChangeAt);
++    }
++
++    _applyRadioArt(query, entry) {
++        if (!query || !entry || !entry.bytes || this._radioArtKey !== query.key) return false;
++        if (this._nativeCoverFresh()) { this.radioArtState = 'native'; return false; }
++        const ok = this._applyCoverBytes('web:' + entry.source + ':' + query.key,
++            entry.bytes, true, false, 'web');
++        if (ok && this.cover) {
++            this.cover.webKey = query.key;
++            this.cover.webSource = entry.source;
++            this.radioArtState = 'ok-' + entry.source;
++        }
++        return ok;
++    }
++
++    _downloadRadioArt(url, source) {
++        if (!url) return Promise.resolve(null);
++        return this._httpGet(url, false, 3).then((buf) => {
++            if (!buf || buf.length < 16 || !hasImageMagic(buf)) return null;
++            return { bytes: buf, source };
++        });
++    }
++
++    _fetchRadioArt(query, seq) {
++        const enc = encodeURIComponent;
++        const cleanQ = (v) => String(v || '').replace(/"/g, ' ').trim();
++        const attempts = [];
++        if (query.artist) {
++            attempts.push(() => this._httpGet(
++                'https://itunes.apple.com/search?term=' + enc(query.artist + ' ' + query.title) +
++                '&media=music&entity=song&country=US&limit=25', true, 2)
++                .then((j) => this._downloadRadioArt(pickItunesSong(j && j.results, query), 'itunes')));
++            attempts.push(() => this._httpGet(
++                'https://api.deezer.com/search/track?q=' +
++                enc('artist:"' + cleanQ(query.artist) + '" track:"' + cleanQ(query.title) + '"') +
++                '&limit=25', true, 2)
++                .then((j) => this._downloadRadioArt(pickDeezerSong(j && j.data, query), 'deezer')));
++            attempts.push(() => {
++                const lucene = 'artist:"' + cleanQ(query.artist) + '" AND recording:"' + cleanQ(query.title) + '"';
++                return this._httpGet(
++                    'https://musicbrainz.org/ws/2/recording/?query=' + enc(lucene) + '&fmt=json&limit=25',
++                    true, 2, { 'User-Agent': 'AlexClusterPlus/0.9.54 (BMW iDrive 7 radio artwork)' })
++                    .then((j) => {
++                        const ids = pickMusicBrainzReleases(j && j.recordings, query);
++                        const tryRelease = (i) => {
++                            if (i >= ids.length) return Promise.resolve(null);
++                            return this._downloadRadioArt(
++                                'https://coverartarchive.org/release/' + ids[i] + '/front-500', 'musicbrainz')
++                                .then((r) => r || tryRelease(i + 1), () => tryRelease(i + 1));
++                        };
++                        return tryRelease(0);
++                    });
++            });
++        }
++        // Program fallback (Morning Edition etc.), also reached when a
++        // song lookup misses every music source.
++        attempts.push(() => this._httpGet(
++            'https://itunes.apple.com/search?term=' + enc((query.artist ? query.artist + ' ' : '') + query.title) +
++            '&media=podcast&entity=podcast&country=US&limit=25', true, 2)
++            .then((j) => this._downloadRadioArt(pickItunesPodcast(j && j.results, query), 'itunes-podcast')));
++        attempts.push(() => this._httpGet(
++            'https://api.deezer.com/search/podcast?q=' + enc(query.title) + '&limit=25', true, 2)
++            .then((j) => this._downloadRadioArt(pickDeezerPodcast(j && j.data, query), 'deezer-podcast')));
++
++        this._radioArtFetchingKey = query.key;
++        this.radioArtState = 'fetching';
++        const stale = () => this._stopped || seq !== this._radioArtSeq || this._radioArtKey !== query.key;
++        const run = (i) => {
++            if (stale()) return;
++            if (i >= attempts.length) {
++                this._radioArtFetchingKey = '';
++                this._radioArtCache[query.key] = { bytes: null, source: '', at: Date.now(), state: 'none' };
++                this.radioArtState = 'none';
++                return;
++            }
++            let attempt;
++            try { attempt = attempts[i](); } catch (e) { attempt = Promise.reject(e); }
++            Promise.resolve(attempt).then((res) => {
++                if (stale()) return;
++                if (!res || !res.bytes) { run(i + 1); return; }
++                this._radioArtFetchingKey = '';
++                const entry = { bytes: res.bytes, source: res.source, at: Date.now(), state: 'ok' };
++                this._radioArtCache[query.key] = entry;
++                const keys = Object.keys(this._radioArtCache);
++                if (keys.length > 24) {
++                    keys.sort((a, b) => this._radioArtCache[a].at - this._radioArtCache[b].at);
++                    while (keys.length > 24) delete this._radioArtCache[keys.shift()];
++                }
++                this._applyRadioArt(query, entry);
++            }, () => { if (!stale()) run(i + 1); });
++        };
++        run(0);
++    }
++
++    // Called from _updateStation on every snapshot while a station is
++    // active. Schedules the internet lookup after a short native-art
++    // grace window; cache hits reapply immediately (native still
++    // overrides whenever it lands).
++    _maybeRadioArt(station, radioTile, now) {
++        const query = station ? radioArtQuery(radioTile, station) : null;
++        const key = query ? query.key : '';
++        if (key !== this._radioArtKey) {
++            this._radioArtKey = key;
++            this._radioArtQuery = query;
++            this._radioArtSinceMs = now;
++            this._radioArtSeq++;
++            if (this._radioArtTimer) { clearTimeout(this._radioArtTimer); this._radioArtTimer = null; }
++            if (this.cover && this.cover.kind === 'web') {
++                this.cover = null;
++                this._coverUpdatedAt = 0;
++                this._coverPending = true;
++                this.coverRev++;
++            }
++            this.radioArtState = query ? 'waiting' : '';
++        }
++        if (!query) return;
++        if (this.cover && this.cover.kind === 'web' && this.cover.webKey !== key) {
++            this.cover = null;
++            this._coverUpdatedAt = 0;
++            this._coverPending = true;
++            this.coverRev++;
++        }
++        if (this._nativeCoverFresh()) { this.radioArtState = 'native'; return; }
++        if (this.cover && this.cover.kind === 'web' && this.cover.webKey === key) return;
++        const cached = this._radioArtCache[key];
++        if (cached && cached.bytes) {
++            if (now - this._radioArtSinceMs >= 900) this._applyRadioArt(query, cached);
++            else if (!this._radioArtTimer && this._started && !this._stopped) {
++                const seq = this._radioArtSeq;
++                this._radioArtTimer = setTimeout(() => {
++                    this._radioArtTimer = null;
++                    if (!this._stopped && seq === this._radioArtSeq) this._applyRadioArt(query, cached);
++                }, Math.max(0, 900 - (now - this._radioArtSinceMs)));
++                if (this._radioArtTimer && typeof this._radioArtTimer.unref === 'function') this._radioArtTimer.unref();
++            }
++            return;
++        }
++        if (!this._started || this._stopped) return;
++        if (this._radioArtFetchingKey === key || this._radioArtTimer) return;
++        // Negative cache: retry a long program after a minute (car
++        // internet often comes up after the first lookup raced it).
++        if (cached && !cached.bytes && now - cached.at < 60 * 1000) {
++            this.radioArtState = 'none';
++            return;
++        }
++        const seq = this._radioArtSeq;
++        const waitMs = Math.max(0, 1200 - (now - this._radioArtSinceMs));
++        this.radioArtState = 'waiting';
++        this._radioArtTimer = setTimeout(() => {
++            this._radioArtTimer = null;
++            if (this._stopped || seq !== this._radioArtSeq || this._radioArtKey !== key) return;
++            if (this._nativeCoverFresh()) { this.radioArtState = 'native'; return; }
++            this._fetchRadioArt(query, seq);
++        }, waitMs);
++        if (this._radioArtTimer && typeof this._radioArtTimer.unref === 'function') this._radioArtTimer.unref();
++    }
++
 +    _fetchStationLogo(station) {
 +        const key = station.key;
 +        const prev = this._stationLogoCache[key];
@@ -1887,12 +2217,12 @@ index 4fbec9c..d426fb7 100644
 +        this.stationLogoState = 'fetching';
 +        const api = 'https://de1.api.radio-browser.info/json/stations/search?name=' +
 +            encodeURIComponent(station.callsign) + '&countrycode=US&order=votes&reverse=true&limit=20&hidebroken=true';
-+        stationHttpGet(api, true, 2).then((list) => {
++        this._httpGet(api, true, 2).then((list) => {
 +            const candidates = pickStationLogoFavicons(list, station);
 +            if (!candidates.length) throw new Error('no favicon');
 +            const attempt = (i) => {
 +                if (i >= candidates.length) throw new Error('no usable favicon');
-+                return stationHttpGet(candidates[i], false, 3).then((buf) => {
++                return this._httpGet(candidates[i], false, 3).then((buf) => {
 +                    if (buf && buf.length >= 16 && hasImageMagic(buf)) return buf;
 +                    return attempt(i + 1);
 +                }, () => attempt(i + 1));
@@ -1915,7 +2245,7 @@ index 4fbec9c..d426fb7 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1504,13 +2385,14 @@ class MediaTracker {
+@@ -1504,13 +2712,14 @@ class MediaTracker {
          }
          if (this._coverClearAt && now >= this._coverClearAt) {
              this._coverClearAt = 0;
@@ -1931,7 +2261,7 @@ index 4fbec9c..d426fb7 100644
          const h = this.hmiMeta;
          const activeMp = this._pickActiveMp();
          const m = activeMp ? activeMp.meta : this.mpMeta;
-@@ -1528,24 +2410,31 @@ class MediaTracker {
+@@ -1528,24 +2737,31 @@ class MediaTracker {
          ));
  
          if (mpFresherThanHmi) {
@@ -1963,7 +2293,7 @@ index 4fbec9c..d426fb7 100644
              title = this.hmiMain.l3 || this.hmiMain.l1;
              artist = this.hmiMain.l3 ? (this.hmiMain.l1 || this.hmiMain.l2 || '') : (this.hmiMain.l2 || '');
          }
-@@ -1596,11 +2485,31 @@ class MediaTracker {
+@@ -1596,11 +2812,31 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -1996,7 +2326,7 @@ index 4fbec9c..d426fb7 100644
              title,
              artist,
              album,
-@@ -1608,11 +2517,30 @@ class MediaTracker {
+@@ -1608,11 +2844,31 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -2008,6 +2338,7 @@ index 4fbec9c..d426fb7 100644
 +            station: station ? { callsign: station.callsign, label: station.label } : null,
 +            radioTile: radioTile || null,
 +            stationLogoState: this.stationLogoState || '',
++            radioArtState: this.radioArtState || '',
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
              rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
@@ -2028,7 +2359,7 @@ index 4fbec9c..d426fb7 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2552,7 @@ class MediaTracker {
+@@ -1624,6 +2880,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -2036,7 +2367,7 @@ index 4fbec9c..d426fb7 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2573,42 @@ class MediaTracker {
+@@ -1644,26 +2901,42 @@ class MediaTracker {
              }
          };
  
@@ -2092,7 +2423,7 @@ index 4fbec9c..d426fb7 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1705,6 +2650,16 @@ class MediaTracker {
+@@ -1705,6 +2978,21 @@ class MediaTracker {
              this._hmiEmptyTimer = null;
          }
          this._cancelCoverTimers();
@@ -2100,6 +2431,11 @@ index 4fbec9c..d426fb7 100644
 +            clearTimeout(this._stationLogoTimer);
 +            this._stationLogoTimer = null;
 +        }
++        if (this._radioArtTimer) {
++            clearTimeout(this._radioArtTimer);
++            this._radioArtTimer = null;
++        }
++        this._radioArtSeq++;
 +        if (this._chunkAssemblers) {
 +            Object.keys(this._chunkAssemblers).forEach((k) => {
 +                const a = this._chunkAssemblers[k];
@@ -2109,7 +2445,7 @@ index 4fbec9c..d426fb7 100644
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -1714,6 +2669,7 @@ class MediaTracker {
+@@ -1714,6 +3002,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -2117,7 +2453,7 @@ index 4fbec9c..d426fb7 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +2687,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +3020,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -2129,7 +2465,7 @@ index 4fbec9c..d426fb7 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +2724,21 @@ module.exports = {
+@@ -1766,5 +3057,28 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
@@ -2150,6 +2486,13 @@ index 4fbec9c..d426fb7 100644
 +    toBytesBuffer,
 +    pickStationLogoFavicons,
 +    stationTokenMatch,
++    normalizeArtText,
++    radioArtQuery,
++    pickItunesSong,
++    pickDeezerSong,
++    pickMusicBrainzReleases,
++    pickItunesPodcast,
++    pickDeezerPodcast,
  };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
@@ -3613,7 +3956,7 @@ index c4199eb..89f9f03 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..bcf665d 100644
+index 070fcc0..001eec6 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -3635,7 +3978,7 @@ index 070fcc0..bcf665d 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.53",
++      "version": "0.9.54",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -3659,14 +4002,14 @@ index 070fcc0..bcf665d 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..0f33842 100644
+index 7586782..6b7323c 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.53",
++  "version": "0.9.54",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -3675,10 +4018,10 @@ index 7586782..0f33842 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..eb6ad45
+index 0000000..84b474f
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,850 @@
+@@ -0,0 +1,949 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -4063,9 +4406,9 @@ index 0000000..eb6ad45
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.53');
-+    assert.strictEqual(pkg.version, '0.9.53');
-+    assert.strictEqual(repo.components[1].version, '0.9.53');
++    assert.strictEqual(app.version, '0.9.54');
++    assert.strictEqual(pkg.version, '0.9.54');
++    assert.strictEqual(repo.components[1].version, '0.9.54');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -4528,6 +4871,105 @@ index 0000000..eb6ad45
 +        console.log('0.9.49 deep-pass file-origin tests pass');
 +    }, 50);
 +    console.log('0.9.49 deep-pass tests pass');
++}
++
++
++// AlexCluster+ 0.9.54: internet radio artwork, multiple exact sources.
++{
++    const fs54 = require('fs');
++    const icon54 = fs54.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/icon.png'));
++    const qSong = mt.radioArtQuery(
++        { title: 'Blue Suede Shoes', secondary: 'Elvis Presley', callsign: 'Q102', label: 'Q102 HD1' },
++        { key: 'Q102', callsign: 'Q102', label: 'Q102 HD1' });
++    assert.deepStrictEqual([qSong.title, qSong.artist], ['Blue Suede Shoes', 'Elvis Presley']);
++    assert.strictEqual(mt.radioArtQuery(
++        { title: "Philly's #1 Hit Music Station", secondary: '', callsign: 'Q102', label: 'Q102 HD1' },
++        { key: 'Q102', callsign: 'Q102', label: 'Q102 HD1' }), null, 'station slogan never searched');
++    const qDash = mt.radioArtQuery(
++        { title: 'Elvis Presley - Blue Suede Shoes', secondary: '', callsign: 'Q102', label: 'Q102 HD1' },
++        { key: 'Q102', callsign: 'Q102', label: 'Q102 HD1' });
++    assert.deepStrictEqual([qDash.title, qDash.artist], ['Blue Suede Shoes', 'Elvis Presley'], 'RDS dash split');
++    // Exact match only: wrong artist / near title rejected everywhere.
++    assert.strictEqual(mt.pickItunesSong([
++        { kind: 'song', trackName: 'Blue Suede Shoes', artistName: 'Carl Perkins', artworkUrl100: 'https://is1-ssl.mzstatic.com/a/100x100bb.jpg' },
++        { kind: 'song', trackName: 'Blue Suede Shoes (Live)', artistName: 'Elvis Presley', artworkUrl100: 'https://is1-ssl.mzstatic.com/b/100x100bb.jpg' },
++    ], qSong), '', 'iTunes wrong artist/live version rejected');
++    assert.strictEqual(mt.pickItunesSong([
++        { kind: 'song', trackName: 'Blue Suede Shoes', artistName: 'Elvis Presley', artworkUrl100: 'https://is1-ssl.mzstatic.com/c/100x100bb.jpg' },
++    ], qSong), 'https://is1-ssl.mzstatic.com/c/600x600bb.jpg');
++    assert.strictEqual(mt.pickDeezerSong([
++        { title: 'Blue Suede Shoes', artist: { name: 'Elvis Presley' }, album: { cover_xl: 'https://e-cdns-images.dzcdn.net/x/1000x1000.jpg' } },
++    ], qSong), 'https://e-cdns-images.dzcdn.net/x/1000x1000.jpg');
++    const mbIds = mt.pickMusicBrainzReleases([
++        { title: 'Blue Suede Shoes', score: 100, 'artist-credit': [{ name: 'Elvis Presley' }],
++          releases: [
++            { id: '11111111-1111-1111-1111-111111111111', status: 'Official', date: '1956', 'cover-art-archive': { front: false } },
++            { id: '22222222-2222-2222-2222-222222222222', status: 'Official', date: '2010', 'cover-art-archive': { front: true } },
++          ] },
++        { title: 'Blue Suede Shoes', score: 100, 'artist-credit': [{ name: 'Carl Perkins' }],
++          releases: [{ id: '33333333-3333-3333-3333-333333333333', 'cover-art-archive': { front: true } }] },
++    ], qSong);
++    assert.deepStrictEqual(mbIds,
++        ['22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111'],
++        'MusicBrainz exact artist, front-cover release first');
++    const qProg = mt.radioArtQuery(
++        { title: 'Morning Edition', secondary: 'NPR', callsign: 'WHYY', label: 'WHYY HD1' },
++        { key: 'WHYY', callsign: 'WHYY', label: 'WHYY HD1' });
++    assert.strictEqual(mt.pickItunesPodcast([
++        { collectionName: 'Morning Edition', artistName: 'NPR', artworkUrl100: 'https://is1-ssl.mzstatic.com/me/100x100bb.jpg' },
++    ], qProg), 'https://is1-ssl.mzstatic.com/me/600x600bb.jpg');
++    assert.strictEqual(mt.pickDeezerPodcast([
++        { title: 'Morning Edition', picture_xl: 'https://e-cdns-images.dzcdn.net/me/1000x1000.jpg' },
++    ], qProg), 'https://e-cdns-images.dzcdn.net/me/1000x1000.jpg');
++
++    // Integration: iTunes misses, Deezer exact hits, cache reuses, native wins.
++    const calls54 = [];
++    const fakeHttp54 = (url, asJson) => {
++        calls54.push(url);
++        if (url.indexOf('itunes.apple.com/search') >= 0 && url.indexOf('entity=song') >= 0) {
++            return Promise.resolve({ results: [
++                { kind: 'song', trackName: 'Blue Suede Shoes', artistName: 'Carl Perkins', artworkUrl100: 'https://is1-ssl.mzstatic.com/wrong/100x100bb.jpg' },
++            ] });
++        }
++        if (url.indexOf('api.deezer.com/search/track') >= 0) {
++            return Promise.resolve({ data: [
++                { title: 'Blue Suede Shoes', artist: { name: 'Elvis Presley' }, album: { cover_xl: 'https://e-cdns-images.dzcdn.net/elvis/1000x1000.jpg' } },
++            ] });
++        }
++        if (url.indexOf('dzcdn.net/elvis') >= 0) return Promise.resolve(Buffer.concat([icon54, Buffer.from([54])]));
++        if (url.indexOf('radio-browser') >= 0) return Promise.resolve([]);
++        return Promise.reject(new Error('unexpected ' + url));
++    };
++    const mt54 = new mt.MediaTracker({ httpGet: fakeHttp54 });
++    mt54._started = true;
++    mt54.feedHmiMainMenuMetadata({ firstLineText: 'Q102 HD1', secondLineText: 'Blue Suede Shoes', thirdLineText: 'Elvis Presley' });
++    mt54.feedHmiMetadata({ firstLineText: 'Blue Suede Shoes', secondLineText: 'Elvis Presley', firstLineType: 'TRACK', secondLineType: 'ARTIST', trackId: 54 }, Date.now());
++    mt54.snapshot(Date.now());
++    assert.strictEqual(mt54.radioArtState, 'waiting', 'native grace before internet lookup');
++    if (mt54._radioArtTimer) { clearTimeout(mt54._radioArtTimer); mt54._radioArtTimer = null; }
++    mt54._radioArtSinceMs = Date.now() - 5000;
++    mt54.snapshot(Date.now());
++    setTimeout(() => {
++        assert.ok(mt54.cover && mt54.cover.kind === 'web', 'internet art applied, kind web');
++        assert.strictEqual(mt54.cover.webSource, 'deezer', 'Deezer fallback after iTunes exact miss');
++        assert.strictEqual(mt54.radioArtState, 'ok-deezer');
++        assert.ok(calls54[0].indexOf('itunes.apple.com') >= 0 && calls54[1].indexOf('api.deezer.com') >= 0,
++            'source order iTunes then Deezer: ' + calls54.join(' | '));
++        const callsBefore = calls54.length;
++        mt54._coverUpdatedAt = Date.now() - 5000;
++        mt54._markTrackChanged();
++        assert.strictEqual(mt54.cover, null, 'web art clears on track change');
++        mt54.snapshot(Date.now());
++        assert.ok(mt54.cover && mt54.cover.kind === 'web', 'cached internet art reapplies');
++        assert.strictEqual(calls54.length, callsBefore, 'cache hit makes no new requests');
++        const native54 = Buffer.concat([icon54, Buffer.from([55])]);
++        assert.strictEqual(mt54.feedHmiCoverArt(
++            { sink: 0, coverArtId: 54, totalSize: native54.length, offset: 0, coverArt: native54 },
++            true, false, 'HMI_CID'), true);
++        assert.strictEqual(mt54.cover.kind, 'native', 'native art overrides internet art');
++        mt54.stop();
++        console.log('0.9.54 internet radio artwork tests pass');
++    }, 80);
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..d6fcdef 100644
