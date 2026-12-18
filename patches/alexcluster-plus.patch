@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..aafe264 100644
+index a72b03a..3ce9a94 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..aafe264 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.59",
++  "version": "0.9.60",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -231,10 +231,10 @@ index a72b03a..aafe264 100644
 +  "internet": true
  }
 diff --git a/apps/id7_cockpit_plus/image_decode.js b/apps/id7_cockpit_plus/image_decode.js
-index 152f07c..88cbd23 100644
+index 152f07c..c3ba348 100644
 --- a/apps/id7_cockpit_plus/image_decode.js
 +++ b/apps/id7_cockpit_plus/image_decode.js
-@@ -232,6 +232,139 @@ function decodeCoverThumb(buf, side) {
+@@ -232,6 +232,130 @@ function decodeCoverThumb(buf, side) {
      return shrinkSquare(img.rgba, img.w, img.h, side || 176);
  }
  
@@ -248,6 +248,7 @@ index 152f07c..88cbd23 100644
 +// border is baked in. Applied ONLY to the station-logo fallback, never to
 +// native tuner/album art.
 +const STATION_PLATE = [10, 17, 29];
++const STATION_ALPHA = 186;   // 0.9.60: radio art semi-transparent (was 255)
 +const STATION_PLATE_BORDER = [5, 9, 16];
 +const STATION_PLATE_RIM = [52, 88, 128];
 +
@@ -341,21 +342,11 @@ index 152f07c..88cbd23 100644
 +        const pr = Math.round(r * a + STATION_PLATE[0] * (1 - a));
 +        const pg = Math.round(g * a + STATION_PLATE[1] * (1 - a));
 +        const pb = Math.round(b * a + STATION_PLATE[2] * (1 - a));
-+        out[o] = pr; out[o + 1] = pg; out[o + 2] = pb; out[o + 3] = 255;
++        out[o] = pr; out[o + 1] = pg; out[o + 2] = pb; out[o + 3] = STATION_ALPHA;
 +        const sat2 = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
 +        if (sat2 > 48) { accR += pr; accG += pg; accB += pb; accW++; }
 +    }
-+    // Dark plate border: outer frame + one muted rim line inside it.
-+    const frame = Math.max(4, Math.round(side * 0.034));
-+    for (let y = 0; y < side; y++) {
-+        for (let x = 0; x < side; x++) {
-+            const edge = Math.min(x, y, side - 1 - x, side - 1 - y);
-+            if (edge >= frame + 1) continue;
-+            const o = (y * side + x) * 4;
-+            const col = edge === frame ? STATION_PLATE_RIM : STATION_PLATE_BORDER;
-+            out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = 255;
-+        }
-+    }
++    // 0.9.60 (Alex): no dark plate border around the station logo.
 +    return {
 +        w: side, h: side, d: out,
 +        accent: accW > 24
@@ -374,7 +365,7 @@ index 152f07c..88cbd23 100644
  function smoothstep(e0, e1, x) {
      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
      return t * t * (3 - 2 * t);
-@@ -497,6 +630,9 @@ module.exports = {
+@@ -497,6 +621,9 @@ module.exports = {
      imageSize,
      decodeImage,
      shrinkSquare,
@@ -582,7 +573,7 @@ index 7de9f75..a78d528 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..276dde6 100644
+index 4fbec9c..f616dc0 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,7 +7,11 @@
@@ -598,7 +589,7 @@ index 4fbec9c..276dde6 100644
  const { foldAscii } = require('./hud_nav_renderer');
  
  const COVER_SIDE = 176;
-@@ -36,43 +40,638 @@ function sourceLabelForInstance(inst) {
+@@ -36,43 +40,648 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -841,7 +832,9 @@ index 4fbec9c..276dde6 100644
 -        return 5;
 +        if (isTunerInstance(x)) return 5;
 +        return 6;
-+    };
+     };
+-    list.sort((a, b) => rank(a) - rank(b));
+-    return list.slice(0, 10);
 +    const ranked = discovered.slice().sort((a, b) => rank(a) - rank(b));
 +    const CAP = 12;
 +    const selected = [];
@@ -1068,9 +1061,7 @@ index 4fbec9c..276dde6 100644
 +    const distinct = (t) => {
 +        const v = String(t || '').trim();
 +        return v && !isStationishText(v, station) ? v : '';
-     };
--    list.sort((a, b) => rank(a) - rank(b));
--    return list.slice(0, 10);
++    };
 +    let tileTitle = distinct(title);
 +    let secondary = '';
 +    if (tileTitle) {
@@ -1235,8 +1226,18 @@ index 4fbec9c..276dde6 100644
 +}
 +
 +function pickItunesPodcast(results, query) {
-+    const rows = (Array.isArray(results) ? results : []).filter((r) =>
-+        r && artTextExact(r.collectionName || r.trackName, query.title) && itunesArtworkUrl(r));
++    const all = (Array.isArray(results) ? results : []).filter((r) => r && itunesArtworkUrl(r));
++    let rows = all.filter((r) => artTextExact(r.collectionName || r.trackName, query.title));
++    if (!rows.length) {
++        // 0.9.60: program name wrapped in the show title ("All Things
++        // Considered" vs "NPR's All Things Considered") - accept only when
++        // exactly one podcast contains it, never guess among several.
++        const qn = normalizeArtText(query.title);
++        if (qn.length >= 6) {
++            const contains = all.filter((r) => normalizeArtText(r.collectionName || r.trackName).indexOf(qn) >= 0);
++            if (contains.length === 1) rows = contains;
++        }
++    }
 +    if (!rows.length) return '';
 +    if (query.artist) {
 +        const withArtist = rows.filter((r) => artTextExact(r.artistName, query.artist));
@@ -1262,7 +1263,7 @@ index 4fbec9c..276dde6 100644
  }
  
  function fnv1aHex(buf) {
-@@ -172,6 +771,83 @@ function isNoSourcePlaceholder(s) {
+@@ -172,6 +781,83 @@ function isNoSourcePlaceholder(s) {
      return /^(no active entertainment source|no entertainment source|no media( playing| source)?|no device connected|no source|entertainment|无启动的娱乐源|无可用娱乐源|未连接设备|未播放媒体|無啟動的娛樂源|無可用娛樂源)$/i.test(s.trim());
  }
  
@@ -1346,7 +1347,7 @@ index 4fbec9c..276dde6 100644
  function parseMediaPlayerMetadata(meta) {
      const list = Array.isArray(meta) ? meta : (isObj(meta) && Array.isArray(meta.metadata) ? meta.metadata : null);
      if (list) {
-@@ -408,30 +1084,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +1094,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -1389,7 +1390,7 @@ index 4fbec9c..276dde6 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -468,6 +1148,18 @@ function parseTimeStruct(v) {
+@@ -468,6 +1158,18 @@ function parseTimeStruct(v) {
      };
  }
  
@@ -1408,7 +1409,7 @@ index 4fbec9c..276dde6 100644
  function toBytesBuffer(raw) {
      if (!raw) return null;
      if (Buffer.isBuffer(raw)) return raw;
-@@ -477,10 +1169,22 @@ function toBytesBuffer(raw) {
+@@ -477,10 +1179,22 @@ function toBytesBuffer(raw) {
          if (raw instanceof ArrayBuffer) return Buffer.from(raw);
      }
      if (Array.isArray(raw) && raw.length > 0) return Buffer.from(raw);
@@ -1435,7 +1436,7 @@ index 4fbec9c..276dde6 100644
          }
          return null;
      }
-@@ -559,7 +1263,28 @@ class MediaTracker {
+@@ -559,7 +1273,28 @@ class MediaTracker {
          this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
@@ -1465,7 +1466,7 @@ index 4fbec9c..276dde6 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -610,16 +1335,18 @@ class MediaTracker {
+@@ -610,16 +1345,18 @@ class MediaTracker {
          if (this.coverCache.length > 8) this.coverCache.length = 8;
      }
  
@@ -1488,7 +1489,7 @@ index 4fbec9c..276dde6 100644
              clearTimeout(this._coverRefetchTimer3);
              this._coverRefetchTimer3 = null;
          }
-@@ -696,6 +1423,17 @@ class MediaTracker {
+@@ -696,6 +1433,17 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
@@ -1506,7 +1507,7 @@ index 4fbec9c..276dde6 100644
          if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
              (wallNow - this._lastEmptyCoverAt) <= 1500 &&
              this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1441,47 @@ class MediaTracker {
+@@ -703,16 +1451,47 @@ class MediaTracker {
          }
      }
  
@@ -1557,7 +1558,7 @@ index 4fbec9c..276dde6 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1498,14 @@ class MediaTracker {
+@@ -729,9 +1508,14 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -1574,7 +1575,7 @@ index 4fbec9c..276dde6 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -765,7 +1539,8 @@ class MediaTracker {
+@@ -765,7 +1549,8 @@ class MediaTracker {
          this._coverRefetchTimer = setTimeout(() => {
              this._coverRefetchTimer = null;
              if (this._stopped) return;
@@ -1584,7 +1585,7 @@ index 4fbec9c..276dde6 100644
                  this._queryCoverArtNow();
              }
          }, 450);
-@@ -776,7 +1551,8 @@ class MediaTracker {
+@@ -776,7 +1561,8 @@ class MediaTracker {
          this._coverRefetchTimer2 = setTimeout(() => {
              this._coverRefetchTimer2 = null;
              if (this._stopped) return;
@@ -1594,7 +1595,7 @@ index 4fbec9c..276dde6 100644
                  this._queryCoverArtNow();
              }
          }, 1800);
-@@ -787,7 +1563,8 @@ class MediaTracker {
+@@ -787,7 +1573,8 @@ class MediaTracker {
          this._coverRefetchTimer3 = setTimeout(() => {
              this._coverRefetchTimer3 = null;
              if (this._stopped) return;
@@ -1604,7 +1605,7 @@ index 4fbec9c..276dde6 100644
                  this._queryCoverArtNow();
              }
          }, 3200);
-@@ -797,12 +1574,16 @@ class MediaTracker {
+@@ -797,12 +1584,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -1627,7 +1628,7 @@ index 4fbec9c..276dde6 100644
      }
  
      refresh() {
-@@ -816,9 +1597,18 @@ class MediaTracker {
+@@ -816,9 +1607,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -1647,7 +1648,7 @@ index 4fbec9c..276dde6 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -839,7 +1629,7 @@ class MediaTracker {
+@@ -839,7 +1639,7 @@ class MediaTracker {
          }
      }
  
@@ -1656,7 +1657,7 @@ index 4fbec9c..276dde6 100644
          const filePath = typeof rawPath === 'string' ? rawPath.replace(/^file:\/\/(?:localhost)?/i, '').trim() : '';
          if (!filePath || filePath.length > 360 || filePath.indexOf('..') >= 0) return;
          const fseq = ++this._coverFileSeq;
-@@ -853,7 +1643,7 @@ class MediaTracker {
+@@ -853,7 +1653,7 @@ class MediaTracker {
              this._coverFileRetryTimer = setTimeout(() => {
                  this._coverFileRetryTimer = null;
                  if (!this._stopped && fseq === this._coverFileSeq) {
@@ -1665,7 +1666,7 @@ index 4fbec9c..276dde6 100644
                  }
              }, 700);
              if (this._coverFileRetryTimer && typeof this._coverFileRetryTimer.unref === 'function') {
-@@ -879,7 +1669,7 @@ class MediaTracker {
+@@ -879,7 +1679,7 @@ class MediaTracker {
                          onFail();
                          return;
                      }
@@ -1674,7 +1675,7 @@ index 4fbec9c..276dde6 100644
                      if (!ok) onFail();
                  });
              });
-@@ -1004,7 +1794,12 @@ class MediaTracker {
+@@ -1004,7 +1804,12 @@ class MediaTracker {
          }
          const trackIdChanged = parsed.trackId !== null && prevTrackId !== null && parsed.trackId !== prevTrackId;
          const albumChanged = Boolean(prevAlbum && parsed.album && parsed.album !== prevAlbum);
@@ -1688,7 +1689,7 @@ index 4fbec9c..276dde6 100644
          if (!prevKey || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
              if (prevKey) this.time = null;
              this._lastHmiProg = null;
-@@ -1074,9 +1869,59 @@ class MediaTracker {
+@@ -1074,9 +1879,59 @@ class MediaTracker {
          }
      }
  
@@ -1750,7 +1751,7 @@ index 4fbec9c..276dde6 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,23 +1931,38 @@ class MediaTracker {
+@@ -1086,23 +1941,38 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -1797,7 +1798,7 @@ index 4fbec9c..276dde6 100644
                      if (!this._coverClearAt) {
                          this._coverClearAt = wallNow + 5000;
                      }
-@@ -1126,39 +1986,82 @@ class MediaTracker {
+@@ -1126,39 +1996,82 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
@@ -1902,7 +1903,7 @@ index 4fbec9c..276dde6 100644
      feedMediaPlayerState(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          let raw = isObj(v)
-@@ -1240,6 +2143,15 @@ class MediaTracker {
+@@ -1240,6 +2153,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -1918,7 +1919,7 @@ index 4fbec9c..276dde6 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1274,8 +2186,11 @@ class MediaTracker {
+@@ -1274,8 +2196,11 @@ class MediaTracker {
          const artistChanged = Boolean(prev && prevArtist && parsed.artist && prevArtist !== parsed.artist);
          const albumChanged = Boolean(prev && prevAlbum && parsed.album && prevAlbum !== parsed.album);
          const coverFileChanged = Boolean(parsed.coverFile && (!prev || parsed.coverFile !== prev.coverFile));
@@ -1932,7 +1933,7 @@ index 4fbec9c..276dde6 100644
  
          slot.meta = parsed;
          slot.metaAt = now;
-@@ -1283,6 +2198,17 @@ class MediaTracker {
+@@ -1283,6 +2208,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -1950,7 +1951,7 @@ index 4fbec9c..276dde6 100644
              return;
          }
  
-@@ -1305,7 +2231,7 @@ class MediaTracker {
+@@ -1305,7 +2241,7 @@ class MediaTracker {
          if (parsed.coverBytes && hasImageMagic(parsed.coverBytes)) {
              this._applyCoverBytes('mp:' + slot.inst, parsed.coverBytes, false);
          } else if (parsed.coverFile && (coverFileChanged || !this.cover || this._coverPending)) {
@@ -1959,7 +1960,7 @@ index 4fbec9c..276dde6 100644
          } else if (trackChanged && !isLyricOnlyUpdate) {
              this._scheduleCoverRefetch();
          }
-@@ -1345,7 +2271,7 @@ class MediaTracker {
+@@ -1345,7 +2281,7 @@ class MediaTracker {
          if (durationChanged || trackRestarted) {
              this._markTrackChanged();
              if (slot.meta && slot.meta.coverFile) {
@@ -1968,7 +1969,7 @@ index 4fbec9c..276dde6 100644
              } else {
                  this._scheduleCoverRefetch();
              }
-@@ -1496,6 +2422,288 @@ class MediaTracker {
+@@ -1496,6 +2432,288 @@ class MediaTracker {
          };
      }
  
@@ -2257,7 +2258,7 @@ index 4fbec9c..276dde6 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1504,13 +2712,14 @@ class MediaTracker {
+@@ -1504,13 +2722,14 @@ class MediaTracker {
          }
          if (this._coverClearAt && now >= this._coverClearAt) {
              this._coverClearAt = 0;
@@ -2273,7 +2274,7 @@ index 4fbec9c..276dde6 100644
          const h = this.hmiMeta;
          const activeMp = this._pickActiveMp();
          const m = activeMp ? activeMp.meta : this.mpMeta;
-@@ -1528,24 +2737,31 @@ class MediaTracker {
+@@ -1528,24 +2747,31 @@ class MediaTracker {
          ));
  
          if (mpFresherThanHmi) {
@@ -2305,7 +2306,7 @@ index 4fbec9c..276dde6 100644
              title = this.hmiMain.l3 || this.hmiMain.l1;
              artist = this.hmiMain.l3 ? (this.hmiMain.l1 || this.hmiMain.l2 || '') : (this.hmiMain.l2 || '');
          }
-@@ -1596,11 +2812,31 @@ class MediaTracker {
+@@ -1596,11 +2822,31 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -2338,7 +2339,7 @@ index 4fbec9c..276dde6 100644
              title,
              artist,
              album,
-@@ -1608,11 +2844,31 @@ class MediaTracker {
+@@ -1608,11 +2854,31 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -2371,7 +2372,7 @@ index 4fbec9c..276dde6 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2880,7 @@ class MediaTracker {
+@@ -1624,6 +2890,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -2379,7 +2380,7 @@ index 4fbec9c..276dde6 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2901,42 @@ class MediaTracker {
+@@ -1644,26 +2911,42 @@ class MediaTracker {
              }
          };
  
@@ -2435,7 +2436,7 @@ index 4fbec9c..276dde6 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1705,6 +2978,21 @@ class MediaTracker {
+@@ -1705,6 +2988,21 @@ class MediaTracker {
              this._hmiEmptyTimer = null;
          }
          this._cancelCoverTimers();
@@ -2457,7 +2458,7 @@ index 4fbec9c..276dde6 100644
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -1714,6 +3002,7 @@ class MediaTracker {
+@@ -1714,6 +3012,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -2465,7 +2466,7 @@ index 4fbec9c..276dde6 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +3020,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +3030,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -2477,7 +2478,7 @@ index 4fbec9c..276dde6 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +3057,28 @@ module.exports = {
+@@ -1766,5 +3067,28 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
@@ -2968,7 +2969,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..a75eac5 100644
+index c4199eb..1adf07b 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -41,7 +41,7 @@ const { drawArrow } = require('./redline_hud_nav');
@@ -3890,7 +3891,7 @@ index c4199eb..a75eac5 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4718,118 @@ class OverlayRenderer {
+@@ -4047,6 +4718,122 @@ class OverlayRenderer {
          }
      }
  
@@ -3922,15 +3923,19 @@ index c4199eb..a75eac5 100644
 +        const oy = CLUSTER_OUTLINE_BASE.y;
 +        const cx = 960 - ox;
 +        const pxPerDeg = 5.2;
-+        const tickBase = 74 - oy;      // baseline (world y 74) of the tick bottoms
 +        const col = [238, 242, 248, 235];
 +        const labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
++        // 0.9.60: the band follows the outline arc (y = 30 + 14u^2, halfW 286)
++        // so the ticks keep a constant gap under the white line.
++        const arcY = (wx) => { const u = (wx - 960) / 286; return 30 + 14 * u * u; };
++        const tickBaseAt = (xl) => Math.round(arcY(ox + xl) + 44) - oy;
 +        for (let deg = 0; deg < 360; deg += 5) {
 +            let d = deg - headingDeg;
 +            while (d > 180) d -= 360;
 +            while (d < -180) d += 360;
 +            const x = Math.round(cx + d * pxPerDeg);
 +            if (x < 6 || x > cv.w - 8) continue;
++            const tickBase = tickBaseAt(x);
 +            const isMajor = deg % 45 === 0;
 +            const isMid = deg % 15 === 0;
 +            const len = isMajor ? 13 : (isMid ? 9 : 5);
@@ -3940,7 +3945,7 @@ index c4199eb..a75eac5 100644
 +            }
 +        }
 +        // fixed heading marker: triangle pointing up at the centre
-+        const tipY = tickBase + 8;
++        const tipY = tickBaseAt(cx) + 8;
 +        for (let i = 0; i < 10; i++) {
 +            cv.fillRect(cx - i + 1, tipY + i, i * 2, 1, COL.white);
 +        }
@@ -4009,7 +4014,7 @@ index c4199eb..a75eac5 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,6 +5023,11 @@ class OverlayRenderer {
+@@ -4240,6 +5027,11 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4021,7 +4026,7 @@ index c4199eb..a75eac5 100644
          this._backdropCache = null;
          this.layers = {};
      }
-@@ -4317,8 +5105,12 @@ module.exports = {
+@@ -4317,8 +5109,12 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4068,7 +4073,7 @@ index 70caf57..5bab44d 100644
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..0744730 100644
+index 070fcc0..bc32df5 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4090,7 +4095,7 @@ index 070fcc0..0744730 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.59",
++      "version": "0.9.60",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4114,14 +4119,14 @@ index 070fcc0..0744730 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..cf7d739 100644
+index 7586782..a59b41e 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.59",
++  "version": "0.9.60",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
