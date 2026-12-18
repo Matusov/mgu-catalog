@@ -834,12 +834,12 @@
       "title": "Cluster Info",
       "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), a heated steering wheel telltale, and turn signal arrows on the HUD",
       "author": "eroobeeroo",
-      "version": "1.9.0",
+      "version": "1.9.1",
       "artifact": {
-        "name": "cluster_info@1.9.0.tgz",
-        "size": 839968,
-        "sha256": "b944f2fb4d07f96be54b7fc938011b9b613f6378917abff27eb98be86af0594e",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.9.0.tgz"
+        "name": "cluster_info@1.9.1.tgz",
+        "size": 839982,
+        "sha256": "4a019ad23a78ab77d234036b26e38f2215f6209a0d8dbd1da04e0c9f7b7678fe",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/cluster_info@1.9.1.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.67",
+      "version": "0.9.68",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.67.tgz",
-        "size": 5144350,
-        "sha256": "1f57dded534220158a35338f3f9996c5e4ca5d91ef561b57cecca2479590b48f",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.67.tgz"
+        "name": "id7_cockpit_plus@0.9.68.tgz",
+        "size": 5145519,
+        "sha256": "1780d486407faa30ffb5acf1e81a9e75ef05618d79aec7f8fbd636ec991da5de",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.68.tgz"
       },
       "mguHmi": [
         "ID7"
