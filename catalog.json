@@ -1374,18 +1374,21 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Video posters in thread, tap photo or video zooms instantly from thumbnail then full size, parked video playback with progress and replay, tap link sheet. Fluid animations: selection pill, thread slide, inertia scroll, fading scrollbar. B minimal black iOS, 4 chats, avatars, swipe-left local hide. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. Left Home Back Settings Refresh rail replaces the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, subtle grey knob focus, no red orange border. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.25.0",
+      "version": "8.27.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.25.0.tgz",
-        "size": 961167,
-        "sha256": "e7c87967e99896c2d97e111655b0fc5a304409dd3d772d0b0578277afe5390b0",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.25.0.tgz"
+        "name": "matusov_hello_probe@8.27.0.tgz",
+        "size": 968827,
+        "sha256": "0938b5a7d7638fe21c38fa3993fa8e3849d12023beef8581c4c4d2f908f2fefe",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.27.0.tgz"
       },
       "mguHmi": [
         "ID7"
       ],
+      "requires": {
+        "mgu-render-id7-touch": "1.4.0"
+      },
       "icon": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe.png",
       "iconSha256": "13d355b4bf6cb7fb38acc60b93e9476e3b3cb9dffe672a1fe1504c1c9015f248"
     },
