@@ -1,5 +1,12 @@
 'use strict';
-/* BMW Messages 8.25.0 media + fluidity (Alex Dec 19 2026: photos not
+/* BMW Messages 8.27.0 nav + zoom (Alex Dec 19 2026: remove stock
+   left arrow, working Home Back Settings nav, pinch zoom photos, remove
+   red/orange knob focus border). Kit fork (patches/bmw-messages-kit.patch): fill+hmi:false covers the
+   stock back arrow, left rail Home Back Settings Refresh; rail taps
+   need mgu-render-id7-touch, without it rail shifts right of x84.
+   Pinch via mgu-render X_FINGERS where that renderer draws the app;
+   idrive7-renderd is single finger, double-tap/pan/+/- always work.
+   Was 8.25.0 media + fluidity (Alex Dec 19 2026: photos not
    enlarging, videos not displaying/playing; more fluid/smooth/animation).
    Root causes fixed: thread never fetched video posters (photo_id only);
    viewer discarded the cached thumbnail and blocked on a 1100px re-fetch
@@ -518,6 +525,35 @@ function fmtDur(sec) {
 function endpointOrder(last) {
     return last === 'lan' ? ['lan', 'funnel'] : ['funnel', 'lan'];
 }
+// Photo zoom (Alex Dec 19: pinch in/out specifically). The renderer
+// today delivers ONE touch point only (TOUCH phase,x,y; touch.c parses
+// finger 1 only), so true two-finger pinch cannot reach the app yet.
+// These helpers are the exact pinch math, ready for a second point if
+// the renderer/PDU probe ever delivers one; until then double-tap,
+// one-finger pan and +/- buttons drive the same state. Scale 1..4,
+// pan clamped so the image edge never leaves the viewport centre gap.
+function clampZoom(z) { return Math.min(4, Math.max(1, z || 1)); }
+function pinchZoom(startZoom, startDist, dist) {
+    if (!startDist || startDist < 8) return clampZoom(startZoom);
+    return clampZoom(startZoom * dist / startDist);
+}
+// Keep the focal point fixed while zooming: pan' = focal - (focal-pan)*k
+function zoomPanAt(pan, focal, oldZoom, newZoom) {
+    const k = newZoom / (oldZoom || 1);
+    return { x: focal.x - (focal.x - pan.x) * k, y: focal.y - (focal.y - pan.y) * k };
+}
+function clampPan(pan, dw, dh, viewW, viewH) {
+    const mx = Math.max(0, (dw - viewW) / 2), my = Math.max(0, (dh - viewH) / 2);
+    return { x: Math.min(mx, Math.max(-mx, pan.x || 0)),
+             y: Math.min(my, Math.max(-my, pan.y || 0)) };
+}
+// Nav state machine: Back closes viewer, then settings, then exits.
+// Home always returns to the root list. Pure for tests.
+function navBackAction(s) {
+    if (s.viewer) return 'closeViewer';
+    if (s.settings) return 'closeSettings';
+    return 'exit';
+}
 function photoPrefetchIds(convs, selectedId, limit) {
     const order = [];
     const sel = convs[indexOfId(convs, selectedId)];
@@ -578,9 +614,20 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.25.0 starting');
+            log.info('bmw messages 8.27.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
+            // No red/orange knob focus border (Alex Dec 19): kit draws the
+            // focus ring + scroll frame in theme sel. Subtle grey sel:
+            // no red/orange border, knob focus still visible; selected chat/nav
+            // state is drawn by the app itself (pill, white label).
+            try {
+                if (ctx.setTheme && ctx.theme) {
+                    const baseTheme = Object.assign({}, ctx.theme());
+                    baseTheme.sel = '#454b57'; baseTheme.selText = '#ffffff';
+                    ctx.setTheme(function () { return baseTheme; });
+                }
+            } catch (e) { log.info('theme override failed ' + e); }
             const state = {
                 conversations: [], selectedId: null, selected: 0, listTop: 0,
                 threadOffset: 0, scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
@@ -588,7 +635,7 @@ if (mgu && Canvas) {
                 status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
                 hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
                 listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0,
-                downRowId: null, downRowAt: 0, viewer: null, speed: null, speedAt: 0,
+                downRowId: null, downRowAt: 0, viewer: null, speed: null, speedAt: 0, settings: false,
                 selectAnimAt: 0, threadAnimAt: 0, swipeAnimAt: 0, selPillY: null,
                 inertia: null, scrollVel: 0, scrollVelAt: 0
             };
@@ -740,7 +787,7 @@ if (mgu && Canvas) {
                 const v = { kind: kind, id: id, label: label || '', slot: 0, w: 0, h: 0,
                     loading: kind !== 'link', error: null, playing: false, t: 0,
                     duration: null, ended: false, hiRes: false,
-                    openedAt: Date.now(), closingAt: 0,
+                    openedAt: Date.now(), closingAt: 0, zoom: 1, pan: { x: 0, y: 0 },
                     fromRect: thumb && thumb.rect ? thumb.rect : null,
                     url: kind === 'link' ? label : null };
                 if (thumb && thumb.slot) { v.slot = thumb.slot; v.w = thumb.w; v.h = thumb.h; }
@@ -835,6 +882,27 @@ if (mgu && Canvas) {
                 noteTimer = setTimeout(function () { state.note = null; noteTimer = null; requestRender(); }, 2500);
                 requestRender();
             }
+            // Left nav rail actions (Home Back Settings Refresh), all real.
+            function navHome() {
+                if (state.viewer) closeViewer();
+                state.settings = false; state.filter = 'all';
+                state.listScrollPx = 0; state.scrollY = 0; state.swipeId = null;
+                const vis = visibleConvs();
+                if (vis.length) selectById(vis[0].id, false);
+                requestRender();
+            }
+            function navBack() {
+                const act = navBackAction(state);
+                if (act === 'closeViewer') { closeViewer(); return true; }
+                if (act === 'closeSettings') { state.settings = false; requestRender(); return true; }
+                try { ctx.ui.close('MAIN'); } catch (e) {}
+                return false;
+            }
+            function navSettings() {
+                if (state.viewer) closeViewer();
+                state.settings = !state.settings; requestRender();
+            }
+            try { if (ctx.onBack) ctx.onBack(function () { return navBackAction(state) !== 'exit' ? navBack() : false; }); } catch (e) {}
             const ROWS = 4; // Alex Dec 17: 4 people, bigger scale
 
             // One bounded animator: ~30fps timer ONLY while something is
@@ -881,8 +949,13 @@ if (mgu && Canvas) {
             // buttons must not register (kit hit-test = first match, so
             // they used to steal Close/Play taps).
             function btn(id, x, y, w, h, fn, opts) {
-                if (!FS || state.viewer) return;
+                if (!FS || state.viewer || state.settings) return;
                 if (w > 8 && h > 8) FS.button(cvRef, id, x, y, w, h, fn, opts || { r: 16, slop: 0 });
+            }
+            // Nav/settings/viewer controls register even while viewer or
+            // settings is open (btn above suppresses the page under them).
+            function navBtn(id, x, y, w, h, fn) {
+                if (FS && w > 8 && h > 8) FS.button(cvRef, id, x, y, w, h, fn, { r: 16, slop: 0 });
             }
             let cvRef = null;
             async function fetchRelay() {
@@ -1001,7 +1074,9 @@ if (mgu && Canvas) {
 
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
                 const convs = visibleConvs();
-                const top = A.y, bottom = A.bottom, left = A.x, right = A.right;
+                const top = A.y, bottom = A.bottom, right = A.right;
+                const railX = A.x, railW = 88;
+                const left = A.x + railW; // content right of the nav rail
                 const palette = ['#3a4457', '#394c66', '#4a4463', '#33525c', '#544650', '#44524a'];
                 const colorFor = function (who) { let h = 7; for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0; return palette[h % palette.length]; };
                 const avatar = function (cx, cy, r, who, avatarId) {
@@ -1018,7 +1093,30 @@ if (mgu && Canvas) {
                     txt(who.slice(0, 1).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center');
                 };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
+                // Slim left nav rail replacing the stock arrow column in
+                // the app area: Home, Back, Settings, Refresh. Text labels
+                // only (car font has no glyphs). Active = white on pill.
+                const drawRail = function () {
+                    cv.fillRect(railX, 0, railW, fullH, '#05070a');
+                    cv.fillRect(railX + railW - 1, 0, 1, fullH, '#232833');
+                    const items = [
+                        ['navHome', 'Home', !state.settings && !state.viewer, navHome],
+                        ['navBack', 'Back', false, navBack],
+                        ['navSettings', 'Settings', state.settings, navSettings],
+                        ['navRefresh', 'Refresh', false, function () { fetchRelay(); setNote('Refreshing...'); }]
+                    ];
+                    items.forEach(function (it, i) {
+                        const y = panelY + 26 + i * 104, h = 88;
+                        if (it[2]) rr(railX + 8, y, railW - 16, h, 18, '#1c202a');
+                        txt(it[1], railX + railW / 2, y + h / 2 + 7, it[1].length > 6 ? 16 : 19,
+                            it[2] ? '#ffffff' : '#aeb6c4', it[2], 'center');
+                        navBtn(it[0], railX + 4, y, railW - 8, h, it[3]);
+                    });
+                    txt(state.relayOk ? 'Live' : 'Offline', railX + railW / 2,
+                        panelY + panelH - 18, 15, state.relayOk ? '#30d158' : '#ffd60a', false, 'center');
+                };
                 if (!all.length) {
+                    drawRail();
                     const msg = state.error || 'Loading your messages...';
                     wrap(msg, 64, 2).forEach(function (l, i) {
                         txt(l, (left + right) / 2, panelY + panelH / 2 - 12 + i * 40, 30, state.error ? '#ffd60a' : '#e6ecf8', false, 'center');
@@ -1287,9 +1385,14 @@ if (mgu && Canvas) {
                     } else if (v.slot && cv.image) {
                         const maxW = right - left - 80, maxH = panelH - 110;
                         const sc = Math.min(maxW / v.w, maxH / v.h);
-                        let dw = Math.round(v.w * sc), dh = Math.round(v.h * sc);
-                        let dx = left + (right - left - dw) / 2;
-                        let dy = panelY + 20 + (maxH - dh) / 2;
+                        const zoom = clampZoom(v.zoom || 1);
+                        let dw = Math.round(v.w * sc * zoom), dh = Math.round(v.h * sc * zoom);
+                        const pan = clampPan(v.pan || { x: 0, y: 0 }, dw, dh, maxW, maxH);
+                        v.pan = pan;
+                        let dx = left + (right - left - dw) / 2 + pan.x;
+                        let dy = panelY + 20 + (maxH - dh) / 2 + pan.y;
+                        v._view = { left: left, right: right, top: panelY, bottom: bottom,
+                            maxW: maxW, maxH: maxH, baseW: v.w * sc, baseH: v.h * sc };
                         if (v.fromRect && p < 1) {
                             // Zoom from the tapped thumbnail rect.
                             const fr = v.fromRect;
@@ -1328,11 +1431,66 @@ if (mgu && Canvas) {
                                 v.error = null; loadViewerMedia(v);
                             }, { r: 28, slop: 0 });
                         }
+                        if (v.kind === 'photo' || v.kind === 'video') {
+                            const zb = [['zoomOut', '-', -0.5], ['zoomReset', Math.round(clampZoom(v.zoom || 1) * 100) + '%', 0], ['zoomIn', '+', 0.5]];
+                            zb.forEach(function (z, i) {
+                                const zx = left + 24 + i * 92;
+                                rr(zx, bottom - 76, 84, 56, 28, '#242831');
+                                txt(z[1], zx + 42, bottom - 40, 22, '#ffffff', true, 'center');
+                                navBtn(z[0], zx, bottom - 76, 84, 56, function () {
+                                    if (!z[2]) { v.zoom = 1; v.pan = { x: 0, y: 0 }; }
+                                    else {
+                                        const old = clampZoom(v.zoom || 1);
+                                        v.zoom = clampZoom(old + z[2]);
+                                        if (v.zoom === 1) v.pan = { x: 0, y: 0 };
+                                    }
+                                    requestRender();
+                                });
+                            });
+                            txt('Double tap or pinch to zoom, drag to pan', left + 24, bottom - 92, 16, '#8e96a6', false);
+                        }
                         rr(right - 150, panelY + 18, 130, 52, 26, '#242831');
                         txt('Close', right - 85, panelY + 52, 22, '#ffffff', true, 'center');
                         if (FS) FS.button(cv, 'viewerClose', right - 150, panelY + 18, 130, 52, closeViewer, { r: 26, slop: 0 });
                     }
                 }
+                if (state.settings && !state.viewer) {
+                    cv.fillRect(left, 0, right - left, fullH, '#000000');
+                    txt('Settings', left + 36, panelY + 52, 36, '#ffffff', true);
+                    const rows = [
+                        ['Relay', state.relayOk ? 'Live' : (state.error || 'Offline')],
+                        ['Endpoint', state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet'],
+                        ['Paired', state.paired ? 'Yes' : 'No, open once on home Wi-Fi'],
+                        ['Hidden chats', String(state.hiddenIds.length)],
+                        ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
+                        ['Version', 'BMW Messages 8.27.0']
+                    ];
+                    rows.forEach(function (r, i) {
+                        const y = panelY + 104 + i * 54;
+                        txt(r[0], left + 36, y, 22, '#8e96a6', false);
+                        txt(trunc(r[1], 52), left + 300, y, 22, '#ffffff', false);
+                        cv.fillRect(left + 36, y + 16, right - left - 72, 1, '#1a1e26');
+                    });
+                    const acts = [
+                        ['setRefresh', 'Refresh now', function () { fetchRelay(); setNote('Refreshing...'); }],
+                        ['setRestore', 'Restore hidden', function () {
+                            state.hiddenIds = []; saveHidden(); state.lastHidden = null;
+                            setNote('Hidden chats restored.'); requestRender();
+                        }],
+                        ['setFilter', state.filter === 'groups' ? 'Show all' : 'Groups only', function () {
+                            state.filter = state.filter === 'groups' ? 'all' : 'groups';
+                            state.listScrollPx = 0; requestRender();
+                        }]
+                    ];
+                    acts.forEach(function (a, i) {
+                        const x = left + 36 + i * 252, y = panelY + panelH - 84;
+                        rr(x, y, 232, 58, 29, '#242831');
+                        txt(a[1], x + 116, y + 37, 21, '#ffffff', true, 'center');
+                        navBtn(a[0], x, y, 232, 58, a[2]);
+                    });
+                    if (state.note) txt(state.note, left + 36, panelY + panelH - 104, 17, '#ffd60a', false);
+                }
+                drawRail();
                 return cv;
             }
 
@@ -1385,8 +1543,80 @@ if (mgu && Canvas) {
             });
             if (typeof ctx.onTouch === 'function') {
                 let touchStart = null, gesture = null, startListPx = 0;
-                ctx.onTouch(function (phase, x, y) {
+                let vTouch = null, lastTap = null;
+                ctx.onTouch(function (phase, x, y, extra) {
                     const g = state.geom;
+                    // Viewer zoom: pinch if a second point ever arrives
+                    // (extra.points / extra.x2), else double-tap + pan.
+                    // Renderer today sends one point only, verified in
+                    // touch.c; pinch math above is ready for it.
+                    const v = state.viewer;
+                    if (phase === 4) { vTouch = null; return true; } // finger cancel: drop pinch, no tap
+                    if (v && !v.closingAt && v.kind !== 'link') {
+                        const pts = extra && extra.points && extra.points.length >= 2
+                            ? extra.points
+                            : (extra && typeof extra.x2 === 'number'
+                                ? [{ x: x, y: y }, { x: extra.x2, y: extra.y2 }] : null);
+                        if (pts) {
+                            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                            const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+                            if (!vTouch || !vTouch.pinch) {
+                                vTouch = { pinch: true, startDist: dist, startZoom: clampZoom(v.zoom || 1),
+                                    startPan: Object.assign({}, v.pan || { x: 0, y: 0 }), mid: mid };
+                            } else if (phase === 2) {
+                                const old = clampZoom(v.zoom || 1);
+                                v.zoom = pinchZoom(vTouch.startZoom, vTouch.startDist, dist);
+                                v.pan = zoomPanAt(vTouch.startPan,
+                                    { x: mid.x - (v._view ? (v._view.left + v._view.right) / 2 : mid.x),
+                                      y: mid.y - (v._view ? v._view.top + 20 + v._view.maxH / 2 : mid.y) },
+                                    vTouch.startZoom, v.zoom);
+                                if (v.zoom === 1) v.pan = { x: 0, y: 0 };
+                                requestRender();
+                            }
+                            if (phase === 3) vTouch = null;
+                            return true;
+                        }
+                        if (phase === 1) {
+                            vTouch = { x: x, y: y, at: Date.now(), moved: false,
+                                pan: Object.assign({}, v.pan || { x: 0, y: 0 }) };
+                            return false; // let Close/Play/zoom buttons tap
+                        }
+                        if (phase === 2 && vTouch && clampZoom(v.zoom || 1) > 1) {
+                            const dxv = x - vTouch.x, dyv = y - vTouch.y;
+                            if (Math.abs(dxv) + Math.abs(dyv) > 12) vTouch.moved = true;
+                            if (vTouch.moved) {
+                                v.pan = { x: vTouch.pan.x + dxv, y: vTouch.pan.y + dyv };
+                                requestRender();
+                                return true;
+                            }
+                            return false;
+                        }
+                        if (phase === 3 && vTouch) {
+                            const wasMoved = vTouch.moved;
+                            const quick = Date.now() - vTouch.at < 350;
+                            vTouch = null;
+                            if (wasMoved) return true;
+                            if (quick) {
+                                const nowT = Date.now();
+                                if (lastTap && nowT - lastTap.at < 380 &&
+                                    Math.hypot(x - lastTap.x, y - lastTap.y) < 70) {
+                                    lastTap = null;
+                                    if (clampZoom(v.zoom || 1) > 1) { v.zoom = 1; v.pan = { x: 0, y: 0 }; }
+                                    else {
+                                        v.zoom = 2.5;
+                                        const cx = v._view ? (v._view.left + v._view.right) / 2 : x;
+                                        const cy = v._view ? v._view.top + 20 + v._view.maxH / 2 : y;
+                                        v.pan = { x: (cx - x) * 1.5, y: (cy - y) * 1.5 };
+                                    }
+                                    requestRender();
+                                    return true;
+                                }
+                                lastTap = { at: nowT, x: x, y: y };
+                            }
+                            return false;
+                        }
+                        return false;
+                    }
                     if (phase === 1) {
                         state.inertia = null; // touch cancels any fling
                         touchStart = { x: x, y: y, at: Date.now(), lastY: y, lastAt: Date.now(), velY: 0 }; gesture = null;
@@ -1443,5 +1673,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction };
 }

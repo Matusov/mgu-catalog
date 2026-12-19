@@ -1,8 +1,8 @@
 {
   "id": "matusov_hello_probe",
   "title": "BMW Messages",
-  "description": "Read only messages from the Mac mini relay. Video posters in thread, tap photo or video zooms instantly from thumbnail then full size, parked video playback with progress and replay, tap link sheet. Fluid animations: selection pill, thread slide, inertia scroll, fading scrollbar. B minimal black iOS, 4 chats, avatars, swipe-left local hide. Needs Store internet uplink; first open on home Wi-Fi pairs.",
-  "version": "8.25.0",
+  "description": "Read only messages from the Mac mini relay. Left Home Back Settings Refresh rail replaces the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, subtle grey knob focus, no red orange border. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+  "version": "8.27.0",
   "vendor": "custom",
   "loggingId": "MHPR",
   "mguHmi": [
@@ -13,7 +13,11 @@
       "name": "MAIN",
       "kind": "canvas",
       "title": "BMW Messages",
-      "fullscreen": true
+      "fullscreen": true,
+      "fill": true,
+      "hmi": false,
+      "backArrow": false,
+      "pinch": true
     }
   ],
   "settings": [],
@@ -24,5 +28,8 @@
     }
   },
   "icon": "icon.png",
-  "internet": true
+  "internet": true,
+  "requires": {
+    "mgu-render-id7-touch": "1.4.0"
+  }
 }

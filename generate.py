@@ -480,6 +480,19 @@ def add_local_apps(sources, merged, exclude_ids):
                 subprocess.run(
                     ["git", "clone", "-q", "--depth", "1",
                      f"https://github.com/{kit_repo}.git", clone], check=True)
+                if cfg.get("kit_commit"):
+                    # Pinned kit: a kit_patch must apply to a known tree,
+                    # never to whatever upstream HEAD is that day.
+                    subprocess.run(
+                        ["git", "-C", clone, "fetch", "-q", "--depth", "1",
+                         "origin", cfg["kit_commit"]], check=True)
+                    subprocess.run(
+                        ["git", "-C", clone, "checkout", "-q",
+                         cfg["kit_commit"]], check=True)
+                if cfg.get("kit_patch"):
+                    subprocess.run(
+                        ["git", "-C", clone, "apply",
+                         os.path.join(ROOT, cfg["kit_patch"])], check=True)
                 shutil.copytree(folder, os.path.join(clone, "apps", cid))
                 sdk = os.path.join(clone, "oap-sdk")
                 os.makedirs(sdk, exist_ok=True)
@@ -498,6 +511,8 @@ def add_local_apps(sources, merged, exclude_ids):
                 size, digest = repack_built_app(
                     built, cid, version, os.path.join(dist, name))
             extra = {}
+            if spec.get("requires"):
+                extra["requires"] = spec["requires"]
             icon_src = os.path.join(folder, spec.get("icon") or "icon.png")
             if os.path.exists(icon_src):
                 # Store list icon comes from the catalog entry, not the

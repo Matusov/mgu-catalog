@@ -217,7 +217,9 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v8.0.0 Dec 15 2026: page 1 last 5 messages from Mac mini relay (who/what/when, poll 5s, LAN pairing token stored in app settings, never in repo), page 2 native queryMessages test from v7."
+      "note": "v8.27.0 Dec 19 2026: nav rail replaces stock back arrow via pinned jellyfin kit + patches/bmw-messages-kit.patch (fill/hmi, toucharea, gated mgu-render X_FINGERS pinch, subtle grey focus). Rollback: reinstall 8.25.0 / remove kit_patch+kit_commit and the fill/pinch screen flags.",
+      "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
+      "kit_patch": "patches/bmw-messages-kit.patch"
     },
     {
       "id": "matusov_seats",
