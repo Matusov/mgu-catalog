@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..b51e917 100644
+index a72b03a..335bc41 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..b51e917 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.71",
++  "version": "0.9.72",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -236,28 +236,38 @@ index a72b03a..b51e917 100644
  }
 diff --git a/apps/id7_cockpit_plus/compass_strip.js b/apps/id7_cockpit_plus/compass_strip.js
 new file mode 100644
-index 0000000..7458678
+index 0000000..81e0f1e
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/compass_strip.js
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,205 @@
 +'use strict';
 +/**
-+ * AlexCluster+ 0.9.68: top-centre compass strip (MGU / iDrive 7).
++ * AlexCluster+ 0.9.72: top-centre compass strip (MGU / iDrive 7).
 + *
-+ * Compact heading bar (520x44 logical) drawn above the ///M emblem:
++ * Compact heading bar (598x51 logical, 15% larger than the 520x44
++ * 0.9.68 strip; cardinal letters 12 -> 15pt) drawn above the ///M emblem:
 + *   - cardinals/intercardinals (N, NE, E, SE, S, SW, W, NW) at 45 deg
 + *   - numeric bearings at 30 deg (210, 240, ...)
 + *   - minor ticks every 10 deg (majors at 30/45 multiples)
-+ *   - edge opacity falloff 1 - (|delta|/fov)^2.2
-+ *   - fixed red upward pointer at the centre (0 deg offset from the current heading)
++ *   - edge opacity falloff 1 - (|delta|/fov)^2.2 (the side fade Alex likes)
++ *   - fixed red upward pointer at the centre (0 deg offset from heading)
 + *   - BMW M tri-colour accent rule under the centre
++ *
++ * Smoothness (0.9.72): car heading arrives at best ~1s (getter poll) plus
++ * notify-while-moving, and the main render tick is 250ms, so painting the
++ * raw heading stepped visibly in turns. CompassStrip now keeps a display
++ * heading separate from the target: it estimates yaw rate from successive
++ * targets, predicts the heading between car updates, and eases the display
++ * toward the prediction. advance(nowMs) is called from a dedicated 33ms
++ * compass-only timer while turning; it returns false once settled so the
++ * timer stops and a parked/straight car costs nothing.
 + *
 + * Standalone API:
 + *   const strip = new CompassStrip();
-+ *   strip.setHeading(deg).setVisible(true).paint(cv);   // cv = kit Canvas 520x44
-+ *   strip.attachTelemetry(() => headingDeg).pull();     // optional telemetry/GPS hook
++ *   strip.setHeading(deg, nowMs); strip.advance(nowMs); strip.paint(cv);
++ *   strip.attachTelemetry(() => headingDeg).pull();     // optional hook
 + */
-+const COMPASS_STRIP_BASE = { x: 700, y: 18, w: 520, h: 44 };
++const COMPASS_STRIP_BASE = { x: 661, y: 15, w: 598, h: 51 };
 +const COMPASS_FOV_DEG = 55;
 +
 +const COMPASS_CARDINALS = {
@@ -267,6 +277,8 @@ index 0000000..7458678
 +function compassAngleDiff(target, current) {
 +    return ((target - current + 540) % 360) - 180;
 +}
++function normDeg(v) { return ((v % 360) + 360) % 360; }
++function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 +
 +// horizontal glass alpha: stops [0,0] [.18,.72] [.5,.85] [.82,.72] [1,0]
 +function glassAlphaAt(t) {
@@ -283,12 +295,14 @@ index 0000000..7458678
 +    const fov = (typeof o.fovDeg === 'number' && o.fovDeg > 0) ? o.fovDeg : COMPASS_FOV_DEG;
 +    const W = cv.w;
 +    const cx = W / 2;
-+    const heading = ((Number(headingDeg) || 0) % 360 + 360) % 360;
++    const heading = normDeg(Number(headingDeg) || 0);
++    // Geometry authored at 520x44, scaled to the actual canvas (598x51).
++    const k = W / 520;
 +
 +    cv.clear([0, 0, 0, 0]);
 +
-+    // subtle dark glass backing: rounded 6px, faded ends
-+    const top = 2, bh = 34, r = 6;
++    // subtle dark glass backing: rounded, faded ends
++    const top = 2 * k, bh = 34 * k, r = 6 * k;
 +    for (let x = 0; x < W; x++) {
 +        let inset = 0;
 +        if (x < r) { const dx = r - (x + 0.5); inset = r - Math.sqrt(Math.max(0, r * r - dx * dx)); }
@@ -300,7 +314,7 @@ index 0000000..7458678
 +        cv.fillRect(x, y0, 1, hh, [9, 13, 20, Math.round(a * 255)]);
 +    }
 +
-+    // ticks + labels
++    // ticks + labels (cardinals 15pt, bearings 12pt at the 598 width)
 +    for (let deg = 0; deg < 360; deg += 10) {
 +        const delta = compassAngleDiff(deg, heading);
 +        if (Math.abs(delta) > fov) continue;
@@ -311,39 +325,119 @@ index 0000000..7458678
 +        const label = isCardinal ? COMPASS_CARDINALS[deg] : (deg % 30 === 0 ? String(deg) : null);
 +        const isMajor = (deg % 30 === 0) || (deg % 45 === 0);
 +        if (label) {
-+            cv.text(label, x, 16, isCardinal ? 12 : 10,
++            cv.text(label, x, Math.round(16 * k), isCardinal ? 15 : 12,
 +                isCardinal ? [248, 250, 252, Math.round(255 * alpha)] : [203, 213, 225, Math.round(255 * alpha)],
 +                { font: isCardinal ? 'bold' : 'label', align: 'center' });
 +        }
-+        const y1 = label ? 22 : 25;
-+        const tw = isMajor ? 2 : 1;
-+        cv.fillRect(Math.round(x - tw / 2), y1, tw, 31 - y1, [226, 232, 240, Math.round(255 * alpha)]);
++        const y1 = (label ? 22 : 25) * k;
++        const tw = Math.max(1, Math.round((isMajor ? 2 : 1) * k));
++        cv.fillRect(Math.round(x - tw / 2), Math.round(y1), tw, Math.round(31 * k - y1), [226, 232, 240, Math.round(255 * alpha)]);
 +    }
 +
 +    // fixed red upward pointer at the centre (apex under the centre tick)
 +    const tri = [255, 59, 47, 255];
-+    for (let y = 25; y < 35; y++) {
-+        const k = (y - 25) / 10;
-+        const half = 6 * k;
++    const triTop = 25 * k, triH = 10 * k;
++    for (let y = Math.round(triTop); y < triTop + triH; y++) {
++        const kk = (y - triTop) / triH;
++        const half = 6 * k * kk;
 +        if (half <= 0.5) continue;
 +        cv.fillRect(Math.round(cx - half), y, Math.max(1, Math.round(half * 2)), 1, tri);
 +    }
 +
 +    // BMW M tri-colour rule under the centre
-+    cv.fillRect(cx - 48, 37, 32, 2, [28, 105, 212, 255]);
-+    cv.fillRect(cx - 16, 37, 32, 2, [37, 55, 122, 255]);
-+    cv.fillRect(cx + 16, 37, 32, 2, [225, 29, 42, 255]);
++    const ruleY = Math.round(37 * k), ruleH = Math.max(2, Math.round(2 * k));
++    const seg = Math.round(32 * k);
++    cv.fillRect(Math.round(cx - 48 * k), ruleY, seg, ruleH, [28, 105, 212, 255]);
++    cv.fillRect(Math.round(cx - 16 * k), ruleY, seg, ruleH, [37, 55, 122, 255]);
++    cv.fillRect(Math.round(cx + 16 * k), ruleY, seg, ruleH, [225, 29, 42, 255]);
 +}
 +
 +class CompassStrip {
 +    constructor(opts) {
 +        const o = opts || {};
-+        this.headingDeg = 0;
++        this.headingDeg = 0;        // display heading (what paint uses)
++        this.targetDeg = null;      // latest car heading
++        this.yawRateDegS = 0;       // estimated turn rate
++        this._targetAtMs = 0;
++        this._advanceAtMs = 0;
 +        this.visible = true;
 +        this.fovDeg = (typeof o.fovDeg === 'number' && o.fovDeg > 0) ? o.fovDeg : COMPASS_FOV_DEG;
 +        this._telemetry = null;
 +    }
-+    setHeading(deg) { const v = Number(deg); if (isFinite(v)) this.headingDeg = ((v % 360) + 360) % 360; return this; }
++    setHeading(deg, nowMs) {
++        const v = Number(deg);
++        if (!isFinite(v)) return this;
++        const now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
++        const target = normDeg(v);
++        if (this.targetDeg === null) {
++            this.targetDeg = target;
++            this.headingDeg = target;
++            this.yawRateDegS = 0;
++            this._targetAtMs = now;
++            this._advanceAtMs = now;
++            return this;
++        }
++        const delta = compassAngleDiff(target, this.targetDeg);
++        const dtMs = now - this._targetAtMs;
++        if (Math.abs(delta) > 60) {
++            // Teleport / first-fix correction: snap, never spin through it.
++            this.headingDeg = target;
++            this.yawRateDegS = 0;
++        } else if (dtMs >= 40 && dtMs <= 2500) {
++            const instant = clamp(delta / (dtMs / 1000), -120, 120);
++            // Smooth the rate: heading is often quantised, so raw
++            // delta/dt jumps between 0 and spikes. Long sample gaps
++            // (the 1s getter poll) are reliable, trust them more.
++            const w = dtMs >= 400 ? 0.75 : 0.4;
++            this.yawRateDegS = this.yawRateDegS * (1 - w) + instant * w;
++            if (Math.abs(delta) < 0.2) this.yawRateDegS *= 0.6;
++        } else if (dtMs > 2500) {
++            this.yawRateDegS = 0;
++        }
++        this.targetDeg = target;
++        this._targetAtMs = now;
++        // Restart the animation clock after a settled gap so the first
++        // frame moves one frame's worth, not the whole gap's.
++        if (now - this._advanceAtMs > 100) this._advanceAtMs = now;
++        return this;
++    }
++    // Predicted heading now: target extrapolated by yaw rate, capped so a
++    // stale target (car stopped updating) cannot run away.
++    predictedDeg(nowMs) {
++        if (this.targetDeg === null) return this.headingDeg;
++        const ageMs = clamp(nowMs - this._targetAtMs, 0, 1200);
++        // Cap extrapolation: if the turn ended at the last sample, an
++        // uncapped prediction would swing the strip past the true heading.
++        const taper = ageMs < 600 ? 1 : Math.max(0, 1 - (ageMs - 600) / 500);
++        const extra = clamp(this.yawRateDegS * (ageMs / 1000) * taper, -12, 12);
++        return normDeg(this.targetDeg + extra);
++    }
++    // Ease display toward prediction. Returns true while still moving.
++    advance(nowMs) {
++        const now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
++        if (this.targetDeg === null) return false;
++        const dtMs = clamp(now - (this._advanceAtMs || now), 0, 100);
++        this._advanceAtMs = now;
++        const predicted = this.predictedDeg(now);
++        const diff = compassAngleDiff(predicted, this.headingDeg);
++        if (dtMs > 0 && Math.abs(diff) > 0.02) {
++            const alpha = 1 - Math.exp(-dtMs / 120); // ~120ms time constant
++            let step = diff * alpha;
++            const maxStep = 180 * (dtMs / 1000);    // cap display slew
++            step = clamp(step, -maxStep, maxStep);
++            this.headingDeg = normDeg(this.headingDeg + step);
++        }
++        const remaining = Math.abs(compassAngleDiff(this.predictedDeg(now), this.headingDeg));
++        const ageMs = now - this._targetAtMs;
++        // Still animating if not settled, or prediction is still advancing.
++        return remaining > 0.05 || (Math.abs(this.yawRateDegS) > 1.5 && ageMs < 1200);
++    }
++    get animating() {
++        if (this.targetDeg === null) return false;
++        const now = Date.now();
++        const remaining = Math.abs(compassAngleDiff(this.predictedDeg(now), this.headingDeg));
++        return remaining > 0.05 || (Math.abs(this.yawRateDegS) > 1.5 && (now - this._targetAtMs) < 1200);
++    }
 +    setVisible(v) { this.visible = !!v; return this; }
 +    attachTelemetry(provider) { this._telemetry = (typeof provider === 'function') ? provider : null; return this; }
 +    pull() { if (this._telemetry) { const h = this._telemetry(); if (typeof h === 'number' && isFinite(h)) this.setHeading(h); } return this; }
@@ -497,7 +591,7 @@ index 152f07c..c3ba348 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..0a19f31 100644
+index 7de9f75..c8b5fa5 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -537,24 +631,52 @@ index 7de9f75..0a19f31 100644
          },
          tick(nowMs, forceUi) {
              const now = typeof nowMs === 'number' ? nowMs : Date.now();
-@@ -226,7 +236,7 @@ function createBackgroundRuntime(bg) {
+@@ -226,7 +236,8 @@ function createBackgroundRuntime(bg) {
              renderer.render(model, settings.values, now);
              const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
              syncLaneAnimTimer(animating);
 -            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
++            syncCompassTimer(Boolean(renderer.compassAnimating));
 +            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
              if (typeof state.onUiTick === 'function') {
                  state.onUiTick(model, now, Boolean(forceUi));
              }
-@@ -244,6 +254,7 @@ function createBackgroundRuntime(bg) {
+@@ -243,7 +254,9 @@ function createBackgroundRuntime(bg) {
+                 mediaFastTimer = null;
              }
              syncLaneAnimTimer(false);
++            syncCompassTimer(false);
              syncMediaMarqueeTimer(false);
 +            messagesTracker.stop();
              hub.stop();
              renderer.close();
          },
-@@ -308,10 +319,16 @@ function createBackgroundRuntime(bg) {
+@@ -262,6 +275,24 @@ function createBackgroundRuntime(bg) {
+         }
+     }
+ 
++    // 0.9.72: buttery compass. 33ms compass-only repaints while the
++    // interpolated heading is moving; stops itself once settled.
++    let compassTimer = null;
++    function syncCompassTimer(active) {
++        if (active && !compassTimer) {
++            compassTimer = setInterval(() => {
++                try {
++                    const still = renderer.renderCompassFast(Date.now());
++                    if (!still) syncCompassTimer(false);
++                } catch (e) { log.warn('compass tick: ' + (e.message || e)); syncCompassTimer(false); }
++            }, 33);
++            if (compassTimer && typeof compassTimer.unref === 'function') compassTimer.unref();
++        } else if (!active && compassTimer) {
++            clearInterval(compassTimer);
++            compassTimer = null;
++        }
++    }
++
+     let mediaMarqueeTimer = null;
+     function syncMediaMarqueeTimer(active) {
+         if (active && !mediaMarqueeTimer) {
+@@ -308,10 +339,16 @@ function createBackgroundRuntime(bg) {
          const now = Date.now();
          try {
              if (settings.get('enabled') === false) return;
@@ -572,7 +694,7 @@ index 7de9f75..0a19f31 100644
                  if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
                      renderer._lastMediaCtx.page === 'media') {
                      return;
-@@ -339,6 +356,8 @@ function createBackgroundRuntime(bg) {
+@@ -339,6 +376,8 @@ function createBackgroundRuntime(bg) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -581,7 +703,7 @@ index 7de9f75..0a19f31 100644
      hub.syncDemand(settings.values, { diagVisible: false });
  
      settings.onChange(() => {
-@@ -352,6 +371,7 @@ function createBackgroundRuntime(bg) {
+@@ -352,6 +391,7 @@ function createBackgroundRuntime(bg) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
@@ -589,7 +711,7 @@ index 7de9f75..0a19f31 100644
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
-@@ -558,6 +578,7 @@ mgu.run({
+@@ -558,6 +598,7 @@ mgu.run({
  
              const rwParts = [];
              if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
@@ -597,7 +719,7 @@ index 7de9f75..0a19f31 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -677,19 +698,103 @@ mgu.run({
+@@ -677,19 +718,103 @@ mgu.run({
              const md = t.media || {};
              const rwPage = sum.rightWidgetPage || 'off';
              const mdTrack = md.active
@@ -3184,7 +3306,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..6c9e458 100644
+index c4199eb..e530b23 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -38,10 +38,11 @@ const {
@@ -3340,15 +3462,18 @@ index c4199eb..6c9e458 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1081,6 +1186,7 @@ class OverlayRenderer {
+@@ -1081,6 +1186,10 @@ class OverlayRenderer {
          this.ready = false;
          this.targets = '';
          this.layers = {}; // name -> { ref, target, rect, cv, prevBuf, visible }
 +        this.compassStrip = new CompassStrip({ fovDeg: COMPASS_FOV_DEG }); // 0.9.69: was only in close(), first heading render threw and froze BC paging
++        this.compassAnimating = false; // 0.9.72: main.js runs a 33ms compass timer while true
++        this._compassSampleAt = null;
++        this._lastCompassCtx = null;
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1270,18 +1376,22 @@ class OverlayRenderer {
+@@ -1270,18 +1379,22 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -3374,7 +3499,7 @@ index c4199eb..6c9e458 100644
                  }
                  return existing;
              }
-@@ -1295,17 +1405,19 @@ class OverlayRenderer {
+@@ -1295,17 +1408,19 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -3397,7 +3522,7 @@ index c4199eb..6c9e458 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1444,14 @@ class OverlayRenderer {
+@@ -1332,14 +1447,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -3415,7 +3540,7 @@ index c4199eb..6c9e458 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1552,7 @@ class OverlayRenderer {
+@@ -1440,6 +1555,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -3423,7 +3548,7 @@ index c4199eb..6c9e458 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1730,14 @@ class OverlayRenderer {
+@@ -1617,8 +1733,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -3439,7 +3564,7 @@ index c4199eb..6c9e458 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1911,34 @@ class OverlayRenderer {
+@@ -1792,6 +1914,34 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -3474,7 +3599,7 @@ index c4199eb..6c9e458 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1978,12 @@ class OverlayRenderer {
+@@ -1831,7 +1981,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -3488,7 +3613,7 @@ index c4199eb..6c9e458 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1926,6 +2078,71 @@ class OverlayRenderer {
+@@ -1926,6 +2081,88 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -3527,6 +3652,7 @@ index c4199eb..6c9e458 100644
 +            // above the ///M badge. Yields with the outline.
 +            const headingDeg = (t && typeof t.headingDeg === 'number' && isFinite(t.headingDeg)) ? t.headingDeg : null;
 +            if (headingDeg !== null && compassYieldReason === '') {
++                this._lastCompassCtx = { show: true };
 +                // 0.9.71: isolated - a compass paint fault must never freeze
 +                // the render loop again (0.9.68 strip did exactly that).
 +                try {
@@ -3539,10 +3665,24 @@ index c4199eb..6c9e458 100644
 +                    const lCp = this._ensureOrLocal('cluster_compass', Object.assign({
 +                        target: 'panel', visible: true, z: 13, sampling: 'bilinear',
 +                    }, cpRect));
-+                    const cpKey = 'compass-v3-' + Math.round(headingDeg) + '-' + getLanguage();
++                    // 0.9.72: feed only NEW car samples to the smoother
++                    // (headingAt changes), then advance the display
++                    // heading; repaint at 0.1deg display steps, not 1deg.
++                    const sampleAt = (t && typeof t.headingAt === 'number' && isFinite(t.headingAt)) ? t.headingAt : null;
++                    if (sampleAt !== null) {
++                        if (sampleAt !== this._compassSampleAt) {
++                            this._compassSampleAt = sampleAt;
++                            this.compassStrip.setHeading(headingDeg, sampleAt);
++                        }
++                    } else if (this.compassStrip.targetDeg === null ||
++                               Math.abs(headingDeg - this.compassStrip.targetDeg) > 0.001) {
++                        this.compassStrip.setHeading(headingDeg, now);
++                    }
++                    this.compassAnimating = this.compassStrip.advance(now);
++                    const cpKey = 'compass-v4-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
 +                    const needsCpPaint = lCp._renderedKey !== cpKey || (this.cr && !lCp.prevBuf);
 +                    if (needsCpPaint) {
-+                        this._paintClusterCompass(lCp.cv, headingDeg);
++                        this._paintClusterCompass(lCp.cv);
 +                        lCp._renderedKey = cpKey;
 +                    }
 +                    this._setVisible('cluster_compass', true);
@@ -3554,13 +3694,15 @@ index c4199eb..6c9e458 100644
 +                    if (this.log) this.log.warn('compass: ' + (e.message || e));
 +                }
 +            } else {
++                this._lastCompassCtx = { show: false };
++                this.compassAnimating = false;
 +                this._setVisible('cluster_compass', false);
 +            }
 +
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -2120,6 +2337,11 @@ class OverlayRenderer {
+@@ -2120,6 +2357,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -3572,7 +3714,7 @@ index c4199eb..6c9e458 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2152,11 +2374,12 @@ class OverlayRenderer {
+@@ -2152,11 +2394,12 @@ class OverlayRenderer {
                      const titleInfo = (media && media.active && media.title)
                          ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
                          : null;
@@ -3587,7 +3729,7 @@ index c4199eb..6c9e458 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2387,24 @@ class OverlayRenderer {
+@@ -2164,6 +2407,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -3612,7 +3754,7 @@ index c4199eb..6c9e458 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2436,19 +2677,24 @@ class OverlayRenderer {
+@@ -2436,19 +2697,24 @@ class OverlayRenderer {
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -3639,7 +3781,7 @@ index c4199eb..6c9e458 100644
          }
          return this.layers[name];
      }
-@@ -2764,7 +3010,12 @@ class OverlayRenderer {
+@@ -2764,7 +3030,12 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -3653,7 +3795,7 @@ index c4199eb..6c9e458 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2800,12 +3051,15 @@ class OverlayRenderer {
+@@ -2800,12 +3071,15 @@ class OverlayRenderer {
              }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
@@ -3675,7 +3817,7 @@ index c4199eb..6c9e458 100644
          }
  
          if (!hasMedia) {
-@@ -2820,7 +3074,13 @@ class OverlayRenderer {
+@@ -2820,7 +3094,13 @@ class OverlayRenderer {
              this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
          }
  
@@ -3690,7 +3832,7 @@ index c4199eb..6c9e458 100644
          if (subRaw) {
              const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
              drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
-@@ -2843,15 +3103,15 @@ class OverlayRenderer {
+@@ -2843,15 +3123,15 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -3711,7 +3853,7 @@ index c4199eb..6c9e458 100644
          }
      }
  
-@@ -2875,11 +3135,12 @@ class OverlayRenderer {
+@@ -2875,11 +3155,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -3726,7 +3868,7 @@ index c4199eb..6c9e458 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3189,443 @@ class OverlayRenderer {
+@@ -2928,6 +3209,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -4170,7 +4312,7 @@ index c4199eb..6c9e458 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4745,96 @@ class OverlayRenderer {
+@@ -4047,6 +4765,125 @@ class OverlayRenderer {
          }
      }
  
@@ -4198,10 +4340,39 @@ index c4199eb..6c9e458 100644
 +    // triangle at the centre marks the current heading.
 +    // 0.9.68 (Alex): the compass strip is its own component (compass_strip.js);
 +    // this delegates to it (setHeading + paint).
-+    _paintClusterCompass(cv, headingDeg) {
++    _paintClusterCompass(cv) {
 +        if (!this.compassStrip) this.compassStrip = new CompassStrip({ fovDeg: COMPASS_FOV_DEG });
-+        this.compassStrip.setHeading(headingDeg);
 +        this.compassStrip.paint(cv);
++    }
++
++    // 0.9.72: compass-only fast repaint for the 33ms smoothing timer.
++    // Main render tick is 250ms; this advances the interpolated heading
++    // and uploads only the compass layer diff. Returns true while the
++    // strip is still moving, false once settled (timer stops).
++    renderCompassFast(nowMs) {
++        const now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
++        if (!this._lastCompassCtx || !this._lastCompassCtx.show ||
++            !this.lastSummary || !this.lastSummary.panelAllowed ||
++            this.lastSummary.compassYieldReason !== '') {
++            this.compassAnimating = false;
++            return false;
++        }
++        const lCp = this.layers.cluster_compass;
++        if (!lCp || !lCp.visible) { this.compassAnimating = false; return false; }
++        try {
++            const before = this.compassStrip.headingDeg;
++            this.compassAnimating = this.compassStrip.advance(now);
++            if (Math.abs(this.compassStrip.headingDeg - before) > 0.02 || (this.cr && !lCp.prevBuf)) {
++                this._paintClusterCompass(lCp.cv);
++                lCp._renderedKey = 'compass-v4-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
++                this._upload('cluster_compass');
++            }
++        } catch (e) {
++            this.compassAnimating = false;
++            if (this.log) this.log.warn('compass fast: ' + (e.message || e));
++            return false;
++        }
++        return this.compassAnimating;
 +    }
 +
 +    _paintClusterOutline(cv) {
@@ -4267,7 +4438,7 @@ index c4199eb..6c9e458 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,7 +5028,13 @@ class OverlayRenderer {
+@@ -4240,7 +5077,16 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4278,10 +4449,13 @@ index c4199eb..6c9e458 100644
 +        this._msgPopupShownMs = 0;
          this._backdropCache = null;
 +        this.compassStrip = new CompassStrip({ fovDeg: COMPASS_FOV_DEG });
++        this.compassAnimating = false;
++        this._compassSampleAt = null;
++        this._lastCompassCtx = null;
          this.layers = {};
      }
  }
-@@ -4317,8 +5111,14 @@ module.exports = {
+@@ -4317,8 +5163,14 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4297,7 +4471,7 @@ index c4199eb..6c9e458 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 70caf57..7b3f41a 100644
+index 70caf57..5269239 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
 @@ -1891,6 +1891,78 @@ function decodeCallState(v) {
@@ -4442,18 +4616,19 @@ index 70caf57..7b3f41a 100644
          watch('de.bmw.infotainment.lsc.LSCDataSink', {
              statusHighVoltageStorage: (v) => {
                  if (!v || typeof v !== 'object') return;
-@@ -3718,6 +3846,10 @@ class SignalHub {
+@@ -3718,6 +3846,11 @@ class SignalHub {
              frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
              gLong,
              gLat: l.gLat !== undefined ? l.gLat : null,
 +            headingDeg: (typeof l.headingDeg === 'number' && isFinite(l.headingDeg)) ? l.headingDeg : null,  // 0.9.59: hold last heading (compass must not vanish when stopped)
++            headingAt: (typeof l.headingAt === 'number' && isFinite(l.headingAt)) ? l.headingAt : null,  // 0.9.72: sample time, so compass smoothing sees new samples vs repeats
 +            headingProbe: l.headingProbe || '',
 +            headingSource: l.headingSource || '',
 +            headingHits: l.headingHits || 0,
              pedalPct: l.pedalPct !== undefined ? l.pedalPct : null,
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
-@@ -3824,5 +3956,5 @@ module.exports = {
+@@ -3824,5 +3957,5 @@ module.exports = {
      calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
      computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
      decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100, bcEvToKmPerKwh, decodeResetOption, decodeResetLogicData,
@@ -4461,7 +4636,7 @@ index 70caf57..7b3f41a 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..80bf7e0 100644
+index 070fcc0..e3b954f 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4483,7 +4658,7 @@ index 070fcc0..80bf7e0 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.71",
++      "version": "0.9.72",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4507,14 +4682,14 @@ index 070fcc0..80bf7e0 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..4991f8f 100644
+index 7586782..347f382 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.71",
++  "version": "0.9.72",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4523,10 +4698,10 @@ index 7586782..4991f8f 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..de7136d
+index 0000000..ba57d81
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,898 @@
+@@ -0,0 +1,922 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -4839,7 +5014,7 @@ index 0000000..de7136d
 +    assert.strictEqual(rOl.lastSummary.showClusterOutline, false, 'top outline line removed (0.9.67)');
 +    assert.ok(!rOl.layers.cluster_outline || rOl.layers.cluster_outline.visible === false, 'outline layer never shown');
 +    assert.strictEqual(rOl.layers.cluster_compass.visible, true, 'compass band shows in FullView with a heading');
-+    assert.deepStrictEqual([rOl.layers.cluster_compass.cv.w, rOl.layers.cluster_compass.cv.h], [520, 44], 'compass strip canvas 520x44');
++    assert.deepStrictEqual([rOl.layers.cluster_compass.cv.w, rOl.layers.cluster_compass.cv.h], [598, 51], 'compass strip canvas 598x51 (15% larger)');
 +    const turnModel = baseModel();
 +    turnModel.telemetry.navRouteActive = true;
 +    turnModel.telemetry.hudNav = { routeActive: true, turnDistMeters: 120,
@@ -4850,6 +5025,30 @@ index 0000000..de7136d
 +    rOl.render(baseModel(), { enabled: true, mapHostMode: 'center_panel' }, t0 + 4500);
 +    assert.strictEqual(rOl.layers.cluster_compass.visible, true, 'compass independent of FullView');
 +    assert.strictEqual(rOl.layers.cluster_compass.z, 13, 'compass above map layers');
++    // 0.9.72: interpolation. New sample 30deg later starts animation;
++    // fast repaints move display smoothly in small steps, then settle.
++    const { CompassStrip } = require('../apps/id7_cockpit_plus/compass_strip');
++    const strip = new CompassStrip();
++    strip.setHeading(0, 1000000);
++    assert.strictEqual(strip.advance(1000000), false, 'settled at first heading');
++    strip.setHeading(30, 1001000);
++    let prev = strip.headingDeg, maxStep = 0, moved = 0;
++    for (let ms = 1001000; ms <= 1003000; ms += 33) {
++        strip.advance(ms);
++        maxStep = Math.max(maxStep, Math.abs(strip.headingDeg - prev));
++        prev = strip.headingDeg; moved++;
++    }
++    assert.ok(maxStep < 6, 'no visible jump per 33ms frame, max ' + maxStep.toFixed(2));
++    assert.ok(strip.headingDeg > 28 && strip.headingDeg < 36, 'display reaches turn heading, got ' + strip.headingDeg.toFixed(1));
++    strip.setHeading(30, 1004000); strip.setHeading(30, 1005000);
++    for (let ms = 1005000; ms <= 1008000; ms += 33) strip.advance(ms);
++    assert.ok(Math.abs(strip.headingDeg - 30) < 1.5, 'settles on true heading, got ' + strip.headingDeg.toFixed(1));
++    assert.strictEqual(strip.advance(1010000), false, 'animation stops when settled');
++    // wrap through north
++    const wrap = new CompassStrip();
++    wrap.setHeading(359, 2000000); wrap.setHeading(2, 2000500);
++    for (let ms = 2000500; ms <= 2002500; ms += 33) wrap.advance(ms);
++    assert.ok(wrap.headingDeg > 0 && wrap.headingDeg < 6, 'wraps through 360, got ' + wrap.headingDeg.toFixed(1));
 +    rOl.render(baseModel(), { enabled: true, mapHostMode: 'native' }, t0 + 5000);
 +    assert.strictEqual(rOl.layers.cluster_compass.visible, false, 'compass hidden in native map mode');
 +}
@@ -4860,9 +5059,9 @@ index 0000000..de7136d
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.71');
-+    assert.strictEqual(pkg.version, '0.9.71');
-+    assert.strictEqual(repo.components[1].version, '0.9.71');
++    assert.strictEqual(app.version, '0.9.72');
++    assert.strictEqual(pkg.version, '0.9.72');
++    assert.strictEqual(repo.components[1].version, '0.9.72');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
