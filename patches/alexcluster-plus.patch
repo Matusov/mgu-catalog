@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..b2114d0 100644
+index a72b03a..ee52a1f 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..b2114d0 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.74",
++  "version": "0.9.75",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -236,19 +236,21 @@ index a72b03a..b2114d0 100644
  }
 diff --git a/apps/id7_cockpit_plus/compass_strip.js b/apps/id7_cockpit_plus/compass_strip.js
 new file mode 100644
-index 0000000..012c4f4
+index 0000000..65ebbe9
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/compass_strip.js
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,220 @@
 +'use strict';
 +/**
-+ * AlexCluster+ 0.9.74: top-centre compass strip (MGU / iDrive 7).
++ * AlexCluster+ 0.9.75: top-centre compass strip (MGU / iDrive 7).
 + *
 + * Compact heading bar (598x51 logical, 15% larger than the 520x44
 + * 0.9.68 strip; cardinal letters 12 -> 16pt) drawn above the ///M emblem:
-+ *   - cardinals/intercardinals (N, NE, E, SE, S, SW, W, NW) at 45 deg
-+ *   - numeric bearings at 30 deg (210, 240, ...)
-+ *   - minor ticks every 10 deg (majors at 30/45 multiples)
++ *   - cardinals (N, E, S, W) 16pt bold; intercardinals (NE, SE, SW, NW)
++ *     at 45 deg in the smaller 12pt label font (replaces numeric bearings,
++ *     Alex Dec 19: the old 10 deg loop never landed on 45, so NE/SE/etc
++ *     in COMPASS_CARDINALS never painted and degrees showed instead)
++ *   - minor ticks every 10 deg (majors at 45 multiples)
 + *   - edge opacity falloff 1 - (|delta|/fov)^2.2 (the side fade Alex likes)
 + *   - fixed red upward pointer at the centre (0 deg offset from heading)
 + *   - BMW M tri-colour accent rule under the centre
@@ -314,20 +316,25 @@ index 0000000..012c4f4
 +        cv.fillRect(x, y0, 1, hh, [9, 13, 20, Math.round(a * 255)]);
 +    }
 +
-+    // ticks + labels (cardinals 16pt, bearings 12pt at the 598 width)
-+    for (let deg = 0; deg < 360; deg += 10) {
++    // ticks + labels (cardinals 16pt bold, intercardinals 12pt label).
++    // Union of 10 deg ticks and 45 deg label points: a plain 10 deg loop
++    // never visits 45/135/225/315, which hid NE/SE/SW/NW entirely.
++    const degSet = new Set();
++    for (let d = 0; d < 360; d += 10) degSet.add(d);
++    for (let d = 0; d < 360; d += 45) degSet.add(d);
++    for (const deg of degSet) {
 +        const delta = compassAngleDiff(deg, heading);
 +        if (Math.abs(delta) > fov) continue;
 +        const x = cx + (delta / fov) * (W * 0.44);
 +        const alpha = Math.max(0, 1 - Math.pow(Math.abs(delta) / fov, 2.2));
 +        if (alpha <= 0.01) continue;
-+        const isCardinal = Object.prototype.hasOwnProperty.call(COMPASS_CARDINALS, deg);
-+        const label = isCardinal ? COMPASS_CARDINALS[deg] : (deg % 30 === 0 ? String(deg) : null);
-+        const isMajor = (deg % 30 === 0) || (deg % 45 === 0);
++        const label = Object.prototype.hasOwnProperty.call(COMPASS_CARDINALS, deg) ? COMPASS_CARDINALS[deg] : null;
++        const isMain = deg % 90 === 0; // N/E/S/W big; NE/SE/SW/NW small
++        const isMajor = deg % 45 === 0;
 +        if (label) {
-+            cv.text(label, x, Math.round(16 * k), isCardinal ? 16 : 12,
-+                isCardinal ? [248, 250, 252, Math.round(255 * alpha)] : [203, 213, 225, Math.round(255 * alpha)],
-+                { font: isCardinal ? 'bold' : 'label', align: 'center' });
++            cv.text(label, x, Math.round(16 * k), isMain ? 16 : 12,
++                isMain ? [248, 250, 252, Math.round(255 * alpha)] : [203, 213, 225, Math.round(255 * alpha)],
++                { font: isMain ? 'bold' : 'label', align: 'center' });
 +        }
 +        const y1 = (label ? 22 : 25) * k;
 +        const tw = Math.max(1, Math.round((isMajor ? 2 : 1) * k));
@@ -344,12 +351,13 @@ index 0000000..012c4f4
 +        cv.fillRect(Math.round(cx - half), y, Math.max(1, Math.round(half * 2)), 1, tri);
 +    }
 +
-+    // BMW M tri-colour rule under the centre
++    // BMW M tri-colour rule under the centre (3x longer, Alex Dec 19:
++    // 3 segments x 96 units = 288 total, same colours/height/centre)
 +    const ruleY = Math.round(37 * k), ruleH = Math.max(2, Math.round(2 * k));
-+    const seg = Math.round(32 * k);
-+    cv.fillRect(Math.round(cx - 48 * k), ruleY, seg, ruleH, [28, 105, 212, 255]);
-+    cv.fillRect(Math.round(cx - 16 * k), ruleY, seg, ruleH, [37, 55, 122, 255]);
-+    cv.fillRect(Math.round(cx + 16 * k), ruleY, seg, ruleH, [225, 29, 42, 255]);
++    const seg = Math.round(96 * k);
++    cv.fillRect(Math.round(cx - 144 * k), ruleY, seg, ruleH, [28, 105, 212, 255]);
++    cv.fillRect(Math.round(cx - 48 * k), ruleY, seg, ruleH, [37, 55, 122, 255]);
++    cv.fillRect(Math.round(cx + 48 * k), ruleY, seg, ruleH, [225, 29, 42, 255]);
 +}
 +
 +class CompassStrip {
@@ -3313,7 +3321,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..ce8bf94 100644
+index c4199eb..e320712 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -38,10 +38,11 @@ const {
@@ -3697,7 +3705,7 @@ index c4199eb..ce8bf94 100644
 +                        this.compassStrip.setHeading(headingDeg, now);
 +                    }
 +                    this.compassAnimating = this.compassStrip.advance(now);
-+                    const cpKey = 'compass-v4-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
++                    const cpKey = 'compass-v5-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
 +                    const needsCpPaint = lCp._renderedKey !== cpKey || (this.cr && !lCp.prevBuf);
 +                    if (needsCpPaint) {
 +                        this._paintClusterCompass(lCp.cv);
@@ -4391,7 +4399,7 @@ index c4199eb..ce8bf94 100644
 +            this.compassAnimating = this.compassStrip.advance(now);
 +            if (Math.abs(this.compassStrip.headingDeg - before) > 0.02 || (this.cr && !lCp.prevBuf)) {
 +                this._paintClusterCompass(lCp.cv);
-+                lCp._renderedKey = 'compass-v4-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
++                lCp._renderedKey = 'compass-v5-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
 +                this._upload('cluster_compass');
 +            }
 +        } catch (e) {
@@ -4672,7 +4680,7 @@ index 70caf57..5269239 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..0f50451 100644
+index 070fcc0..1d92bef 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4694,7 +4702,7 @@ index 070fcc0..0f50451 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.74",
++      "version": "0.9.75",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4718,14 +4726,14 @@ index 070fcc0..0f50451 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..070080e 100644
+index 7586782..5f1dabe 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.74",
++  "version": "0.9.75",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4734,7 +4742,7 @@ index 7586782..070080e 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..e5bf2ba
+index 0000000..4dc8c2d
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,929 @@
@@ -5102,9 +5110,9 @@ index 0000000..e5bf2ba
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.74');
-+    assert.strictEqual(pkg.version, '0.9.74');
-+    assert.strictEqual(repo.components[1].version, '0.9.74');
++    assert.strictEqual(app.version, '0.9.75');
++    assert.strictEqual(pkg.version, '0.9.75');
++    assert.strictEqual(repo.components[1].version, '0.9.75');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
