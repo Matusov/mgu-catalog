@@ -1393,14 +1393,14 @@
       "id": "matusov_seats",
       "kind": "app",
       "title": "X7 Seats",
-      "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. One-shot read-only probe 1.10.0: uncapped scan, every writable method/setter in de.bmw.body and seat/comfort/cargo namespaces dumped to app log prefixed ONE_SHOT_SEAT_PROBE with resolved enum/struct params, summary plus top 5 plus verdict on diag page 1, 1s LIVE_DELTA watcher on proxy status and discovered body.seat/Comfort notify fields. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
+      "description": "Guided seat watcher 1.11.0 (local preview): diag Watcher button runs 6 labelled physical-button steps (cargo 3rd-row fold left/right, unfold, 2nd-row tilt left/right, front passenger switch), baselines ALL seat-related sensors discovered in the catalog (any seat/Sitz/Klapp/Fond/Reihe/PaDi/comfort interface, member or datatype, every instance, getter/notify plus broadcasts, 1s poll), shows changed fields live, and records each action (label, timestamps, before->after per field) to the app log as SEAT_WATCHER_ACTION. Read-only, supported stays false, no movement commands sent. X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. One-shot read-only probe 1.10.0: uncapped scan, every writable method/setter in de.bmw.body and seat/comfort/cargo namespaces dumped to app log prefixed ONE_SHOT_SEAT_PROBE with resolved enum/struct params, summary plus top 5 plus verdict on diag page 1, 1s LIVE_DELTA watcher on proxy status and discovered body.seat/Comfort notify fields. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
       "author": "Matusov",
-      "version": "1.10.0",
+      "version": "1.11.0",
       "artifact": {
-        "name": "matusov_seats@1.10.0.tgz",
-        "size": 2536543,
-        "sha256": "2770fb061a84c8586d1edab15dd076e94109c66f60e5afd0c3177741e6e64add",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.10.0.tgz"
+        "name": "matusov_seats@1.11.0.tgz",
+        "size": 2542570,
+        "sha256": "519be72548f3d0a30a820f15d2c910857eeffbc5a3df59f40e0803f4c850019d",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.11.0.tgz"
       },
       "mguHmi": [
         "ID7"
