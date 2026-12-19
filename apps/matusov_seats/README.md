@@ -7,6 +7,25 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.11.0 (Dec 19 2026, LOCAL PREVIEW, not pushed): guided seat
+watcher. The watch list now covers ALL seat-related sensors in the
+catalog (any interface/member/datatype matching seat/Sitz/Lehne/
+Klapp/Fond/Reihe/Ladeboden/PaDi/SeatCommandProxy/comfort, every
+instance, getter/notify fields plus broadcasts, 1s poll; undeclared
+interfaces log unavailable and the screen shows available counts).
+Diag nav gains a Watcher button: plain-language wizard, tilt first
+(2nd-row tilt left, tilt right, cargo 3rd-row fold left, fold right,
+unfold, front passenger switch). A big amber Waiting banner turns
+green FOUND IT the moment a seat signal changes, so it is obvious
+at a glance; the done screen says FOUND IT in X of Y steps or
+Nothing found. Each step baselines every watched value, shows
+changed fields live, and Next/Skip records an action record (label,
+started/ended timestamps,
+before->after per field with repeat counts) logged as
+`SEAT_WATCHER_ACTION` JSON, with a summary screen after the last
+step. getCurrentPosition ids 0-5 feed the watcher too. Read-only,
+movement disabled, no command sent.
+
 Version 1.10.0 (Dec 19 2026): one-shot SOME/IP probe. All pre-sort
 caps removed. Every writable method/setter under de.bmw.body.* and
 seat/comfort/cargo/interior/cabin/rear/fond/sitz/bdc interfaces is
@@ -159,6 +178,7 @@ evidence needed before movement can be enabled.
 ```
 node test/seat-core.test.js
 node test/probe-diag.test.js
+node test/watcher.test.js
 ```
 
 20 mocked core tests plus probe/diagnostics tests: configuration validation, Max Passengers/Cargo

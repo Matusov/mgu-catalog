@@ -1,5 +1,25 @@
 'use strict';
-/* X7 Seats 1.10.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.11.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.11.0 (Dec 19 2026, LOCAL PREVIEW, not pushed): guided seat
+   watcher. Watch list expanded from de.bmw.body.seat / Comfort to
+   ALL seat-related sensors in the catalog: any interface, member or
+   datatype ref matching seat/Sitz/Lehne/Klapp/Fond/Reihe/Ladeboden/
+   PaDi/SeatCommandProxy/comfort terms (mirror/folder noise still
+   excluded), every instance, getter/notify fields plus broadcasts,
+   1s poll, read-only. Undeclared interfaces have no generated
+   SOME/IP config, so those watches log unavailable; the prompt
+   screen shows fields/interfaces/available counts honestly.
+   Diag nav gains a Watcher button: plain-language wizard, tilt
+   first (2nd-row tilt L/R, cargo 3rd-row fold L/R, unfold, front
+   passenger switch). Big WAITING / FOUND IT banner so it is
+   obvious the moment a seat signal changes; done screen gives a
+   plain found/none verdict. Each step baselines every watched value,
+   shows changed fields live, and on Done/Skip records an action
+   record {label, startedAt, endedAt, skipped, changes:[{field,
+   before, after, count, firstAt, lastAt}]} logged as
+   SEAT_WATCHER_ACTION JSON; summary screen lists every action.
+   getCurrentPosition ids 0-5 also feed the watcher. Read-only,
+   supported stays false, no movement command sent.
    1.10.0 (Dec 19 2026): one-shot SOME/IP probe. All pre-sort caps
    removed (candidates/usages/types/park/collectRefs); every writable
    method/setter in de.bmw.body.* plus seat/comfort/cargo/interior/
@@ -272,6 +292,139 @@ const TARGET_RE = /padi|seattargetadjustment/i;
    Lehne = backrest, Ladeboden = load floor). */
 const BROAD_RE = /sitz|lehne|rueckenlehne|rückenlehne|backrest|recline|neigung|klapp|aufstell|verriegel|entriegel|latch|fond|reihe|dritt|ladeboden|rueckbank|rückbank|kopfstuetze|kopfstütze|gepaeck|gepäck|koffer|endlage|einstieg|ausstieg|maxspace|maxcomfort|easy.?entry|third.?row/i;
 const FOLD_RE = /padi|folding|fold(?!er)|third|easy.?entry|sitz|lehne|klapp|aufstell|verriegel|entriegel|fond|reihe|dritt|ladeboden|rueckbank|rückbank|maxspace|maxcomfort/i;
+/* 1.11.0: ALL seat-related sensors. An interface counts when its
+   name matches; in a non-matching (generic) interface only members
+   whose name or datatype ref matches are watched. */
+const SEAT_SENSOR_RE = /seat|sitz|lehne|backrest|recline|klapp|fond|reihe|dritt|ladeboden|rueckbank|rückbank|kopfstuetze|kopfstütze|easy.?entry|third.?row|maxspace|maxcomfort|padi|seatcommandproxy|comfort/i;
+
+/* Guided physical-button steps, plain language, tilt first (Alex,
+   Dec 19). Labels say exactly what to press; the app only watches.
+   Each step: press the button, watch for the green FOUND IT banner,
+   wait for the seat to stop, tap Next. */
+const WATCH_ACTIONS = [
+    { id: '2l-tilt', label: 'Tilt the LEFT 2nd-row seat',
+      detail: 'Press the tilt button on the left 2nd-row seat so it leans forward. Then push it back upright.' },
+    { id: '2r-tilt', label: 'Tilt the RIGHT 2nd-row seat',
+      detail: 'Press the tilt button on the right 2nd-row seat so it leans forward. Then push it back upright.' },
+    { id: 'cargo-3l-fold', label: 'Fold the LEFT 3rd-row seat',
+      detail: 'Press the cargo-area button that folds the left 3rd-row seat down. If one button folds both sides, press it once and Skip the next step.' },
+    { id: 'cargo-3r-fold', label: 'Fold the RIGHT 3rd-row seat',
+      detail: 'Press the cargo-area button that folds the right 3rd-row seat down. Skip if both sides already folded.' },
+    { id: 'cargo-3-unfold', label: 'Raise the 3rd row back up',
+      detail: 'Press the cargo-area button that raises the 3rd row back up. If it raises one side at a time, press for both sides.' },
+    { id: 'front-passenger-switch', label: 'Move the front passenger seat',
+      detail: 'Briefly move the front passenger seat forward or back with the switch on the seat side. This is the test step: it should light up FOUND IT.' }
+];
+function createWatcher() {
+    return { phase: 'idle', step: 0, records: [], current: null };
+}
+function watcherBegin(w, baseline, stamp) {
+    if (w.step >= WATCH_ACTIONS.length) { w.phase = 'done'; w.current = null; return null; }
+    const a = WATCH_ACTIONS[w.step];
+    w.current = { id: a.id, label: a.label, detail: a.detail,
+        startedAt: stamp, baseline: Object.assign({}, baseline || {}),
+        changes: {}, order: [] };
+    w.phase = 'active';
+    return w.current;
+}
+function watcherObserve(w, field, before, after, stamp) {
+    if (!w || w.phase !== 'active' || !w.current) return null;
+    if (before === after) return null;
+    const cur = w.current;
+    let ch = cur.changes[field];
+    if (!ch) {
+        ch = { field: field,
+            before: (field in cur.baseline) ? cur.baseline[field] : before,
+            after: after, count: 0, firstAt: stamp, lastAt: stamp };
+        cur.changes[field] = ch;
+        cur.order.push(field);
+    }
+    ch.after = after;
+    ch.count++;
+    ch.lastAt = stamp;
+    return ch;
+}
+function watcherEnd(w, stamp, skipped) {
+    if (!w.current) return null;
+    const cur = w.current;
+    const record = { id: cur.id, label: cur.label,
+        startedAt: cur.startedAt, endedAt: stamp, skipped: !!skipped,
+        baselineFields: Object.keys(cur.baseline).length,
+        changes: cur.order.map(function (f) { return cur.changes[f]; }) };
+    w.records.push(record);
+    w.current = null;
+    w.step++;
+    w.phase = w.step >= WATCH_ACTIONS.length ? 'done' : 'idle';
+    return record;
+}
+function watcherLogLine(record) {
+    return 'SEAT_WATCHER_ACTION ' + JSON.stringify(record);
+}
+/* Screen model for the watcher prompt/summary, pure so the preview
+   image and tests render exactly what the car draws. */
+function watcherView(w, info) {
+    info = info || {};
+    const watchLine = 'Watching ' + (info.fields || 0) + ' fields on ' +
+        (info.ifaces || 0) + ' interfaces (' + (info.available || 0) +
+        ' available) - read-only, no commands sent';
+    if (w.phase === 'done' || (w.phase === 'idle' && w.records.length &&
+        w.step >= WATCH_ACTIONS.length)) {
+        const foundSteps = w.records.filter(function (r) {
+            return !r.skipped && r.changes.length > 0;
+        }).length;
+        const triedSteps = w.records.filter(function (r) {
+            return !r.skipped;
+        }).length;
+        return { mode: 'done', title: 'Seat watcher: done',
+            status: foundSteps ? 'found' : 'none',
+            statusTitle: foundSteps
+                ? 'FOUND IT in ' + foundSteps + ' of ' + triedSteps + ' steps'
+                : 'Nothing found',
+            statusDetail: foundSteps
+                ? 'The app saw seat signals change. Photo this screen and send it to Muse.'
+                : 'No seat signal changed in any step you tried. Photo this screen and send it to Muse.',
+            prompt: 'All done',
+            detail: 'Full details are saved in the app log.',
+            watchLine: watchLine,
+            lines: w.records.map(function (r, i) {
+                return (i + 1) + '. ' + r.label + '  ' +
+                    (r.skipped ? 'SKIPPED'
+                        : r.changes.length ? 'FOUND - ' + r.changes.length +
+                            ' signal(s) changed'
+                        : 'nothing changed');
+            }),
+            buttons: ['Back to diag', 'Run again', 'Close'] };
+    }
+    const cur = w.current;
+    if (!cur) {
+        return { mode: 'idle', title: 'Seat watcher',
+            status: 'waiting', statusTitle: 'Ready when you are',
+            statusDetail: 'Tap Start, then do what each step says.',
+            prompt: 'Find the seat signals',
+            detail: 'I watch every seat signal. You press one seat button at a time, ' +
+                WATCH_ACTIONS.length + ' steps, tilt first. When I see a signal ' +
+                'change, this screen turns green and says FOUND IT.',
+            watchLine: watchLine, lines: [], buttons: ['Start', 'Close'] };
+    }
+    const changed = cur.order.map(function (f) { return cur.changes[f]; });
+    const found = changed.length > 0;
+    return { mode: 'active',
+        title: 'Step ' + (w.step + 1) + ' of ' + WATCH_ACTIONS.length,
+        status: found ? 'found' : 'waiting',
+        statusTitle: found ? 'FOUND IT' : 'Waiting...',
+        statusDetail: found
+            ? changed.length + ' seat signal(s) changed. Wait for the seat to stop, then tap Next.'
+            : 'No change yet. Press the button below now.',
+        prompt: cur.label, detail: cur.detail,
+        watchLine: watchLine,
+        changedHeader: found ? 'What changed:' : '',
+        lines: changed.slice(-3).map(function (c) {
+            return c.lastAt + ' ' + c.field + ': ' + c.before + ' -> ' + c.after +
+                (c.count > 1 ? ' (x' + c.count + ')' : '');
+        }),
+        buttons: ['Next', 'Skip', 'Redo', 'Finish'] };
+}
+
 function probeScan(catalog) {
     const ifaces = (catalog && catalog.interfaces) || {};
     const instMap = (catalog && catalog.instanceIDs) || {};
@@ -292,7 +445,6 @@ function probeScan(catalog) {
     const matches = [], usages = [], park = [], padiOwners = [];
     const candidates = [], bodyIfaces = [], writable = [], liveWatchMap = {};
     const WRITABLE_NS_RE = /^de\.bmw\.body\.|seat|comfort|cargo|interior|cabin|rear|fond|sitz|bdc|SeatCommandProxyCtrl|SeatTargetAdjustment/i;
-    const LIVE_NS_RE = /^de\.bmw\.body\.seat\.|comfort/i;
     names.forEach(function (name) {
         const o = ifaces[name] || {};
         const methods = membersOf(o, ['methods']);
@@ -335,28 +487,39 @@ function probeScan(catalog) {
                 });
             });
         }
-        /* live-diff targets: notify/getter fields on
-           de.bmw.body.seat.* and Comfort* interfaces */
-        if (LIVE_NS_RE.test(name)) {
-            const insts = Object.keys(instMap[name] || {});
-            const inst = insts.length ? insts[0] : '1';
-            fields.forEach(function (f) {
-                if (f.def && (f.def.notifier || f.def.getter)) {
+        /* 1.11.0 live-diff targets: ALL seat-related sensors.
+           Seat-named interface: every getter/notify field plus
+           broadcasts, every instance. Generic interface: only
+           members whose name or datatype ref is seat-related. */
+        if (!NOISE_RE.test(name)) {
+            const ifaceSeat = SEAT_SENSOR_RE.test(name);
+            const memberSeat = function (m) {
+                return ifaceSeat || SEAT_SENSOR_RE.test(m.name) ||
+                    collectRefs(m.def, [], 0).some(function (r) {
+                        return SEAT_SENSOR_RE.test(r);
+                    });
+            };
+            const watchFields = fields.filter(function (f) {
+                return f.def && (f.def.notifier || f.def.getter) && memberSeat(f);
+            });
+            const watchEvents = events.filter(memberSeat);
+            if (watchFields.length || watchEvents.length) {
+                const insts = Object.keys(instMap[name] || {});
+                (insts.length ? insts : ['1']).forEach(function (inst) {
                     const key = name + '@' + inst;
                     if (!liveWatchMap[key])
-                        liveWatchMap[key] = { iface: name, instance: inst, fields: [] };
-                    if (liveWatchMap[key].fields.indexOf(f.name) < 0)
-                        liveWatchMap[key].fields.push(f.name);
-                }
-            });
-            events.forEach(function (f) {
-                const key = name + '@' + inst;
-                if (!liveWatchMap[key])
-                    liveWatchMap[key] = { iface: name, instance: inst, fields: [], broadcasts: [] };
-                liveWatchMap[key].broadcasts = liveWatchMap[key].broadcasts || [];
-                if (liveWatchMap[key].broadcasts.indexOf(f.name) < 0)
-                    liveWatchMap[key].broadcasts.push(f.name);
-            });
+                        liveWatchMap[key] = { iface: name, instance: inst,
+                            fields: [], broadcasts: [] };
+                    const entry = liveWatchMap[key];
+                    watchFields.forEach(function (f) {
+                        if (entry.fields.indexOf(f.name) < 0) entry.fields.push(f.name);
+                    });
+                    watchEvents.forEach(function (f) {
+                        if (entry.broadcasts.indexOf(f.name) < 0)
+                            entry.broadcasts.push(f.name);
+                    });
+                });
+            }
         }
         /* usages: members whose type refs point at PaDi / target /
            broad German seat types (1.9.0) */
@@ -542,7 +705,11 @@ function probeScan(catalog) {
               'SeatCommandProxyCtrl/SeatTargetAdjustment (see log)',
         liveWatch: Object.keys(liveWatchMap).sort().map(function (k) {
             return liveWatchMap[k];
-        })
+        }),
+        liveWatchFields: Object.keys(liveWatchMap).reduce(function (n, k) {
+            const e = liveWatchMap[k];
+            return n + (e.fields || []).length + (e.broadcasts || []).length;
+        }, 0)
     };
     return {
         total: names.length, datatypeCount: Object.keys(datatypes).length,
@@ -560,7 +727,9 @@ function oneShotLogLines(probe) {
     const push = function (t) { lines.push('ONE_SHOT_SEAT_PROBE ' + t); };
     push('summary interfaces=' + os.totalIfaces + ' body=' + os.bodyIfaces +
         ' writable=' + os.writableCount + ' methods=' + os.methodCount +
-        ' setters=' + os.setterCount + ' outsideProxyTarget=' + os.outsideCount);
+        ' setters=' + os.setterCount + ' outsideProxyTarget=' + os.outsideCount +
+        ' seatSensorFields=' + (os.liveWatchFields || 0) +
+        ' seatSensorIfaces=' + os.liveWatch.length);
     push('verdict ' + os.verdict);
     os.top5.forEach(function (w, i) {
         push('top' + (i + 1) + ' ' + w.iface + '.' + w.kind + ':' + w.member +
@@ -709,9 +878,16 @@ function diagPages(d) {
             17, '#dce8f5'));
     }
     const changes = live.changes || [];
-    p1.push(L(changes.length ? 'Latest change: ' + changes[changes.length - 1]
-        : 'Changes: none yet. Fold 3rd row natively, then return.',
-        17, changes.length ? '#4ade80' : '#ffd60a'));
+    if (live.watcher && live.watcher.records) {
+        p1.push(L('Watcher: ' + live.watcher.records + ' action(s), last ' +
+            live.watcher.lastLabel + ' ' + live.watcher.lastChanges +
+            ' field(s). SEAT_WATCHER_ACTION in log. Tap Watcher to run.',
+            17, '#4ade80'));
+    } else {
+        p1.push(L(changes.length ? 'Latest change: ' + changes[changes.length - 1]
+            : 'Changes: none yet. Tap Watcher below for guided button steps.',
+            17, changes.length ? '#4ade80' : '#ffd60a'));
+    }
     const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
     p1.push(L(padi ? 'PaDi owner: ' + shortName(padi.name) + ' watch ' +
         (live.padiAvail || 'starting') +
@@ -772,7 +948,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.10.0 starting');
+            log.info('x7 seats 1.11.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -785,7 +961,8 @@ if (mgu) {
                 diag: false, diagPage: 0, probe: null, probeError: null, iface: {},
                 speed: null, gear: null, speedAt: null, gearAt: null,
                 rawSpeed: null, rawGear: null, connected: false,
-                live: { changes: [], positions: {} }
+                live: { changes: [], positions: {}, values: {}, watchAvail: 0, watchTotal: 0 },
+                watcher: createWatcher(), watcherMode: false
             };
 
             /* ---- images: base + combo diffs, palette index ---- */
@@ -940,13 +1117,18 @@ if (mgu) {
                     const first = live[key] === undefined;
                     const before = first ? '(baseline)' : live[key];
                     live[key] = raw;
+                    const field = label || key;
+                    const prevVal = live.values[field];
+                    live.values[field] = raw;
+                    watcherObserve(state.watcher, field,
+                        prevVal === undefined ? '(not seen)' : prevVal, raw, stamp());
                     live.changes.push(stamp() + ' ' + key + (first ? ' baseline ' : ' -> ') + raw);
                     if (live.changes.length > 12) live.changes.shift();
                     log.info('LIVE_DELTA ' + stamp() + ' ' + (label || key) +
                         ' ' + before + ' -> ' + raw);
                     log.info('seats live ' + key + ' ' + raw);
                     state.connected = true;
-                    if (state.diag) requestRender();
+                    if (state.diag || state.watcherMode) requestRender();
                 };
                 /* 1.8.0: record EVERY SeatCommandProxyCtrl status change.
                    start/alive/stop is the dead-man's-switch pattern for
@@ -971,9 +1153,13 @@ if (mgu) {
                     state.iface.proxy = 'error ' + trunc(e && e.message || e, 40);
                 });
                 [['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRL'],
+                 ['comfort','de.bmw.infotainment.misc.ComfortFunctionIuK','1','statusSeatMassageRR'],
                  ['seatfn','de.bmw.infotainment.misc.SeatFunction','1','statusRequestMMIDisplay']
                 ].forEach(function (w) {
-                    const handlers = {}; handlers[w[3]] = function () { state.iface[w[0]] = 'live'; state.connected = true; };
+                    const handlers = {}; handlers[w[3]] = function (v) {
+                        state.iface[w[0]] = 'live'; state.connected = true;
+                        recordLive('live:' + w[1] + '.' + w[3], v, w[1] + '.' + w[3]);
+                    };
                     signals.watch(w[1], w[2], handlers, log).then(function (sub) {
                         state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
                         log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
@@ -1027,6 +1213,11 @@ if (mgu) {
                    as unavailable instead of silently skipped. */
                 const liveWatchList = state.probe && state.probe.oneShot
                     ? state.probe.oneShot.liveWatch : [];
+                live.watchTotal = state.probe && state.probe.oneShot
+                    ? (state.probe.oneShot.liveWatchFields || 0) : 0;
+                log.info('SEAT_WATCHER watching ' + live.watchTotal +
+                    ' seat fields on ' + liveWatchList.length +
+                    ' interface instances (read-only)');
                 liveWatchList.forEach(function (w) {
                     const handlers = {};
                     (w.fields || []).forEach(function (f) {
@@ -1038,6 +1229,9 @@ if (mgu) {
                     if (!Object.keys(handlers).length && !(w.broadcasts || []).length) return;
                     signals.watch(w.iface, w.instance, handlers, log,
                         { pollMs: 1000 }).then(function (sub) {
+                        if (sub && sub.available)
+                            live.watchAvail += (w.fields || []).length +
+                                (w.broadcasts || []).length;
                         log.info('ONE_SHOT_SEAT_PROBE livewatch ' + w.iface +
                             ' inst=' + w.instance + ' available=' +
                             !!(sub && sub.available) +
@@ -1057,7 +1251,7 @@ if (mgu) {
                     });
                 });
                 const readPositions = function () {
-                    if (!state.diag || posBusy || !signals.call) return;
+                    if ((!state.diag && !state.watcherMode) || posBusy || !signals.call) return;
                     posBusy = true;
                     /* ids 0-5: front, 2nd row, and 3rd row (commonly
                        4/5 on a 6/7-seat X7); 0-3 missed the 3rd row. */
@@ -1073,8 +1267,15 @@ if (mgu) {
                             try { raw = trunc(JSON.stringify(r), 140); }
                             catch (e) { raw = trunc(String(r), 140); }
                             if (live.positions[ids[i]] !== raw) {
+                                const prevPos = live.positions[ids[i]];
                                 live.positions[ids[i]] = raw;
+                                const posField = 'SeatTargetAdjustment.getCurrentPosition seat ' + ids[i];
+                                live.values[posField] = raw;
+                                watcherObserve(state.watcher, posField,
+                                    prevPos === undefined ? '(not seen)' : prevPos,
+                                    raw, stamp());
                                 log.info('seats live getCurrentPosition seat ' + ids[i] + ' ' + raw);
+                                if (state.watcherMode) requestRender();
                             }
                             step(i + 1);
                         }).catch(function (e) {
@@ -1202,6 +1403,125 @@ if (mgu) {
                 tick();
             }
 
+            /* ---- 1.11.0 guided seat watcher ---- */
+            const stampNow = function () {
+                const d = new Date();
+                const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+                return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+            };
+            function watcherBeginStep() {
+                const cur = watcherBegin(state.watcher, state.live.values, stampNow());
+                if (cur) log.info('SEAT_WATCHER_STEP_START step=' +
+                    (state.watcher.step + 1) + '/' + WATCH_ACTIONS.length +
+                    ' id=' + cur.id + ' label="' + cur.label + '" at=' +
+                    cur.startedAt + ' baselineFields=' +
+                    Object.keys(cur.baseline).length);
+                if (state.readPositions) setTimeout(state.readPositions, 300);
+                requestRender();
+            }
+            function watcherEndStep(skipped, finish) {
+                const rec = watcherEnd(state.watcher, stampNow(), skipped);
+                if (rec) {
+                    log.info(watcherLogLine(rec));
+                    state.live.watcher = { records: state.watcher.records.length,
+                        lastLabel: rec.label, lastChanges: rec.changes.length };
+                }
+                if (finish) {
+                    state.watcher.step = WATCH_ACTIONS.length;
+                    state.watcher.phase = 'done';
+                    requestRender();
+                } else if (state.watcher.phase === 'idle') watcherBeginStep();
+                else requestRender();
+            }
+            function openWatcher() {
+                state.watcherMode = true;
+                if (state.watcher.phase === 'idle' &&
+                    state.watcher.step < WATCH_ACTIONS.length) watcherBeginStep();
+                else requestRender();
+            }
+            function drawWatcher(cv, A, fullH, txt, rr) {
+                const info = { fields: state.live.watchTotal,
+                    ifaces: state.probe && state.probe.oneShot
+                        ? state.probe.oneShot.liveWatch.length : 0,
+                    available: state.live.watchAvail };
+                const view = watcherView(state.watcher, info);
+                const dx = A.x, dy = A.y, dw = A.right - A.x, dh = fullH - A.y - 8;
+                rr(dx, dy, dw, dh, 22, '#0a101cf5');
+                txt(view.title, dx + 28, dy + 42, 25, '#ffffff', true);
+                txt('READ-ONLY', dx + dw - 28, dy + 42, 20, '#ffd60a', true, 'right');
+                const navH = 64, navY = dy + dh - navH - 16;
+                /* Big status banner: green FOUND IT the moment a seat
+                   signal changes, amber while waiting. This is how
+                   Alex knows the app found it, at a glance. */
+                const found = view.status === 'found';
+                const bannerY = dy + 60, bannerH = 80;
+                rr(dx + 28, bannerY, dw - 56, bannerH, 18,
+                    found ? '#14532df2' : '#3a2f0af2');
+                txt(view.statusTitle || '', dx + 52, bannerY + 44, 40,
+                    found ? '#4ade80' : '#ffd60a', true);
+                txt(view.statusDetail || '', dx + 52, bannerY + 68, 18,
+                    '#ffffff');
+                let y = bannerY + bannerH + 46;
+                wrapLine(view.prompt, 36, dw - 56).forEach(function (ln) {
+                    txt(ln, dx + 28, y, 36, '#ffffff', true); y += 42;
+                });
+                wrapLine(view.detail, 20, dw - 56).forEach(function (ln) {
+                    txt(ln, dx + 28, y, 20, '#dce8f5'); y += 25;
+                });
+                if (view.mode === 'idle') {
+                    wrapLine(view.watchLine, 17, dw - 56).forEach(function (ln) {
+                        txt(ln, dx + 28, y, 17, '#8e96a6'); y += 22;
+                    });
+                }
+                y += 4;
+                if (view.changedHeader) {
+                    txt(view.changedHeader, dx + 28, y, 22, '#4ade80', true);
+                    y += 28;
+                }
+                view.lines.forEach(function (ln) {
+                    if (y > navY - 12) return;
+                    wrapLine(ln, 17, dw - 56).slice(0, 2).forEach(function (part) {
+                        if (y > navY - 12) return;
+                        txt(part, dx + 28, y, 17,
+                            view.mode === 'done' ? '#dce8f5' : '#4ade80');
+                        y += 20;
+                    });
+                });
+                const actions = {
+                    'Next': function () { watcherEndStep(false, false); },
+                    'Skip': function () { watcherEndStep(true, false); },
+                    'Redo': function () {
+                        log.info('SEAT_WATCHER_STEP_RESTART step=' +
+                            (state.watcher.step + 1));
+                        watcherBeginStep();
+                    },
+                    'Finish': function () { watcherEndStep(false, true); },
+                    'Start': function () { watcherBeginStep(); },
+                    'Back to diag': function () {
+                        state.watcherMode = false; state.diag = true; requestRender();
+                    },
+                    'Run again': function () {
+                        state.watcher = createWatcher(); watcherBeginStep();
+                    },
+                    'Close': function () {
+                        state.watcherMode = false; state.diag = false; requestRender();
+                    }
+                };
+                const gap = 16;
+                const nw = Math.floor((dw - 56 - gap * (view.buttons.length - 1)) /
+                    view.buttons.length);
+                let nx = dx + 28;
+                view.buttons.forEach(function (label, i) {
+                    const primary = i === 0;
+                    rr(nx, navY, nw, navH, 18, primary ? '#0a64c8f2' : '#ffffff1f');
+                    txt(label, nx + nw / 2, navY + 41, 22, '#ffffff', true, 'center');
+                    if (FS) FS.button(cv, 'watch' + i, nx, navY, nw, navH,
+                        actions[label], { r: 18, slop: 4 });
+                    nx += nw + gap;
+                });
+                return cv;
+            }
+
             /* Diagnostics: full panel, paged, one photo per page. The
                seat bar and pills are NOT drawn while it is open, so
                nothing overlaps (Dec 17 photo overlapped both). */
@@ -1251,12 +1571,14 @@ if (mgu) {
                       run: function () { state.diagPage--; requestRender(); } },
                     { id: 'diagnext', label: 'Next >', on: state.diagPage < pages.length - 1,
                       run: function () { state.diagPage++; requestRender(); } },
+                    { id: 'diagwatcher', label: 'Watcher', on: true,
+                      run: function () { openWatcher(); } },
                     { id: 'diagclose', label: 'Close', on: true,
                       run: function () { state.diag = false; requestRender(); } }
                 ];
-                const nw = 300, gap = 18;
-                let nx = dx + dw - 28 - (nw * 3 + gap * 2);
-                txt('One photo per page. Read-only, no commands sent.',
+                const nw = 232, gap = 14;
+                let nx = dx + dw - 28 - (nw * 4 + gap * 3);
+                txt('Read-only. No commands sent.',
                     dx + 28, navY + 40, 17, '#8e96a6', false);
                 nav.forEach(function (b) {
                     rr(nx, navY, nw, navH, 18, b.on ? '#0a64c8f2' : '#ffffff14');
@@ -1279,6 +1601,7 @@ if (mgu) {
                 const rr = function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); };
 
                 cv.fillRect(0, 0, 1600, fullH, '#05080d');
+                if (state.watcherMode) return drawWatcher(cv, A, fullH, txt, rr);
                 if (state.diag) return drawDiag(cv, A, fullH, txt, rr);
                 if (cv.image) tilesFor(state.shownKey).forEach(function (t) {
                     cv.image(t.slot, t.x / IMG.w * 1600, 0, t.w / IMG.w * 1600, fullH);
@@ -1406,5 +1729,5 @@ if (mgu) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, core };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, core, SEAT_SENSOR_RE, WATCH_ACTIONS, createWatcher, watcherBegin, watcherObserve, watcherEnd, watcherLogLine, watcherView };
 }
