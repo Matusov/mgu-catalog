@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..685ac9b 100644
+index a72b03a..4278da2 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..685ac9b 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.69",
++  "version": "0.9.70",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -493,7 +493,7 @@ index 152f07c..c3ba348 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..5f3a91d 100644
+index 7de9f75..0a19f31 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -593,7 +593,7 @@ index 7de9f75..5f3a91d 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -677,19 +698,101 @@ mgu.run({
+@@ -677,19 +698,103 @@ mgu.run({
              const md = t.media || {};
              const rwPage = sum.rightWidgetPage || 'off';
              const mdTrack = md.active
@@ -612,7 +612,9 @@ index 7de9f75..5f3a91d 100644
 -                ', sel=' + (md.rawKombiSel || '--') + ')';
 +                ', sel=' + (md.rawKombiSel || '--') +
 +                ', hdg=' + (typeof t.headingDeg === 'number' ? Math.round(t.headingDeg) : '--') +
-+                (t.headingProbe ? ' keys=' + t.headingProbe : ' keys=none') + ')';
++                (t.headingProbe ? ' keys=' + t.headingProbe : ' keys=none') +
++                ' hits=' + (t.headingHits || 0) + ' src=' + (t.headingSource || 'none') +
++                ' cmp=' + ((sum.compassYieldReason || '') || 'show') + ')';
              setTwoRow(
                  'DIAG_MEDIA',
                  'Right Widget (' + bcInfo + ')',
@@ -3178,7 +3180,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..182f6b1 100644
+index c4199eb..d309b79 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -38,10 +38,11 @@ const {
@@ -3263,7 +3265,7 @@ index c4199eb..182f6b1 100644
  const PANEL_ALL_LAYERS = [
      'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
 -    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
-+    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'cluster_outline',
++    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'cluster_outline', 'cluster_compass',
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
  const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
@@ -3342,7 +3344,7 @@ index c4199eb..182f6b1 100644
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1270,9 +1376,12 @@ class OverlayRenderer {
+@@ -1270,18 +1376,22 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -3356,7 +3358,19 @@ index c4199eb..182f6b1 100644
                  if (this.cr && typeof this.cr.drop === 'function') {
                      this.cr.drop(existing.ref);
                  }
-@@ -1295,8 +1404,9 @@ class OverlayRenderer {
+                 delete this.layers[name];
+             } else {
+-                if (existing.rect.x !== opts.x || existing.rect.y !== opts.y) {
++                if (existing.rect.x !== opts.x || existing.rect.y !== opts.y || existing.z !== opts.z) {
+                     existing.rect.x = opts.x;
+                     existing.rect.y = opts.y;
+-                    if (this.cr) this.cr.set(existing.ref, { x: opts.x, y: opts.y });
++                    existing.z = opts.z;
++                    if (this.cr) this.cr.set(existing.ref, { x: opts.x, y: opts.y, z: opts.z });
+                 }
+                 return existing;
+             }
+@@ -1295,17 +1405,19 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -3368,8 +3382,10 @@ index c4199eb..182f6b1 100644
              visible: opts.visible !== false,
              contend: opts.contend !== undefined ? opts.contend : false,
          });
-@@ -1305,7 +1415,7 @@ class OverlayRenderer {
+         if (!ref) return null;
+         const entry = {
              ref,
++            z: opts.z || 10,
              target: opts.target,
              rect: { x: opts.x, y: opts.y, w: opts.w, h: opts.h },
 -            cv: new Canvas(opts.w, opts.h),
@@ -3377,7 +3393,7 @@ index c4199eb..182f6b1 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1442,14 @@ class OverlayRenderer {
+@@ -1332,14 +1444,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -3395,7 +3411,7 @@ index c4199eb..182f6b1 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1550,7 @@ class OverlayRenderer {
+@@ -1440,6 +1552,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -3403,7 +3419,7 @@ index c4199eb..182f6b1 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1728,14 @@ class OverlayRenderer {
+@@ -1617,8 +1730,14 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -3419,7 +3435,7 @@ index c4199eb..182f6b1 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1909,28 @@ class OverlayRenderer {
+@@ -1792,6 +1911,34 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -3445,16 +3461,22 @@ index c4199eb..182f6b1 100644
 +                            : (msgPopup.active ? 'messages_popup'
 +                                : (hudCallYield ? 'call' : ''))))));
 +        const showClusterOutline = false;   // 0.9.67 (Alex): top outline line removed completely
++        // 0.9.70: compass is independent of outline/FullView map liveness.
++        const compassYieldReason = (!panelAllowed || isPureNativeMode) ? 'panel'
++            : (showPanelTurnCard ? 'nav_turn'
++                : (activeAlert ? 'smart_alert'
++                    : (msgPopup.active ? 'messages_popup'
++                        : (hudCallYield ? 'call' : ''))));
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1970,12 @@ class OverlayRenderer {
+@@ -1831,7 +1978,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
 -            rightWidgetMode, rightWidgetPage,
 +            rightWidgetMode, rightWidgetPage, rightWidgetBasePage,
-+            showClusterOutline, outlineYieldReason,
++            showClusterOutline, outlineYieldReason, compassYieldReason,
 +            messagesPopupActive: msgPopup.active,
 +            messagesPopupYield: msgPopup.active ? '' : (msgPopup.yieldReason || ''),
 +            messagesPopupKey: msgPopup.key || '',
@@ -3462,7 +3484,7 @@ index c4199eb..182f6b1 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1926,6 +2070,62 @@ class OverlayRenderer {
+@@ -1926,6 +2078,62 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -3500,7 +3522,7 @@ index c4199eb..182f6b1 100644
 +            // up-pointing triangle at the centre; sits under the outline arc,
 +            // above the ///M badge. Yields with the outline.
 +            const headingDeg = (t && typeof t.headingDeg === 'number' && isFinite(t.headingDeg)) ? t.headingDeg : null;
-+            if (headingDeg !== null && (outlineYieldReason === '' || outlineYieldReason === 'off')) {
++            if (headingDeg !== null && compassYieldReason === '') {
 +                const cpRect = {
 +                    x: Math.round(COMPASS_STRIP_BASE.x),
 +                    y: Math.round(COMPASS_STRIP_BASE.y),
@@ -3508,7 +3530,7 @@ index c4199eb..182f6b1 100644
 +                    h: COMPASS_STRIP_BASE.h,
 +                };
 +                const lCp = this._ensureOrLocal('cluster_compass', Object.assign({
-+                    target: 'panel', visible: true, z: 9, sampling: 'bilinear',
++                    target: 'panel', visible: true, z: 13, sampling: 'bilinear',
 +                }, cpRect));
 +                const cpKey = 'compass-v2-' + Math.round(headingDeg) + '-' + getLanguage();
 +                const needsCpPaint = lCp._renderedKey !== cpKey || (this.cr && !lCp.prevBuf);
@@ -3525,7 +3547,7 @@ index c4199eb..182f6b1 100644
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -2120,6 +2320,11 @@ class OverlayRenderer {
+@@ -2120,6 +2328,11 @@ class OverlayRenderer {
              }
  
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
@@ -3537,7 +3559,7 @@ index c4199eb..182f6b1 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2152,11 +2357,12 @@ class OverlayRenderer {
+@@ -2152,11 +2365,12 @@ class OverlayRenderer {
                      const titleInfo = (media && media.active && media.title)
                          ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
                          : null;
@@ -3552,7 +3574,7 @@ index c4199eb..182f6b1 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2370,24 @@ class OverlayRenderer {
+@@ -2164,6 +2378,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -3577,7 +3599,7 @@ index c4199eb..182f6b1 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2436,13 +2660,16 @@ class OverlayRenderer {
+@@ -2436,19 +2668,24 @@ class OverlayRenderer {
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -3589,6 +3611,7 @@ index c4199eb..182f6b1 100644
 +            existing.cv.w !== iw || existing.cv.h !== ih) {
              this.layers[name] = {
                  ref: existing ? existing.ref : (Object.keys(this.layers).length + 1),
++                z: opts.z,
                  target: opts.target,
                  rect: { x: opts.x, y: opts.y, w: opts.w, h: opts.h },
 -                cv: new Canvas(opts.w, opts.h),
@@ -3596,7 +3619,14 @@ index c4199eb..182f6b1 100644
                  prevBuf: null,
                  visible: opts.visible !== false,
              };
-@@ -2764,7 +2991,12 @@ class OverlayRenderer {
+         } else {
+             existing.rect.x = opts.x;
+             existing.rect.y = opts.y;
++            existing.z = opts.z;
+         }
+         return this.layers[name];
+     }
+@@ -2764,7 +3001,12 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -3610,7 +3640,7 @@ index c4199eb..182f6b1 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2800,12 +3032,15 @@ class OverlayRenderer {
+@@ -2800,12 +3042,15 @@ class OverlayRenderer {
              }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
@@ -3632,7 +3662,7 @@ index c4199eb..182f6b1 100644
          }
  
          if (!hasMedia) {
-@@ -2820,7 +3055,13 @@ class OverlayRenderer {
+@@ -2820,7 +3065,13 @@ class OverlayRenderer {
              this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
          }
  
@@ -3647,7 +3677,7 @@ index c4199eb..182f6b1 100644
          if (subRaw) {
              const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
              drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
-@@ -2843,15 +3084,15 @@ class OverlayRenderer {
+@@ -2843,15 +3094,15 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -3668,7 +3698,7 @@ index c4199eb..182f6b1 100644
          }
      }
  
-@@ -2875,11 +3116,12 @@ class OverlayRenderer {
+@@ -2875,11 +3126,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -3683,7 +3713,7 @@ index c4199eb..182f6b1 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3170,443 @@ class OverlayRenderer {
+@@ -2928,6 +3180,443 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -4127,7 +4157,7 @@ index c4199eb..182f6b1 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4726,96 @@ class OverlayRenderer {
+@@ -4047,6 +4736,96 @@ class OverlayRenderer {
          }
      }
  
@@ -4224,7 +4254,7 @@ index c4199eb..182f6b1 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,7 +5009,13 @@ class OverlayRenderer {
+@@ -4240,7 +5019,13 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4238,7 +4268,7 @@ index c4199eb..182f6b1 100644
          this.layers = {};
      }
  }
-@@ -4317,8 +5092,14 @@ module.exports = {
+@@ -4317,8 +5102,14 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4254,10 +4284,10 @@ index c4199eb..182f6b1 100644
      HUD_BASE,
      HUD_HEADWAY_BASE,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 70caf57..7b15ba6 100644
+index 70caf57..423bf44 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
-@@ -1891,6 +1891,37 @@ function decodeCallState(v) {
+@@ -1891,6 +1891,64 @@ function decodeCallState(v) {
      return null;
  }
  
@@ -4276,7 +4306,7 @@ index 70caf57..7b15ba6 100644
 +        const o = queue.shift();
 +        if (!o || typeof o !== 'object' || seen.indexOf(o) >= 0) continue;
 +        seen.push(o);
-+        const keys = ['heading', 'currentHeading', 'course', 'bearing', 'headingDeg', 'direction'];
++        const keys = ['heading', 'currentHeading', 'course', 'bearing', 'headingDeg', 'headingDegrees', 'vehicleHeading', 'azimuth', 'track', 'angle', 'direction'];
 +        for (let i = 0; i < keys.length; i++) {
 +            let h = o[keys[i]];
 +            if (typeof h === 'string' && h.trim() !== '') h = Number(h);
@@ -4285,17 +4315,44 @@ index 70caf57..7b15ba6 100644
 +            else if (h > 3600 && h <= 36000) h = h / 100;
 +            if (h >= 0 && h <= 360) return h % 360;
 +        }
-+        ['location', 'position', 'coordinate', 'coordinates', 'currentLocation', 'value'].forEach((k) => {
++        Object.keys(o).forEach((k) => {
 +            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
 +        });
 +    }
 +    return null;
 +}
 +
++// 0.9.70: some Positioning payloads carry coordinates without heading.
++// Derive course from successive fixes; caller holds it while stopped.
++function parseCoordinates(v) {
++    const seen=[]; const queue=[v];
++    const num=(x)=>{ if(typeof x==='string'&&x.trim()!=='')x=Number(x); return (typeof x==='number'&&isFinite(x))?x:null; };
++    const scaled=(x,max)=>{ if(x===null)return null; for(const d of [1,10,100,1000,10000,100000,1000000,10000000]){const y=x/d; if(Math.abs(y)<=max)return y;} return null; };
++    while(queue.length&&seen.length<16){const o=queue.shift(); if(!o||typeof o!=='object'||seen.includes(o))continue; seen.push(o);
++      const lat=scaled(num(o.latitude!==undefined?o.latitude:(o.lat!==undefined?o.lat:o.latitudeDeg)),90);
++      const lon=scaled(num(o.longitude!==undefined?o.longitude:(o.lon!==undefined?o.lon:(o.lng!==undefined?o.lng:o.longitudeDeg))),180);
++      if(lat!==null&&lon!==null&&!(lat===0&&lon===0))return{lat,lon};
++      Object.keys(o).forEach(k=>{if(o[k]&&typeof o[k]==='object')queue.push(o[k]);});}
++    return null;
++}
++function bearingDeg(a,b){
++    if(!a||!b)return null;
++    const rad=Math.PI/180, lat1=a.lat*rad, lat2=b.lat*rad, dLon=(b.lon-a.lon)*rad;
++    const y=Math.sin(dLon)*Math.cos(lat2);
++    const x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
++    return (Math.atan2(y,x)/rad+360)%360;
++}
++function coordDistanceM(a,b){
++    if(!a||!b)return 0; const rad=Math.PI/180;
++    const dLat=(b.lat-a.lat)*rad, dLon=(b.lon-a.lon)*rad;
++    const h=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLon/2)**2;
++    return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
++}
++
  class SignalHub {
      constructor(ctx, opts) {
          this.ctx = ctx;
-@@ -2176,6 +2207,29 @@ class SignalHub {
+@@ -2176,6 +2234,40 @@ class SignalHub {
              },
          });
  
@@ -4304,13 +4361,24 @@ index 70caf57..7b15ba6 100644
 +        // the other simply never fires. Probe keys land in diag.
 +        const onCurrentLocation = (v) => {
 +            try {
++                this.live.headingHits = (this.live.headingHits || 0) + 1;
 +                this.live.headingProbe = v && typeof v === 'object'
 +                    ? Object.keys(v).slice(0, 10).join(',')
 +                    : String(typeof v);
 +            } catch (e) { /* probe only */ }
-+            const h = parseHeadingDeg(v);
++            let h = parseHeadingDeg(v);
++            let src = h !== null ? 'positioning' : '';
++            const fix = parseCoordinates(v);
++            if (fix) {
++                const prev = this.live.headingFix;
++                if (h === null && prev && coordDistanceM(prev, fix) >= 8) {
++                    h = bearingDeg(prev, fix); src = 'coords';
++                }
++                if (!prev || coordDistanceM(prev, fix) >= 8) this.live.headingFix = fix;
++            }
 +            if (h !== null) {
 +                this.live.headingDeg = h;
++                this.live.headingSource = src;
 +                this.live.headingAt = Date.now();
 +                markReal();
 +            }
@@ -4325,24 +4393,26 @@ index 70caf57..7b15ba6 100644
          watch('de.bmw.infotainment.lsc.LSCDataSink', {
              statusHighVoltageStorage: (v) => {
                  if (!v || typeof v !== 'object') return;
-@@ -3718,6 +3772,8 @@ class SignalHub {
+@@ -3718,6 +3810,10 @@ class SignalHub {
              frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
              gLong,
              gLat: l.gLat !== undefined ? l.gLat : null,
 +            headingDeg: (typeof l.headingDeg === 'number' && isFinite(l.headingDeg)) ? l.headingDeg : null,  // 0.9.59: hold last heading (compass must not vanish when stopped)
 +            headingProbe: l.headingProbe || '',
++            headingSource: l.headingSource || '',
++            headingHits: l.headingHits || 0,
              pedalPct: l.pedalPct !== undefined ? l.pedalPct : null,
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
-@@ -3824,5 +3880,5 @@ module.exports = {
+@@ -3824,5 +3920,5 @@ module.exports = {
      calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
      computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
      decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100, bcEvToKmPerKwh, decodeResetOption, decodeResetLogicData,
 -    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf,
-+    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg,
++    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..027ba0f 100644
+index 070fcc0..0fa3eca 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4364,7 +4434,7 @@ index 070fcc0..027ba0f 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.69",
++      "version": "0.9.70",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4388,14 +4458,14 @@ index 070fcc0..027ba0f 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..23a14f8 100644
+index 7586782..fa34294 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.69",
++  "version": "0.9.70",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4404,10 +4474,10 @@ index 7586782..23a14f8 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..995221f
+index 0000000..bd1e9ee
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,895 @@
+@@ -0,0 +1,898 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -4728,6 +4798,9 @@ index 0000000..995221f
 +    rOl.render(turnModel, { enabled: true, turnCardTriggerM: '350' }, t0 + 4000);
 +    assert.strictEqual(rOl.layers.guidance_turn_card.visible, true, 'turn card active for yield test');
 +    assert.strictEqual(rOl.layers.cluster_compass.visible, false, 'compass yields to turn card');
++    rOl.render(baseModel(), { enabled: true, mapHostMode: 'center_panel' }, t0 + 4500);
++    assert.strictEqual(rOl.layers.cluster_compass.visible, true, 'compass independent of FullView');
++    assert.strictEqual(rOl.layers.cluster_compass.z, 13, 'compass above map layers');
 +    rOl.render(baseModel(), { enabled: true, mapHostMode: 'native' }, t0 + 5000);
 +    assert.strictEqual(rOl.layers.cluster_compass.visible, false, 'compass hidden in native map mode');
 +}
@@ -4738,9 +4811,9 @@ index 0000000..995221f
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.69');
-+    assert.strictEqual(pkg.version, '0.9.69');
-+    assert.strictEqual(repo.components[1].version, '0.9.69');
++    assert.strictEqual(app.version, '0.9.70');
++    assert.strictEqual(pkg.version, '0.9.70');
++    assert.strictEqual(repo.components[1].version, '0.9.70');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -5304,7 +5377,7 @@ index 0000000..995221f
 +    }, 80);
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
-index d8896d9..dedbec8 100644
+index d8896d9..fe13332 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -1606,7 +1606,7 @@ function inBox(x, y, box) {
@@ -5348,18 +5421,21 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'media', '3rd genuine BC click must cycle right_widget back to media');
  
          // Fallback rendering when audio source has no cover art or is inactive
-@@ -1677,10 +1677,19 @@ function inBox(x, y, box) {
+@@ -1677,10 +1677,22 @@ function inBox(x, y, box) {
          model.telemetry.media = { active: false, page: 'media', bcStep: 0 };
          r.render(model, { enabled: true, rightWidgetMode: 'media' }, 15300);
          assert.strictEqual(r.layers.right_widget.visible, true, 'right_widget visible for inactive media standby');
 +        // 0.9.69 compass heading parser shapes
-+        const { parseHeadingDeg } = require(path.join(APP_DIR, 'signals'));
++        const { parseHeadingDeg, parseCoordinates, bearingDeg } = require(path.join(APP_DIR, 'signals'));
 +        assert.strictEqual(parseHeadingDeg({ heading: 90 }), 90);
 +        assert.strictEqual(parseHeadingDeg({ coordinatesValid: false, heading: 45 }), 45);
 +        assert.strictEqual(parseHeadingDeg({ location: { course: '180' } }), 180);
 +        assert.strictEqual(parseHeadingDeg({ bearing: 2700 }), 270);
 +        assert.strictEqual(parseHeadingDeg({ heading: 99999 }), null);
 +        assert.strictEqual(parseHeadingDeg(null), null);
++        assert.strictEqual(parseHeadingDeg({ gps: { vehicleHeading: 12 } }), 12);
++        assert.deepStrictEqual(parseCoordinates({ fix: { latitude: 399000000, longitude: -749000000 } }), { lat: 39.9, lon: -74.9 });
++        assert.ok(Math.abs(bearingDeg({lat:39.9,lon:-74.9},{lat:40.0,lon:-74.9})) < 0.01);
 +
          // Cycle 4: When media is paused/inactive (active: false), resolveRightWidgetPage must exclude 'media'
          // from the cycle (trip -> off -> trip) with ZERO duplicate consecutive pages!
@@ -5369,7 +5445,7 @@ index d8896d9..dedbec8 100644
          const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
          const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
          const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
-@@ -1763,7 +1772,7 @@ function inBox(x, y, box) {
+@@ -1763,7 +1775,7 @@ function inBox(x, y, box) {
                  charging: { active: false, plugConnected: false },
              },
          };
@@ -5378,7 +5454,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(r.layers.right_widget.rect.x, 1244, 'right_widget shifted to x=1244 (cover top-left at world 1376,164)');
          let titleGlyphPixels = 0;
          let artistGlyphPixels = 0;
-@@ -1784,7 +1793,7 @@ function inBox(x, y, box) {
+@@ -1784,7 +1796,7 @@ function inBox(x, y, box) {
              'Chinese & Japanese glyphs must draw crisp bright pixels (title=' + titleGlyphPixels + ', artist=' + artistGlyphPixels + ')');
  
          // C. Checkbox cycling + Charge detection + Charging widget lock + Charging speed hero meter
@@ -5387,7 +5463,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'both checkboxes unchecked -> right_widget off when not charging');
          assert.strictEqual(r.layers.right_widget.visible, false);
  
-@@ -1801,7 +1810,7 @@ function inBox(x, y, box) {
+@@ -1801,7 +1813,7 @@ function inBox(x, y, box) {
          model.telemetry.hvKw = -3.5;
          model.telemetry.charging = chgOn;
          // Even with BOTH widgetMedia=false and widgetTrip=false, charging forces rightWidgetPage='charging'!
@@ -5396,7 +5472,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(r.lastSummary.isCharging, true);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging widget must auto-activate and cannot be turned off while charging');
          assert.strictEqual(r.layers.right_widget.visible, true);
-@@ -1815,13 +1824,13 @@ function inBox(x, y, box) {
+@@ -1815,13 +1827,13 @@ function inBox(x, y, box) {
          assert.strictEqual(chgOff.active, false);
          model.telemetry.charging = chgOff;
          model.telemetry.hvKw = 0.2;
@@ -5412,7 +5488,7 @@ index d8896d9..dedbec8 100644
          const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
          const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
          const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
-@@ -1960,6 +1969,7 @@ function inBox(x, y, box) {
+@@ -1960,6 +1972,7 @@ function inBox(x, y, box) {
              cabinTempDisplay: true,
              widgetMedia: true,
              widgetTrip: true,
@@ -5420,7 +5496,7 @@ index d8896d9..dedbec8 100644
          };
          const demandHub = new SignalHub({
              log: { info: () => {}, warn: () => {}, error: () => {} },
-@@ -2282,7 +2292,7 @@ function inBox(x, y, box) {
+@@ -2282,7 +2295,7 @@ function inBox(x, y, box) {
                  charging: tzState,
              },
          };
@@ -5429,7 +5505,7 @@ index d8896d9..dedbec8 100644
          r.render(model, opts, 1000);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging must auto-open on charging widget');
          model.telemetry.media.bcStep = 6;
-@@ -2547,7 +2557,7 @@ function inBox(x, y, box) {
+@@ -2547,7 +2560,7 @@ function inBox(x, y, box) {
  
          // Verify normal 4-wheel TPMS widget + alert auto-switch + BC dismiss (even when bcStep starts at 1!)
          const r = new OverlayRenderer({ allowPanel: true });
@@ -5438,7 +5514,7 @@ index d8896d9..dedbec8 100644
          const m = {
              units: unitsMod.US_PRESET,
              profile: { vehicleType: 'phev', engineOn: false, mode: 'ev_drive', isEv: true, isCold: false, coldCeilingRpm: null, alert: null },
-@@ -2797,11 +2807,11 @@ function inBox(x, y, box) {
+@@ -2797,11 +2810,11 @@ function inBox(x, y, box) {
                  return Promise.resolve({ shutdown() { closed = true; }, get closed() { return closed; } });
              },
          };
@@ -5453,7 +5529,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(hub.activeWatchers().effReason, false, 'effReason must tear down when both iceChargeBar and widgetTrip are disabled');
          hub.stop();
  
-@@ -3323,7 +3333,7 @@ function inBox(x, y, box) {
+@@ -3323,7 +3336,7 @@ function inBox(x, y, box) {
      await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
          const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
          assert.strictEqual(appSpec.id, 'id7_cockpit_plus');
@@ -5462,7 +5538,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(appSpec.loggingId, 'OA7C');
          assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.11');
          assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.8');
-@@ -3721,15 +3731,15 @@ function inBox(x, y, box) {
+@@ -3721,15 +3734,15 @@ function inBox(x, y, box) {
          assert.strictEqual(sHold.active, true, 'Transient empty HMI metadata must hold previous active media for 5s');
          assert.strictEqual(sHold.everActive, true);
          const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
@@ -5482,7 +5558,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(mt.pageIndex, 2);
  
          // 5. BC false-trigger immunity while driving:
-@@ -3758,22 +3768,22 @@ function inBox(x, y, box) {
+@@ -3758,22 +3771,22 @@ function inBox(x, y, box) {
          assert.strictEqual(mt2.feedStalk({ operationColumnStalks: 64, statusPushButtonMainBeamAssistant: 'GEDRUECKT' }, 45000, 'isc'), false);
          assert.strictEqual(mt2.feedStalk({ operationColumnStalks: 0, statusPushButtonMainBeamAssistant: 'KEINE_BETAETIGUNG' }, 45100, 'isc'), false);
          assert.strictEqual(mt2.pageIndex, 1);
@@ -5515,7 +5591,7 @@ index d8896d9..dedbec8 100644
  
          // 6. Right-wing curved album-art backdrop MUST update when track cover art changes (must NOT stay stuck on song 1)
          const makeSolidCover = (id, r, g, b) => {
-@@ -3784,7 +3794,7 @@ function inBox(x, y, box) {
+@@ -3784,7 +3797,7 @@ function inBox(x, y, box) {
              return { w: 176, h: 176, id, d: buf };
          };
          const rBg = new OverlayRenderer({ allowPanel: true });
@@ -5524,7 +5600,7 @@ index d8896d9..dedbec8 100644
          const cov1 = makeSolidCover('blue-cover', 20, 80, 240);
          const cov2 = makeSolidCover('red-cover', 245, 70, 20);
          const makeMediaModel = (title, artist, cov, rev) => ({
-@@ -4059,7 +4069,7 @@ function inBox(x, y, box) {
+@@ -4059,7 +4072,7 @@ function inBox(x, y, box) {
          const effSnap = et.update({ speedKmh: 72, rpm: 2000, engineOn: true, dmeFuelLh: 5.76 }, 21000);
          assert(typeof effSnap.tripAvgFuelL100 === 'number' && Math.abs(effSnap.tripAvgFuelL100 - 8.0) < 0.2, 'Expected ~8.0 L/100km tripAvgFuelL100, got ' + effSnap.tripAvgFuelL100);
  
@@ -5533,7 +5609,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'trip');
          assert(rClean.lastRightWidgetKey.indexOf('|76|') >= 0, 'Trip rwKey must track bcFuelLPer100km (7.6 -> 76)');
  
-@@ -4367,7 +4377,7 @@ function inBox(x, y, box) {
+@@ -4367,7 +4380,7 @@ function inBox(x, y, box) {
          mt4a.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 11 }, Date.now());
          assert.strictEqual(mt4a._coverPending, true, 'Switching to new track after >1.2s must set _coverPending=true');
          mt4a.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
@@ -5542,7 +5618,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(mt4a.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace on Track B');
          mt4a.stop();
  
-@@ -4380,7 +4390,7 @@ function inBox(x, y, box) {
+@@ -4380,7 +4393,7 @@ function inBox(x, y, box) {
          mt4b.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
          assert.strictEqual(mt4b._coverClearAt, 0, 'Empty before metadata must not clear Track A before switch');
          mt4b.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 21 }, Date.now());
@@ -5551,7 +5627,7 @@ index d8896d9..dedbec8 100644
          assert.strictEqual(mt4b.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace (empty->meta order)');
          mt4b.stop();
  
-@@ -4403,11 +4413,28 @@ function inBox(x, y, box) {
+@@ -4403,11 +4416,28 @@ function inBox(x, y, box) {
          assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 6, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
          const seqBefore = mt6._decodeSeq;
          const coverIdBefore = mt6.cover.id;
@@ -5582,7 +5658,7 @@ index d8896d9..dedbec8 100644
      });
  
      /* 37. v0.9.25 Bluetooth & USB Multi-Instance MediaPlayer Regressions */
-@@ -4419,17 +4446,19 @@ function inBox(x, y, box) {
+@@ -4419,17 +4449,19 @@ function inBox(x, y, box) {
  
          // 1. Instance discovery filters out overlay/chime and prioritizes CarPlay, BT, USB, AA
          const mockSigApi = {
