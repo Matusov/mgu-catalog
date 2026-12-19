@@ -191,11 +191,11 @@ test('diagnostics capped at 2 pages: proxy live first, then target live', functi
     assert(/proxyStatus: \{"seatOperationState":"IDLE"\}/.test(p1), p1);
     assert(/startSeatOperation/.test(p1) && /aliveSeatOperation/.test(p1) &&
         /stopSeatOperation/.test(p1), p1);
-    assert(/PassengerDisplayControl/.test(p1), p1);
-    assert(/controlPaDi now:/.test(p1) && /statusPaDi now:/.test(p1), p1);
+    assert(/PaDi owner: PassengerDisplayControl/.test(p1), p1);
+    assert(/controlPaDi:/.test(p1) && /statusPaDi:/.test(p1), p1);
     assert(/13:11:00 statusPaDi/.test(p1), p1);
     assert(/BUTTONPRESSED=4/.test(p1) && /FUNKTIONSSCHNITTSTELLE=2/.test(p1), p1);
-    assert(/folding display, not a seat/.test(p1), p1);
+    assert(/ONE-SHOT:/.test(p1) && /Verdict:/.test(p1), p1);
     assert(/SeatTargetAdjustment/.test(p2) && /getCurrentPosition/.test(p2), p2);
     assert(/setTargetPosition/.test(p2) && /cancelTargetPosition/.test(p2), p2);
     assert(/CARINGCAR=19/.test(p2) && /HARDBUTTONDRIVER=14/.test(p2), p2);
@@ -244,7 +244,7 @@ test('diagnostics stays 2 pages even with huge probe results', function () {
     const all = pages.map(function (pg) {
         return pg.lines.map(function (l) { return l.t; }).join('\n');
     }).join('\n');
-    assert(/READ-ONLY LIVE TEST/.test(all), all);
+    assert(/READ-ONLY ONE-SHOT/.test(all), all);
     const p2lines = pages[1].lines.map(function (l) { return l.t; }).join('\n');
     assert(/targetAdjustmentSeat: /.test(p2lines), p2lines);
     assert(/getCurrentPosition \(0-5\):/.test(p2lines), p2lines);
@@ -282,8 +282,99 @@ test('broad probe finds German-named fold candidate in generic interface', funct
     const all = pages.map(function (pg) {
         return pg.lines.map(function (l) { return l.t; }).join('\n');
     }).join('\n');
-    assert(/Broad probe:/.test(all), all);
+    assert(/ONE-SHOT:/.test(all), all);
     assert.strictEqual(pages.length, 2);
+});
+
+
+test('one-shot dumps generic writable names regardless of regex', function () {
+    const c2 = JSON.parse(JSON.stringify(catalog));
+    c2.interfaces['de.bmw.body.comfort.GenericComfort'] = {
+        serviceId: 12345,
+        fields: { requestAction: { getter: { id: 1 }, setter: { id: 2 },
+            dataRef: 'de.bmw.body.comforttypes.UmklappEnum' },
+            statusComfortState: { getter: { id: 3 }, notifier: { id: 4 } } },
+        methods: { executeCommand: { id: 5, input: { name: 'action',
+            dataRef: 'de.bmw.body.comforttypes.UmklappEnum' } },
+            triggerFunction: { id: 6 } }
+    };
+    c2.interfaces['de.bmw.infotainment.misc.ComfortFunctionIuK'] = {
+        serviceId: 777,
+        fields: { seatAdjustmentDRR: { setter: { id: 1 } },
+            statusSeatMassageRL: { getter: { id: 2 }, notifier: { id: 3 } } }
+    };
+    c2.instanceIDs['de.bmw.body.comfort.GenericComfort'] = { '1': 1 };
+    c2.datatypes['de.bmw.body.comforttypes.UmklappEnum'] = {
+        type: 'enum', items: { UMKLAPPEN: 1, AUFKLAPPEN: 2 } };
+    const p = app.probeScan(c2);
+    const os = p.oneShot;
+    assert(os.writable.some(function (w) { return w.member === 'requestAction' && w.kind === 'F'; }));
+    assert(os.writable.some(function (w) { return w.member === 'executeCommand' && w.kind === 'M'; }));
+    assert(os.writable.some(function (w) { return w.member === 'triggerFunction'; }));
+    assert(os.writable.some(function (w) { return w.member === 'seatAdjustmentDRR'; }));
+    assert(os.writable.some(function (w) { return w.member === 'setTargetPosition'; }));
+    assert(os.writable.some(function (w) { return w.member === 'startSeatOperation'; }));
+    const ex = os.writable.filter(function (w) { return w.member === 'executeCommand'; })[0];
+    assert.strictEqual(ex.serviceId, 12345);
+    assert.strictEqual(ex.id, 5);
+    assert.deepStrictEqual(ex.instances, { '1': 1 });
+    assert(/UMKLAPPEN=1/.test(ex.params.join(' ')), ex.params.join(' '));
+    assert(os.outsideCount > 0 && !/NO_WRITABLE/.test(os.verdict), os.verdict);
+    assert.strictEqual(os.top5.length, 5);
+    assert(os.liveWatch.some(function (w) {
+        return /GenericComfort/.test(w.iface) &&
+            w.fields.indexOf('statusComfortState') >= 0;
+    }), JSON.stringify(os.liveWatch));
+    assert(os.liveWatch.some(function (w) {
+        return /SeatTargetAdjustment/.test(w.iface) &&
+            (w.broadcasts || []).indexOf('statusTargetAdjustmentSeat') >= 0;
+    }), JSON.stringify(os.liveWatch));
+    const lines = app.oneShotLogLines(p);
+    assert(lines.every(function (l) { return l.indexOf('ONE_SHOT_SEAT_PROBE ') === 0; }));
+    assert(lines.some(function (l) { return /writable .*executeCommand/.test(l) && /UMKLAPPEN=1/.test(l); }));
+    assert(lines.some(function (l) { return /verdict /.test(l); }));
+    const pages = app.diagPages(diagState(p));
+    const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
+    assert(p1.indexOf('ONE-SHOT:') < p1.indexOf('proxyStatus:'), p1);
+    assert(/Top1 /.test(p1) && /Verdict:/.test(p1), p1);
+    assert(pages[0].lines.length <= app.DIAG.maxLines);
+});
+
+test('one-shot verdict when nothing writable outside proxy/target', function () {
+    const p = app.probeScan(catalog);
+    /* catalog fixture: writable only in SeatTargetAdjustment +
+       SeatCommandProxyCtrl (+ PaDi setter, which is outside) */
+    const c2 = JSON.parse(JSON.stringify(catalog));
+    delete c2.interfaces['de.bmw.infrastructure.display.PassengerDisplayControl']
+        .fields.controlPaDi.setter;
+    const p2 = app.probeScan(c2);
+    assert.strictEqual(p2.oneShot.outsideCount, 0, JSON.stringify(p2.oneShot.writable));
+    assert.strictEqual(p2.oneShot.verdict, 'NO_WRITABLE_SEAT_FOLD_EXPOSED');
+    const pages = app.diagPages(diagState(p2));
+    const all = pages.map(function (pg) {
+        return pg.lines.map(function (l) { return l.t; }).join('\n');
+    }).join('\n');
+    assert(/NO_WRITABLE_SEAT_FOLD_EXPOSED/.test(all), all);
+    assert(p.oneShot.writableCount > 0);
+});
+
+test('no pre-sort caps: late entries survive sorting', function () {
+    const c2 = JSON.parse(JSON.stringify(catalog));
+    for (let i = 0; i < 250; i++) {
+        const fields = {};
+        fields['sitzNoise' + i] = { getter: { id: 1 },
+            dataRef: 'x.SitzNoiseType' };
+        c2.interfaces['de.bmw.body.noise.Iface' + i] = { fields: fields };
+    }
+    c2.interfaces['zzz.late.LateSeat'] = {
+        fields: { sitzkomfortDritteReihe: { getter: { id: 1 }, setter: { id: 2 } } }
+    };
+    const p = app.probeScan(c2);
+    assert(p.candidates.length > 160, 'candidates ' + p.candidates.length);
+    assert(p.candidates.some(function (c) {
+        return c.member === 'sitzkomfortDritteReihe';
+    }), 'late candidate dropped');
+    assert(p.usages.length > 80, 'usages ' + p.usages.length);
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');

@@ -7,6 +7,18 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.10.0 (Dec 19 2026): one-shot SOME/IP probe. All pre-sort
+caps removed. Every writable method/setter under de.bmw.body.* and
+seat/comfort/cargo/interior/cabin/rear/fond/sitz/bdc interfaces is
+dumped to the app log prefixed ONE_SHOT_SEAT_PROBE (serviceId,
+instances, IDs, resolved enum/struct params), regardless of member
+name. Diag page 1 leads with totals, top 5 writable candidates and
+verdict (NO_WRITABLE_SEAT_FOLD_EXPOSED if none outside
+SeatCommandProxyCtrl/SeatTargetAdjustment). Live-diff watcher polls
+1s on SeatCommandProxyCtrl status plus discovered
+de.bmw.body.seat.*/Comfort* notify fields, logging LIVE_DELTA lines.
+Read-only, movement disabled, no command sent.
+
 Version 1.9.0 (Dec 19 2026): broader read-only catalog probe.
 1.8.0 car photos: SeatCommandProxy live, proxyStatus empty,
 SeatTargetAdjustment declared not available. The native Seat

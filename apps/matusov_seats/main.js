@@ -1,5 +1,17 @@
 'use strict';
-/* X7 Seats 1.9.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.10.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.10.0 (Dec 19 2026): one-shot SOME/IP probe. All pre-sort caps
+   removed (candidates/usages/types/park/collectRefs); every writable
+   method/setter in de.bmw.body.* plus seat/comfort/cargo/interior/
+   cabin/rear/fond/sitz/bdc interfaces dumped to app log prefixed
+   ONE_SHOT_SEAT_PROBE with serviceId, instances, IDs and resolved
+   enum/struct params, regardless of member name (generic names like
+   requestAction included). Diag page 1 leads with the one-shot
+   summary (totals, top 5 writable, verdict) under the 17-line cap.
+   Live-diff watcher polls 1s: SeatCommandProxyCtrl status plus any
+   discovered de.bmw.body.seat.* / Comfort* notify fields, logging
+   LIVE_DELTA lines on serialized change. Read-only, supported
+   stays false, no movement command sent.
    1.9.0 (Dec 19 2026): broader read-only catalog probe. 1.8.0 car
    photos: SeatCommandProxy live, proxyStatus empty, SeatTarget-
    Adjustment declared not available. The fold request from native
@@ -209,7 +221,7 @@ function describeRef(ref, datatypes, depth) {
     return (dt.type || 'type') + ' ' + name;
 }
 function collectRefs(v, out, depth) {
-    if (!v || typeof v !== 'object' || depth > 6 || out.length >= 4) return out;
+    if (!v || typeof v !== 'object' || depth > 6) return out;
     Object.keys(v).forEach(function (k) {
         if (/^(dataRef|elementDataRef|baseType|returnDataRef|inputDataRef|outputDataRef)$/.test(k) &&
             typeof v[k] === 'string' && out.indexOf(v[k]) < 0) out.push(v[k]);
@@ -248,7 +260,7 @@ function memberDetail(def, datatypes) {
         const keys = Object.keys(def).filter(function (k) {
             return k !== 'getter' && k !== 'setter' && k !== 'notifier' && k !== 'id';
         });
-        if (keys.length) bits.push('keys ' + keys.slice(0, 8).join(','));
+        if (keys.length) bits.push('keys ' + keys.join(','));
     }
     return bits.join(' ');
 }
@@ -278,7 +290,9 @@ function probeScan(catalog) {
         return out;
     }
     const matches = [], usages = [], park = [], padiOwners = [];
-    const candidates = [], bodyIfaces = [];
+    const candidates = [], bodyIfaces = [], writable = [], liveWatchMap = {};
+    const WRITABLE_NS_RE = /^de\.bmw\.body\.|seat|comfort|cargo|interior|cabin|rear|fond|sitz|bdc|SeatCommandProxyCtrl|SeatTargetAdjustment/i;
+    const LIVE_NS_RE = /^de\.bmw\.body\.seat\.|comfort/i;
     names.forEach(function (name) {
         const o = ifaces[name] || {};
         const methods = membersOf(o, ['methods']);
@@ -288,6 +302,62 @@ function probeScan(catalog) {
             .concat(fields.map(function (m) { return { kind: 'F', name: m.name, def: m.def }; }))
             .concat(events.map(function (m) { return { kind: 'E', name: m.name, def: m.def }; }));
         if (/^de\.bmw\.body\./i.test(name)) bodyIfaces.push(name);
+        /* one-shot: EVERY writable surface in relevant namespaces,
+           regardless of member name (generic requestAction /
+           setComfortState / executeCommand included). No caps. */
+        if (WRITABLE_NS_RE.test(name)) {
+            all.forEach(function (m) {
+                const isMethod = m.kind === 'M';
+                const isSetter = m.kind === 'F' && !!(m.def && m.def.setter);
+                if (!isMethod && !isSetter) return;
+                const refs = collectRefs(m.def, [], 0);
+                const params = [];
+                (function walk(v, depth) {
+                    if (!v || typeof v !== 'object' || depth > 6) return;
+                    if (typeof v.name === 'string' && typeof v.dataRef === 'string')
+                        params.push(v.name + ':' + v.dataRef + ' = ' +
+                            describeRef(v.dataRef, datatypes, 0));
+                    Object.keys(v).forEach(function (k) { walk(v[k], depth + 1); });
+                })(m.def, 0);
+                let raw = '';
+                try { raw = JSON.stringify(m.def); } catch (e) { raw = ''; }
+                writable.push({
+                    iface: name, kind: m.kind, member: m.name,
+                    serviceId: o.serviceId || null,
+                    instances: instMap[name] || {},
+                    id: (m.def && (m.def.id || m.def.methodId || m.def.eventId)) || null,
+                    detail: memberDetail(m.def, datatypes),
+                    refs: refs,
+                    resolved: refs.map(function (r) {
+                        return r + ' = ' + describeRef(r, datatypes, 0);
+                    }),
+                    params: params, raw: raw
+                });
+            });
+        }
+        /* live-diff targets: notify/getter fields on
+           de.bmw.body.seat.* and Comfort* interfaces */
+        if (LIVE_NS_RE.test(name)) {
+            const insts = Object.keys(instMap[name] || {});
+            const inst = insts.length ? insts[0] : '1';
+            fields.forEach(function (f) {
+                if (f.def && (f.def.notifier || f.def.getter)) {
+                    const key = name + '@' + inst;
+                    if (!liveWatchMap[key])
+                        liveWatchMap[key] = { iface: name, instance: inst, fields: [] };
+                    if (liveWatchMap[key].fields.indexOf(f.name) < 0)
+                        liveWatchMap[key].fields.push(f.name);
+                }
+            });
+            events.forEach(function (f) {
+                const key = name + '@' + inst;
+                if (!liveWatchMap[key])
+                    liveWatchMap[key] = { iface: name, instance: inst, fields: [], broadcasts: [] };
+                liveWatchMap[key].broadcasts = liveWatchMap[key].broadcasts || [];
+                if (liveWatchMap[key].broadcasts.indexOf(f.name) < 0)
+                    liveWatchMap[key].broadcasts.push(f.name);
+            });
+        }
         /* usages: members whose type refs point at PaDi / target /
            broad German seat types (1.9.0) */
         all.forEach(function (m) {
@@ -297,8 +367,7 @@ function probeScan(catalog) {
                catches a fold request hiding in a generic interface. */
             if (!NOISE_RE.test(name) && !NOISE_RE.test(m.name) &&
                 (BROAD_RE.test(m.name) || FOLD_RE.test(m.name) ||
-                 refs.some(function (r) { return BROAD_RE.test(r); })) &&
-                candidates.length < 160) {
+                 refs.some(function (r) { return BROAD_RE.test(r); }))) {
                 const fl2 = [];
                 if (m.def && m.def.setter) fl2.push('set');
                 if (m.def && m.def.getter) fl2.push('get');
@@ -311,7 +380,7 @@ function probeScan(catalog) {
                 });
             }
             refs.forEach(function (r) {
-                if ((TARGET_RE.test(r) || BROAD_RE.test(r)) && usages.length < 80) {
+                if (TARGET_RE.test(r) || BROAD_RE.test(r)) {
                     const fl = [];
                     if (m.def && m.def.setter) fl.push('set');
                     if (m.def && m.def.getter) fl.push('get');
@@ -321,7 +390,7 @@ function probeScan(catalog) {
                 }
             });
             if (/gear|selector|park|standstill|transmission/i.test(m.name) &&
-                !/oil|temp|warn|program/i.test(m.name) && m.kind === 'F' && park.length < 30) {
+                !/oil|temp|warn|program/i.test(m.name) && m.kind === 'F') {
                 park.push(name + '.' + m.name + ' ' + memberDetail(m.def, datatypes));
             }
         });
@@ -351,8 +420,7 @@ function probeScan(catalog) {
             return list.map(function (m) {
                 let raw = '';
                 try { raw = JSON.stringify(m.def); } catch (e) { raw = ''; }
-                return { name: m.name, detail: memberDetail(m.def, datatypes),
-                    raw: raw.slice(0, 900) };
+                return { name: m.name, detail: memberDetail(m.def, datatypes), raw: raw };
             });
         };
         matches.push({
@@ -372,11 +440,10 @@ function probeScan(catalog) {
     Object.keys(datatypes).forEach(function (ref) {
         const dt = datatypes[ref] || {};
         if ((/padi|seattargetadjustment|seatcommandproxy|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability|consumerid|seattypes/i.test(ref) ||
-             BROAD_RE.test(ref)) &&
-            types.length < 80) {
+             BROAD_RE.test(ref))) {
             types.push({ name: ref, detail: describeRef(ref, datatypes, 0) });
             collectRefs(dt, [], 0).forEach(function (r) {
-                if (TARGET_RE.test(r) && usages.length < 40)
+                if (TARGET_RE.test(r))
                     usages.push('type ' + shortName(ref) + ' -> ' + r);
             });
         }
@@ -436,11 +503,106 @@ function probeScan(catalog) {
             (a.iface + a.member).localeCompare(b.iface + b.member);
     });
     bodyIfaces.sort();
+    /* score writable candidates: fold/seat terms first, generic
+       command names in relevant namespaces still rank above noise */
+    const wscore = function (w) {
+        const hay = w.iface + '.' + w.member + ' ' + w.refs.join(' ');
+        let n = 0;
+        if (/umklapp|klapp|fold(?!er)|sitzkomfort|ladeboden|maxspace|maxcomfort/i.test(hay)) n -= 60;
+        if (/seat|sitz|lehne|backrest|third|dritt|reihe|fond|rear|cargo/i.test(hay)) n -= 40;
+        if (/comfort/i.test(hay)) n -= 25;
+        if (/requestaction|setcomfortstate|executecommand|triggerfunction|request|execute|trigger|command|control/i.test(w.member)) n -= 20;
+        if (/^de\.bmw\.body\.seat\./i.test(w.iface)) n -= 15;
+        else if (/^de\.bmw\.body\./i.test(w.iface)) n -= 8;
+        if (/SeatCommandProxyCtrl|SeatTargetAdjustment/.test(w.iface)) n -= 10;
+        if (w.kind === 'F') n -= 5;
+        if (/massage|heating|cooling|mirror|folder|light|window|door|lock/i.test(hay)) n += 30;
+        return n;
+    };
+    writable.forEach(function (w) { w.score = wscore(w); });
+    writable.sort(function (a, b) {
+        return a.score - b.score ||
+            (a.iface + a.member).localeCompare(b.iface + b.member);
+    });
+    const outside = writable.filter(function (w) {
+        return !/SeatCommandProxyCtrl|SeatTargetAdjustment/.test(w.iface);
+    });
+    const oneShot = {
+        totalIfaces: names.length,
+        bodyIfaces: bodyIfaces.length,
+        writable: writable,
+        writableCount: writable.length,
+        methodCount: writable.filter(function (w) { return w.kind === 'M'; }).length,
+        setterCount: writable.filter(function (w) { return w.kind === 'F'; }).length,
+        outsideCount: outside.length,
+        top5: writable.slice(0, 5),
+        verdict: outside.length === 0
+            ? 'NO_WRITABLE_SEAT_FOLD_EXPOSED'
+            : outside.length + ' writable methods/setters outside ' +
+              'SeatCommandProxyCtrl/SeatTargetAdjustment (see log)',
+        liveWatch: Object.keys(liveWatchMap).sort().map(function (k) {
+            return liveWatchMap[k];
+        })
+    };
     return {
         total: names.length, datatypeCount: Object.keys(datatypes).length,
         matches: matches, usages: usages, types: types, enums: enums, padiOwners: padiOwners,
-        park: park, safety: safety, candidates: candidates, bodyIfaces: bodyIfaces
+        park: park, safety: safety, candidates: candidates, bodyIfaces: bodyIfaces,
+        oneShot: oneShot
     };
+}
+
+/* Full one-shot dump lines for the app log, every line prefixed.
+   Pure so tests verify prefix, verdict and resolved params. */
+function oneShotLogLines(probe) {
+    const os = probe.oneShot || { writable: [], top5: [], liveWatch: [] };
+    const lines = [];
+    const push = function (t) { lines.push('ONE_SHOT_SEAT_PROBE ' + t); };
+    push('summary interfaces=' + os.totalIfaces + ' body=' + os.bodyIfaces +
+        ' writable=' + os.writableCount + ' methods=' + os.methodCount +
+        ' setters=' + os.setterCount + ' outsideProxyTarget=' + os.outsideCount);
+    push('verdict ' + os.verdict);
+    os.top5.forEach(function (w, i) {
+        push('top' + (i + 1) + ' ' + w.iface + '.' + w.kind + ':' + w.member +
+            (w.kind === 'F' ? ' [set]' : '') + ' score=' + w.score);
+    });
+    os.writable.forEach(function (w) {
+        push('writable ' + w.iface + '.' + w.kind + ':' + w.member +
+            (w.kind === 'F' ? ' [set]' : '') +
+            ' serviceId=' + w.serviceId + ' id=' + w.id +
+            ' instances=' + JSON.stringify(w.instances) +
+            ' detail=' + w.detail +
+            (w.params.length ? ' params=[' + w.params.join(' | ') + ']' : '') +
+            (w.resolved.length ? ' resolved=[' + w.resolved.join(' | ') + ']' : '') +
+            ' raw=' + w.raw);
+    });
+    (probe.candidates || []).forEach(function (c) {
+        push('candidate ' + c.iface + '.' + c.kind + ':' + c.member +
+            (c.flags ? ' [' + c.flags + ']' : '') + ' ' + c.detail + ' refs=' + c.refs);
+    });
+    (probe.usages || []).forEach(function (u) { push('usage ' + u); });
+    (probe.types || []).forEach(function (t) { push('type ' + t.name + ' ' + t.detail); });
+    (probe.enums || []).forEach(function (e) {
+        push('enum ' + e.name + ' ' + e.items.join(','));
+    });
+    (probe.bodyIfaces || []).forEach(function (b) { push('bodyiface ' + b); });
+    (probe.matches || []).forEach(function (m) {
+        push('match tier' + m.tier + ' ' + m.name + ' serviceId=' + m.serviceId +
+            ' instances=' + m.instances.join(',') + ' hits=' + m.hits.join(','));
+        [['M', m.methods], ['F', m.fields], ['E', m.events]].forEach(function (grp) {
+            grp[1].forEach(function (mm) {
+                push('member ' + m.name + '.' + grp[0] + ':' + mm.name + ' ' +
+                    mm.detail + ' raw=' + (mm.raw || ''));
+            });
+        });
+    });
+    (probe.park || []).forEach(function (pk) { push('park ' + pk); });
+    os.liveWatch.forEach(function (w) {
+        push('livewatch ' + w.iface + ' inst=' + w.instance +
+            ' fields=' + (w.fields || []).join(',') +
+            ' broadcasts=' + (w.broadcasts || []).join(','));
+    });
+    return lines;
 }
 
 /* Diagnostics pages as plain line lists, built pure so tests render
@@ -518,51 +680,50 @@ function diagPages(d) {
        lines were last and got truncated). PaDi wrapper/folding enum
        detail moved to the app log only. */
     const proxyIface = ifaceOf(/SeatCommandProxyCtrl$/);
+    /* page 1 (1.10.0): one-shot summary FIRST, compact, so the
+       17-line wrap cap can never slice it off. Totals, top 5
+       writable candidates, verdict, then live proxy/PaDi. */
+    const os = probe.oneShot || { top5: [], verdict: 'no one-shot data' };
     const p1 = [
-        L('READ-ONLY LIVE TEST. No command sent. Speed ' +
+        L('READ-ONLY ONE-SHOT. No command sent. Speed ' +
             (d.speed == null ? '?' : d.speed) + ' gear ' + (d.gear || '?') +
             ' proxy ' + (d.iface.proxy || '?') + ' comfort ' + (d.iface.comfort || '?'),
             17, '#ffd60a', true),
-        L('proxyStatus: ' + (live.proxyStatus || 'none yet'), 17, '#4ade80', true),
-        L(proxyIface ? proxyIface.name + '  inst: ' +
-            (proxyIface.instances.join(', ') || 'none') +
-            (proxyIface.serviceId ? '  serviceId ' + proxyIface.serviceId : '')
-            : 'SeatCommandProxyCtrl: not found in catalog', 17, '#4ade80', true)
+        L('ONE-SHOT: ' + os.totalIfaces + ' ifaces, ' + os.bodyIfaces +
+            ' de.bmw.body, ' + os.writableCount + ' writable (' +
+            os.methodCount + ' methods + ' + os.setterCount + ' setters), ' +
+            os.outsideCount + ' outside proxy/target', 17, '#ffffff', true)
     ];
+    os.top5.forEach(function (w, i) {
+        p1.push(L('Top' + (i + 1) + ' ' + shortName(w.iface) + '.' + w.kind +
+            ':' + w.member + (w.kind === 'F' ? ' [set]' : ''),
+            17, '#4ade80', false, 24));
+    });
+    if (!os.top5.length) p1.push(L('Top writable: none found', 17, '#ffd60a'));
+    p1.push(L('Verdict: ' + os.verdict, 17, '#ffd60a', true));
+    p1.push(L('proxyStatus: ' + (live.proxyStatus || 'none yet'), 17, '#4ade80', true));
     if (proxyIface) {
-        proxyIface.methods.concat(proxyIface.fields).forEach(function (m) {
-            p1.push(L(m.name + (m.detail ? '  ' + m.detail : ''), 17, '#dce8f5', false, 24));
-        });
+        p1.push(L(shortName(proxyIface.name) + ' inst ' +
+            (proxyIface.instances.join(', ') || 'none') + ': ' +
+            proxyIface.methods.map(function (m) { return m.name; }).join(', '),
+            17, '#dce8f5'));
     }
     const changes = live.changes || [];
-    if (changes.length) {
-        p1.push(L('Changes (newest last):', 17, '#ffffff', true));
-        changes.slice(-3).forEach(function (c) { p1.push(L(c, 17, '#4ade80', false, 24)); });
-    } else {
-        p1.push(L('Changes: none yet. Baseline above; fold 3rd row natively, then return.',
-            17, '#ffd60a'));
-    }
+    p1.push(L(changes.length ? 'Latest change: ' + changes[changes.length - 1]
+        : 'Changes: none yet. Fold 3rd row natively, then return.',
+        17, changes.length ? '#4ade80' : '#ffd60a'));
     const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
-    p1.push(L(padi ? 'PaDi owner: ' + padi.name + '  inst: ' +
-        (padi.instances.join(', ') || 'none') + '  watch: ' +
+    p1.push(L(padi ? 'PaDi owner: ' + shortName(padi.name) + ' watch ' +
         (live.padiAvail || 'starting') +
-        (live.padiError ? '  error: ' + live.padiError : '')
-        : 'PaDi owner: none with controlPaDi/statusPaDi fields', 17, '#dce8f5'));
-    p1.push(L('statusPaDi now: ' + (live.statusPaDi || 'not read yet') +
-        '  controlPaDi now: ' + (live.controlPaDi || 'not read yet'), 17, '#dce8f5'));
+        (live.padiError ? ' error ' + live.padiError : '')
+        : 'PaDi owner: none', 17, '#dce8f5'));
+    p1.push(L('statusPaDi: ' + (live.statusPaDi || 'not read yet') +
+        '  controlPaDi: ' + (live.controlPaDi || 'not read yet'), 17, '#dce8f5'));
     const folding = typeOf(/ControlPaDiFolding$/);
     if (folding)
-        p1.push(L(shortName(folding.name) + '  ' + folding.detail, 17, '#4ade80'));
-    const cand = probe.candidates || [];
-    p1.push(L('Broad probe: ' + cand.length + ' German/fold candidates, ' +
-        (probe.bodyIfaces || []).length + ' de.bmw.body ifaces, ' +
-        probe.total + ' ifaces total. Top: ' +
-        (cand.length ? cand.slice(0, 3).map(function (c) {
-            return shortName(c.iface) + '.' + c.kind + ':' + c.member;
-        }).join(' | ') : 'none'), 17, '#ffd60a'));
-    p1.push(L('PaDi may be a folding display, not a seat. ' +
-        'Test: CAR > Settings > Seat comfort > Fold down third row, ' +
-        'then return here. Full dump in app log.', 17, '#8e96a6'));
+        p1.push(L(shortName(folding.name) + ' ' + folding.detail, 17, '#4ade80'));
+    p1.push(L('Test: CAR > Settings > Seat comfort > Fold down third row, ' +
+        'then return. Full ONE_SHOT_SEAT_PROBE dump in app log.', 17, '#8e96a6'));
     /* page 2: live values at the TOP, static members below */
     const sta = ifaceOf(/SeatTargetAdjustment$/);
     const p2 = [
@@ -611,7 +772,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.9.0 starting');
+            log.info('x7 seats 1.10.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -730,36 +891,8 @@ if (mgu) {
                     state.probe.datatypeCount + ' datatypes, ' +
                     state.probe.matches.length + ' seat interfaces, ' +
                     state.probe.usages.length + ' usages');
-                state.probe.matches.forEach(function (m) {
-                    log.info('seats probe tier' + m.tier + ' ' + m.name +
-                        ' inst=' + m.instances.join(',') + ' hits=' + m.hits.join(',') +
-                        ' M=' + m.methods.map(function (x) { return x.name; }).join(',') +
-                        ' F=' + m.fields.map(function (x) { return x.name; }).join(','));
-                    [['M', m.methods], ['F', m.fields], ['E', m.events]].forEach(function (grp) {
-                        grp[1].forEach(function (mm) {
-                            log.info('seats probe member ' + m.name + '.' +
-                                grp[0] + ':' + mm.name + ' ' + mm.detail);
-                            if (/padi|seattargetadjustment|seatcommandproxy/i.test(m.name))
-                                log.info('seats probe raw ' + m.name + '.' + mm.name +
-                                    ' ' + (mm.raw || ''));
-                        });
-                    });
-                });
-                state.probe.enums.forEach(function (e) {
-                    log.info('seats probe enum ' + e.name + ' ' + e.items.join(','));
-                });
-                state.probe.usages.forEach(function (u) { log.info('seats probe usage ' + u); });
-                state.probe.types.forEach(function (t) {
-                    log.info('seats probe type ' + t.name + ' ' + t.detail);
-                });
-                state.probe.park.forEach(function (p) { log.info('seats probe park ' + p); });
-                (state.probe.bodyIfaces || []).forEach(function (b) {
-                    log.info('seats probe bodyiface ' + b);
-                });
-                (state.probe.candidates || []).forEach(function (c) {
-                    log.info('seats probe candidate ' + c.iface + '.' + c.kind +
-                        ':' + c.member + (c.flags ? ' [' + c.flags + ']' : '') +
-                        ' ' + c.detail + ' refs=' + c.refs);
+                oneShotLogLines(state.probe).forEach(function (ln) {
+                    log.info(ln);
                 });
             } catch (e) {
                 state.probeError = String(e && e.message || e);
@@ -799,15 +932,18 @@ if (mgu) {
                     const pad = function (n) { return (n < 10 ? '0' : '') + n; };
                     return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
                 };
-                const recordLive = function (key, v) {
+                const recordLive = function (key, v, label) {
                     let raw;
                     try { raw = trunc(JSON.stringify(v), 220); }
                     catch (e) { raw = trunc(String(v), 220); }
                     if (live[key] === raw) return;
                     const first = live[key] === undefined;
+                    const before = first ? '(baseline)' : live[key];
                     live[key] = raw;
                     live.changes.push(stamp() + ' ' + key + (first ? ' baseline ' : ' -> ') + raw);
                     if (live.changes.length > 12) live.changes.shift();
+                    log.info('LIVE_DELTA ' + stamp() + ' ' + (label || key) +
+                        ' ' + before + ' -> ' + raw);
                     log.info('seats live ' + key + ' ' + raw);
                     state.connected = true;
                     if (state.diag) requestRender();
@@ -823,7 +959,8 @@ if (mgu) {
                     'Inst1',
                     { seatProxySeatOperationStatus: function (v) {
                         state.iface.proxy = 'live';
-                        recordLive('proxyStatus', v);
+                        recordLive('proxyStatus', v,
+                            'SeatCommandProxyCtrl.seatProxySeatOperationStatus');
                     } },
                     log, { pollMs: 1000 }
                 ).then(function (sub) {
@@ -850,8 +987,8 @@ if (mgu) {
                 const padiInst = padiMatch && padiMatch.instances[0] ? padiMatch.instances[0] : '1';
                 live.padiAvail = 'watching ' + padiIface + ' inst ' + padiInst;
                 signals.watch(padiIface, padiInst, {
-                    controlPaDi: function (v) { recordLive('controlPaDi', v); },
-                    statusPaDi: function (v) { recordLive('statusPaDi', v); }
+                    controlPaDi: function (v) { recordLive('controlPaDi', v, padiIface + '.controlPaDi'); },
+                    statusPaDi: function (v) { recordLive('statusPaDi', v, padiIface + '.statusPaDi'); }
                 }, log, { pollMs: 1000 }).then(function (sub) {
                     live.padiAvail = sub && sub.available ? 'available' :
                         'declared, not available (inst ' + padiInst + ')';
@@ -866,7 +1003,7 @@ if (mgu) {
                 live.targetAvail = 'watching inst 1';
                 let posProxy = null, posBusy = false;
                 signals.watch(staIface, '1', {
-                    targetAdjustmentSeat: function (v) { recordLive('targetField', v); }
+                    targetAdjustmentSeat: function (v) { recordLive('targetField', v, staIface + '.targetAdjustmentSeat'); }
                 }, log, { pollMs: 1000 }).then(function (sub) {
                     live.targetAvail = (sub && sub.available ? 'available' : 'declared, not available') + ' inst 1';
                     if (sub && sub.error) live.targetError = trunc(sub.error, 120);
@@ -874,7 +1011,7 @@ if (mgu) {
                         posProxy = sub.proxy; // reuse, no duplicate proxy
                         if (signals.on) {
                             signals.on(sub.proxy, 'statusTargetAdjustmentSeat', function (v) {
-                                recordLive('targetStatus', v);
+                                recordLive('targetStatus', v, staIface + '.statusTargetAdjustmentSeat');
                             }, log).catch(function () {});
                         }
                     }
@@ -882,6 +1019,42 @@ if (mgu) {
                     if (state.diag) requestRender();
                 }).catch(function (e) {
                     live.targetError = trunc(e && e.message || e, 120);
+                });
+                /* 1.10.0 live-diff watcher: every discovered
+                   de.bmw.body.seat.* / Comfort* notify field, 1s poll.
+                   Read-only. Undeclared interfaces have no generated
+                   SOME/IP config, so those watches fail and are logged
+                   as unavailable instead of silently skipped. */
+                const liveWatchList = state.probe && state.probe.oneShot
+                    ? state.probe.oneShot.liveWatch : [];
+                liveWatchList.forEach(function (w) {
+                    const handlers = {};
+                    (w.fields || []).forEach(function (f) {
+                        handlers[f] = function (v) {
+                            recordLive('live:' + w.iface + '.' + f, v,
+                                w.iface + '.' + f);
+                        };
+                    });
+                    if (!Object.keys(handlers).length && !(w.broadcasts || []).length) return;
+                    signals.watch(w.iface, w.instance, handlers, log,
+                        { pollMs: 1000 }).then(function (sub) {
+                        log.info('ONE_SHOT_SEAT_PROBE livewatch ' + w.iface +
+                            ' inst=' + w.instance + ' available=' +
+                            !!(sub && sub.available) +
+                            (sub && sub.error ? ' error=' + trunc(sub.error, 160) : ''));
+                        if (sub && sub.proxy && signals.on) {
+                            (w.broadcasts || []).forEach(function (b) {
+                                signals.on(sub.proxy, b, function (v) {
+                                    recordLive('live:' + w.iface + '.' + b, v,
+                                        w.iface + '.' + b);
+                                }, log).catch(function () {});
+                            });
+                        }
+                    }).catch(function (e) {
+                        log.info('ONE_SHOT_SEAT_PROBE livewatch ' + w.iface +
+                            ' inst=' + w.instance + ' error=' +
+                            trunc(e && e.message || e, 160));
+                    });
                 });
                 const readPositions = function () {
                     if (!state.diag || posBusy || !signals.call) return;
@@ -1233,5 +1406,5 @@ if (mgu) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, describeRef, diagPages, wrapLine, DIAG, REGIONS, core };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, core };
 }
