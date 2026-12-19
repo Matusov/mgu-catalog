@@ -258,6 +258,34 @@ test('diagnostics without probe still renders summary', function () {
     assert(/Catalog read failed/.test(pages[0].lines.map(function (l) { return l.t; }).join(' ')));
 });
 
+test('broad probe finds German-named fold candidate in generic interface', function () {
+    const c2 = JSON.parse(JSON.stringify(catalog));
+    c2.interfaces['de.bmw.body.comfort.GenericComfort'] = {
+        serviceId: 12345,
+        fields: { sitzkomfortDritteReihe: { getter: { id: 1 }, setter: { id: 2 },
+            dataRef: 'de.bmw.body.comforttypes.UmklappEnum' } },
+        methods: { ladebodenMaxSpace: { id: 3 } }
+    };
+    c2.datatypes['de.bmw.body.comforttypes.UmklappEnum'] = {
+        type: 'enum', items: { UMKLAPPEN: 1, AUFKLAPPEN: 2 } };
+    const p = app.probeScan(c2);
+    assert(p.bodyIfaces.indexOf('de.bmw.body.comfort.GenericComfort') >= 0,
+        p.bodyIfaces.join(','));
+    assert(p.candidates.some(function (c) {
+        return c.member === 'sitzkomfortDritteReihe' && /set/.test(c.flags);
+    }), JSON.stringify(p.candidates));
+    assert(p.candidates.some(function (c) {
+        return c.member === 'ladebodenMaxSpace' && c.kind === 'M';
+    }));
+    assert(p.enums.some(function (e) { return /UmklappEnum/.test(e.name); }));
+    const pages = app.diagPages(diagState(p));
+    const all = pages.map(function (pg) {
+        return pg.lines.map(function (l) { return l.t; }).join('\n');
+    }).join('\n');
+    assert(/Broad probe:/.test(all), all);
+    assert.strictEqual(pages.length, 2);
+});
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
 

@@ -1,5 +1,15 @@
 'use strict';
-/* X7 Seats 1.8.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.9.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.9.0 (Dec 19 2026): broader read-only catalog probe. 1.8.0 car
+   photos: SeatCommandProxy live, proxyStatus empty, SeatTarget-
+   Adjustment declared not available. The fold request from native
+   Seat comfort may hide behind a German-named or generic interface
+   the seat/fold regex missed, so the probe now also scans every
+   interface member and datatype ref for German seat terms (Sitz,
+   Lehne, Umklapp, Fond, Reihe, Ladeboden, Sitzkomfort, Rueckbank,
+   Kopfstuetze), MaxSpace/MaxComfort/Cargo, and lists all
+   de.bmw.body.* interfaces. Candidates go to the app log, counts +
+   top candidate on diag page 1. Still read-only, no command sent.
    1.8.0 (Dec 17 2026, Claude capture patches via Alex, verified
    against code): SeatCommandProxyCtrl seatProxySeatOperationStatus
    is now recorded (was discarded) and polled 1s; diag page 1 leads
@@ -244,7 +254,12 @@ function memberDetail(def, datatypes) {
 }
 const NOISE_RE = /mirror|folder/i;
 const TARGET_RE = /padi|seattargetadjustment/i;
-const FOLD_RE = /padi|folding|fold(?!er)|third|easy.?entry/i;
+/* 1.9.0 broad terms: German HMI/body naming for seat fold. BMW
+   internal names are often German (Sitzkomfort = seat comfort,
+   Umklappen = fold down, Fond = rear compartment, Reihe = row,
+   Lehne = backrest, Ladeboden = load floor). */
+const BROAD_RE = /sitz|lehne|rueckenlehne|rückenlehne|backrest|recline|neigung|klapp|aufstell|verriegel|entriegel|latch|fond|reihe|dritt|ladeboden|rueckbank|rückbank|kopfstuetze|kopfstütze|gepaeck|gepäck|koffer|endlage|einstieg|ausstieg|maxspace|maxcomfort|easy.?entry|third.?row/i;
+const FOLD_RE = /padi|folding|fold(?!er)|third|easy.?entry|sitz|lehne|klapp|aufstell|verriegel|entriegel|fond|reihe|dritt|ladeboden|rueckbank|rückbank|maxspace|maxcomfort/i;
 function probeScan(catalog) {
     const ifaces = (catalog && catalog.interfaces) || {};
     const instMap = (catalog && catalog.instanceIDs) || {};
@@ -263,6 +278,7 @@ function probeScan(catalog) {
         return out;
     }
     const matches = [], usages = [], park = [], padiOwners = [];
+    const candidates = [], bodyIfaces = [];
     names.forEach(function (name) {
         const o = ifaces[name] || {};
         const methods = membersOf(o, ['methods']);
@@ -271,10 +287,31 @@ function probeScan(catalog) {
         const all = methods.map(function (m) { return { kind: 'M', name: m.name, def: m.def }; })
             .concat(fields.map(function (m) { return { kind: 'F', name: m.name, def: m.def }; }))
             .concat(events.map(function (m) { return { kind: 'E', name: m.name, def: m.def }; }));
-        /* usages: members whose type refs point at PaDi / target types */
+        if (/^de\.bmw\.body\./i.test(name)) bodyIfaces.push(name);
+        /* usages: members whose type refs point at PaDi / target /
+           broad German seat types (1.9.0) */
         all.forEach(function (m) {
-            collectRefs(m.def, [], 0).forEach(function (r) {
-                if (TARGET_RE.test(r) && usages.length < 40) {
+            const refs = collectRefs(m.def, [], 0);
+            /* broad candidates: any member, any interface, whose name
+               or datatype ref carries a German/fold seat term. This
+               catches a fold request hiding in a generic interface. */
+            if (!NOISE_RE.test(name) && !NOISE_RE.test(m.name) &&
+                (BROAD_RE.test(m.name) || FOLD_RE.test(m.name) ||
+                 refs.some(function (r) { return BROAD_RE.test(r); })) &&
+                candidates.length < 160) {
+                const fl2 = [];
+                if (m.def && m.def.setter) fl2.push('set');
+                if (m.def && m.def.getter) fl2.push('get');
+                if (m.def && m.def.notifier) fl2.push('notify');
+                candidates.push({
+                    iface: name, kind: m.kind, member: m.name,
+                    flags: fl2.join(' '),
+                    detail: memberDetail(m.def, datatypes),
+                    refs: refs.join(',')
+                });
+            }
+            refs.forEach(function (r) {
+                if ((TARGET_RE.test(r) || BROAD_RE.test(r)) && usages.length < 80) {
                     const fl = [];
                     if (m.def && m.def.setter) fl.push('set');
                     if (m.def && m.def.getter) fl.push('get');
@@ -306,7 +343,9 @@ function probeScan(catalog) {
         else if (foldHits.length) tier = 1;
         else if (/comfortfunctioniuk|seatfunction/i.test(name)) tier = 2;
         else if (/seat/i.test(name)) tier = 3;
-        else if (all.some(function (m) { return /seat/i.test(m.name); })) tier = 4;
+        else if (all.some(function (m) {
+            return /seat/i.test(m.name) || BROAD_RE.test(m.name);
+        })) tier = 4;
         if (tier > 4) return;
         const detail = function (list) {
             return list.map(function (m) {
@@ -332,15 +371,20 @@ function probeScan(catalog) {
     const types = [], enums = [];
     Object.keys(datatypes).forEach(function (ref) {
         const dt = datatypes[ref] || {};
-        if (/padi|seattargetadjustment|seatcommandproxy|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability|consumerid|seattypes/i.test(ref) &&
-            types.length < 40) {
+        if ((/padi|seattargetadjustment|seatcommandproxy|seataction|seatoperation|seatposition|seatmovement|targetadjustment|seatavailability|consumerid|seattypes/i.test(ref) ||
+             BROAD_RE.test(ref)) &&
+            types.length < 80) {
             types.push({ name: ref, detail: describeRef(ref, datatypes, 0) });
             collectRefs(dt, [], 0).forEach(function (r) {
                 if (TARGET_RE.test(r) && usages.length < 40)
                     usages.push('type ' + shortName(ref) + ' -> ' + r);
             });
         }
-        if (dt.type === 'enum' && /seat|padi/i.test(ref) && !NOISE_RE.test(ref)) {
+        if (dt.type === 'enum' && (/seat|padi/i.test(ref) || BROAD_RE.test(ref) ||
+             Object.keys(dt.items || {}).some(function (k) {
+                 return BROAD_RE.test(k) || FOLD_RE.test(k);
+             })) &&
+            !NOISE_RE.test(ref)) {
             enums.push({ name: ref, items: Object.keys(dt.items || {}).map(function (k) {
                 return k + '=' + dt.items[k];
             }) });
@@ -376,10 +420,26 @@ function probeScan(catalog) {
         };
         return score(a) - score(b) || a.localeCompare(b);
     });
+    /* broad candidates: writable/method first (a fold request is a
+       setter or method, not a getter), German fold terms first */
+    candidates.sort(function (a, b) {
+        const score = function (c) {
+            let n = 0;
+            if (c.kind === 'M') n -= 20;
+            if (/set/.test(c.flags)) n -= 20;
+            if (/umklapp|sitzkomfort|ladeboden|maxspace/i.test(c.member)) n -= 15;
+            if (/^de\.bmw\.body\./i.test(c.iface)) n -= 10;
+            if (c.kind === 'E') n += 10;
+            return n;
+        };
+        return score(a) - score(b) ||
+            (a.iface + a.member).localeCompare(b.iface + b.member);
+    });
+    bodyIfaces.sort();
     return {
         total: names.length, datatypeCount: Object.keys(datatypes).length,
         matches: matches, usages: usages, types: types, enums: enums, padiOwners: padiOwners,
-        park: park, safety: safety
+        park: park, safety: safety, candidates: candidates, bodyIfaces: bodyIfaces
     };
 }
 
@@ -493,6 +553,13 @@ function diagPages(d) {
     const folding = typeOf(/ControlPaDiFolding$/);
     if (folding)
         p1.push(L(shortName(folding.name) + '  ' + folding.detail, 17, '#4ade80'));
+    const cand = probe.candidates || [];
+    p1.push(L('Broad probe: ' + cand.length + ' German/fold candidates, ' +
+        (probe.bodyIfaces || []).length + ' de.bmw.body ifaces, ' +
+        probe.total + ' ifaces total. Top: ' +
+        (cand.length ? cand.slice(0, 3).map(function (c) {
+            return shortName(c.iface) + '.' + c.kind + ':' + c.member;
+        }).join(' | ') : 'none'), 17, '#ffd60a'));
     p1.push(L('PaDi may be a folding display, not a seat. ' +
         'Test: CAR > Settings > Seat comfort > Fold down third row, ' +
         'then return here. Full dump in app log.', 17, '#8e96a6'));
@@ -544,7 +611,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.8.0 starting');
+            log.info('x7 seats 1.9.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -686,6 +753,14 @@ if (mgu) {
                     log.info('seats probe type ' + t.name + ' ' + t.detail);
                 });
                 state.probe.park.forEach(function (p) { log.info('seats probe park ' + p); });
+                (state.probe.bodyIfaces || []).forEach(function (b) {
+                    log.info('seats probe bodyiface ' + b);
+                });
+                (state.probe.candidates || []).forEach(function (c) {
+                    log.info('seats probe candidate ' + c.iface + '.' + c.kind +
+                        ':' + c.member + (c.flags ? ' [' + c.flags + ']' : '') +
+                        ' ' + c.detail + ' refs=' + c.refs);
+                });
             } catch (e) {
                 state.probeError = String(e && e.message || e);
                 log.info('seats probe failed ' + state.probeError);

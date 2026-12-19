@@ -7,6 +7,18 @@ crossfade animation.
 
 ## Status: preview plus read-only probe, movement disabled
 
+Version 1.9.0 (Dec 19 2026): broader read-only catalog probe.
+1.8.0 car photos: SeatCommandProxy live, proxyStatus empty,
+SeatTargetAdjustment declared not available. The native Seat
+comfort fold request may hide behind a German-named or generic
+interface, so the probe now scans every interface member and
+datatype ref for German seat terms (Sitz, Lehne, Umklapp, Fond,
+Reihe, Ladeboden, Sitzkomfort, Rueckbank, Kopfstuetze),
+MaxSpace/MaxComfort, and lists all de.bmw.body.* interfaces.
+Candidates (setter/method first) go to the app log as
+'seats probe candidate'; counts plus top candidates show on diag
+page 1. Still read-only, movement disabled, no command sent.
+
 Version 1.6.0 (Dec 17 2026 diag photos): ControlPaDi has
 `controlPaDi` [set get] -> ControlPaDiWrapper and `statusPaDi`
 [notify] -> StatusPaDiWrapper. The wrapper also references
