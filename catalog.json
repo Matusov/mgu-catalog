@@ -1374,14 +1374,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Tap photo fullscreen large, tap video parked frame playback (no audio), tap link sheet (Beem-Net handoff unverified). B minimal black iOS, 4 chats, avatars, swipe-left local hide, selection by chat id. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. Video posters in thread, tap photo or video zooms instantly from thumbnail then full size, parked video playback with progress and replay, tap link sheet. Fluid animations: selection pill, thread slide, inertia scroll, fading scrollbar. B minimal black iOS, 4 chats, avatars, swipe-left local hide. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.24.1",
+      "version": "8.25.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.24.1.tgz",
-        "size": 957425,
-        "sha256": "0bdf97a8c62679a283a4ceddf423ea36d2cc10fb10dfc6331ec89812b1880c3c",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.24.1.tgz"
+        "name": "matusov_hello_probe@8.25.0.tgz",
+        "size": 961167,
+        "sha256": "e7c87967e99896c2d97e111655b0fc5a304409dd3d772d0b0578277afe5390b0",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.25.0.tgz"
       },
       "mguHmi": [
         "ID7"
