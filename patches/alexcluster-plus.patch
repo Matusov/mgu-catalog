@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..4bfa731 100644
+index a72b03a..b2114d0 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..4bfa731 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.73",
++  "version": "0.9.74",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -236,16 +236,16 @@ index a72b03a..4bfa731 100644
  }
 diff --git a/apps/id7_cockpit_plus/compass_strip.js b/apps/id7_cockpit_plus/compass_strip.js
 new file mode 100644
-index 0000000..81e0f1e
+index 0000000..012c4f4
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/compass_strip.js
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,212 @@
 +'use strict';
 +/**
-+ * AlexCluster+ 0.9.72: top-centre compass strip (MGU / iDrive 7).
++ * AlexCluster+ 0.9.74: top-centre compass strip (MGU / iDrive 7).
 + *
 + * Compact heading bar (598x51 logical, 15% larger than the 520x44
-+ * 0.9.68 strip; cardinal letters 12 -> 15pt) drawn above the ///M emblem:
++ * 0.9.68 strip; cardinal letters 12 -> 16pt) drawn above the ///M emblem:
 + *   - cardinals/intercardinals (N, NE, E, SE, S, SW, W, NW) at 45 deg
 + *   - numeric bearings at 30 deg (210, 240, ...)
 + *   - minor ticks every 10 deg (majors at 30/45 multiples)
@@ -314,7 +314,7 @@ index 0000000..81e0f1e
 +        cv.fillRect(x, y0, 1, hh, [9, 13, 20, Math.round(a * 255)]);
 +    }
 +
-+    // ticks + labels (cardinals 15pt, bearings 12pt at the 598 width)
++    // ticks + labels (cardinals 16pt, bearings 12pt at the 598 width)
 +    for (let deg = 0; deg < 360; deg += 10) {
 +        const delta = compassAngleDiff(deg, heading);
 +        if (Math.abs(delta) > fov) continue;
@@ -325,7 +325,7 @@ index 0000000..81e0f1e
 +        const label = isCardinal ? COMPASS_CARDINALS[deg] : (deg % 30 === 0 ? String(deg) : null);
 +        const isMajor = (deg % 30 === 0) || (deg % 45 === 0);
 +        if (label) {
-+            cv.text(label, x, Math.round(16 * k), isCardinal ? 15 : 12,
++            cv.text(label, x, Math.round(16 * k), isCardinal ? 16 : 12,
 +                isCardinal ? [248, 250, 252, Math.round(255 * alpha)] : [203, 213, 225, Math.round(255 * alpha)],
 +                { font: isCardinal ? 'bold' : 'label', align: 'center' });
 +        }
@@ -384,7 +384,7 @@ index 0000000..81e0f1e
 +            this.headingDeg = target;
 +            this.yawRateDegS = 0;
 +        } else if (dtMs >= 40 && dtMs <= 2500) {
-+            const instant = clamp(delta / (dtMs / 1000), -120, 120);
++            const instant = clamp(delta / (dtMs / 1000), -90, 90);
 +            // Smooth the rate: heading is often quantised, so raw
 +            // delta/dt jumps between 0 and spikes. Long sample gaps
 +            // (the 1s getter poll) are reliable, trust them more.
@@ -409,7 +409,14 @@ index 0000000..81e0f1e
 +        // Cap extrapolation: if the turn ended at the last sample, an
 +        // uncapped prediction would swing the strip past the true heading.
 +        const taper = ageMs < 600 ? 1 : Math.max(0, 1 - (ageMs - 600) / 500);
-+        const extra = clamp(this.yawRateDegS * (ageMs / 1000) * taper, -12, 12);
++        // Gemini review: 12deg cap was 400ms of lead at city yaw rates,
++        // the main turn-exit overshoot risk. 6deg soft cap, deadband
++        // under 2.5deg/s, full prediction by 18deg/s.
++        const rateAbs = Math.abs(this.yawRateDegS);
++        const kneeT = clamp((rateAbs - 2.5) / 15.5, 0, 1);
++        const knee = kneeT * kneeT * (3 - 2 * kneeT);
++        const rawExtra = this.yawRateDegS * (ageMs / 1000) * taper * knee;
++        const extra = 6 * Math.tanh(rawExtra / 6);
 +        return normDeg(this.targetDeg + extra);
 +    }
 +    // Ease display toward prediction. Returns true while still moving.
@@ -421,7 +428,7 @@ index 0000000..81e0f1e
 +        const predicted = this.predictedDeg(now);
 +        const diff = compassAngleDiff(predicted, this.headingDeg);
 +        if (dtMs > 0 && Math.abs(diff) > 0.02) {
-+            const alpha = 1 - Math.exp(-dtMs / 120); // ~120ms time constant
++            const alpha = 1 - Math.exp(-dtMs / 85); // ~85ms time constant (Gemini: pair lower tau with lower cap)
 +            let step = diff * alpha;
 +            const maxStep = 180 * (dtMs / 1000);    // cap display slew
 +            step = clamp(step, -maxStep, maxStep);
@@ -4665,7 +4672,7 @@ index 70caf57..5269239 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..d4e9704 100644
+index 070fcc0..0f50451 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4687,7 +4694,7 @@ index 070fcc0..d4e9704 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.73",
++      "version": "0.9.74",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4711,14 +4718,14 @@ index 070fcc0..d4e9704 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..cfbcc3d 100644
+index 7586782..070080e 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.73",
++  "version": "0.9.74",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4727,7 +4734,7 @@ index 7586782..cfbcc3d 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..e3256d7
+index 0000000..e5bf2ba
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,929 @@
@@ -5095,9 +5102,9 @@ index 0000000..e3256d7
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.73');
-+    assert.strictEqual(pkg.version, '0.9.73');
-+    assert.strictEqual(repo.components[1].version, '0.9.73');
++    assert.strictEqual(app.version, '0.9.74');
++    assert.strictEqual(pkg.version, '0.9.74');
++    assert.strictEqual(repo.components[1].version, '0.9.74');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);

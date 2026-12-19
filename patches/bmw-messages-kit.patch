@@ -1,5 +1,5 @@
 diff --git a/kit/runtime/display.js b/kit/runtime/display.js
-index 6a4577a..1cb3475 100644
+index 6a4577a..cb5204d 100644
 --- a/kit/runtime/display.js
 +++ b/kit/runtime/display.js
 @@ -42,6 +42,7 @@ const { Canvas } = require('./canvas');
@@ -153,7 +153,7 @@ index 6a4577a..1cb3475 100644
          const hmiEnd = this.hmiTitleEnd(this.spec.title, this.screen.title) - pl.x;
 -        const sx = this.headEnd = Math.min(HMI.status.x - pl.x, Math.ceil(Math.max(end, this.headMax || 0, hmiEnd)));
 -        if (sx > end) { c.fillRect(end, 0, sx - end, FULL.headH - 2, HMI.headBg); c.fillRect(end, FULL.headH - 2, sx - end, 2, G.withAlpha('#ffffff', 0.22)); }
-+        const sx = this.headEnd = fill ? HMI.status.x - pl.x : Math.min(HMI.status.x - pl.x, Math.ceil(Math.max(end, this.headMax || 0, hmiEnd)));
++        const sx = this.headEnd = fill ? 0 : Math.min(HMI.status.x - pl.x, Math.ceil(Math.max(end, this.headMax || 0, hmiEnd)));
 +        if (!fill && sx > end) { c.fillRect(end, 0, sx - end, FULL.headH - 2, HMI.headBg); c.fillRect(end, FULL.headH - 2, sx - end, 2, G.withAlpha('#ffffff', 0.22)); }
          // the tab the controller is on (the kit holds it: Display._ccu)
          const ft = this.focusTab != null && (!this.sheet || this.sheetHead) && (c.tabRects || []).find((q) => q.i === this.focusTab);
@@ -171,19 +171,27 @@ index 6a4577a..1cb3475 100644
          // slim bar: each label over its HMI button
          const by = H - this.barH();
          const btns = this.buttons().map((b) => ({ id: b.id, label: b.label, x: b.x - this.barOff - pl.x, w: b.w }));
-@@ -836,8 +879,9 @@ class Display {
+@@ -834,10 +877,16 @@ class Display {
+         // the HMI's status icons and its back arrow column (home button, back arrow) show through;
+         // the column under them is covered, so the HMI's own bar doesn't show at the bottom left, nor the
          // mark the HMI draws above it when its bar is wider than the screen (eDrive's "Reset drive totals")
-         c.clip(sx, 0, W - sx, HMI.status.h).clear(0).noclip();
+-        c.clip(sx, 0, W - sx, HMI.status.h).clear(0).noclip();
++        if (fill) {
++            // fill: the app sits under the BMW status bar. Clear the
++            // whole strip so the HMI title/home/status/clock show fully
++            // (8.27 left the title orange and clipped at the top edge);
++            // below the strip the page covers the back arrow column.
++            c.clip(0, 0, W, FULL.headH).clear(0).noclip();
++        } else c.clip(sx, 0, W - sx, HMI.status.h).clear(0).noclip();
          // of the column: the home button's strip and the back arrow (the rest shows the page's background)
 -        if (hx > 0) { c.clip(0, 0, hx, FULL.headH - pl.y).clear(0).noclip(); c.clip(0, HMI.back.y - pl.y, hx, HMI.back.h).clear(0).noclip(); }
 -        drawCredit(c, W - 18, FULL.headH + 17);
-+        // fill: the page covers the back arrow; only the status corner clears
 +        if (!fill && hx > 0) { c.clip(0, 0, hx, FULL.headH - pl.y).clear(0).noclip(); c.clip(0, HMI.back.y - pl.y, hx, HMI.back.h).clear(0).noclip(); }
 +        drawCredit(c, W - 18, fill ? H - 17 : FULL.headH + 17);
          r.xf(1, 0, 0);
          this._bleed(r, FULL.headH - pl.y, H);
          r.append(c).xf();
-@@ -853,7 +897,7 @@ class Display {
+@@ -853,7 +902,7 @@ class Display {
       */
      _bleed(r, y0, y1) {
          const pl = this.place, a = this.app, bl = a && a.bleeds;
@@ -192,7 +200,7 @@ index 6a4577a..1cb3475 100644
          if (!bl || !bl.length || !(x1 > 0) || !(y1 > y0)) return;
          const n = a.words.length;
          r.clip(0, y0, x1, y1 - y0);
-@@ -913,6 +957,10 @@ class Display {
+@@ -913,6 +962,10 @@ class Display {
      }
      /** Header height: 0 for "chrome": false (the app draws the whole screen itself, e.g. a game). */
      headH() { return this.screen && this.screen.chrome === false ? 0 : FULL.headH; }
@@ -204,35 +212,40 @@ index 6a4577a..1cb3475 100644
      /**
       * The HMI's bar buttons in screen pixels, unscrolled: [{ id, label, x, w }]. Where the kit runs
 diff --git a/kit/runtime/fullscreen.js b/kit/runtime/fullscreen.js
-index d431d3c..325deb8 100644
+index d431d3c..ba81b9f 100644
 --- a/kit/runtime/fullscreen.js
 +++ b/kit/runtime/fullscreen.js
-@@ -61,6 +61,15 @@ function toPage(cv, sx, sy) {
+@@ -61,6 +61,17 @@ function toPage(cv, sx, sy) {
   */
  function area(cv, margin) {
      const m = margin == null ? 8 : margin;
 +    if (cv && cv.own && cv.place && cv.place.touchX != null) {
-+        // fill placement: page across the whole width, status strip on top.
-+        // touchX is where taps actually start (84 without Full-width touch).
++        // fill placement: app sits under the BMW status strip, flush
++        // left (Alex Dec 19 car photo: rail inset with an empty column
++        // read as misaligned). touchX still reports where taps actually
++        // start (84 without Full-width touch) for diagnostics; the rail
++        // is drawn at x 0 either way and Full-width touch is required.
 +        const p = cv.place;
 +        const top = Math.ceil(toPage(cv, 0, STRIP_H + GAP).y);
-+        const left = Math.ceil(toPage(cv, p.touchX, 0).x);
 +        const bottom = Math.floor(toPage(cv, 0, SCREEN.h - 6).y) - m;
-+        return { x: left + m, y: top, w: 1600 - m - (left + m), h: bottom - top, bottom, right: 1600 - m, own: true, scale: p.scale, touchX: p.touchX, fill: true };
++        return { x: 0, y: top, w: 1600 - m, h: bottom - top, bottom, right: 1600 - m, own: true, scale: p.scale, touchX: p.touchX, fill: true };
 +    }
      if (cv && cv.own && cv.place) {
          const p = cv.place;
          const extra = cv.extra || 0;
-@@ -84,7 +93,8 @@ function button(cv, key, x, y, w, h, run, opts) {
+@@ -84,8 +95,10 @@ function button(cv, key, x, y, w, h, run, opts) {
      const a = area(cv, 0);
      let x0 = x - s, y0 = y - s, x1 = x + w + s, y1 = y + h + s;
      if (y0 < a.y - GAP) y0 = Math.min(y, a.y - GAP);
 -    if (x0 < PAGE.x0) x0 = PAGE.x0;
-+    const minX = cv.place && cv.place.touchX != null ? Math.ceil(cv.place.touchX / cv.place.scale) : PAGE.x0;
+-    if (x1 > PAGE.x1) x1 = PAGE.x1;
++    const fill = cv.place && cv.place.touchX != null;
++    const minX = fill ? 0 : PAGE.x0;
 +    if (x0 < minX) x0 = minX;
-     if (x1 > PAGE.x1) x1 = PAGE.x1;
++    if (x1 > (fill ? 1600 : PAGE.x1)) x1 = fill ? 1600 : PAGE.x1;
      if (y1 > a.bottom + 6) y1 = Math.max(y + h, a.bottom + 6);
      const r = o.r != null ? o.r + s : null;
+     return cv.target(x0, y0, x1 - x0, y1 - y0, run, key, r);
 diff --git a/kit/runtime/renderd.js b/kit/runtime/renderd.js
 index 44e6aa3..75b1672 100644
 --- a/kit/runtime/renderd.js

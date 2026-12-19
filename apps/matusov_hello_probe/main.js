@@ -1,5 +1,17 @@
 'use strict';
-/* BMW Messages 8.27.0 nav + zoom (Alex Dec 19 2026: remove stock
+/* BMW Messages 8.28.0 alignment + media speed (Alex Dec 19 2026 car
+   photo: not aligned, red text, title clipped at top, rail text only;
+   zoom works, high-res photo long delay). App sits under the BMW
+   status bar (kit chrome clears the whole strip, HMI title/status/
+   clock show fully) and flush left (rail at x 0, FS.area x=0). Nav
+   rail icons + text (vector line/arc icons, car font has no glyphs).
+   Theme forced neutral: every red kit field (accent/sel/crit/bar/
+   stripes/ramps) overridden, not just sel. Hi-res: selected thread
+   media preloaded in background into cached slots (9210..9217), tap
+   opens cached hi-res instantly; fetch is binary RGBA (relay v17
+   ?bin=1, JSON fallback for older relay) instead of base64-in-JSON
+   (~3.2MB -> 2.4MB at 900px, no JSON/base64 parse on car).
+   Was 8.27.0 nav + zoom (Alex Dec 19 2026: remove stock
    left arrow, working Home Back Settings nav, pinch zoom photos, remove
    red/orange knob focus border). Kit fork (patches/bmw-messages-kit.patch): fill+hmi:false covers the
    stock back arrow, left rail Home Back Settings Refresh; rail taps
@@ -125,6 +137,57 @@ function relayGet(base, path, token, timeoutMs, maxBytes) {
         req.on('error', reject);
         req.end();
     });
+}
+
+// Binary media fetch (8.28): relay v17 ?bin=1 returns raw RGBA with
+// x-media-w/h/kind/duration headers. Older relays ignore bin and
+// return the JSON base64 form; parseMediaBody accepts both, so the
+// car update never depends on the relay update landing first.
+function relayGetBinary(base, path, token, timeoutMs, maxBytes) {
+    return new Promise(function (resolve, reject) {
+        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(base + path);
+        if (!m) return reject(new Error('bad relay address'));
+        const isHttps = m[1] === 'https';
+        const lib = isHttps ? https : http;
+        const req = lib.request({
+            method: 'GET', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
+            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: relayLookup,
+            headers: token ? { Authorization: 'Bearer ' + token } : {}
+        }, function (res) {
+            const chunks = []; let total = 0;
+            res.on('data', function (d) {
+                total += d.length;
+                if (total > (maxBytes || 16777216)) { req.abort(); return; }
+                chunks.push(d);
+            });
+            res.on('end', function () {
+                if (res.statusCode >= 200 && res.statusCode < 300)
+                    resolve({ buf: Buffer.concat(chunks), headers: res.headers || {} });
+                else reject(new Error('HTTP ' + res.statusCode));
+            });
+        });
+        const tmo = timeoutMs || 15000;
+        req.setTimeout(tmo, function () { req.abort(); reject(new Error('timeout ' + Math.round(tmo / 1000) + 's')); });
+        req.on('error', reject);
+        req.end();
+    });
+}
+function parseMediaBody(buf, headers) {
+    if (!buf || !buf.length) return null;
+    if (buf[0] === 123) { // '{' JSON fallback (relay < v17)
+        let v = null;
+        try { v = JSON.parse(buf.toString('utf8')); } catch (e) {}
+        if (!v || !v.img) return null;
+        const rgba = Buffer.from(v.img, 'base64');
+        if (rgba.length !== v.w * v.h * 4) return null;
+        return { w: v.w, h: v.h, rgba: rgba, kind: v.kind || null,
+                 duration: v.duration || null, binary: false };
+    }
+    const h = headers || {};
+    const w = Number(h['x-media-w']), hh = Number(h['x-media-h']);
+    if (!w || !hh || buf.length !== w * hh * 4) return null;
+    return { w: w, h: hh, rgba: buf, kind: h['x-media-kind'] || null,
+             duration: Number(h['x-media-duration']) || null, binary: true };
 }
 
 /* ---- pure helpers (tested locally) ---- */
@@ -567,6 +630,21 @@ function photoPrefetchIds(convs, selectedId, limit) {
     });
     return ids.slice(0, limit || 6);
 }
+// Hi-res media to preload (8.28): selected thread only, newest first,
+// so tapping a recent photo opens the cached 900px image instantly
+// instead of waiting on relay conversion + transfer. Bounded small:
+// each is ~2.4MB binary.
+function mediaPreloadIds(convs, selectedId, limit) {
+    const sel = convs[indexOfId(convs, selectedId)];
+    if (!sel) return [];
+    const ids = [];
+    const msgs = (sel.messages || []).slice().reverse();
+    msgs.forEach(function (m) {
+        const mid = mediaThumbId(m);
+        if (mid && ids.indexOf(mid) < 0) ids.push(mid);
+    });
+    return ids.slice(0, limit || 3);
+}
 // Conversation avatars to warm in background: selected first, then the
 // top two conversations. Group/no-photo rows (avatar_id null) skipped.
 function avatarPrefetchIds(convs, selectedId, limit) {
@@ -614,18 +692,30 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.27.0 starting');
+            log.info('bmw messages 8.28.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
-            // No red/orange knob focus border (Alex Dec 19): kit draws the
-            // focus ring + scroll frame in theme sel. Subtle grey sel:
-            // no red/orange border, knob focus still visible; selected chat/nav
-            // state is drawn by the app itself (pill, white label).
+            // No red/orange anywhere (Alex Dec 19 car photo: white text
+            // rendering saturated red, orange clipped title). 8.27 only
+            // overrode theme sel; a saved m_red theme still carried red
+            // accent/crit/bar/stripes/ramps into every kit-drawn part.
+            // Force the whole kit theme neutral; app colours are explicit.
             try {
                 if (ctx.setTheme && ctx.theme) {
-                    const baseTheme = Object.assign({}, ctx.theme());
-                    baseTheme.sel = '#454b57'; baseTheme.selText = '#ffffff';
-                    ctx.setTheme(function () { return baseTheme; });
+                    const t = Object.assign({}, ctx.theme());
+                    t.bg = '#000000'; t.panelTop = '#171a21'; t.panelBottom = '#0b0d11';
+                    t.panelEdge = '#2a2f3a'; t.tab = '#e6e6e6'; t.track = '#22262f';
+                    t.tick = '#5a6270'; t.text = '#ffffff'; t.dim = '#8e96a6';
+                    t.accent = '#d7dde8'; t.accent2 = '#aeb6c4'; t.ok = '#30d158';
+                    t.warn = '#ffd60a'; t.crit = '#d7dde8'; t.cold = '#64d2ff';
+                    t.glow = '#ffffff33'; t.stripes = ['#454b57']; t.oil = '#d7dde8';
+                    t.bar = '#454b57'; t.sel = '#454b57'; t.selText = '#ffffff';
+                    t.marker = '#ffffff'; t.ramp = ['#3a4150', '#8e96a6', '#ffffff'];
+                    // Gemini review Dec 19: also kill any m_red/focus/header
+                    // fallback keys a saved red theme may carry.
+                    t.m_red = '#ffffff'; t.focusText = '#ffffff'; t.headerText = '#ffffff';
+                    t.hotRamp = ['#3a4150', '#8e96a6', '#d7dde8', '#ffffff', '#ffffff'];
+                    ctx.setTheme(function () { return t; });
                 }
             } catch (e) { log.info('theme override failed ' + e); }
             const state = {
@@ -684,6 +774,19 @@ if (mgu && Canvas) {
                         // first endpoint, then again on the second (8.25).
                         const tmo = (i === 0 && firstTimeoutMs) ? firstTimeoutMs : (timeoutMs || 3000);
                         const r = await relayGet(endpointBase(order[i]), path, token, tmo, maxBytes);
+                        rememberEndpoint(order[i]);
+                        return r;
+                    } catch (e) { lastErr = e; }
+                }
+                throw lastErr || new Error('relay unreachable');
+            }
+            async function relayTryBinary(path, token, maxBytes, timeoutMs, firstTimeoutMs) {
+                const order = endpointOrder(state.lastEndpoint);
+                let lastErr = null;
+                for (let i = 0; i < order.length; i++) {
+                    try {
+                        const tmo = (i === 0 && firstTimeoutMs) ? firstTimeoutMs : (timeoutMs || 15000);
+                        const r = await relayGetBinary(endpointBase(order[i]), path, token, tmo, maxBytes);
                         rememberEndpoint(order[i]);
                         return r;
                     } catch (e) { lastErr = e; }
@@ -757,24 +860,82 @@ if (mgu && Canvas) {
                 worker(); worker();
             }
 
-            // Fullscreen viewer: instant enlarged thumbnail, hi-res swap,
-            // video sequential wall-clock frame-play parked, link sheet.
+            // Hi-res media cache (8.28): slots 9210..9217 ring, selected
+            // thread preloaded in background so tap opens full size
+            // instantly. Viewer/frame slots 9200/9201 stay separate.
+            const mediaCache = {}, mediaBusy = {}, mediaSlotOwners = {};
+            let mediaSeq = 0, mediaPreloadTimer = null;
+            function storeMedia(id, got) {
+                const slot = 9210 + (mediaSeq++ % 8);
+                const evicted = mediaSlotOwners[slot];
+                if (evicted && evicted !== id && mediaCache[evicted] &&
+                    mediaCache[evicted].slot === slot) delete mediaCache[evicted];
+                mediaSlotOwners[slot] = id;
+                record.setImage(slot, got.w, got.h, got.rgba);
+                mediaCache[id] = { slot: slot, w: got.w, h: got.h,
+                    duration: got.duration || null, at: Date.now() };
+                return mediaCache[id];
+            }
+            async function fetchMedia(id) {
+                let token = null;
+                try { token = ctx.settings.get('relayToken'); } catch (e) {}
+                const r = await relayTryBinary('/media?id=' + id + '&max=900&bin=1',
+                    token, 16777216, 30000, 12000);
+                const got = parseMediaBody(r.buf, r.headers);
+                if (!got) throw new Error('bad media');
+                return storeMedia(id, got);
+            }
+            async function ensureMedia(id) {
+                if (!id || !record) return null;
+                const hit = mediaCache[id];
+                if (hit && hit.slot) return hit;
+                if (hit && hit.none && Date.now() - hit.at < 60000) return null;
+                if (mediaBusy[id]) return null;
+                mediaBusy[id] = true;
+                try { return await fetchMedia(id); }
+                catch (e) { mediaCache[id] = { none: true, at: Date.now() }; return null; }
+                finally { mediaBusy[id] = false; }
+            }
+            function prefetchMedia() {
+                if (mediaPreloadTimer || state.viewer) return;
+                // Let thumbnails/avatars win the link first, then warm
+                // hi-res one at a time in the background.
+                mediaPreloadTimer = setTimeout(async function () {
+                    mediaPreloadTimer = null;
+                    const ids = mediaPreloadIds(visibleConvs(), state.selectedId, 3)
+                        .filter(function (id) {
+                            const c = mediaCache[id];
+                            return !mediaBusy[id] && !(c && c.slot) &&
+                                !(c && c.none && Date.now() - c.at < 60000);
+                        });
+                    for (let i = 0; i < ids.length; i++) {
+                        if (state.viewer) return; // viewer fetch has priority
+                        await ensureMedia(ids[i]);
+                    }
+                }, 900);
+            }
+            // Fullscreen viewer: instant enlarged thumbnail or cached
+            // hi-res, hi-res swap, video frame-play parked, link sheet.
             let viewerSeq = 0;
             function stopViewerTimer() { viewerSeq++; }
             async function loadViewerMedia(v) {
+                const hit = mediaCache[v.id];
+                if (hit && hit.slot) {
+                    v.slot = hit.slot; v.w = hit.w; v.h = hit.h;
+                    v.hiRes = true; v.loading = false; v.error = null;
+                    if (hit.duration) v.duration = hit.duration;
+                    requestRender(); return;
+                }
+                if (hit && hit.none) delete mediaCache[v.id]; // explicit tap retries
                 v.loading = true; requestRender();
                 try {
-                    let token = null;
-                    try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/media?id=' + v.id + '&max=900', token, 16777216, 30000, 12000);
-                    const rgba = Buffer.from(r.img, 'base64');
-                    if (rgba.length !== r.w * r.h * 4) throw new Error('bad media');
+                    const got = await fetchMedia(v.id);
                     if (state.viewer !== v || v.closingAt) return;
-                    record.setImage(9200, r.w, r.h, rgba);
-                    v.slot = 9200; v.w = r.w; v.h = r.h; v.hiRes = true;
-                    if (r.duration) v.duration = r.duration;
+                    v.slot = got.slot; v.w = got.w; v.h = got.h; v.hiRes = true;
+                    if (got.duration) v.duration = got.duration;
                     v.loading = false; v.error = null;
                 } catch (e) {
+                    mediaCache[v.id] = { none: true, at: Date.now() };
                     if (state.viewer !== v) return;
                     v.loading = false;
                     // Keep the enlarged thumbnail; never blank the viewer.
@@ -791,9 +952,15 @@ if (mgu && Canvas) {
                     fromRect: thumb && thumb.rect ? thumb.rect : null,
                     url: kind === 'link' ? label : null };
                 if (thumb && thumb.slot) { v.slot = thumb.slot; v.w = thumb.w; v.h = thumb.h; }
+                const cached = kind !== 'link' ? mediaCache[id] : null;
+                if (cached && cached.slot) {
+                    v.slot = cached.slot; v.w = cached.w; v.h = cached.h;
+                    v.hiRes = true; v.loading = false;
+                    if (cached.duration) v.duration = cached.duration;
+                }
                 state.viewer = v;
                 startAnim(260); requestRender();
-                if (kind !== 'link') loadViewerMedia(v);
+                if (kind !== 'link' && !v.hiRes) loadViewerMedia(v);
             }
             function closeViewer() {
                 const v = state.viewer; if (!v || v.closingAt) return;
@@ -821,14 +988,14 @@ if (mgu && Canvas) {
                     try {
                         let token = null;
                         try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                        const r = await relayTry('/frame?id=' + v.id + '&t=' + v.t.toFixed(2) + '&max=720',
+                        const rb = await relayTryBinary('/frame?id=' + v.id + '&t=' + v.t.toFixed(2) + '&max=720&bin=1',
                             token, 16777216, 15000, 8000);
-                        const rgba = Buffer.from(r.img, 'base64');
+                        const r = parseMediaBody(rb.buf, rb.headers);
                         if (state.viewer !== v || seq !== viewerSeq) return;
-                        if (rgba.length === r.w * r.h * 4) {
+                        if (r) {
                             v.frameFlip = !v.frameFlip;
                             const slot = v.frameFlip ? 9201 : 9200;
-                            record.setImage(slot, r.w, r.h, rgba);
+                            record.setImage(slot, r.w, r.h, r.rgba);
                             v.slot = slot; v.w = r.w; v.h = r.h; v.error = null;
                             if (r.duration) v.duration = r.duration;
                         }
@@ -1004,6 +1171,7 @@ if (mgu && Canvas) {
                     state.status = 'live';
                     prefetchPhotos();
                     prefetchAvatars();
+                    prefetchMedia();
                 } catch (e) {
                     state.relayOk = false;
                     state.error = state.paired
@@ -1033,6 +1201,7 @@ if (mgu && Canvas) {
                 state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
+                prefetchMedia();
                 if (anchor !== false) {
                     const rowH = state.geom ? state.geom.rowH : 87;
                     const rowsH = state.geom ? state.geom.rowsH : ROWS * rowH;
@@ -1093,24 +1262,51 @@ if (mgu && Canvas) {
                     txt(((who.match(/[A-Za-z]/) || ['?'])[0]).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center'); // letters only: unresolved number never shows as digit
                 };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
-                // Slim left nav rail replacing the stock arrow column in
-                // the app area: Home, Back, Settings, Refresh. Text labels
-                // only (car font has no glyphs). Active = white on pill.
+                // Left nav rail flush to the screen edge under the BMW
+                // status strip, replacing the stock arrow column: icon +
+                // text (Alex Dec 19). Vector icons: car font has no
+                // glyphs. Active = white icon/label on pill.
+                const drawNavIcon = function (kind, cx, cy, color) {
+                    const lw = 3.5;
+                    if (kind === 'home') {
+                        cv.polyline([[cx - 15, cy + 1], [cx, cy - 14], [cx + 15, cy + 1]], lw, color);
+                        cv.line(cx - 11, cy - 3, cx - 11, cy + 13, lw, color);
+                        cv.line(cx + 11, cy - 3, cx + 11, cy + 13, lw, color);
+                        cv.line(cx - 11, cy + 13, cx + 11, cy + 13, lw, color);
+                        cv.strokeRoundRect(cx - 4, cy + 3, 8, 10, 2, 3, color);
+                    } else if (kind === 'back') {
+                        cv.polyline([[cx + 6, cy - 13], [cx - 8, cy], [cx + 6, cy + 13]], lw, color);
+                        cv.line(cx - 8, cy, cx + 15, cy, lw, color);
+                    } else if (kind === 'settings') {
+                        cv.arc(cx, cy, 6, 9.5, 0, 360, color);
+                        for (let a = 0; a < 8; a++) {
+                            const th = a * Math.PI / 4;
+                            cv.line(cx + Math.sin(th) * 11, cy - Math.cos(th) * 11,
+                                    cx + Math.sin(th) * 15, cy - Math.cos(th) * 15, lw, color);
+                        }
+                        disc(cx, cy, 2.6, color);
+                    } else { // refresh: open arc + arrowhead at top right
+                        cv.arc(cx, cy, 9, 12.5, 55, 360, color, { round: true });
+                        cv.polyline([[cx + 16, cy - 13], [cx + 9, cy - 11], [cx + 11, cy - 3]], lw, color);
+                    }
+                };
                 const drawRail = function () {
                     cv.fillRect(railX, 0, railW, fullH, '#05070a');
                     cv.fillRect(railX + railW - 1, 0, 1, fullH, '#232833');
                     const items = [
-                        ['navHome', 'Home', !state.settings && !state.viewer, navHome],
-                        ['navBack', 'Back', false, navBack],
-                        ['navSettings', 'Settings', state.settings, navSettings],
-                        ['navRefresh', 'Refresh', false, function () { fetchRelay(); setNote('Refreshing...'); }]
+                        ['navHome', 'home', 'Home', !state.settings && !state.viewer, navHome],
+                        ['navBack', 'back', 'Back', false, navBack],
+                        ['navSettings', 'settings', 'Settings', state.settings, navSettings],
+                        ['navRefresh', 'refresh', 'Refresh', false, function () { fetchRelay(); setNote('Refreshing...'); }]
                     ];
                     items.forEach(function (it, i) {
-                        const y = panelY + 26 + i * 104, h = 88;
-                        if (it[2]) rr(railX + 8, y, railW - 16, h, 18, '#1c202a');
-                        txt(it[1], railX + railW / 2, y + h / 2 + 7, it[1].length > 6 ? 16 : 19,
-                            it[2] ? '#ffffff' : '#aeb6c4', it[2], 'center');
-                        navBtn(it[0], railX + 4, y, railW - 8, h, it[3]);
+                        const y = panelY + 18 + i * 104, h = 92;
+                        const col = it[3] ? '#ffffff' : '#aeb6c4';
+                        if (it[3]) rr(railX + 7, y, railW - 14, h, 18, '#1c202a');
+                        drawNavIcon(it[1], railX + railW / 2, y + 32, col);
+                        txt(it[2], railX + railW / 2, y + 76, it[2].length > 6 ? 15 : 17,
+                            col, it[3], 'center');
+                        navBtn(it[0], railX, y, railW, h, it[4]);
                     });
                     txt(state.relayOk ? 'Live' : 'Offline', railX + railW / 2,
                         panelY + panelH - 18, 15, state.relayOk ? '#30d158' : '#ffd60a', false, 'center');
@@ -1463,13 +1659,15 @@ if (mgu && Canvas) {
                         ['Paired', state.paired ? 'Yes' : 'No, open once on home Wi-Fi'],
                         ['Hidden chats', String(state.hiddenIds.length)],
                         ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
-                        ['Version', 'BMW Messages 8.27.0']
+                        ['Touch area', A.touchX === 0 ? 'Full width' :
+                            A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
+                        ['Version', 'BMW Messages 8.28.0']
                     ];
                     rows.forEach(function (r, i) {
-                        const y = panelY + 104 + i * 54;
+                        const y = panelY + 96 + i * 46;
                         txt(r[0], left + 36, y, 22, '#8e96a6', false);
                         txt(trunc(r[1], 52), left + 300, y, 22, '#ffffff', false);
-                        cv.fillRect(left + 36, y + 16, right - left - 72, 1, '#1a1e26');
+                        cv.fillRect(left + 36, y + 13, right - left - 72, 1, '#1a1e26');
                     });
                     const acts = [
                         ['setRefresh', 'Refresh now', function () { fetchRelay(); setNote('Refreshing...'); }],
@@ -1673,5 +1871,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody };
 }
