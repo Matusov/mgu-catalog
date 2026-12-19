@@ -1393,14 +1393,14 @@
       "id": "matusov_seats",
       "kind": "app",
       "title": "X7 Seats",
-      "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
+      "description": "X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. Broader read-only capture build 1.9.0: German seat-term and de.bmw.body candidate scan in app log, counts on diag page 1. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
       "author": "Matusov",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "artifact": {
-        "name": "matusov_seats@1.8.0.tgz",
-        "size": 2532225,
-        "sha256": "412dfb48700e8f0fdcb79cffec20fb34298394c2a7074dc9cac256e5025d3da3",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.8.0.tgz"
+        "name": "matusov_seats@1.9.0.tgz",
+        "size": 2533602,
+        "sha256": "1d3432ade98656b41d9f894e5dba445363336bd70adc37ddc166e9cb97c853c3",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.9.0.tgz"
       },
       "mguHmi": [
         "ID7"
