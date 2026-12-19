@@ -1090,7 +1090,7 @@ if (mgu && Canvas) {
                     }
                     if (avatarId) ensureAvatar(avatarId); // nonblocking; initials until arrival
                     disc(cx, cy, r, colorFor(who));
-                    txt(who.slice(0, 1).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center');
+                    txt(((who.match(/[A-Za-z]/) || ['?'])[0]).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center'); // letters only: unresolved number never shows as digit
                 };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 // Slim left nav rail replacing the stock arrow column in
