@@ -1057,12 +1057,12 @@
       "title": "AlexCluster+",
       "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.9.73",
+      "version": "0.9.74",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.73.tgz",
-        "size": 5149947,
-        "sha256": "2b7116bb7ff4e490ec4af5043f5a6faa2022b2c58c1fe8264ed60b4ecebd17a2",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.73.tgz"
+        "name": "id7_cockpit_plus@0.9.74.tgz",
+        "size": 5150071,
+        "sha256": "fc5bb405ae76ed046515ed63c2bd85bf6739ae4e90c2448e087a84075c6ef569",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/id7_cockpit_plus@0.9.74.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1374,14 +1374,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. Left Home Back Settings Refresh rail replaces the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, subtle grey knob focus, no red orange border. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left, Home Back Settings Refresh icon rail replaces the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, hi-res media preloaded and cached so photos open full size instantly, neutral grey knob focus, no red orange. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.27.1",
+      "version": "8.28.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.27.1.tgz",
-        "size": 968910,
-        "sha256": "f89ef86b0c46e90cf04e76ad2b7ce81458fa570d929f37ba8c751b2e5c82e600",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.27.1.tgz"
+        "name": "matusov_hello_probe@8.28.0.tgz",
+        "size": 973209,
+        "sha256": "928772fe6e596b0ba7eaf7914bd2155d03a5fafb00e89abfb32afc5a7eb6b762",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.28.0.tgz"
       },
       "mguHmi": [
         "ID7"
