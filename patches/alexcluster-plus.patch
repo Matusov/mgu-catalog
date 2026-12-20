@@ -25,7 +25,7 @@ index a72b03a..5d27357 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.81",
++  "version": "0.9.82",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -3052,7 +3052,7 @@ new file mode 100644
 index 0000000..6eff366
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,513 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -3134,25 +3134,83 @@ index 0000000..6eff366
 +    // Fallback for an older relay without msg_id.
 +    return 'h:' + hashKey([c.sender || c.who || '', c.epoch || c.time || c.when || '', c.preview || ''].join('|'));
 +}
++function isRawHandle(raw) {
++    const s = clean(raw);
++    if (!s) return true;
++    const u = s.replace(/^<+|>+$/g, '').trim();
++    if (!u) return true;
++    // URI schemes: mailto:, tel:, sms:, imessage:, sip:, facetime:, urn:, http(s):
++    if (/^(?:mailto|tel|sms|imessage|sip|sips|facetime|facetime-audio|urn|https?):/i.test(u)) return true;
++    // Email-like: non-whitespace on both sides of '@'.
++    if (/[^\s@]+@[^\s@]+/.test(u)) return true;
++    // Angle-bracketed email/URI/phone anywhere inside string.
++    if (/<(?:[^>]*@[^>]*|(?:mailto|tel|sms|imessage|sip|sips|facetime|facetime-audio|urn|https?):[^>]*|[+\d\s().\-/;=ext]+)>/i.test(s)) return true;
++    // Strip trailing phone extension (e.g. ";ext=42", " ext. 123", " x123", "5550100123x99").
++    const noExt = u.replace(/(?:;\s*ext=|\s+ext\.?\s*|\s+x\s*)\d+\s*$/i, '').trim()
++        .replace(/(\d)x\d+\s*$/i, '$1').trim();
++    const digits = noExt.replace(/\D/g, '');
++    // Phone-like: only phone characters and >=5 digits (or '+' with >=3 digits).
++    if (/^[+\d\s().\-/]+$/.test(noExt) && (digits.length >= 5 || (noExt.charAt(0) === '+' && digits.length >= 3))) {
++        return true;
++    }
++    // Apple/iMessage prefix style like "p:+15550100123" or "e:+15550100123".
++    if (/^[A-Za-z]:[+\d\s().\-/]{5,}$/.test(noExt)) return true;
++    // No letters at all (pure digits/punctuation).
++    if (!/[A-Za-z\u00c0-\u00ff]/.test(u)) return true;
++    // Embedded raw phone number (7+ digits, ignoring ISO YYYY-MM-DD dates).
++    const phoneRuns = u.match(/\+?\d[\d\s().\-]{5,}\d/g);
++    if (phoneRuns) {
++        for (let i = 0; i < phoneRuns.length; i++) {
++            const run = phoneRuns[i].trim();
++            if (/^\d{4}-\d{2}-\d{2}$/.test(run)) continue;
++            if (run.replace(/\D/g, '').length >= 7) return true;
++        }
++    }
++    return false;
++}
++function fixSpelling(s) {
++    return String(s || '').replace(/\bjakob\b/gi, function (m) {
++        if (m === 'JAKOB') return 'JACOB';
++        if (m.charAt(0) === 'J') return 'Jacob';
++        return 'jacob';
++    });
++}
++function sanitizeDisplayName(raw, opts) {
++    const o = opts || {};
++    const keepFull = Boolean(o.keepFull);
++    const maxLen = o.maxLen || 34;
++    const cleaned = clean(raw);
++    if (!cleaned || isRawHandle(cleaned)) return 'Unknown';
++    let name = fixSpelling(cleaned);
++    if (!keepFull) {
++        const first = name.split(/\s+/)[0] || '';
++        const trimmedFirst = first.replace(/[,;:]+$/, '');
++        name = trimmedFirst || first;
++        if (!name || isRawHandle(name)) return 'Unknown';
++    }
++    return trunc(name, maxLen);
++}
 +function normalizeSummary(data, nowMs) {
 +    const src = data && Array.isArray(data.conversations) ? data.conversations : [];
 +    const chats = src.slice(0, 3).map(function (c) {
 +        c = c || {};
 +        const epoch = Math.max(0, Number(c.time || c.when) || 0);
 +        // Alex Dec 17: first name only (Maya, not Maya Matusov);
-+        // group titles keep their full name.
-+        const rawSender = trunc(c.sender || c.who || 'Unknown', 34);
++        // group titles keep their full name. Sanitize raw phone/email/URI
++        // handles to Unknown and normalize Jakob->Jacob.
++        const isGroup = Boolean(c.group);
 +        const chat = {
-+            sender: c.group ? rawSender : rawSender.split(' ')[0],
++            sender: sanitizeDisplayName(c.sender || c.who || 'Unknown', { keepFull: isGroup, maxLen: 34 }),
 +            time: fmtTime(epoch, nowMs),
 +            epoch: epoch,
 +            preview: trunc(c.preview || '', 180),
 +            service: trunc(c.service || '', 16),
-+            group: Boolean(c.group),
++            group: isGroup,
 +            avatarId: c.avatar_id ? String(c.avatar_id) : '',
 +            // Relay v11: group stack + attachment thumb.
++            // Dec 20: sanitize handles to Unknown, Jakob->Jacob, first-name only.
 +            participants: Array.isArray(c.participants)
-+                ? c.participants.slice(0, 8).map(function (x) { return trunc(x, 40); }) : [],
++                ? c.participants.slice(0, 8).map(function (x) { return sanitizeDisplayName(x, { keepFull: false, maxLen: 40 }); }) : [],
 +            participantAvatarIds: Array.isArray(c.participant_avatar_ids)
 +                ? c.participant_avatar_ids.slice(0, 8).map(function (x) { return x ? String(x) : ''; }) : [],
 +            photoId: (c.photo_id === undefined || c.photo_id === null) ? '' : String(c.photo_id),
@@ -3507,7 +3565,7 @@ index 0000000..6eff366
 +    }
 +}
 +
-+module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
++module.exports = { MessagesTracker, normalizeSummary, isRawHandle, fixSpelling, sanitizeDisplayName, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
 index c4199eb..b3b0c34 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
@@ -6069,7 +6127,7 @@ index 070fcc0..2d2b703 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.81",
++      "version": "0.9.82",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -6100,7 +6158,7 @@ index 7586782..a5df22a 100644
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.81",
++  "version": "0.9.82",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -6126,7 +6184,7 @@ new file mode 100644
 index 0000000..bf84784
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,1283 @@
+@@ -0,0 +1,1429 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -6491,9 +6549,9 @@ index 0000000..bf84784
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.81');
-+    assert.strictEqual(pkg.version, '0.9.81');
-+    assert.strictEqual(repo.components[1].version, '0.9.81');
++    assert.strictEqual(app.version, '0.9.82');
++    assert.strictEqual(pkg.version, '0.9.82');
++    assert.strictEqual(repo.components[1].version, '0.9.82');
 +    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
 +    assert.ok(phoneSetting && phoneSetting.type === 'choice' && phoneSetting.default === 'hybrid',
 +        'phoneCallMode defaults to Hybrid');
@@ -7214,12 +7272,12 @@ index 0000000..bf84784
 +    //    after mph at ~74%, right segment ~25%, baseline-to-line ~25% digit h, ratios <=5% off,
 +    //    and locked SPEED_BASE against hostile saved custom layouts, speedScale, and nudges.
 +    const appJson78 = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
-+    assert.strictEqual(appJson78.version, '0.9.81', 'app.json version bumped to 0.9.81');
++    assert.strictEqual(appJson78.version, '0.9.82', 'app.json version bumped to 0.9.82');
 +    const pkgJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-+    assert.strictEqual(pkgJson81.version, '0.9.81', 'package.json version bumped to 0.9.81');
++    assert.strictEqual(pkgJson81.version, '0.9.82', 'package.json version bumped to 0.9.82');
 +    const repoJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
 +    const repoApp81 = repoJson81.components.filter((c) => c.id === 'id7_cockpit_plus')[0];
-+    assert.strictEqual(repoApp81.version, '0.9.81', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.81');
++    assert.strictEqual(repoApp81.version, '0.9.82', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.82');
 +    const spdStyleSetting = appJson78.settings.filter((x) => x.key === 'speedFontStyle')[0];
 +    assert.strictEqual(spdStyleSetting.default, 'stock', 'speedFontStyle defaults to stock');
 +    assert.ok(spdStyleSetting.options.some((o) => o[0] === 'stock') &&
@@ -7409,6 +7467,152 @@ index 0000000..bf84784
 +    assert.strictEqual(r78.layers.right_widget.visible, false, 'right widget yields during Hybrid ringing');
 +
 +    console.log('0.9.78 compass, BC, speed, ETA & hybrid preservation tests pass');
++}
++
++// 0.9.82: messages_tracker sanitization (phone/email/URI -> Unknown),
++// Jakob->Jacob spelling normalization, participants first-name only.
++// Synthetic values only.
++{
++    const {
++        isRawHandle,
++        fixSpelling,
++        sanitizeDisplayName,
++        normalizeSummary: norm82,
++        MessagesTracker: Tracker82,
++    } = require('../apps/id7_cockpit_plus/messages_tracker');
++    const rawHandles = [
++        '+15550100123',
++        '+1 (555) 010-0123',
++        '555-010-0123',
++        '(555) 010-0123',
++        '555.010.0123',
++        '5550100123',
++        '15550100123',
++        '+44 20 7946 0958',
++        '+15550100123;ext=42',
++        '555-010-0123 x123',
++        '555-010-0123 ext.123',
++        '5550100123x99',
++        '555-0123',
++        '22395',
++        'alex@example.com',
++        'first.last+tag@sub.example.co.uk',
++        'jakob.smith@example.com',
++        'mailto:alex@example.com',
++        'MAILTO:ALEX@EXAMPLE.COM',
++        'tel:+15550100123',
++        'sms:+15550100123',
++        'imessage:+15550100123',
++        'imessage:alex@example.com',
++        'sip:alex@example.com',
++        'facetime:+15550100123',
++        'urn:tel:5550100123',
++        '<+15550100123>',
++        '<mailto:alex@example.com>',
++        '<alex@example.com>',
++        'Dana <+15550100123>',
++        'Dana <alex@example.com>',
++        'Dana, +15550100123',
++        'p:+15550100123',
++        'e:+15550100123',
++        '',
++        '   ',
++        null,
++        undefined,
++    ];
++    for (let i = 0; i < rawHandles.length; i++) {
++        assert.strictEqual(isRawHandle(rawHandles[i]), true, 'expected raw handle: ' + String(rawHandles[i]));
++        assert.strictEqual(sanitizeDisplayName(rawHandles[i]), 'Unknown', 'expected Unknown for: ' + String(rawHandles[i]));
++        assert.strictEqual(sanitizeDisplayName(rawHandles[i], { keepFull: true }), 'Unknown', 'expected Unknown (full) for: ' + String(rawHandles[i]));
++    }
++    // Legitimate display names and group titles are preserved.
++    const validNames = ['Dana', 'Maya Matusov', 'DnA NJ Team', 'Family gc', 'X7 Owners', 'Room 204', 'Dinner @ 7', 'Fox 9', 'Max123', 'Trip 2026-12-20'];
++    for (let i = 0; i < validNames.length; i++) {
++        assert.strictEqual(isRawHandle(validNames[i]), false, 'expected valid name: ' + validNames[i]);
++    }
++    assert.strictEqual(sanitizeDisplayName('Maya Matusov', { keepFull: false }), 'Maya');
++    assert.strictEqual(sanitizeDisplayName('Maya Matusov', { keepFull: true }), 'Maya Matusov');
++    assert.strictEqual(sanitizeDisplayName('Dinner @ 7', { keepFull: true }), 'Dinner @ 7');
++    assert.strictEqual(sanitizeDisplayName('Room 204', { keepFull: true }), 'Room 204');
++
++    // Jakob -> Jacob spelling normalization with case preservation and word boundaries.
++    assert.strictEqual(fixSpelling('Jakob'), 'Jacob');
++    assert.strictEqual(fixSpelling('jakob'), 'jacob');
++    assert.strictEqual(fixSpelling('JAKOB'), 'JACOB');
++    assert.strictEqual(fixSpelling('Jakob & Dana'), 'Jacob & Dana');
++    assert.strictEqual(fixSpelling('Jakobsmith'), 'Jakobsmith');
++    assert.strictEqual(sanitizeDisplayName('Jakob Miller', { keepFull: false }), 'Jacob');
++    assert.strictEqual(sanitizeDisplayName('Jakob,', { keepFull: false }), 'Jacob');
++
++    // normalizeSummary: sender + participants sanitized, Jakob->Jacob, participants first-name only.
++    const baseSec = Math.floor(t0 / 1000);
++    const snap82 = norm82({ unread_total: 2, conversations: [
++        { sender: '+15550100123', time: baseSec, preview: 'raw phone', group: false, msg_id: 's82-1' },
++        { sender: 'Jakob Miller', time: baseSec - 10, preview: 'hi', group: false, msg_id: 's82-2' },
++        {
++            sender: 'Jakob & Friends',
++            time: baseSec - 20,
++            preview: 'group msg',
++            group: true,
++            participants: [
++                'Jakob Miller',
++                'Dana Lee',
++                '+15550100123',
++                'user@example.com',
++                'mailto:test@example.com',
++                'tel:+15550100124',
++                'sms:+15550100125',
++                'imessage:other@example.com',
++            ],
++            msg_id: 's82-3',
++        },
++    ]}, t0);
++    assert.strictEqual(snap82.chats[0].sender, 'Unknown');
++    assert.strictEqual(snap82.chats[1].sender, 'Jacob');
++    assert.strictEqual(snap82.chats[2].sender, 'Jacob & Friends');
++    assert.deepStrictEqual(snap82.chats[2].participants, [
++        'Jacob', 'Dana', 'Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown',
++    ]);
++
++    // Group titles that are raw handles or embed a raw phone number sanitize to Unknown.
++    const snap82g = norm82({ unread_total: 0, conversations: [
++        { sender: 'tel:+15550100199', time: baseSec, preview: 'x', group: true, msg_id: 's82-g1' },
++        { sender: 'Dana, +15550100199', time: baseSec - 5, preview: 'y', group: true, msg_id: 's82-g2' },
++        { sender: 'user@example.com', time: baseSec - 10, preview: 'z', group: true, msg_id: 's82-g3' },
++    ]}, t0);
++    assert.strictEqual(snap82g.chats[0].sender, 'Unknown');
++    assert.strictEqual(snap82g.chats[1].sender, 'Unknown');
++    assert.strictEqual(snap82g.chats[2].sender, 'Unknown');
++
++    // Popup path never leaks raw phone/email/URI and applies Jakob->Jacob + first-name participants.
++    const st82Vals = { widgetMessages: true };
++    const tr82 = new Tracker82({ settings: { get: (k) => st82Vals[k], set: (k, v) => { st82Vals[k] = v; } } });
++    tr82.ingestSummary({ unread_total: 0, conversations: [
++        { sender: 'Base', time: baseSec - 60, preview: 'old', from_me: false, msg_id: 'p82-0' },
++    ]}, t0);
++    tr82.ingestSummary({ unread_total: 1, conversations: [
++        { sender: '+1 (555) 010-0199', time: baseSec + 1, preview: 'ping', from_me: false, msg_id: 'p82-1' },
++    ]}, t0 + 2000);
++    assert.strictEqual(tr82.snapshot(t0 + 2000).popup.sender, 'Unknown');
++    tr82.ingestSummary({ unread_total: 2, conversations: [
++        { sender: 'imessage:person@example.com', time: baseSec + 3, preview: 'ping2', from_me: false, msg_id: 'p82-2' },
++    ]}, t0 + 4000);
++    assert.strictEqual(tr82.snapshot(t0 + 4000).popup.sender, 'Unknown');
++    tr82.ingestSummary({ unread_total: 3, conversations: [
++        {
++            sender: 'Jakob Tester',
++            time: baseSec + 5,
++            preview: 'ping3',
++            group: false,
++            participants: ['Jakob Tester', 'Alex Example', 'tel:+15550100188'],
++            from_me: false,
++            msg_id: 'p82-3',
++        },
++    ]}, t0 + 6000);
++    const pop82 = tr82.snapshot(t0 + 6000).popup;
++    assert.strictEqual(pop82.sender, 'Jacob');
++    assert.deepStrictEqual(pop82.participants, ['Jacob', 'Alex', 'Unknown']);
++    console.log('0.9.82 messages_tracker sanitization tests pass');
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
 index d8896d9..eee03d1 100644
