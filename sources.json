@@ -206,7 +206,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 20 2026: AlexCluster+ 0.9.82. Sanitizes messages_tracker sender and participants (phone/email/URI/angle-bracketed/embedded numbers -> Unknown so raw handles never appear in widget or popup), normalizes Jakob->Jacob, and keeps participants first-name only, with synthetic tests. Preserves 0.9.81 Stock BMW Digital speed geometry (3px underline core y411..413, tapered outer ends, diagonal 8px gap after mph, digitFontSz 106, unitY 90, locked SPEED_BASE {x:320,y:302,w:360,h:120} and showUnit=true against saved custom layout/scale/nudge; sport/oem styles unchanged), 0.9.79/0.9.78 compass, BC single-advance + transition, ETA pill, Hybrid phone calls, Messages 3-person card/popup, radio art, and map. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Patch is GPL source accompanying binary. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
+      "note": "Dec 20 2026: AlexCluster+ 0.9.83. Alex-approved stock speed line preview v2: uniform 3px underline y411..413 x326..671, subtle diagonal left cut, flat right end, no needle taper, tiny parallel 4px diagonal gap after mph center 74.4% right segment 24.9%, mph regular label weight no bold halo unitY 89, digit baseline gap 19px. Preserves 0.9.82 widget number sanitization (raw handles to Unknown, Jakob to Jacob, first-name participants), compass, BC, ETA pill, Hybrid calls, Messages card/popup, radio, map, locked SPEED_BASE. Same app id id7_cockpit_plus, settings preserved. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
     }
   ],
   "local_apps": [
