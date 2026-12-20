@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..b319ce9 100644
+index a72b03a..5d27357 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..b319ce9 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.80",
++  "version": "0.9.81",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -3509,7 +3509,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..9ce1b26 100644
+index c4199eb..b3b0c34 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -38,10 +38,11 @@ const {
@@ -3525,7 +3525,7 @@ index c4199eb..9ce1b26 100644
  const { computeIceBatteryCharge } = require('./signals');
  const { LayoutStore, resolveWidgetRect } = require('./layout_config');
  
-@@ -248,14 +249,100 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -248,14 +249,103 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
@@ -3582,25 +3582,28 @@ index c4199eb..9ce1b26 100644
 +}
 +const MESSAGES_POPUP_MS = 8000;
 +const RW_TRANSITION_MS = 220;
-+// Raised stock BMW digital speed geometry (Dec 20, 2026 approved; 0.9.80 gap after mph):
-+//   digit x437..491 y311..392 (0 width 55px), mph x509..567 y368..396,
-+//   full split underline x326..671 (346px = 6.29x digit width) y408..413,
-+//   beveled split gap AFTER mph at x574..586 (midpoint x580 = 73.4% of line width).
++// Raised stock BMW digital speed geometry (Dec 20, 2026; 0.9.81 stock closeup match):
++//   digit 0 bright w51 h78 (14.7% of 346px line), mph bright w59 (17.1% of line),
++//   line/(digit+mph)=2.72, underline x326..671 (346px) y411..413 (3px core = 3.8% digit h),
++//   tapered pointed outer ends on both segments, diagonal 8px gap AFTER mph at x579..586
++//   (center x583 = 74.3% of line, right seg 85px = 24.6%), vertical gap baseline->line ~25% digit h.
 +const SPEED_BASE = { x: 320, y: 302, w: 360, h: 120 };
 +const STOCK_SPEED_GEOM = {
 +    digitRightX: 177,   // logical x=497 -> glyph right edge x=491
-+    digitY: 90,         // logical y=392
-+    digitFontSz: 112,   // logical y311..392
-+    unitLeftX: 186,     // logical x=506 -> glyph left edge x=509 (right edge x=567)
-+    unitY: 88,          // logical y=390 -> glyph bottom y=396
-+    unitFontSz: 29,     // logical y368..396
-+    underlineY: 106,    // logical y=408..413
-+    underlineH: 6,      // rows 106..111 (logical 408..413)
-+    lineLStartX: 6,     // logical x=326
-+    lineLEndX: 254,     // logical x=574 (mid-row right edge of left bar, past mph right x567/568)
-+    lineRX: 266,        // logical x=586 (mid-row left edge of right bar; midpoint x580 = 73.4%)
-+    lineREndX: 351,     // logical x=671 (inclusive)
-+    gapBevelPx: 4,      // diagonal bevel shift across underline height (top -> bottom)
++    digitY: 90,         // logical y=392 (flat baseline y=391)
++    digitFontSz: 106,   // 0 bright w51 h78 (logical y315..392)
++    unitLeftX: 186,     // logical x=506 -> mph left edge x=509 (right edge x=567)
++    unitY: 90,          // logical y=392 -> m/h baseline y=391 (aligned with flat digits)
++    unitFontSz: 29,     // mph bright w59
++    underlineY: 109,    // logical y=411..413 (19px below 0 bottom = 24.4% digit h, 20px below flat baseline = 25.6%)
++    underlineH: 3,      // 3px logical core thickness (rows 109..111, logical 411..413)
++    lineLStartX: 6,     // logical x=326 (outer left tapered point)
++    lineLEndX: 258,     // logical x=578 (mid-row right edge of left bar; open gap starts x579, 12px after mph)
++    lineRX: 267,        // logical x=587 (mid-row left edge of right bar; 8px gap, center x583 = 74.3%, right seg 85px = 24.6%)
++    lineREndX: 351,     // logical x=671 (outer right tapered point, inclusive)
++    gapBevelPx: 3,      // diagonal bevel shift across underline height (top -> bottom)
++    taperLPx: 40,       // outer left tapered/pointed end length (local px)
++    taperRPx: 32,       // outer right tapered/pointed end length (local px)
 +};
  // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
  const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
@@ -3630,7 +3633,7 @@ index c4199eb..9ce1b26 100644
  
  // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
  const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
-@@ -274,10 +361,33 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
+@@ -274,10 +364,33 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
  const MAP_TURN_CARD_BASE = { x: 354, y: 12, w: 380, h: 90 };
  const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
  
@@ -3666,7 +3669,7 @@ index c4199eb..9ce1b26 100644
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
  const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
-@@ -491,6 +601,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
+@@ -491,6 +604,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
      return { text: cps.join('').trim() + '...', size: minSz };
  }
  
@@ -3712,7 +3715,7 @@ index c4199eb..9ce1b26 100644
  function paintRadialGlow(cv, cx, cy, radius, rgb, peakAlpha) {
      const r0 = rgb && typeof rgb[0] === 'number' ? rgb[0] : 56;
      const g0 = rgb && typeof rgb[1] === 'number' ? rgb[1] : 178;
-@@ -1072,6 +1221,30 @@ class OverlayRenderer {
+@@ -1072,6 +1224,30 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -3743,7 +3746,7 @@ index c4199eb..9ce1b26 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1081,6 +1254,17 @@ class OverlayRenderer {
+@@ -1081,6 +1257,17 @@ class OverlayRenderer {
          this.ready = false;
          this.targets = '';
          this.layers = {}; // name -> { ref, target, rect, cv, prevBuf, visible }
@@ -3761,7 +3764,7 @@ index c4199eb..9ce1b26 100644
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1217,6 +1401,200 @@ class OverlayRenderer {
+@@ -1217,6 +1404,200 @@ class OverlayRenderer {
          return this.isBench || this.slotStatus.safe;
      }
  
@@ -3962,7 +3965,7 @@ index c4199eb..9ce1b26 100644
      pixelBytesTotal() {
          let sum = 0;
          const keys = Object.keys(this.layers);
-@@ -1270,18 +1648,22 @@ class OverlayRenderer {
+@@ -1270,18 +1651,22 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -3988,7 +3991,7 @@ index c4199eb..9ce1b26 100644
                  }
                  return existing;
              }
-@@ -1295,17 +1677,19 @@ class OverlayRenderer {
+@@ -1295,17 +1680,19 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -4011,7 +4014,7 @@ index c4199eb..9ce1b26 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1716,14 @@ class OverlayRenderer {
+@@ -1332,14 +1719,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -4029,7 +4032,7 @@ index c4199eb..9ce1b26 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1824,7 @@ class OverlayRenderer {
+@@ -1440,6 +1827,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -4037,7 +4040,7 @@ index c4199eb..9ce1b26 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1484,18 +1869,21 @@ class OverlayRenderer {
+@@ -1484,18 +1872,21 @@ class OverlayRenderer {
          this._standbyRescueActive = false;
          this.standbyRescue = false;
          const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
@@ -4065,7 +4068,7 @@ index c4199eb..9ce1b26 100644
          this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx);
          this._syncNativeMapZoom(s.nativeMapZoom);
  
-@@ -1564,7 +1952,9 @@ class OverlayRenderer {
+@@ -1564,7 +1955,9 @@ class OverlayRenderer {
          const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
          const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
          const speedScale = scaleFactorOf(s.speedScale);
@@ -4076,7 +4079,7 @@ index c4199eb..9ce1b26 100644
          const showMediaBackdrop = s.mediaBackdrop !== false;
          const showMediaAlbum = s.mediaShowAlbum === true;
          const tempThresh = resolveTempThresholds(s);
-@@ -1617,8 +2007,15 @@ class OverlayRenderer {
+@@ -1617,8 +2010,15 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -4093,7 +4096,7 @@ index c4199eb..9ce1b26 100644
  
          let hero;
          let heroCol;
-@@ -1770,7 +2167,8 @@ class OverlayRenderer {
+@@ -1770,7 +2170,8 @@ class OverlayRenderer {
                  activeGuide = Object.assign({}, rawGuideObj, { dist: dTxt, unit: uTxt });
              }
          }
@@ -4103,7 +4106,7 @@ index c4199eb..9ce1b26 100644
          const allowClusterNavCards = Boolean(panelAllowed || allowNativeMapNav);
          let turnCardGuide = null;
          if (!routeOn || !clusterTurnCardEnabled || !allowClusterNavCards) {
-@@ -1787,11 +2185,40 @@ class OverlayRenderer {
+@@ -1787,11 +2188,40 @@ class OverlayRenderer {
          const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
          const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
          const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
@@ -4145,7 +4148,7 @@ index c4199eb..9ce1b26 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1807,6 +2234,16 @@ class OverlayRenderer {
+@@ -1807,6 +2237,16 @@ class OverlayRenderer {
              belowSpeedLine1, belowSpeedLine2, showBelowSpeed,
              iceChargeActive, iceChargeKw, iceChargeLit,
              panelAllowed, phoneCallYield, hudCallYield,
@@ -4162,7 +4165,7 @@ index c4199eb..9ce1b26 100644
              showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
              showHvSocGauge, showCabinTemp,
              showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,
-@@ -1831,7 +2268,12 @@ class OverlayRenderer {
+@@ -1831,7 +2271,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -4176,7 +4179,7 @@ index c4199eb..9ce1b26 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1840,6 +2282,20 @@ class OverlayRenderer {
+@@ -1840,6 +2285,20 @@ class OverlayRenderer {
  
          // 1. CLUSTER PANEL LAYERS (slot 0x203)
          if (panelAllowed) {
@@ -4197,7 +4200,7 @@ index c4199eb..9ce1b26 100644
              // 1a. Zone 1: Below Speed Indicator (392..606, 445..529; clear gap under speed & above traffic light sign)
              if (showBelowSpeed) {
                  const bsRect = resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
-@@ -1853,11 +2309,12 @@ class OverlayRenderer {
+@@ -1853,11 +2312,12 @@ class OverlayRenderer {
                  this._setVisible('below_speed', false);
              }
  
@@ -4214,7 +4217,7 @@ index c4199eb..9ce1b26 100644
                  const spW = Math.round(SPEED_BASE.w * speedScale);
                  const spH = Math.round(SPEED_BASE.h * speedScale);
                  const spScaledBase = {
-@@ -1866,29 +2323,41 @@ class OverlayRenderer {
+@@ -1866,29 +2326,41 @@ class OverlayRenderer {
                      w: spW,
                      h: spH,
                  };
@@ -4266,7 +4269,7 @@ index c4199eb..9ce1b26 100644
                          if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                              this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
                              lSpd._renderedKey = spKey;
-@@ -1926,6 +2395,90 @@ class OverlayRenderer {
+@@ -1926,6 +2398,90 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -4357,7 +4360,7 @@ index c4199eb..9ce1b26 100644
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -1979,11 +2532,16 @@ class OverlayRenderer {
+@@ -1979,11 +2535,16 @@ class OverlayRenderer {
                      epRect.x = Math.max(220, 1378 - epRect.w);
                  }
                  const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
@@ -4378,7 +4381,7 @@ index c4199eb..9ce1b26 100644
                      lEp._renderedKey = epKey;
                  }
                  this._setVisible('eta_pill', true);
-@@ -2119,7 +2677,28 @@ class OverlayRenderer {
+@@ -2119,7 +2680,28 @@ class OverlayRenderer {
                  this._setVisible('hv_soc_gauge', false);
              }
  
@@ -4407,7 +4410,7 @@ index c4199eb..9ce1b26 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2128,6 +2707,33 @@ class OverlayRenderer {
+@@ -2128,6 +2710,33 @@ class OverlayRenderer {
                      h: RIGHT_WIDGET_BASE.h,
                  };
                  const lRw = this._ensureOrLocal('right_widget', Object.assign({ target: 'panel', visible: true, z: 11 }, rwRect));
@@ -4441,7 +4444,7 @@ index c4199eb..9ce1b26 100644
                  if (rightWidgetPage === 'charging') {
                      const hvVKey = (typeof t.hvVolts === 'number' && isFinite(t.hvVolts)) ? Math.round(t.hvVolts) : -1;
                      const battTKey = (typeof t.battTempC === 'number' && isFinite(t.battTempC)) ? Math.round(t.battTempC) : -99;
-@@ -2152,11 +2758,12 @@ class OverlayRenderer {
+@@ -2152,11 +2761,12 @@ class OverlayRenderer {
                      const titleInfo = (media && media.active && media.title)
                          ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
                          : null;
@@ -4456,7 +4459,7 @@ index c4199eb..9ce1b26 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2771,24 @@ class OverlayRenderer {
+@@ -2164,6 +2774,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -4481,7 +4484,7 @@ index c4199eb..9ce1b26 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2228,14 +2853,31 @@ class OverlayRenderer {
+@@ -2228,14 +2856,31 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                  }
@@ -4513,7 +4516,7 @@ index c4199eb..9ce1b26 100644
              PANEL_ALL_LAYERS.forEach((n) => this._setVisible(n, false));
              this._setSpeedGpuVisible(false);
              if (this._lastSpeedCtx) this._lastSpeedCtx.show = false;
-@@ -2436,19 +3078,24 @@ class OverlayRenderer {
+@@ -2436,19 +3081,24 @@ class OverlayRenderer {
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -4540,7 +4543,7 @@ index c4199eb..9ce1b26 100644
          }
          return this.layers[name];
      }
-@@ -2764,7 +3411,12 @@ class OverlayRenderer {
+@@ -2764,7 +3414,12 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -4554,7 +4557,7 @@ index c4199eb..9ce1b26 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2800,12 +3452,15 @@ class OverlayRenderer {
+@@ -2800,12 +3455,15 @@ class OverlayRenderer {
              }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
@@ -4576,7 +4579,7 @@ index c4199eb..9ce1b26 100644
          }
  
          if (!hasMedia) {
-@@ -2820,7 +3475,13 @@ class OverlayRenderer {
+@@ -2820,7 +3478,13 @@ class OverlayRenderer {
              this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
          }
  
@@ -4591,7 +4594,7 @@ index c4199eb..9ce1b26 100644
          if (subRaw) {
              const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
              drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
-@@ -2843,19 +3504,20 @@ class OverlayRenderer {
+@@ -2843,19 +3507,20 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -4617,7 +4620,7 @@ index c4199eb..9ce1b26 100644
          const ctx = this._lastMediaCtx;
          if (!ctx || !ctx.panelAllowed || ctx.page !== 'media' || !this.lastSummary || !this.lastSummary.panelAllowed) return false;
          if (this.lastSummary.rightWidgetPage !== 'media') return false;
-@@ -2875,11 +3537,12 @@ class OverlayRenderer {
+@@ -2875,11 +3540,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -4632,7 +4635,7 @@ index c4199eb..9ce1b26 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3591,453 @@ class OverlayRenderer {
+@@ -2928,6 +3594,453 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -5086,7 +5089,7 @@ index c4199eb..9ce1b26 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -3874,7 +4984,7 @@ class OverlayRenderer {
+@@ -3874,7 +4987,7 @@ class OverlayRenderer {
              typeof this.cr.setText !== 'function') {
              return false;
          }
@@ -5095,7 +5098,7 @@ index c4199eb..9ce1b26 100644
          const alignMode = alignOpt === 'right' ? 'right' : 'center';
          const fontKey = fKey + '|' + effFontSz + '|' + alignMode;
          const txt = String(valStr !== undefined ? valStr : '--');
-@@ -3994,12 +5104,28 @@ class OverlayRenderer {
+@@ -3994,12 +5107,28 @@ class OverlayRenderer {
          if (s.enabled === false) return false;
          const spdFmt = formatSpeed(speedKmh, units, s.speedDisplayOffset);
          if (spdFmt.value === ctx.valStr) return false;
@@ -5124,7 +5127,7 @@ index c4199eb..9ce1b26 100644
              return true;
          }
  
-@@ -4024,10 +5150,84 @@ class OverlayRenderer {
+@@ -4024,10 +5153,109 @@ class OverlayRenderer {
              paintNaturalGlassPlate(cv, 18, { style: plateStyle });
          }
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
@@ -5143,9 +5146,75 @@ index c4199eb..9ce1b26 100644
 +            const digitY = Math.round(STOCK_SPEED_GEOM.digitY * ky);
 +            const unitY = Math.round(STOCK_SPEED_GEOM.unitY * ky);
 +            const lineY = Math.round(STOCK_SPEED_GEOM.underlineY * ky);
-+            const lineH = Math.max(4, Math.round(STOCK_SPEED_GEOM.underlineH * ky));
++            const lineH = Math.max(2, Math.round(STOCK_SPEED_GEOM.underlineH * ky));
 +            const lineLStart = Math.max(0, Math.round(STOCK_SPEED_GEOM.lineLStartX * kx));
 +            const lineREnd = Math.min(cv.w - 1, Math.round(STOCK_SPEED_GEOM.lineREndX * kx));
++            const taperL = Math.max(6, Math.round(STOCK_SPEED_GEOM.taperLPx * kx));
++            const taperR = Math.max(6, Math.round(STOCK_SPEED_GEOM.taperRPx * kx));
++            const yCenter = lineY + (lineH - 1) / 2;
++            const maxHalfH = lineH / 2;
++            const d = cv.d;
++            const w = cv.w;
++            const blendWhite = (x, y, frac) => {
++                if (frac <= 0.01 || x < lineLStart || x > lineREnd || y < 0 || y >= cv.h) return;
++                const i = (y * w + x) * 4;
++                if (frac >= 0.999) {
++                    d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
++                    return;
++                }
++                const sa = clamp(frac, 0, 1);
++                const da = d[i + 3] / 255;
++                const outA = sa + da * (1 - sa);
++                if (outA <= 0) return;
++                d[i] = Math.round((255 * sa + d[i] * da * (1 - sa)) / outA);
++                d[i + 1] = Math.round((255 * sa + d[i + 1] * da * (1 - sa)) / outA);
++                d[i + 2] = Math.round((255 * sa + d[i + 2] * da * (1 - sa)) / outA);
++                d[i + 3] = Math.round(outA * 255);
++            };
++            // Symmetric vertical taper to pointed outer tips on both segments; exact 1D pixel-interval overlap.
++            const endHalfH = (x) => {
++                const dl = x - lineLStart;
++                const dr = lineREnd - x;
++                let t = 1;
++                if (dl < taperL) t = Math.min(t, clamp(dl / taperL, 0, 1));
++                if (dr < taperR) t = Math.min(t, clamp(dr / taperR, 0, 1));
++                return t >= 1 ? maxHalfH : maxHalfH * (0.08 + 0.92 * t);
++            };
++            const rowCov = (y, x) => {
++                const hh = endHalfH(x);
++                const p0 = y - yCenter - 0.5;
++                const p1 = y - yCenter + 0.5;
++                return clamp(Math.min(p1, hh) - Math.max(p0, -hh), 0, 1);
++            };
++            const paintStockUnderline = (withSplitGap) => {
++                const lineLEndBase = Math.round(STOCK_SPEED_GEOM.lineLEndX * kx);
++                const lineRStartBase = Math.round(STOCK_SPEED_GEOM.lineRX * kx);
++                const bevel = Math.max(2, Math.round(STOCK_SPEED_GEOM.gapBevelPx * kx));
++                for (let r = 0; r < lineH; r++) {
++                    const y = lineY + r;
++                    if (y < 0 || y >= cv.h) continue;
++                    if (!withSplitGap) {
++                        for (let x = lineLStart; x <= lineREnd; x++) {
++                            blendWhite(x, y, rowCov(y, x));
++                        }
++                        continue;
++                    }
++                    const t = lineH > 1 ? (r / (lineH - 1)) : 0.5;
++                    const shift = (0.5 - t) * bevel;
++                    const lEdge = clamp(lineLEndBase + 1 + shift, lineLStart + 1, lineREnd - 1);
++                    const rEdge = clamp(lineRStartBase + shift, lEdge + 1, lineREnd);
++                    const lFull = Math.floor(lEdge);
++                    for (let x = lineLStart; x < lFull; x++) {
++                        blendWhite(x, y, rowCov(y, x));
++                    }
++                    blendWhite(lFull, y, rowCov(y, lFull) * (lEdge - lFull));
++                    const rFull = Math.ceil(rEdge);
++                    blendWhite(rFull - 1, y, rowCov(y, rFull - 1) * (rFull - rEdge));
++                    for (let x = rFull; x <= lineREnd; x++) {
++                        blendWhite(x, y, rowCov(y, x));
++                    }
++                }
++            };
 +
 +            if (unitStr) {
 +                const digitRightX = Math.round(STOCK_SPEED_GEOM.digitRightX * kx);
@@ -5154,55 +5223,14 @@ index c4199eb..9ce1b26 100644
 +                    drawTextBoldShadow(cv, valStr, digitRightX, digitY, sz, COL.white, { font: 'num', align: 'right' });
 +                }
 +                drawTextBoldShadow(cv, unitStr, unitLeftX, unitY, unitSz, '#eef3f9', { font: 'bold', align: 'left' });
-+                // Full stock split crisp white underline: logical x326..671, y408..413
-+                // with a parallel diagonal beveled gap AFTER mph (logical x574..586, midpoint x580 = 73.4%).
-+                const lineLEndBase = Math.round(STOCK_SPEED_GEOM.lineLEndX * kx);
-+                const lineRStartBase = Math.round(STOCK_SPEED_GEOM.lineRX * kx);
-+                const bevel = Math.max(2, Math.round(STOCK_SPEED_GEOM.gapBevelPx * kx));
-+                const d = cv.d;
-+                const w = cv.w;
-+                const blendWhite = (x, y, frac) => {
-+                    if (frac <= 0.01 || x < lineLStart || x > lineREnd) return;
-+                    const i = (y * w + x) * 4;
-+                    if (frac >= 0.999) {
-+                        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
-+                        return;
-+                    }
-+                    const sa = clamp(frac, 0, 1);
-+                    const da = d[i + 3] / 255;
-+                    const outA = sa + da * (1 - sa);
-+                    if (outA <= 0) return;
-+                    d[i] = Math.round((255 * sa + d[i] * da * (1 - sa)) / outA);
-+                    d[i + 1] = Math.round((255 * sa + d[i + 1] * da * (1 - sa)) / outA);
-+                    d[i + 2] = Math.round((255 * sa + d[i + 2] * da * (1 - sa)) / outA);
-+                    d[i + 3] = Math.round(outA * 255);
-+                };
-+                for (let r = 0; r < lineH; r++) {
-+                    const y = lineY + r;
-+                    if (y < 0 || y >= cv.h) continue;
-+                    const t = lineH > 1 ? (r / (lineH - 1)) : 0.5;
-+                    const shift = (0.5 - t) * bevel;
-+                    const lEdge = clamp(lineLEndBase + 1 + shift, lineLStart + 1, lineREnd - 1);
-+                    const rEdge = clamp(lineRStartBase + shift, lEdge + 1, lineREnd);
-+                    const lFull = Math.floor(lEdge);
-+                    for (let x = lineLStart; x < lFull; x++) {
-+                        const i = (y * w + x) * 4;
-+                        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
-+                    }
-+                    blendWhite(lFull, y, lEdge - lFull);
-+                    const rFull = Math.ceil(rEdge);
-+                    blendWhite(rFull - 1, y, rFull - rEdge);
-+                    for (let x = rFull; x <= lineREnd; x++) {
-+                        const i = (y * w + x) * 4;
-+                        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255;
-+                    }
-+                }
++                // 3px crisp white underline with tapered pointed outer ends and diagonal 8px gap AFTER mph.
++                paintStockUnderline(true);
 +            } else {
 +                const cx = Math.round(cv.w / 2);
 +                if (!skipDigits) {
 +                    drawTextBoldShadow(cv, valStr, cx, digitY, sz, COL.white, { font: 'num', align: 'center' });
 +                }
-+                cv.fillRect(lineLStart, lineY, Math.max(1, lineREnd - lineLStart + 1), lineH, [255, 255, 255, 255]);
++                paintStockUnderline(false);
 +            }
 +            return;
 +        }
@@ -5210,7 +5238,7 @@ index c4199eb..9ce1b26 100644
          const sz = clamp(Number(fontSizeOpt) || 84, 48, 112);
          const unitSz = clamp(Math.round(sz * 0.29), 18, 30);
          const digitY = Math.round(cv.h * 0.77);
-@@ -4047,6 +5247,211 @@ class OverlayRenderer {
+@@ -4047,6 +5275,211 @@ class OverlayRenderer {
          }
      }
  
@@ -5422,7 +5450,7 @@ index c4199eb..9ce1b26 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4145,9 +5550,24 @@ class OverlayRenderer {
+@@ -4145,9 +5578,24 @@ class OverlayRenderer {
          return true;
      }
  
@@ -5448,7 +5476,7 @@ index c4199eb..9ce1b26 100644
  
          const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
-@@ -4158,6 +5578,17 @@ class OverlayRenderer {
+@@ -4158,6 +5606,17 @@ class OverlayRenderer {
          const drawTxt = plateOn ? drawTextClean : drawTextOutline;
          const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
  
@@ -5466,7 +5494,7 @@ index c4199eb..9ce1b26 100644
          const lang = getLanguage();
          const isTw = lang === 'zh-TW';
          const isZh = lang === 'zh-CN' || isTw;
-@@ -4191,7 +5622,7 @@ class OverlayRenderer {
+@@ -4191,7 +5650,7 @@ class OverlayRenderer {
          const rawFull = etaPrefix + tailStr;
          if (!rawFull) return false;
  
@@ -5475,7 +5503,7 @@ index c4199eb..9ce1b26 100644
          const fit = fitTextLine(cv, rawFull, Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
          const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
          if (etaPrefix && fit.text.indexOf(etaPrefix) === 0) {
-@@ -4207,6 +5638,7 @@ class OverlayRenderer {
+@@ -4207,6 +5666,7 @@ class OverlayRenderer {
      }
  
      close() {
@@ -5483,7 +5511,7 @@ index c4199eb..9ce1b26 100644
          if (this.cr) {
              this.cr.close();
              this.cr = null;
-@@ -4240,7 +5672,23 @@ class OverlayRenderer {
+@@ -4240,7 +5700,23 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -5507,7 +5535,7 @@ index c4199eb..9ce1b26 100644
          this.layers = {};
      }
  }
-@@ -4301,6 +5749,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
+@@ -4301,6 +5777,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
  
  module.exports = {
      OverlayRenderer,
@@ -5516,7 +5544,7 @@ index c4199eb..9ce1b26 100644
      inspectClusterSlotConfig,
      changes,
      resolveCornerRightMode,
-@@ -4317,9 +5767,23 @@ module.exports = {
+@@ -4317,9 +5795,23 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -6019,7 +6047,7 @@ index 70caf57..842736a 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, parseStreetName, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..1b87438 100644
+index 070fcc0..2d2b703 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -6041,7 +6069,7 @@ index 070fcc0..1b87438 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.80",
++      "version": "0.9.81",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -6065,14 +6093,14 @@ index 070fcc0..1b87438 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..c2f968b 100644
+index 7586782..a5df22a 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.80",
++  "version": "0.9.81",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -6095,10 +6123,10 @@ index 54a95d0..938d85d 100644
  
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..bc94481
+index 0000000..bf84784
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,1224 @@
+@@ -0,0 +1,1283 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -6463,9 +6491,9 @@ index 0000000..bc94481
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.80');
-+    assert.strictEqual(pkg.version, '0.9.80');
-+    assert.strictEqual(repo.components[1].version, '0.9.80');
++    assert.strictEqual(app.version, '0.9.81');
++    assert.strictEqual(pkg.version, '0.9.81');
++    assert.strictEqual(repo.components[1].version, '0.9.81');
 +    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
 +    assert.ok(phoneSetting && phoneSetting.type === 'choice' && phoneSetting.default === 'hybrid',
 +        'phoneCallMode defaults to Hybrid');
@@ -7181,15 +7209,17 @@ index 0000000..bc94481
 +    assert.strictEqual(rAnim.renderRightWidgetTransitionFast(11000 + RW_TRANSITION_MS + 10), false, 'transition settles after RW_TRANSITION_MS');
 +    assert.strictEqual(rAnim.rwAnimating, false);
 +
-+    // 6. Raised stock BMW digital speed geometry, default style, beveled split gap AFTER mph,
-+    //    and lock against hostile saved custom layouts, speedScale, and nudges.
++    // 6. Raised stock BMW digital speed geometry (0.9.81 stock closeup match):
++    //    3px core thickness, tapered pointed outer ends on both segments, diagonal ~8px gap
++    //    after mph at ~74%, right segment ~25%, baseline-to-line ~25% digit h, ratios <=5% off,
++    //    and locked SPEED_BASE against hostile saved custom layouts, speedScale, and nudges.
 +    const appJson78 = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
-+    assert.strictEqual(appJson78.version, '0.9.80', 'app.json version bumped to 0.9.80');
-+    const pkgJson80 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-+    assert.strictEqual(pkgJson80.version, '0.9.80', 'package.json version bumped to 0.9.80');
-+    const repoJson80 = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    const repoApp80 = repoJson80.components.filter((c) => c.id === 'id7_cockpit_plus')[0];
-+    assert.strictEqual(repoApp80.version, '0.9.80', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.80');
++    assert.strictEqual(appJson78.version, '0.9.81', 'app.json version bumped to 0.9.81');
++    const pkgJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
++    assert.strictEqual(pkgJson81.version, '0.9.81', 'package.json version bumped to 0.9.81');
++    const repoJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
++    const repoApp81 = repoJson81.components.filter((c) => c.id === 'id7_cockpit_plus')[0];
++    assert.strictEqual(repoApp81.version, '0.9.81', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.81');
 +    const spdStyleSetting = appJson78.settings.filter((x) => x.key === 'speedFontStyle')[0];
 +    assert.strictEqual(spdStyleSetting.default, 'stock', 'speedFontStyle defaults to stock');
 +    assert.ok(spdStyleSetting.options.some((o) => o[0] === 'stock') &&
@@ -7200,53 +7230,108 @@ index 0000000..bc94481
 +    assert.deepStrictEqual(r78.layers.speed.rect, SPEED_BASE);
 +    const spdCv = r78.layers.speed.cv;
 +    const spdA = (x, y) => spdCv.d[(y * spdCv.w + x) * 4 + 3];
++    const brightBox = (cv, x0, x1, y0, y1) => {
++        let minX = 9999, maxX = -1, minY = 9999, maxY = -1;
++        for (let y = y0; y <= y1; y++) {
++            for (let x = x0; x <= x1; x++) {
++                const i = (y * cv.w + x) * 4;
++                if (cv.d[i + 3] > 128 && cv.d[i] > 180) {
++                    if (x < minX) minX = x;
++                    if (x > maxX) maxX = x;
++                    if (y < minY) minY = y;
++                    if (y > maxY) maxY = y;
++                }
++            }
++        }
++        return { minX, maxX, w: maxX - minX + 1, minY, maxY, h: maxY - minY + 1 };
++    };
 +    assert.strictEqual(spdCv.d[3], 0, 'stock speed has no background plate');
-+    // Full stock split white underline spans logical x326..671 (local x6..351), y408..413 (local y106..111).
-+    // Split gap sits AFTER mph (logical x574..586, local x254..266, mid-gap logical x580 / local x260).
-+    for (let y = 106; y <= 111; y++) {
++    // Core underline thickness is exactly 3px logical (local y109..111, logical y411..413).
++    assert.strictEqual(spdA(150, 108), 0, 'no underline row above logical y411');
++    assert.strictEqual(spdA(150, 112), 0, 'no underline row below logical y413');
++    for (let y = 109; y <= 111; y++) {
 +        assert.strictEqual(spdA(5, y), 0, 'left outer edge clear before logical x326 (x325) at y=' + y);
-+        assert.strictEqual(spdA(6, y), 255, 'full left bar starts at logical x326 at y=' + y);
-+        assert.strictEqual(spdA(150, y), 255, 'left white underline solid under digit at y=' + y);
-+        assert.strictEqual(spdA(179, y), 255, 'left white underline solid between digit and mph (x499) at y=' + y);
-+        assert.strictEqual(spdA(240, y), 255, 'left white underline solid under mph (logical x560) at y=' + y);
-+        assert.strictEqual(spdA(260, y), 0, 'split underline gap transparent at logical x580 (local 260) y=' + y);
-+        assert.strictEqual(spdA(300, y), 255, 'right white underline solid at logical x620 (local 300) y=' + y);
-+        assert.strictEqual(spdA(351, y), 255, 'full right bar ends at logical x671 (local 351) at y=' + y);
++        assert.strictEqual(spdA(150, y), 255, 'left white underline 3px core solid under digit at y=' + y);
++        assert.strictEqual(spdA(179, y), 255, 'left white underline 3px core solid between digit and mph (x499) at y=' + y);
++        assert.strictEqual(spdA(240, y), 255, 'left white underline 3px core solid under mph (logical x560) at y=' + y);
++        assert.strictEqual(spdA(263, y), 0, 'split underline gap transparent at logical x583 (local 263) y=' + y);
++        assert.strictEqual(spdA(300, y), 255, 'right white underline 3px core solid at logical x620 (local 300) y=' + y);
 +        assert.strictEqual(spdA(352, y), 0, 'right outer edge clear after logical x671 (x672) at y=' + y);
 +    }
-+    assert.strictEqual(spdA(6, 105), 0, 'no underline row above logical y408');
-+    assert.strictEqual(spdA(6, 112), 0, 'no underline row below logical y413');
-+    // Parallel diagonal beveled gap after mph: top row extends further right than bottom row on both inner edges.
-+    assert.strictEqual(spdA(254, 106), 255, 'left inner bevel extends right at top row (logical x574)');
-+    assert.strictEqual(spdA(254, 111), 0, 'left inner bevel recedes left at bottom row (logical x574)');
-+    assert.strictEqual(spdA(266, 106), 0, 'right inner bevel recedes right at top row (logical x586)');
-+    assert.strictEqual(spdA(266, 111), 255, 'right inner bevel extends left at bottom row (logical x586)');
-+    // Full width + gap after mph holds across 1-, 2-, and 3-digit speeds and continuous bar when unit label is hidden.
++    // Check core thickness = 3px across the entire underline region.
++    const uBox = brightBox(spdCv, 0, 359, 102, 119);
++    assert.strictEqual(uBox.h, 3, 'underline core thickness MUST be 3px logical, got ' + uBox.h);
++    // Tapered / pointed outer ends on BOTH segments: center row (110) lit, outer rows (109, 111) clear at tips.
++    assert.ok(spdA(6, 110) > 0 && spdA(6, 110) < 255, 'left tip at logical x326 tapered/anti-aliased');
++    assert.strictEqual(spdA(6, 109), 0, 'left tip top row clear (pointed)');
++    assert.strictEqual(spdA(6, 111), 0, 'left tip bottom row clear (pointed)');
++    assert.ok(spdA(20, 110) > spdA(6, 110), 'left taper thickens toward core');
++    assert.ok(spdA(20, 109) > 0 && spdA(20, 109) < 255, 'left taper top edge anti-aliased');
++    assert.ok(spdA(351, 110) > 0 && spdA(351, 110) < 255, 'right tip at logical x671 tapered/anti-aliased');
++    assert.strictEqual(spdA(351, 109), 0, 'right tip top row clear (pointed)');
++    assert.strictEqual(spdA(351, 111), 0, 'right tip bottom row clear (pointed)');
++    assert.ok(spdA(335, 110) > spdA(351, 110), 'right taper thickens toward core');
++    assert.ok(spdA(335, 109) > 0 && spdA(335, 109) < 255, 'right taper top edge anti-aliased');
++    // Parallel diagonal beveled gap ~8px after mph at ~74%, right segment ~25%.
++    const midGapXs = [];
++    for (let x = 250; x <= 275; x++) {
++        if (spdA(x, 110) === 0) midGapXs.push(x);
++    }
++    assert.strictEqual(midGapXs.length, 8, 'mid-row gap width should be 8px, got ' + midGapXs.length);
++    const gapCenter = (midGapXs[0] + midGapXs[midGapXs.length - 1] + 1) / 2;
++    const totalLineW = 351 - 6 + 1;
++    const gapPct = (gapCenter - 6) / totalLineW;
++    const rightSegPct = (351 - (midGapXs[midGapXs.length - 1] + 1) + 1) / totalLineW;
++    assert.ok(Math.abs(gapPct - 0.743) < 0.01, 'gap center should be ~74.3% of line, got ' + (gapPct * 100).toFixed(1) + '%');
++    assert.ok(Math.abs(rightSegPct - 0.25) < 0.015, 'right segment should be ~25% of line, got ' + (rightSegPct * 100).toFixed(1) + '%');
++    // Diagonal bevel: top row (109) extends further right than bottom row (111) on both inner gap edges.
++    assert.ok(spdA(259, 109) > spdA(259, 111), 'left inner gap edge slanted diagonally top->bottom');
++    assert.ok(spdA(266, 111) > spdA(266, 109), 'right inner gap edge slanted diagonally top->bottom');
++    assert.ok(midGapXs[0] >= 257, 'gap sits clearly after mph right edge');
++    // Check digit/mph proportions & baseline-to-line vertical gap (~25% digit height).
++    const dBox = brightBox(spdCv, 0, 180, 0, 100);
++    const mBox = brightBox(spdCv, 180, 359, 0, 100);
++    const dmW = mBox.maxX - dBox.minX + 1;
++    const lineToDmRatio = totalLineW / dmW;
++    const digitLinePct = dBox.w / totalLineW;
++    const mphLinePct = mBox.w / totalLineW;
++    const vGapPct = (109 - dBox.maxY) / dBox.h;
++    assert.ok(Math.abs(lineToDmRatio - 2.73) / 2.73 <= 0.05, 'line/(digit+mph) within 5% of 2.73, got ' + lineToDmRatio.toFixed(2));
++    assert.ok(Math.abs(digitLinePct - 0.146) / 0.146 <= 0.05, 'digit w/line within 5% of 14.6%, got ' + (digitLinePct * 100).toFixed(1) + '%');
++    assert.ok(Math.abs(mphLinePct - 0.175) / 0.175 <= 0.05, 'mph w/line within 5% of 17.5%, got ' + (mphLinePct * 100).toFixed(1) + '%');
++    assert.ok(vGapPct >= 0.22 && vGapPct <= 0.28, 'baseline-to-line vertical gap ~25% digit h, got ' + (vGapPct * 100).toFixed(1) + '%');
++    assert.ok(midGapXs[0] - mBox.maxX >= 8, 'clear gap between mph right edge and underline split');
++    // Full width + 3px thickness + taper + gap after mph holds across 1-, 2-, and 3-digit speeds and no-unit bar.
 +    for (const v of ['0', '65', '120']) {
 +        const tmpCv = new Canvas(SPEED_BASE.w, SPEED_BASE.h);
-+        r78._paintClusterSpeed(tmpCv, { value: v, unit: 'mph' }, true, 112, 'none', 'stock', false);
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 5) * 4 + 3], 0, v + ' mph clear at logical x325');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 6) * 4 + 3], 255, v + ' mph left edge at logical x326');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 240) * 4 + 3], 255, v + ' mph solid under mph (logical x560)');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 260) * 4 + 3], 0, v + ' mph split gap open at logical x580');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 300) * 4 + 3], 255, v + ' mph solid at logical x620');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 351) * 4 + 3], 255, v + ' mph right edge at logical x671');
-+        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 352) * 4 + 3], 0, v + ' mph clear at logical x672');
++        r78._paintClusterSpeed(tmpCv, { value: v, unit: 'mph' }, true, 106, 'none', 'stock', false);
++        assert.strictEqual(tmpCv.d[(110 * tmpCv.w + 5) * 4 + 3], 0, v + ' mph clear at logical x325');
++        assert.ok(tmpCv.d[(110 * tmpCv.w + 6) * 4 + 3] > 0, v + ' mph left tip at logical x326');
++        assert.strictEqual(tmpCv.d[(110 * tmpCv.w + 240) * 4 + 3], 255, v + ' mph solid under mph (logical x560)');
++        assert.strictEqual(tmpCv.d[(110 * tmpCv.w + 263) * 4 + 3], 0, v + ' mph split gap open at logical x583');
++        assert.strictEqual(tmpCv.d[(110 * tmpCv.w + 300) * 4 + 3], 255, v + ' mph solid at logical x620');
++        assert.ok(tmpCv.d[(110 * tmpCv.w + 351) * 4 + 3] > 0, v + ' mph right tip at logical x671');
++        assert.strictEqual(tmpCv.d[(110 * tmpCv.w + 352) * 4 + 3], 0, v + ' mph clear at logical x672');
++        assert.strictEqual(tmpCv.d[(108 * tmpCv.w + 150) * 4 + 3], 0, v + ' mph clear above 3px bar');
++        assert.strictEqual(tmpCv.d[(112 * tmpCv.w + 150) * 4 + 3], 0, v + ' mph clear below 3px bar');
 +    }
 +    const noUnitCv = new Canvas(SPEED_BASE.w, SPEED_BASE.h);
-+    r78._paintClusterSpeed(noUnitCv, { value: '0', unit: 'mph' }, false, 112, 'none', 'stock', false);
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 5) * 4 + 3], 0, 'no-unit clear at logical x325');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 6) * 4 + 3], 255, 'no-unit underline starts at logical x326');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 240) * 4 + 3], 255, 'no-unit underline solid at logical x560');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 260) * 4 + 3], 255, 'no-unit underline continuous at logical x580');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 300) * 4 + 3], 255, 'no-unit underline solid at logical x620');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 351) * 4 + 3], 255, 'no-unit underline ends at logical x671');
-+    assert.strictEqual(noUnitCv.d[(108 * noUnitCv.w + 352) * 4 + 3], 0, 'no-unit clear at logical x672');
++    r78._paintClusterSpeed(noUnitCv, { value: '0', unit: 'mph' }, false, 106, 'none', 'stock', false);
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 5) * 4 + 3], 0, 'no-unit clear at logical x325');
++    assert.ok(noUnitCv.d[(110 * noUnitCv.w + 6) * 4 + 3] > 0, 'no-unit left tip at logical x326');
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 6) * 4 + 3] < 255, true, 'no-unit left tip tapered');
++    assert.strictEqual(noUnitCv.d[(109 * noUnitCv.w + 6) * 4 + 3], 0, 'no-unit left tip top clear');
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 240) * 4 + 3], 255, 'no-unit underline solid at logical x560');
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 263) * 4 + 3], 255, 'no-unit underline continuous at logical x583');
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 300) * 4 + 3], 255, 'no-unit underline solid at logical x620');
++    assert.ok(noUnitCv.d[(110 * noUnitCv.w + 351) * 4 + 3] > 0 && noUnitCv.d[(110 * noUnitCv.w + 351) * 4 + 3] < 255, 'no-unit right tip tapered at logical x671');
++    assert.strictEqual(noUnitCv.d[(109 * noUnitCv.w + 351) * 4 + 3], 0, 'no-unit right tip top clear');
++    assert.strictEqual(noUnitCv.d[(110 * noUnitCv.w + 352) * 4 + 3], 0, 'no-unit clear at logical x672');
 +
 +    // Hostile saved custom layout (old rect w296 h108 font84 showUnit:false) + compact speedScale + nudges:
 +    // Stock BMW Digital MUST still render exact SPEED_BASE & underline geometry, while sport/oem keep custom/scale.
-+    const os80 = require('os');
-+    const hostileLayoutPath = path.join(os80.tmpdir(), 'alexcluster_hostile_speed_layout_' + process.pid + '.json');
++    const os81 = require('os');
++    const hostileLayoutPath = path.join(os81.tmpdir(), 'alexcluster_hostile_speed_layout_' + process.pid + '.json');
 +    fs.writeFileSync(hostileLayoutPath, JSON.stringify({
 +        widgets: {
 +            speed: { enabled: true, x: 334, y: 318, w: 296, h: 108, fontSize: 84, showUnit: false },
@@ -7272,13 +7357,15 @@ index 0000000..bc94481
 +        const hA = (x, y) => hCv.d[(y * hCv.w + x) * 4 + 3];
 +        assert.strictEqual(hCv.w, 360);
 +        assert.strictEqual(hCv.h, 120);
-+        assert.strictEqual(hA(5, 108), 0, 'hostile stock clear at logical x325');
-+        assert.strictEqual(hA(6, 108), 255, 'hostile stock solid at logical x326');
-+        assert.strictEqual(hA(240, 108), 255, 'hostile stock solid under mph (logical x560)');
-+        assert.strictEqual(hA(260, 108), 0, 'hostile stock split gap open at logical x580');
-+        assert.strictEqual(hA(300, 108), 255, 'hostile stock solid at logical x620');
-+        assert.strictEqual(hA(351, 108), 255, 'hostile stock solid at logical x671');
-+        assert.strictEqual(hA(352, 108), 0, 'hostile stock clear at logical x672');
++        assert.strictEqual(hA(5, 110), 0, 'hostile stock clear at logical x325');
++        assert.ok(hA(6, 110) > 0, 'hostile stock left tip at logical x326');
++        assert.strictEqual(hA(240, 110), 255, 'hostile stock solid under mph (logical x560)');
++        assert.strictEqual(hA(263, 110), 0, 'hostile stock split gap open at logical x583');
++        assert.strictEqual(hA(300, 110), 255, 'hostile stock solid at logical x620');
++        assert.ok(hA(351, 110) > 0, 'hostile stock right tip at logical x671');
++        assert.strictEqual(hA(352, 110), 0, 'hostile stock clear at logical x672');
++        assert.strictEqual(hA(150, 108), 0, 'hostile stock 3px thickness clear above');
++        assert.strictEqual(hA(150, 112), 0, 'hostile stock 3px thickness clear below');
 +        // Verify sport/oem still honor custom layout & nudges.
 +        rHostile.render(makeModel78({ speedKmh: 0 }), {
 +            enabled: true,
@@ -7299,8 +7386,8 @@ index 0000000..bc94481
 +            speedScale: 'compact',
 +        }, t0 + 13300);
 +        assert.deepStrictEqual(rHostile.layers.speed.rect, SPEED_BASE, 'switching back to stock restores SPEED_BASE');
-+        assert.strictEqual(rHostile.layers.speed.cv.d[(108 * 360 + 260) * 4 + 3], 0, 'restored stock gap open at logical x580');
-+        assert.strictEqual(rHostile.layers.speed.cv.d[(108 * 360 + 351) * 4 + 3], 255, 'restored stock ends at logical x671');
++        assert.strictEqual(rHostile.layers.speed.cv.d[(110 * 360 + 263) * 4 + 3], 0, 'restored stock gap open at logical x583');
++        assert.ok(rHostile.layers.speed.cv.d[(110 * 360 + 351) * 4 + 3] > 0, 'restored stock right tip at logical x671');
 +    } finally {
 +        try { fs.unlinkSync(hostileLayoutPath); } catch (_) { /* ignore */ }
 +    }
