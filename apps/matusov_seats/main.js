@@ -1,5 +1,23 @@
 'use strict';
-/* X7 Seats 1.11.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.12.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.12.0 (Dec 20 2026, LOCAL PREVIEW, not committed/pushed):
+   - Graphics: preview-fluid-v11 3D SDF Merino leather cabin scene
+     (3rd row at R3_OFF_X = 1.29, pure #000000 empty cabin composite,
+     independent 2L bench, 2R + center armrest unit moving together,
+     exact 1400ms fold / 1200ms tilt, max() floor contact shadows,
+     2-bit AA edge alpha, zero ghosting / zombie headrests).
+   - Stronger read-only watcher: 250ms polling on seat/proxy/PaDi/target
+     and priority discovered sensors (500ms safe tier for >12 broad
+     sensors), widened discovery (body, door, latch, switch, cargo,
+     PaDi, seatcommandproxy, interior/armrest/headrest/rail/actuator),
+     true dedupe + per-transition SEAT_WATCHER_CHANGE logging (timestamp,
+     field, before, after) during every wizard step, and clear plain-
+     language messaging when mechanical tilt produces no electrical
+     change. Read-only, supported stays false, no movement command sent.
+   - Flush left full width: fill:true + hmi:false + backArrow:false
+     with the BMW Messages 8.28.0 kit fork (patches/bmw-messages-kit.patch)
+     and mgu-render-id7-touch so x=0..1600 has no left inset gap and
+     full-width touch targets work across the entire bar/panel.
    1.11.0 (Dec 19 2026, LOCAL PREVIEW, not pushed): guided seat
    watcher. Watch list expanded from de.bmw.body.seat / Comfort to
    ALL seat-related sensors in the catalog: any interface, member or
@@ -104,6 +122,7 @@
    state per seat (seat-core.js), preview never marks a seat confirmed. */
 const fs = require('fs');
 const core = require('./seat-core');
+const seatAnim = require('./seat-anim');
 const zlib = require('zlib');
 
 const SEATS = ['2L', '2R', '3L', '3R'];
@@ -296,6 +315,68 @@ const FOLD_RE = /padi|folding|fold(?!er)|third|easy.?entry|sitz|lehne|klapp|aufs
    name matches; in a non-matching (generic) interface only members
    whose name or datatype ref matches are watched. */
 const SEAT_SENSOR_RE = /seat|sitz|lehne|backrest|recline|klapp|fond|reihe|dritt|ladeboden|rueckbank|rückbank|kopfstuetze|kopfstütze|easy.?entry|third.?row|maxspace|maxcomfort|padi|seatcommandproxy|comfort/i;
+/* 1.12.0 widened discovery: body, door, latch, switch, cargo, PaDi,
+   seatcommandproxy, plus plausibly related interior/actuator terms.
+   Noise regex filters unrelated domains (climate/audio/media/navi/etc.)
+   for broad matches only; explicit seat/PaDi/proxy always included. */
+const BROAD_WATCH_IFACE_RE = /^de\.bmw\.body\.|door|tuer|tür|latch|schloss|verriegel|entriegel|switch|schalter|button|taster|hardbutton|keypad|cargo|trunk|tailgate|heckklappe|kofferraum|gepaeck|gepäck|luggage|boot|load.?floor|padi|seatcommandproxy|interior|cabin|fond|armrest|armlehne|headrest|tilt|fold(?!er)|easy.?entry|maxspace|maxcomfort|bdc/i;
+const BROAD_WATCH_MEMBER_RE = /door|tuer|tür|latch|schloss|verriegel|entriegel|switch|schalter|button|taster|hardbutton|keypad|cargo|trunk|tailgate|heckklappe|kofferraum|gepaeck|gepäck|luggage|boot|load.?floor|interior|cabin|fond|armrest|armlehne|headrest|tilt|fold(?!er)|rail|schiene|track|slide|recline|angle|winkel|hall|actuator|motor|lock|catch|striker|entry|egress|bench|bank|bolster|lumbar/i;
+const WATCH_NOISE_RE = /mirror|folder|climate|audio|radio|media|navi|phone|bluetooth|telephony|browser|weather|calendar|news|map|wiper|washer|tpms|tire/i;
+
+/* 1.12.0 polling cadence constants (read-only).
+   Priority seat/proxy/PaDi/target sensors poll at 250ms; broad sensors
+   poll at 250ms when <= 12 broad instances, or 500ms when larger so
+   the head unit IPC is never flooded. */
+const WATCH_POLL_FAST_MS = 250;
+const WATCH_POLL_BROAD_MS = 500;
+const POSITION_POLL_ACTIVE_MS = 1000;
+const POSITION_POLL_DIAG_MS = 3000;
+const MAX_STEP_EVENTS = 200;
+
+function watchPollMs(entry, broadCount) {
+    if (!entry || entry.priority === 'seat') return WATCH_POLL_FAST_MS;
+    return (broadCount || 0) <= 12 ? WATCH_POLL_FAST_MS : WATCH_POLL_BROAD_MS;
+}
+
+/* Flush-left full-width layout constants matching BMW Messages 8.28.0. */
+const LAYOUT = {
+    canvasW: 1600,
+    canvasH: 520,
+    fallbackLeft: 0,
+    fallbackTop: 46,
+    fallbackRight: 1600,
+    fallbackBottom: 520,
+    barH: 92,
+    barPad: 10,
+    barGap: 8,
+    diagPadX: 24,
+    buttonCount: 8
+};
+function computeLayout(area, fullH) {
+    const h = fullH > 0 ? fullH : LAYOUT.canvasH;
+    const top = area && typeof area.y === 'number' ? area.y : LAYOUT.fallbackTop;
+    const bottom = area && typeof area.bottom === 'number' ? Math.min(h, area.bottom) : h;
+    /* Flush left full width: zero left inset gap (matches BMW Messages 8.28.0). */
+    const x = 0;
+    const right = LAYOUT.canvasW;
+    const w = right - x;
+    const barH = LAYOUT.barH;
+    const barY = bottom - barH;
+    const bw = (w - LAYOUT.barPad * 2 - LAYOUT.barGap * (LAYOUT.buttonCount - 1)) / LAYOUT.buttonCount;
+    return {
+        x: x, y: top, right: right, bottom: bottom, w: w, fullH: h,
+        barX: x, barY: barY, barW: w, barH: barH,
+        barPad: LAYOUT.barPad, barGap: LAYOUT.barGap, buttonW: bw,
+        panelX: x, panelY: top, panelW: w, panelH: Math.max(0, h - top),
+        diagPadX: LAYOUT.diagPadX,
+        touchX: area && typeof area.touchX === 'number' ? area.touchX : null,
+        fill: true
+    };
+}
+
+function isTiltStepId(id) {
+    return /^2[lr]-tilt$/.test(String(id || ''));
+}
 
 /* Guided physical-button steps, plain language, tilt first (Alex,
    Dec 19). Labels say exactly what to press; the app only watches.
@@ -321,9 +402,10 @@ function createWatcher() {
 function watcherBegin(w, baseline, stamp) {
     if (w.step >= WATCH_ACTIONS.length) { w.phase = 'done'; w.current = null; return null; }
     const a = WATCH_ACTIONS[w.step];
+    const base = Object.assign({}, baseline || {});
     w.current = { id: a.id, label: a.label, detail: a.detail,
-        startedAt: stamp, baseline: Object.assign({}, baseline || {}),
-        changes: {}, order: [] };
+        startedAt: stamp, baseline: base, lastValues: Object.assign({}, base),
+        changes: {}, order: [], events: [], eventsDropped: 0 };
     w.phase = 'active';
     return w.current;
 }
@@ -331,10 +413,21 @@ function watcherObserve(w, field, before, after, stamp) {
     if (!w || w.phase !== 'active' || !w.current) return null;
     if (before === after) return null;
     const cur = w.current;
+    if (!cur.lastValues) cur.lastValues = Object.assign({}, cur.baseline || {});
+    if (!cur.events) { cur.events = []; cur.eventsDropped = 0; }
+    const hasLast = Object.prototype.hasOwnProperty.call(cur.lastValues, field);
+    if (hasLast && cur.lastValues[field] === after) return null; // dedupe repeated polls
+    const effBefore = hasLast ? cur.lastValues[field]
+        : (Object.prototype.hasOwnProperty.call(cur.baseline, field) ? cur.baseline[field] : before);
+    if (effBefore === after) return null;
+    cur.lastValues[field] = after;
+    const ev = { at: stamp, field: field, before: effBefore, after: after };
+    if (cur.events.length < MAX_STEP_EVENTS) cur.events.push(ev);
+    else cur.eventsDropped++;
     let ch = cur.changes[field];
     if (!ch) {
         ch = { field: field,
-            before: (field in cur.baseline) ? cur.baseline[field] : before,
+            before: Object.prototype.hasOwnProperty.call(cur.baseline, field) ? cur.baseline[field] : effBefore,
             after: after, count: 0, firstAt: stamp, lastAt: stamp };
         cur.changes[field] = ch;
         cur.order.push(field);
@@ -342,7 +435,8 @@ function watcherObserve(w, field, before, after, stamp) {
     ch.after = after;
     ch.count++;
     ch.lastAt = stamp;
-    return ch;
+    return { field: ch.field, before: ch.before, after: ch.after,
+        count: ch.count, firstAt: ch.firstAt, lastAt: ch.lastAt, event: ev };
 }
 function watcherEnd(w, stamp, skipped) {
     if (!w.current) return null;
@@ -350,12 +444,27 @@ function watcherEnd(w, stamp, skipped) {
     const record = { id: cur.id, label: cur.label,
         startedAt: cur.startedAt, endedAt: stamp, skipped: !!skipped,
         baselineFields: Object.keys(cur.baseline).length,
-        changes: cur.order.map(function (f) { return cur.changes[f]; }) };
+        changes: cur.order.map(function (f) { return cur.changes[f]; }),
+        eventCount: (cur.events || []).length + (cur.eventsDropped || 0),
+        eventsDropped: cur.eventsDropped || 0,
+        events: (cur.events || []).slice() };
     w.records.push(record);
     w.current = null;
     w.step++;
     w.phase = w.step >= WATCH_ACTIONS.length ? 'done' : 'idle';
     return record;
+}
+function watcherChangeLogLine(w, event) {
+    const cur = w && w.current;
+    return 'SEAT_WATCHER_CHANGE ' + JSON.stringify({
+        step: w ? w.step + 1 : 0,
+        id: cur ? cur.id : null,
+        label: cur ? cur.label : null,
+        at: event.at,
+        field: event.field,
+        before: event.before,
+        after: event.after
+    });
 }
 function watcherLogLine(record) {
     return 'SEAT_WATCHER_ACTION ' + JSON.stringify(record);
@@ -366,7 +475,8 @@ function watcherView(w, info) {
     info = info || {};
     const watchLine = 'Watching ' + (info.fields || 0) + ' fields on ' +
         (info.ifaces || 0) + ' interfaces (' + (info.available || 0) +
-        ' available) - read-only, no commands sent';
+        ' available, ' + (info.pollMs || WATCH_POLL_FAST_MS) +
+        'ms poll) - read-only, no commands sent';
     if (w.phase === 'done' || (w.phase === 'idle' && w.records.length &&
         w.step >= WATCH_ACTIONS.length)) {
         const foundSteps = w.records.filter(function (r) {
@@ -375,23 +485,32 @@ function watcherView(w, info) {
         const triedSteps = w.records.filter(function (r) {
             return !r.skipped;
         }).length;
+        const triedTilt = w.records.filter(function (r) {
+            return !r.skipped && isTiltStepId(r.id);
+        });
+        const tiltFound = triedTilt.some(function (r) { return r.changes.length > 0; });
+        const tiltAllQuiet = triedTilt.length > 0 && !tiltFound;
         return { mode: 'done', title: 'Seat watcher: done',
             status: foundSteps ? 'found' : 'none',
             statusTitle: foundSteps
-                ? 'FOUND IT in ' + foundSteps + ' of ' + triedSteps + ' steps'
-                : 'Nothing found',
+                ? 'FOUND IT in ' + foundSteps + ' of ' + triedSteps + ' steps' +
+                    (tiltAllQuiet ? ' (tilt may be mechanical)' : '')
+                : 'No electrical change detected',
             statusDetail: foundSteps
-                ? 'The app saw seat signals change. Photo this screen and send it to Muse.'
-                : 'No seat signal changed in any step you tried. Photo this screen and send it to Muse.',
+                ? (tiltAllQuiet
+                    ? 'Other seat signals changed. Tilt may be mechanical (normal). Photo this screen for Muse.'
+                    : 'The app saw seat signals change. Photo this screen and send it to Muse.')
+                : 'Nothing is broken — if tilt is mechanical, no signal will fire. Photo this screen and send it to Muse.',
             prompt: 'All done',
-            detail: 'Full details are saved in the app log.',
+            detail: 'Full timestamped before -> after log is saved as SEAT_WATCHER_CHANGE / SEAT_WATCHER_ACTION.',
             watchLine: watchLine,
             lines: w.records.map(function (r, i) {
                 return (i + 1) + '. ' + r.label + '  ' +
                     (r.skipped ? 'SKIPPED'
                         : r.changes.length ? 'FOUND - ' + r.changes.length +
                             ' signal(s) changed'
-                        : 'nothing changed');
+                        : isTiltStepId(r.id) ? 'no electrical change (may be mechanical)'
+                        : 'no electrical change');
             }),
             buttons: ['Back to diag', 'Run again', 'Close'] };
     }
@@ -401,20 +520,22 @@ function watcherView(w, info) {
             status: 'waiting', statusTitle: 'Ready when you are',
             statusDetail: 'Tap Start, then do what each step says.',
             prompt: 'Find the seat signals',
-            detail: 'I watch every seat signal. You press one seat button at a time, ' +
-                WATCH_ACTIONS.length + ' steps, tilt first. When I see a signal ' +
-                'change, this screen turns green and says FOUND IT.',
+            detail: 'I watch every seat, body, door, latch, switch, and cargo signal. You press one button at a time, ' +
+                WATCH_ACTIONS.length + ' steps, tilt first. When a signal changes, this screen turns green and says FOUND IT.',
             watchLine: watchLine, lines: [], buttons: ['Start', 'Close'] };
     }
     const changed = cur.order.map(function (f) { return cur.changes[f]; });
     const found = changed.length > 0;
+    const isTilt = isTiltStepId(cur.id);
     return { mode: 'active',
         title: 'Step ' + (w.step + 1) + ' of ' + WATCH_ACTIONS.length,
         status: found ? 'found' : 'waiting',
-        statusTitle: found ? 'FOUND IT' : 'Waiting...',
+        statusTitle: found ? 'FOUND IT' : (isTilt ? 'Waiting... (read-only)' : 'Waiting...'),
         statusDetail: found
-            ? changed.length + ' seat signal(s) changed. Wait for the seat to stop, then tap Next.'
-            : 'No change yet. Press the button below now.',
+            ? changed.length + ' signal(s) changed. Wait for the seat to stop, then tap Next.'
+            : (isTilt
+                ? 'No electrical change yet. If tilt is mechanical, nothing may change — not broken. Tap Next when done.'
+                : 'No change yet. Press the button below now.'),
         prompt: cur.label, detail: cur.detail,
         watchLine: watchLine,
         changedHeader: found ? 'What changed:' : '',
@@ -487,29 +608,48 @@ function probeScan(catalog) {
                 });
             });
         }
-        /* 1.11.0 live-diff targets: ALL seat-related sensors.
-           Seat-named interface: every getter/notify field plus
-           broadcasts, every instance. Generic interface: only
-           members whose name or datatype ref is seat-related. */
+        /* 1.12.0 widened live-diff targets: ALL seat-related sensors
+           plus body, door, latch, switch, cargo, PaDi, seatcommandproxy,
+           and plausibly related interior/actuator interfaces.
+           Seat-named / de.bmw.body.* interfaces: every getter/notify
+           field plus broadcasts, every instance. Generic interfaces:
+           matching members only. Unrelated noise domains excluded from
+           broad matching only (never excluding explicit seat/PaDi/proxy). */
         if (!NOISE_RE.test(name)) {
             const ifaceSeat = SEAT_SENSOR_RE.test(name);
+            const ifaceBroad = !WATCH_NOISE_RE.test(name) &&
+                (BROAD_WATCH_IFACE_RE.test(name) || /^de\.bmw\.body\./i.test(name));
             const memberSeat = function (m) {
                 return ifaceSeat || SEAT_SENSOR_RE.test(m.name) ||
                     collectRefs(m.def, [], 0).some(function (r) {
                         return SEAT_SENSOR_RE.test(r);
                     });
             };
+            const memberBroad = function (m) {
+                if (WATCH_NOISE_RE.test(name)) return false;
+                return ifaceBroad || BROAD_WATCH_MEMBER_RE.test(m.name) ||
+                    collectRefs(m.def, [], 0).some(function (r) {
+                        return BROAD_WATCH_MEMBER_RE.test(r);
+                    });
+            };
+            const memberWatch = function (m) {
+                return memberSeat(m) || memberBroad(m);
+            };
             const watchFields = fields.filter(function (f) {
-                return f.def && (f.def.notifier || f.def.getter) && memberSeat(f);
+                return f.def && (f.def.notifier || f.def.getter) && memberWatch(f);
             });
-            const watchEvents = events.filter(memberSeat);
+            const watchEvents = events.filter(memberWatch);
             if (watchFields.length || watchEvents.length) {
+                const isSeatPriority = ifaceSeat ||
+                    watchFields.some(memberSeat) || watchEvents.some(memberSeat);
                 const insts = Object.keys(instMap[name] || {});
                 (insts.length ? insts : ['1']).forEach(function (inst) {
                     const key = name + '@' + inst;
                     if (!liveWatchMap[key])
                         liveWatchMap[key] = { iface: name, instance: inst,
+                            priority: isSeatPriority ? 'seat' : 'broad',
                             fields: [], broadcasts: [] };
+                    else if (isSeatPriority) liveWatchMap[key].priority = 'seat';
                     const entry = liveWatchMap[key];
                     watchFields.forEach(function (f) {
                         if (entry.fields.indexOf(f.name) < 0) entry.fields.push(f.name);
@@ -777,7 +917,7 @@ function oneShotLogLines(probe) {
 /* Diagnostics pages as plain line lists, built pure so tests render
    exactly what the car draws. Max 11 lines per page at size 17-20,
    every line pre-wrapped to panel width: no overlap, no columns. */
-const DIAG = { w: 1420, lineH: 24, maxLines: 17 };
+const DIAG = { w: 1552, lineH: 24, maxLines: 17 };
 function wrapLine(s, size, width) {
     const max = Math.max(12, Math.floor((width || DIAG.w) / (size * 0.60)));
     s = clean(s);
@@ -948,7 +1088,7 @@ if (mgu) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('x7 seats 1.11.0 starting');
+            log.info('x7 seats 1.12.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
 
@@ -965,99 +1105,70 @@ if (mgu) {
                 watcher: createWatcher(), watcherMode: false
             };
 
-            /* ---- images: base + combo diffs, palette index ---- */
-            let IMG = null, baseIdx = null;
-            const comboCache = {};   // key -> index Buffer
-            const slotOf = {};       // key -> image slot
-            let slotSeq = 0;
+            /* ---- v11 layered 3D cabin scene + per-unit tracks ---- */
+            let IMG = null, scene = null;
+            let bgUploaded = false, lastPatchKey = null;
             try {
                 IMG = require('./images');
+                IMG.units = IMG.units || {};
                 [2, 3, 4].forEach(function (n) {
                     const part = require('./images' + n);
-                    Object.keys(part.diffs).forEach(function (k) { IMG.diffs[k] = part.diffs[k]; });
-                });
-                baseIdx = zlib.inflateSync(Buffer.from(IMG.base, 'base64'));
-            } catch (e) { log.info('images load failed ' + e); }
-            function comboIndex(key) {
-                if (comboCache[key]) return comboCache[key];
-                if (!IMG || !baseIdx) return null;
-                let idx = Buffer.from(baseIdx);
-                if (key !== '0000' && IMG.diffs[key]) {
-                    const stream = zlib.inflateSync(Buffer.from(IMG.diffs[key], 'base64'));
-                    const maskBytes = Math.ceil(IMG.w * IMG.h / 8);
-                    let vi = maskBytes;
-                    for (let i = 0; i < IMG.w * IMG.h; i++) {
-                        if (stream[i >> 3] & (0x80 >> (i & 7))) idx[i] = stream[vi++];
+                    if (part && part.units) {
+                        Object.keys(part.units).forEach(function (u) {
+                            IMG.units[u] = part.units[u];
+                        });
                     }
-                }
-                const keys = Object.keys(comboCache);
-                if (keys.length > 5) delete comboCache[keys[0]];
-                comboCache[key] = idx;
-                return idx;
-            }
+                });
+                scene = seatAnim.createScene(IMG);
+                log.info('v11 scene loaded: ' + IMG.w + 'x' + IMG.h +
+                    ' R3_OFF_X=' + scene.r3OffX +
+                    ' union=' + JSON.stringify(scene.unionBox));
+            } catch (e) { log.info('v11 images load failed ' + e); }
             /* Cabin tiles: native mgu-render/1 pictures are capped at
-               1024 px per side (kit renderd.js); the 1200x390 cabin as
-               one slot was silently never sent (blank dark screen
-               Dec 17). Two 600x390 tiles keep full resolution and the
-               native touch/chrome dialect. */
+               1024 px per side (kit renderd.js). Static empty cabin
+               uploads once as two 600x390 tiles (slots 8200, 8201);
+               the animated seat-zone patch (642x340, slot 8220) draws
+               seamlessly on top. */
             const TILE_W = 600;
-            function tileRgba(idx, x0, tw) {
-                const pal = IMG.palette;
-                const rgba = Buffer.alloc(tw * IMG.h * 4);
-                for (let y = 0; y < IMG.h; y++) {
-                    for (let x = 0; x < tw; x++) {
-                        const pp = idx[y * IMG.w + x0 + x] * 3;
-                        const o = (y * tw + x) * 4;
-                        rgba[o] = pal[pp]; rgba[o + 1] = pal[pp + 1];
-                        rgba[o + 2] = pal[pp + 2]; rgba[o + 3] = 255;
-                    }
-                }
-                return rgba;
-            }
-            /* key -> [{slot, x, w}] tiles; ring of 6 combos x 2 tiles */
-            function tilesFor(key) {
-                if (slotOf[key]) return slotOf[key];
-                const idx = comboIndex(key);
-                if (!idx || !record) return [];
-                const base = 8200 + (slotSeq++ % 6) * 2;
-                Object.keys(slotOf).forEach(function (k) {
-                    if (slotOf[k][0].slot === base) delete slotOf[k];
-                });
+            const BG_SLOT_BASE = 8200;
+            const PATCH_SLOT = 8220;
+            function ensureBgTiles() {
+                if (!scene || !record) return [];
                 const tiles = [];
-                for (let x = 0; x < IMG.w; x += TILE_W) {
-                    const tw = Math.min(TILE_W, IMG.w - x);
-                    const slot = base + tiles.length;
-                    record.setImage(slot, tw, IMG.h, tileRgba(idx, x, tw));
+                for (let x = 0, i = 0; x < scene.w; x += TILE_W, i++) {
+                    const tw = Math.min(TILE_W, scene.w - x);
+                    const slot = BG_SLOT_BASE + i;
+                    if (!bgUploaded) {
+                        record.setImage(slot, tw, scene.h, scene.renderBgTileRgba(x, tw));
+                    }
                     tiles.push({ slot: slot, x: x, w: tw });
                 }
-                slotOf[key] = tiles;
+                bgUploaded = true;
                 return tiles;
             }
-            /* Crossfade patch: target combo cropped to the seat region,
-               feathered edges, alpha = progress. Base cabin stays opaque,
-               so there is no whole-screen dark dip. */
-            const PATCH_SLOT = 8220;
-            function patchImage(targetKey, seat, progress) {
-                const idx = comboIndex(targetKey);
-                if (!idx || !record) return null;
-                const r = REGIONS[seat];
-                const x0 = Math.floor(r[0] * IMG.w), y0 = Math.floor(r[1] * IMG.h);
-                const x1 = Math.ceil(r[2] * IMG.w), y1 = Math.ceil(r[3] * IMG.h);
-                const w = x1 - x0, h = y1 - y0, feather = 22;
-                const pal = IMG.palette;
-                const rgba = Buffer.alloc(w * h * 4);
-                for (let y = 0; y < h; y++) {
-                    const fy = Math.min(1, Math.min(y, h - 1 - y) / feather);
-                    for (let x = 0; x < w; x++) {
-                        const fx = Math.min(1, Math.min(x, w - 1 - x) / feather);
-                        const p = idx[(y0 + y) * IMG.w + (x0 + x)] * 3;
-                        const o = (y * w + x) * 4;
-                        rgba[o] = pal[p]; rgba[o + 1] = pal[p + 1]; rgba[o + 2] = pal[p + 2];
-                        rgba[o + 3] = Math.round(255 * progress * Math.min(fx, fy));
-                    }
+            function seatZonePatch(animState) {
+                if (!scene || !record) return null;
+                let poses;
+                let cacheKey;
+                if (animState) {
+                    poses = scene.posesFromState(animState.baseSeats || state.seats);
+                    poses[animState.seat] = scene.sampleTransitionPose(
+                        animState.stFrom, animState.stTo, animState.rawProgress || 0);
+                    cacheKey = null;
+                } else {
+                    poses = scene.posesFromState(state.seats);
+                    cacheKey = state.shownKey;
                 }
-                record.setImage(PATCH_SLOT, w, h, rgba);
-                return { slot: PATCH_SLOT, x0: x0, y0: y0, w: w, h: h };
+                const box = scene.unionBox;
+                const pw = box[2] - box[0], ph = box[3] - box[1];
+                if (pw > seatAnim.MAX_TILE_DIM || ph > seatAnim.MAX_TILE_DIM) return null;
+                if (!cacheKey || cacheKey !== lastPatchKey) {
+                    const frame = scene.renderSeatZone(poses);
+                    if (!frame) return null;
+                    record.setImage(PATCH_SLOT, frame.w, frame.h, frame.rgba);
+                    lastPatchKey = cacheKey;
+                }
+                return { slot: PATCH_SLOT, x0: box[0], y0: box[1], w: pw, h: ph };
             }
 
             /* ---- read-only probe ---- */
@@ -1120,8 +1231,9 @@ if (mgu) {
                     const field = label || key;
                     const prevVal = live.values[field];
                     live.values[field] = raw;
-                    watcherObserve(state.watcher, field,
+                    const obs = watcherObserve(state.watcher, field,
                         prevVal === undefined ? '(not seen)' : prevVal, raw, stamp());
+                    if (obs && obs.event) log.info(watcherChangeLogLine(state.watcher, obs.event));
                     live.changes.push(stamp() + ' ' + key + (first ? ' baseline ' : ' -> ') + raw);
                     if (live.changes.length > 12) live.changes.shift();
                     log.info('LIVE_DELTA ' + stamp() + ' ' + (label || key) +
@@ -1144,7 +1256,7 @@ if (mgu) {
                         recordLive('proxyStatus', v,
                             'SeatCommandProxyCtrl.seatProxySeatOperationStatus');
                     } },
-                    log, { pollMs: 1000 }
+                    log, { pollMs: WATCH_POLL_FAST_MS }
                 ).then(function (sub) {
                     state.iface.proxy = sub && sub.available ? 'available' : 'declared, not available';
                     state.proxySub = sub || null;
@@ -1160,7 +1272,7 @@ if (mgu) {
                         state.iface[w[0]] = 'live'; state.connected = true;
                         recordLive('live:' + w[1] + '.' + w[3], v, w[1] + '.' + w[3]);
                     };
-                    signals.watch(w[1], w[2], handlers, log).then(function (sub) {
+                    signals.watch(w[1], w[2], handlers, log, { pollMs: WATCH_POLL_FAST_MS }).then(function (sub) {
                         state.iface[w[0]] = sub && sub.available ? 'available' : 'declared, not available';
                         log.info('seats iface ' + w[0] + ' ' + state.iface[w[0]]);
                     }).catch(function (e) { state.iface[w[0]] = 'error ' + trunc(e && e.message || e, 40); });
@@ -1175,7 +1287,7 @@ if (mgu) {
                 signals.watch(padiIface, padiInst, {
                     controlPaDi: function (v) { recordLive('controlPaDi', v, padiIface + '.controlPaDi'); },
                     statusPaDi: function (v) { recordLive('statusPaDi', v, padiIface + '.statusPaDi'); }
-                }, log, { pollMs: 1000 }).then(function (sub) {
+                }, log, { pollMs: WATCH_POLL_FAST_MS }).then(function (sub) {
                     live.padiAvail = sub && sub.available ? 'available' :
                         'declared, not available (inst ' + padiInst + ')';
                     if (sub && sub.error) live.padiError = trunc(sub.error, 120);
@@ -1190,7 +1302,7 @@ if (mgu) {
                 let posProxy = null, posBusy = false;
                 signals.watch(staIface, '1', {
                     targetAdjustmentSeat: function (v) { recordLive('targetField', v, staIface + '.targetAdjustmentSeat'); }
-                }, log, { pollMs: 1000 }).then(function (sub) {
+                }, log, { pollMs: WATCH_POLL_FAST_MS }).then(function (sub) {
                     live.targetAvail = (sub && sub.available ? 'available' : 'declared, not available') + ' inst 1';
                     if (sub && sub.error) live.targetError = trunc(sub.error, 120);
                     if (sub && sub.proxy) {
@@ -1213,11 +1325,15 @@ if (mgu) {
                    as unavailable instead of silently skipped. */
                 const liveWatchList = state.probe && state.probe.oneShot
                     ? state.probe.oneShot.liveWatch : [];
+                const broadWatchCount = liveWatchList.filter(function (w) {
+                    return w.priority === 'broad';
+                }).length;
                 live.watchTotal = state.probe && state.probe.oneShot
                     ? (state.probe.oneShot.liveWatchFields || 0) : 0;
                 log.info('SEAT_WATCHER watching ' + live.watchTotal +
-                    ' seat fields on ' + liveWatchList.length +
-                    ' interface instances (read-only)');
+                    ' fields on ' + liveWatchList.length +
+                    ' interface instances (broad=' + broadWatchCount +
+                    ', fastPoll=' + WATCH_POLL_FAST_MS + 'ms, read-only)');
                 liveWatchList.forEach(function (w) {
                     const handlers = {};
                     (w.fields || []).forEach(function (f) {
@@ -1227,8 +1343,9 @@ if (mgu) {
                         };
                     });
                     if (!Object.keys(handlers).length && !(w.broadcasts || []).length) return;
+                    const pMs = watchPollMs(w, broadWatchCount);
                     signals.watch(w.iface, w.instance, handlers, log,
-                        { pollMs: 1000 }).then(function (sub) {
+                        { pollMs: pMs }).then(function (sub) {
                         if (sub && sub.available)
                             live.watchAvail += (w.fields || []).length +
                                 (w.broadcasts || []).length;
@@ -1271,9 +1388,10 @@ if (mgu) {
                                 live.positions[ids[i]] = raw;
                                 const posField = 'SeatTargetAdjustment.getCurrentPosition seat ' + ids[i];
                                 live.values[posField] = raw;
-                                watcherObserve(state.watcher, posField,
+                                const obs = watcherObserve(state.watcher, posField,
                                     prevPos === undefined ? '(not seen)' : prevPos,
                                     raw, stamp());
+                                if (obs && obs.event) log.info(watcherChangeLogLine(state.watcher, obs.event));
                                 log.info('seats live getCurrentPosition seat ' + ids[i] + ' ' + raw);
                                 if (state.watcherMode) requestRender();
                             }
@@ -1296,7 +1414,14 @@ if (mgu) {
                         if (state.diag) requestRender();
                     });
                 };
-                setInterval(readPositions, 6000);
+                let lastPosPoll = 0;
+                setInterval(function () {
+                    const now = Date.now();
+                    const gap = state.watcherMode ? POSITION_POLL_ACTIVE_MS : POSITION_POLL_DIAG_MS;
+                    if (now - lastPosPoll < gap) return;
+                    lastPosPoll = now;
+                    readPositions();
+                }, WATCH_POLL_FAST_MS);
                 state.readPositions = readPositions;
             } catch (e) { log.info('signals kit missing ' + e); }
             /* Clearly moving only on a fresh speed signal; used to
@@ -1364,6 +1489,7 @@ if (mgu) {
             function cancelAnimation() {
                 state.animGen++;
                 state.anim = null;
+                lastPatchKey = null;
                 state.queue = [];
                 state.pendingTarget = null;
                 state.busy = false;
@@ -1382,20 +1508,32 @@ if (mgu) {
                     }
                     return;
                 }
+                const fromKey = state.shownKey;
+                const baseSeats = Object.assign({}, state.seats);
+                const stFrom = state.seats[step.seat];
                 state.seats[step.seat] = step.to;
                 const toKey = keyOf(state.seats);
+                const dur = seatAnim.durationForTransition(stFrom, step.to);
                 state.note = ['Raising ', 'Folding ', 'Tilting '][step.to] + step.seat + ' (preview)...';
                 const gen = ++state.animGen;
-                state.anim = { seat: step.seat, toKey: toKey, start: Date.now(), progress: 0 };
+                state.anim = {
+                    seat: step.seat, stFrom: stFrom, stTo: step.to,
+                    baseSeats: baseSeats,
+                    fromKey: fromKey, toKey: toKey,
+                    duration: dur,
+                    start: Date.now(), rawProgress: 0, progress: 0
+                };
                 const tick = function () {
                     if (gen !== state.animGen || !state.anim) return; // superseded
-                    const p = Math.min(1, (Date.now() - state.anim.start) / 460);
-                    state.anim.progress = p * p * (3 - 2 * p); // smoothstep
+                    const timing = seatAnim.sampleTiming(Date.now() - state.anim.start, state.anim.duration);
+                    state.anim.rawProgress = timing.raw;
+                    state.anim.progress = timing.eased;
                     requestRender();
-                    if (p < 1) setTimeout(tick, 33);
+                    if (!timing.done) setTimeout(tick, seatAnim.ANIM_FRAME_MS);
                     else {
                         state.shownKey = toKey;
                         state.anim = null;
+                        lastPatchKey = null;
                         requestRender();
                         nextStep();
                     }
@@ -1439,50 +1577,53 @@ if (mgu) {
                     state.watcher.step < WATCH_ACTIONS.length) watcherBeginStep();
                 else requestRender();
             }
-            function drawWatcher(cv, A, fullH, txt, rr) {
+            function drawWatcher(cv, L, txt, rr) {
                 const info = { fields: state.live.watchTotal,
                     ifaces: state.probe && state.probe.oneShot
                         ? state.probe.oneShot.liveWatch.length : 0,
-                    available: state.live.watchAvail };
+                    available: state.live.watchAvail,
+                    pollMs: WATCH_POLL_FAST_MS };
                 const view = watcherView(state.watcher, info);
-                const dx = A.x, dy = A.y, dw = A.right - A.x, dh = fullH - A.y - 8;
-                rr(dx, dy, dw, dh, 22, '#0a101cf5');
-                txt(view.title, dx + 28, dy + 42, 25, '#ffffff', true);
-                txt('READ-ONLY', dx + dw - 28, dy + 42, 20, '#ffd60a', true, 'right');
+                const dx = L.panelX, dy = L.panelY, dw = L.panelW, dh = L.panelH;
+                const px = L.diagPadX;
+                rr(dx, dy, dw, dh, 0, '#0a101cf5');
+                txt(view.title, dx + px, dy + 42, 25, '#ffffff', true);
+                txt('READ-ONLY', dx + dw - px, dy + 42, 20, '#ffd60a', true, 'right');
                 const navH = 64, navY = dy + dh - navH - 16;
                 /* Big status banner: green FOUND IT the moment a seat
                    signal changes, amber while waiting. This is how
                    Alex knows the app found it, at a glance. */
                 const found = view.status === 'found';
-                const bannerY = dy + 60, bannerH = 80;
-                rr(dx + 28, bannerY, dw - 56, bannerH, 18,
+                const bannerY = dy + 60, bannerH = 82;
+                rr(dx + px, bannerY, dw - px * 2, bannerH, 18,
                     found ? '#14532df2' : '#3a2f0af2');
-                txt(view.statusTitle || '', dx + 52, bannerY + 44, 40,
+                txt(view.statusTitle || '', dx + px + 24, bannerY + 42, 38,
                     found ? '#4ade80' : '#ffd60a', true);
-                txt(view.statusDetail || '', dx + 52, bannerY + 68, 18,
-                    '#ffffff');
-                let y = bannerY + bannerH + 46;
-                wrapLine(view.prompt, 36, dw - 56).forEach(function (ln) {
-                    txt(ln, dx + 28, y, 36, '#ffffff', true); y += 42;
+                wrapLine(view.statusDetail || '', 17, dw - px * 2 - 48).slice(0, 1).forEach(function (ln) {
+                    txt(ln, dx + px + 24, bannerY + 69, 17, '#ffffff');
                 });
-                wrapLine(view.detail, 20, dw - 56).forEach(function (ln) {
-                    txt(ln, dx + 28, y, 20, '#dce8f5'); y += 25;
+                let y = bannerY + bannerH + 46;
+                wrapLine(view.prompt, 36, dw - px * 2).forEach(function (ln) {
+                    txt(ln, dx + px, y, 36, '#ffffff', true); y += 42;
+                });
+                wrapLine(view.detail, 20, dw - px * 2).forEach(function (ln) {
+                    txt(ln, dx + px, y, 20, '#dce8f5'); y += 25;
                 });
                 if (view.mode === 'idle') {
-                    wrapLine(view.watchLine, 17, dw - 56).forEach(function (ln) {
-                        txt(ln, dx + 28, y, 17, '#8e96a6'); y += 22;
+                    wrapLine(view.watchLine, 17, dw - px * 2).forEach(function (ln) {
+                        txt(ln, dx + px, y, 17, '#8e96a6'); y += 22;
                     });
                 }
                 y += 4;
                 if (view.changedHeader) {
-                    txt(view.changedHeader, dx + 28, y, 22, '#4ade80', true);
+                    txt(view.changedHeader, dx + px, y, 22, '#4ade80', true);
                     y += 28;
                 }
                 view.lines.forEach(function (ln) {
                     if (y > navY - 12) return;
-                    wrapLine(ln, 17, dw - 56).slice(0, 2).forEach(function (part) {
+                    wrapLine(ln, 17, dw - px * 2).slice(0, 2).forEach(function (part) {
                         if (y > navY - 12) return;
-                        txt(part, dx + 28, y, 17,
+                        txt(part, dx + px, y, 17,
                             view.mode === 'done' ? '#dce8f5' : '#4ade80');
                         y += 20;
                     });
@@ -1508,9 +1649,9 @@ if (mgu) {
                     }
                 };
                 const gap = 16;
-                const nw = Math.floor((dw - 56 - gap * (view.buttons.length - 1)) /
+                const nw = Math.floor((dw - px * 2 - gap * (view.buttons.length - 1)) /
                     view.buttons.length);
-                let nx = dx + 28;
+                let nx = dx + px;
                 view.buttons.forEach(function (label, i) {
                     const primary = i === 0;
                     rr(nx, navY, nw, navH, 18, primary ? '#0a64c8f2' : '#ffffff1f');
@@ -1525,7 +1666,7 @@ if (mgu) {
             /* Diagnostics: full panel, paged, one photo per page. The
                seat bar and pills are NOT drawn while it is open, so
                nothing overlaps (Dec 17 photo overlapped both). */
-            function drawDiag(cv, A, fullH, txt, rr) {
+            function drawDiag(cv, L, txt, rr) {
                 const age = function (at) {
                     return at == null ? 'never' :
                         Math.max(0, Math.round((Date.now() - at) / 1000)) + 's';
@@ -1537,32 +1678,35 @@ if (mgu) {
                     connected: state.connected, gateReasons: safetyGate().reasons,
                     seatStates: state.seatStates, iface: state.iface,
                     probe: state.probe, probeError: state.probeError, live: state.live,
-                    imageInfo: IMG ? (IMG.w + 'x' + IMG.h + ' as ' +
-                        Math.ceil(IMG.w / 600) + ' tiles of 600x' + IMG.h +
-                        ' (native picture cap 1024), shown ' + state.shownKey)
+                    imageInfo: scene ? ('v11 ' + scene.w + 'x' + scene.h +
+                        ' bg 2x600x' + scene.h + ' + seat zone ' +
+                        (scene.unionBox[2] - scene.unionBox[0]) + 'x' +
+                        (scene.unionBox[3] - scene.unionBox[1]) +
+                        ' R3_OFF_X=' + scene.r3OffX + ', shown ' + state.shownKey)
                         : 'images failed to load'
                 });
                 if (state.diagPage >= pages.length) state.diagPage = pages.length - 1;
                 if (state.diagPage < 0) state.diagPage = 0;
                 const page = pages[state.diagPage];
-                const dx = A.x, dy = A.y, dw = A.right - A.x, dh = fullH - A.y - 8;
-                rr(dx, dy, dw, dh, 22, '#0a101cf5');
-                txt(page.title, dx + 28, dy + 42, 25, '#ffffff', true);
+                const dx = L.panelX, dy = L.panelY, dw = L.panelW, dh = L.panelH;
+                const px = L.diagPadX;
+                rr(dx, dy, dw, dh, 0, '#0a101cf5');
+                txt(page.title, dx + px, dy + 42, 25, '#ffffff', true);
                 txt('Page ' + (state.diagPage + 1) + ' of ' + pages.length,
-                    dx + dw - 28, dy + 42, 20, '#8e96a6', false, 'right');
+                    dx + dw - px, dy + 42, 20, '#8e96a6', false, 'right');
                 const top = dy + 82, navH = 64, navY = dy + dh - navH - 16;
                 const availH = navY - top - 12;
                 if (page.columns) {
                     const rowH = Math.min(34, availH / Math.max(1, page.rows));
                     page.lines.forEach(function (ln) {
-                        txt(ln.t, dx + 28 + ln.x * (dw - 56) / DIAG.w,
+                        txt(ln.t, dx + px + ln.x * (dw - px * 2) / DIAG.w,
                             top + ln.row * rowH + 22, ln.size, ln.color, ln.bold);
                     });
                 } else {
                     const rowH = Math.min(DIAG.lineH,
                         availH / Math.max(1, page.lines.length));
                     page.lines.forEach(function (ln, i) {
-                        txt(ln.t, dx + 28 + ln.x, top + i * rowH + 21,
+                        txt(ln.t, dx + px + ln.x, top + i * rowH + 21,
                             ln.size, ln.color, ln.bold);
                     });
                 }
@@ -1577,9 +1721,10 @@ if (mgu) {
                       run: function () { state.diag = false; requestRender(); } }
                 ];
                 const nw = 232, gap = 14;
-                let nx = dx + dw - 28 - (nw * 4 + gap * 3);
-                txt('Read-only. No commands sent.',
-                    dx + 28, navY + 40, 17, '#8e96a6', false);
+                let nx = dx + dw - px - (nw * 4 + gap * 3);
+                txt('Read-only. No commands sent.' +
+                    (L.touchX != null ? '  touchX=' + L.touchX : ''),
+                    dx + px, navY + 40, 17, '#8e96a6', false);
                 nav.forEach(function (b) {
                     rr(nx, navY, nw, navH, 18, b.on ? '#0a64c8f2' : '#ffffff14');
                     txt(b.label, nx + nw / 2, navY + 41, 22,
@@ -1592,68 +1737,70 @@ if (mgu) {
             }
 
             function draw() {
-                const cv = ctx.canvas(1600, 520);
-                const fullH = 520 + (cv.extra || 0);
-                const A = FS ? FS.area(cv) : { x: 96, y: 46, right: 1580, bottom: 512 };
+                const cv = ctx.canvas(LAYOUT.canvasW, LAYOUT.canvasH);
+                const fullH = LAYOUT.canvasH + (cv.extra || 0);
+                const A = FS ? FS.area(cv, 0) : { x: 0, y: LAYOUT.fallbackTop, right: LAYOUT.canvasW, bottom: fullH, touchX: 0 };
+                const L = computeLayout(A, fullH);
                 const txt = function (s, x, y, size, color, bold, align) {
                     cv.text(clean(s), x, y, size, color, { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
                 };
                 const rr = function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); };
 
-                cv.fillRect(0, 0, 1600, fullH, '#05080d');
-                if (state.watcherMode) return drawWatcher(cv, A, fullH, txt, rr);
-                if (state.diag) return drawDiag(cv, A, fullH, txt, rr);
-                if (cv.image) tilesFor(state.shownKey).forEach(function (t) {
-                    cv.image(t.slot, t.x / IMG.w * 1600, 0, t.w / IMG.w * 1600, fullH);
-                });
-                if (state.anim && cv.image) {
-                    const patch = patchImage(state.anim.toKey, state.anim.seat, state.anim.progress || 0);
+                /* Pure black background matching preview-fluid-v11 cabin composite */
+                cv.fillRect(0, 0, L.w, fullH, '#000000');
+                if (state.watcherMode) return drawWatcher(cv, L, txt, rr);
+                if (state.diag) return drawDiag(cv, L, txt, rr);
+                if (cv.image && scene) {
+                    ensureBgTiles().forEach(function (t) {
+                        cv.image(t.slot, t.x / scene.w * L.w, 0, t.w / scene.w * L.w, fullH);
+                    });
+                    const patch = seatZonePatch(state.anim);
                     if (patch) {
                         cv.image(patch.slot,
-                            patch.x0 / IMG.w * 1600, patch.y0 / IMG.h * fullH,
-                            patch.w / IMG.w * 1600, patch.h / IMG.h * fullH);
+                            patch.x0 / scene.w * L.w, patch.y0 / scene.h * fullH,
+                            patch.w / scene.w * L.w, patch.h / scene.h * fullH);
                     }
                 }
-                /* bottom scrim over baked image labels */
-                rr(0, fullH - 190, 1600, 190, 0, '#03060b59');
-                rr(0, fullH - 130, 1600, 130, 0, '#03060b8c');
+                /* subtle bottom scrim under controls — opaque enough to keep
+                   the baked-in "1ST ROW - FRONT" label from bleeding through
+                   the translucent Max Cargo / 2L Fold buttons */
+                rr(0, fullH - 166, L.w, 166, 0, '#00000059');
+                rr(0, fullH - 108, L.w, 108, 0, '#000000dc');
 
                 /* status pill, tap for diagnostics */
-                const probeTxt = state.probe
-                    ? 'Seat interfaces: ' + state.probe.matches.length + ' of ' + state.probe.total
-                    : 'Probe: ' + trunc(state.probeError || 'pending', 34);
                 const gate = safetyGate();
                 const connTxt = state.connected ? 'Vehicle signals live' : 'Vehicle signals unavailable';
                 const status = state.note + '  |  ' + connTxt + '  |  Movement disabled: ' +
                     (gate.reasons[0] || 'unverified');
                 const statusShown = trunc(status, 96);
-                const sw = Math.min(A.right - A.x, 30 + statusShown.length * 8.2);
-                rr(A.right - sw, A.y, sw, 38, 19, '#0a111cb8');
-                txt(statusShown, A.right - sw / 2, A.y + 25, 16, '#dce8f5', false, 'center');
-                if (FS) FS.button(cv, 'diag', A.right - sw, A.y, sw, 38, function () {
+                const sw = Math.min(L.w - 16, 30 + statusShown.length * 8.2);
+                const sx = L.right - sw - 8;
+                rr(sx, L.y, sw, 38, 19, '#0a111cc4');
+                txt(statusShown, sx + sw / 2, L.y + 25, 16, '#dce8f5', false, 'center');
+                if (FS) FS.button(cv, 'diag', sx, L.y, sw, 38, function () {
                     state.diag = true; state.diagPage = 0; requestRender();
                     if (state.readPositions) setTimeout(state.readPositions, 300);
                 }, { r: 19, slop: 4 });
 
                 /* seat state pills above the bar */
-                const barH = 92, barY = A.bottom - barH;
-                const pillX = { '2L': 0.455, '2R': 0.555, '3L': 0.705, '3R': 0.845 };
+                const barH = L.barH, barY = L.barY;
+                const pillX = { '2L': 0.455, '2R': 0.560, '3L': 0.695, '3R': 0.815 };
                 SEATS.forEach(function (k) {
                     const label = k + ' ' + STATE_NAMES[state.seats[k]];
-                    const w = 34 + label.length * 8.6;
-                    const x = Math.round(pillX[k] * 1600 - w / 2), y = barY - 46;
-                    const c = state.seats[k] === 1 ? '#0a2a4ed9' : state.seats[k] === 2 ? '#4a3006d9' : '#0a111cc9';
+                    const w = 44 + label.length * 8.6;
+                    const x = Math.round(pillX[k] * L.w - w / 2), y = barY - 44;
+                    const c = state.seats[k] === 1 ? '#0a2a4ee0' : state.seats[k] === 2 ? '#4a3006e0' : '#0a111cd8';
                     rr(x, y, w, 34, 17, c);
-                    cv.circle(x + 18, y + 17, 5, state.seats[k] === 2 ? '#f5b041' : '#3ea6ff');
-                    txt(label, x + w / 2 + 8, y + 23, 16, '#eaf2fb', true, 'center');
+                    cv.circle(x + 17, y + 17, 5, state.seats[k] === 2 ? '#f5b041' : '#3ea6ff');
+                    txt(label, x + w / 2 + 9, y + 23, 16, '#eaf2fb', true, 'center');
                 });
 
-                /* glass button bar across the bottom */
-                const barX = A.x, barW = A.right - A.x;
-                rr(barX, barY, barW, barH, 24, '#0c1422c9');
-                rr(barX + 2, barY + 2, barW - 4, 40, 22, '#ffffff14');
-                const pad = 10, gap = 8;
-                const bw = (barW - pad * 2 - gap * 7) / 8;
+                /* flush-left full-width glass button bar across the bottom */
+                const barX = L.barX, barW = L.barW;
+                rr(barX, barY, barW, barH, 20, '#080d16ec');
+                rr(barX + 2, barY + 2, barW - 4, 40, 18, '#ffffff14');
+                const pad = L.barPad, gap = L.barGap;
+                const bw = L.buttonW;
                 const buttons = [
                     { id: 'maxp', title: 'Max Passengers', sub: 'All upright', icon: 'P',
                       active: keyOf(state.seats) === '0000',
@@ -1714,7 +1861,7 @@ if (mgu) {
                 return cv;
             }
 
-            tilesFor('0000'); // upload cabin tiles before first frame
+            ensureBgTiles(); // upload v11 empty cabin tiles before first frame
             requestRender();
             scheduleRender(700);
             if (typeof ctx.onLayout === 'function') ctx.onLayout(forceRender);
@@ -1729,5 +1876,5 @@ if (mgu) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, core, SEAT_SENSOR_RE, WATCH_ACTIONS, createWatcher, watcherBegin, watcherObserve, watcherEnd, watcherLogLine, watcherView };
+    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, LAYOUT, computeLayout, core, SEAT_SENSOR_RE, BROAD_WATCH_IFACE_RE, BROAD_WATCH_MEMBER_RE, WATCH_NOISE_RE, WATCH_POLL_FAST_MS, WATCH_POLL_BROAD_MS, POSITION_POLL_ACTIVE_MS, POSITION_POLL_DIAG_MS, MAX_STEP_EVENTS, watchPollMs, isTiltStepId, WATCH_ACTIONS, createWatcher, watcherBegin, watcherObserve, watcherEnd, watcherChangeLogLine, watcherLogLine, watcherView };
 }

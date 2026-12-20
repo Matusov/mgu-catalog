@@ -1,8 +1,8 @@
 {
   "id": "matusov_seats",
   "title": "X7 Seats",
-  "description": "Guided seat watcher 1.11.0 (local preview): diag Watcher button runs 6 labelled physical-button steps (cargo 3rd-row fold left/right, unfold, 2nd-row tilt left/right, front passenger switch), baselines ALL seat-related sensors discovered in the catalog (any seat/Sitz/Klapp/Fond/Reihe/PaDi/comfort interface, member or datatype, every instance, getter/notify plus broadcasts, 1s poll), shows changed fields live, and records each action (label, timestamps, before->after per field) to the app log as SEAT_WATCHER_ACTION. Read-only, supported stays false, no movement commands sent. X7 rear seats side cutaway, exact 1600x520. Bottom glass buttons: Max Passengers, Max Cargo, 2nd row left/right fold and tilt easy entry, 3rd row left/right fold. Seat region crossfade preview; requested state only, never confirmed physical state. Fail-closed safety gate; movement disabled until an X7 fold command mapping is verified. One-shot read-only probe 1.10.0: uncapped scan, every writable method/setter in de.bmw.body and seat/comfort/cargo namespaces dumped to app log prefixed ONE_SHOT_SEAT_PROBE with resolved enum/struct params, summary plus top 5 plus verdict on diag page 1, 1s LIVE_DELTA watcher on proxy status and discovered body.seat/Comfort notify fields. Read-only capture build (tap status pill, 2 diag pages, live values first): SeatCommandProxyCtrl seatProxySeatOperationStatus recorded and polled, start/alive/stop method details page 1, SeatTargetAdjustment live target/status and getCurrentPosition seat ids 0-5 page 2, PaDi owner compact page 1, raw seatcommandproxy catalog members in app log. Fold 3rd row natively via CAR > Settings > Seat comfort and compare. No seat movement commands are sent.",
-  "version": "1.11.0",
+  "description": "X7 Seats 1.12.0 (local preview, read-only, movement disabled): integrates preview-fluid-v11 3D Merino leather cabin scene (3rd row at R3_OFF_X 1.29, pure black empty cabin composite, independent 2L bench, 2R plus center armrest unit moving together, 1400ms fold and 1200ms tilt with max-combined floor shadows and 2-bit AA edges). Stronger read-only watcher wizard: 250ms polling on seat/proxy/PaDi/target and priority discovered sensors (500ms safe tier when >12 broad sensors), widened catalog discovery (body, door, latch, switch, cargo, PaDi, seatcommandproxy, interior/armrest/headrest/rail/actuator), dedupe plus per-transition SEAT_WATCHER_CHANGE logging (timestamp, field, before, after) and SEAT_WATCHER_ACTION summary records, plain-language tilt-first steps that clearly report when mechanical tilt produces no electrical change. Flush-left full-width layout under the BMW status bar (fill:true, hmi:false, backArrow:false, patches/bmw-messages-kit.patch, requires mgu-render-id7-touch 1.4.0) with no left inset gap and full-width touch targets. Existing 8 bottom glass buttons and requested-vs-confirmed-vs-unknown state model preserved; fail-closed safety gate keeps supported:false and sends no seat movement commands.",
+  "version": "1.12.0",
   "vendor": "custom",
   "loggingId": "MSTS",
   "mguHmi": [
@@ -11,6 +11,9 @@
   "screens": [
     {
       "fullscreen": true,
+      "fill": true,
+      "hmi": false,
+      "backArrow": false,
       "kind": "canvas",
       "name": "MAIN",
       "title": "X7 Seats"
@@ -74,5 +77,8 @@
     }
   },
   "icon": "icon.png",
-  "internet": false
+  "internet": false,
+  "requires": {
+    "mgu-render-id7-touch": "1.4.0"
+  }
 }

@@ -206,7 +206,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 20 2026: AlexCluster+ 0.9.77 Hybrid phone calls. Settings Native Card / Hybrid default / Always Keep AlexCluster. Hybrid ringing/dialing keeps map/compass/speed and hides right widget for BMW native caller card, HUD yields, Messages popup waits; active/held restores full AlexCluster with ACTIVE/HELD timer pill, HUD returns, auto popup suppressed and manual BC Messages available; ended shows CALL ENDED mm:ss or No longer ringing about 2s, forces panel/FullView restore and deferred repaint. Call-state decode hardened for negative/out-of-range/terminal values, 5s polling, rapid-bounce session resume, transparent FullView host anchor. Preserves 0.9.76 compass 2.5x M line, NE/SE/SW/NW, degree numbers, Messages 3-person card/popup, radio art, BC and map. Native caller-card coexistence while ringing is catalog/test verified only, not car-verified; if BMW asserts 0x202 the whole 0x203 panel may still yield while ringing, with immediate active/held return. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Patch is GPL source accompanying binary. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
+      "note": "Dec 20 2026: AlexCluster+ 0.9.78. Fixes compass disappearing without heading (always visible, holds last heading, defaults to N/0, Positioning watchdog/recovery), implements locked Dec 20 compass design (even 15 deg labels, 5/15/45 deg ticks, frameless no glass pill/outline, side fade, lowered blended M tri-colour rule with slightly dimmed red, 33ms interpolation), fixes BC button skipping (unified stalk latch, stalk-primary cross-source dedupe 1500ms stalk->kombi / 450ms kombi->stalk / 160ms same-family so quick double press advances twice, immediate render + 33ms eased slide/fade widget transition), raised Stock BMW Digital speed geometry (digit x439..491 y310..392, mph x508..568 y365..396, split white underline y408..413, SPEED_BASE {x:320,y:302,w:360,h:120}, no background, selectable default stock), and bottom ETA pill positioned under stock BMW nav arrows (y646..684, h38, above odometer row) showing current street name in same slot when no nav route is active. Preserves 0.9.77 Hybrid phone calls, Messages 3-person card/popup, radio art, and map. Same app id id7_cockpit_plus, settings preserved, rollback remove override + reinstall upstream. Patch is GPL source accompanying binary. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
     }
   ],
   "local_apps": [
@@ -228,7 +228,9 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v1.2.0 Dec 16 2026: audit hardening. Fail-closed Park/speed safety gate, requested vs confirmed vs unknown seat state model, preview never confirms physical state, rapid taps coalesce, mocked tests. Physical movement disabled, no verified X7 fold/tilt command mapping yet; read only probe diagnostics."
+      "note": "v1.12.0 Dec 20 2026: v11 3D cabin scene (R3_OFF_X 1.29, 1400ms fold, 1200ms tilt, pure black bg, 2L independent, 2R+center together), stronger read-only watcher (250ms target poll, widened body/door/latch/switch/cargo/PaDi/proxy discovery, dedupe + SEAT_WATCHER_CHANGE logging, mechanical-tilt wording), flush-left full-width layout via patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 + mgu-render-id7-touch 1.4.0. Movement stays disabled (supported:false), no seat commands sent.",
+      "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
+      "kit_patch": "patches/bmw-messages-kit.patch"
     }
   ]
 }
