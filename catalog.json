@@ -1374,14 +1374,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left, Home Back Settings Refresh icon rail replaces the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, hi-res media preloaded and cached so photos open full size instantly, neutral grey knob focus, no red orange. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, hi-res media preloaded and cached so photos open full size instantly, neutral grey knob focus, no red orange. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.28.0",
+      "version": "8.29.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.28.0.tgz",
-        "size": 973209,
-        "sha256": "928772fe6e596b0ba7eaf7914bd2155d03a5fafb00e89abfb32afc5a7eb6b762",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.28.0.tgz"
+        "name": "matusov_hello_probe@8.29.0.tgz",
+        "size": 976157,
+        "sha256": "d51b1f20d3f43e0c57df022a16bf5813dbe1c8e3a8f56f879964df65e93e0775",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.29.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1401,8 +1401,8 @@
       "version": "1.12.1",
       "artifact": {
         "name": "matusov_seats@1.12.1.tgz",
-        "size": 3272474,
-        "sha256": "bf45a63f629e09e7c236e0539376d129055b689eb57a0fe705a7194c01d3be84",
+        "size": 3272526,
+        "sha256": "e78e69cf57353230a1ebdae06c1c9f0a8fd819a6193273f848a2baf74e2c9423",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.12.1.tgz"
       },
       "mguHmi": [
