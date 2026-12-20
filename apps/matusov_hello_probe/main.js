@@ -1,5 +1,27 @@
 'use strict';
-/* BMW Messages 8.29.0 flush-left nav + refresh icon (Alex Dec 20 2026:
+/* BMW Messages 8.30.0 photo speed fix (measured Dec 20 2026, Alex/Muse):
+   Relay conversion is fast (thumb cold 0.03-0.32s, cached ~0); transfer
+   dominated: /photo 320px base64-in-JSON = 372-478KB each, hi-res /media
+   max=900 raw RGBA = 2.2-2.8MB each with 3 sequential preloads after 900ms
+   competing with thumbs on car link. Gzip RGB measured ~2-2.3x smaller
+   (thumb320 155-199KB, media900 1.0-1.5MB). Now (relay v18 contract with
+   full backward fallback):
+   - parseMediaBody handles x-media-enc rgb-gz/rgba-gz via guarded
+     require('zlib') gunzipSync (gz=1 requested only when zlib is present),
+     typed-array stepped RGB->RGBA alpha=255 expansion, exact length checks,
+     plus existing raw RGBA and JSON base64 paths.
+   - ensurePhoto uses binary /photo?id=N&bin=1&max=256 (+gz) and ensureAvatar
+     uses binary /avatar?id=X&bin=1 (+gz), each with one plain JSON fallback
+     for older relays. /frame also accepts gz=1.
+   - photoPrefetchIds orders selected thread newest-first, then top convs
+     newest-first (deduped); thumbs use 3 workers (was 2).
+   - Hi-res preload: newest 2 only, delayed 2500ms so thumbs finish first,
+     sequential, skipped while viewer open or when thumb failed recently,
+     at max=720 (+gz); viewer opens cached 720 instantly and upgrades to
+     max=900 in background if zoomed past 1.5x (guarded by viewer/seq).
+   - Photo slot ring widened 12 -> 24 (9000..9023; avatars 9100..9111,
+     viewer 9200/9201, media cache 9210..9217 unchanged).
+   Was 8.29.0 flush-left nav + refresh icon (Alex Dec 20 2026:
    "Messages nav still not all the way left. And update refresh icon").
    Kit patch fixes Display._place() checking fill() before this.place was
    assigned (first placement left touchX null, pushing rail to x=100 /
@@ -101,6 +123,17 @@ const http = require('http');
 const https = require('https');
 const dns = require('dns');
 const net = require('net');
+let zlibMod = null;
+try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
+function hasGzip(z) {
+    const mod = z === undefined ? zlibMod : z;
+    return !!(mod && typeof mod.gunzipSync === 'function');
+}
+function gzParam(z) { return hasGzip(z) ? '&gz=1' : ''; }
+const PHOTO_SLOT_BASE = 9000;
+const PHOTO_RING_SIZE = 24;
+const MEDIA_PRELOAD_LIMIT = 2;
+const MEDIA_PRELOAD_DELAY_MS = 2500;
 const RELAY_LAN = 'http://192.168.1.177:8791';
 const RELAY_FUNNEL = 'https://alexs-mac-mini.tail079e4.ts.net/bmwmsg';
 
@@ -148,9 +181,10 @@ function relayGet(base, path, token, timeoutMs, maxBytes) {
     });
 }
 
-// Binary media fetch (8.28): relay v17 ?bin=1 returns raw RGBA with
-// x-media-w/h/kind/duration headers. Older relays ignore bin and
-// return the JSON base64 form; parseMediaBody accepts both, so the
+// Binary media fetch (8.28 / 8.30): relay v18 ?bin=1&gz=1 returns
+// gzip RGB (x-media-enc=rgb-gz) or gzip RGBA (rgba-gz); v17 returns raw
+// RGBA with x-media-w/h/kind/duration headers; older relays ignore bin/gz
+// and return JSON base64. parseMediaBody accepts all four forms, so the
 // car update never depends on the relay update landing first.
 function relayGetBinary(base, path, token, timeoutMs, maxBytes) {
     return new Promise(function (resolve, reject) {
@@ -181,22 +215,54 @@ function relayGetBinary(base, path, token, timeoutMs, maxBytes) {
         req.end();
     });
 }
+function expandRgbToRgba(rgb, pixelCount) {
+    if (!rgb || rgb.length !== pixelCount * 3) return null;
+    const rgba = Buffer.allocUnsafe(pixelCount * 4);
+    for (let si = 0, di = 0, len = rgb.length; si < len; si += 3, di += 4) {
+        rgba[di] = rgb[si];
+        rgba[di + 1] = rgb[si + 1];
+        rgba[di + 2] = rgb[si + 2];
+        rgba[di + 3] = 255;
+    }
+    return rgba;
+}
+function validDim(n) { return typeof n === 'number' && isFinite(n) && n > 0 && Math.floor(n) === n; }
 function parseMediaBody(buf, headers) {
     if (!buf || !buf.length) return null;
-    if (buf[0] === 123) { // '{' JSON fallback (relay < v17)
+    const h = headers || {};
+    const enc = String(h['x-media-enc'] || '').toLowerCase();
+    if (!enc && buf[0] === 123) { // '{' JSON fallback (relay < v17)
         let v = null;
         try { v = JSON.parse(buf.toString('utf8')); } catch (e) {}
-        if (!v || !v.img) return null;
+        if (!v || !v.img || !validDim(v.w) || !validDim(v.h)) return null;
         const rgba = Buffer.from(v.img, 'base64');
         if (rgba.length !== v.w * v.h * 4) return null;
         return { w: v.w, h: v.h, rgba: rgba, kind: v.kind || null,
                  duration: v.duration || null, binary: false };
     }
-    const h = headers || {};
     const w = Number(h['x-media-w']), hh = Number(h['x-media-h']);
-    if (!w || !hh || buf.length !== w * hh * 4) return null;
-    return { w: w, h: hh, rgba: buf, kind: h['x-media-kind'] || null,
-             duration: Number(h['x-media-duration']) || null, binary: true };
+    if (!validDim(w) || !validDim(hh)) return null;
+    const px = w * hh;
+    const kind = h['x-media-kind'] || null;
+    const duration = Number(h['x-media-duration']) || null;
+    if (enc === 'rgb-gz') {
+        if (!hasGzip()) return null;
+        let raw = null;
+        try { raw = zlibMod.gunzipSync(buf); } catch (e) { return null; }
+        const rgba = expandRgbToRgba(raw, px);
+        if (!rgba) return null;
+        return { w: w, h: hh, rgba: rgba, kind: kind, duration: duration, binary: true, enc: 'rgb-gz' };
+    }
+    if (enc === 'rgba-gz') {
+        if (!hasGzip()) return null;
+        let raw = null;
+        try { raw = zlibMod.gunzipSync(buf); } catch (e) { return null; }
+        if (!raw || raw.length !== px * 4) return null;
+        return { w: w, h: hh, rgba: raw, kind: kind, duration: duration, binary: true, enc: 'rgba-gz' };
+    }
+    if (enc && enc !== 'rgba') return null;
+    if (buf.length !== px * 4) return null;
+    return { w: w, h: hh, rgba: buf, kind: kind, duration: duration, binary: true, enc: 'rgba' };
 }
 
 /* ---- pure helpers (tested locally) ---- */
@@ -627,32 +693,45 @@ function navBackAction(s) {
     return 'exit';
 }
 function photoPrefetchIds(convs, selectedId, limit) {
+    const list = convs || [];
     const order = [];
-    const sel = convs[indexOfId(convs, selectedId)];
-    if (sel) order.push(sel);
-    convs.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
+    const selIdx = indexOfId(list, selectedId);
+    if (selIdx >= 0) order.push(list[selIdx]);
+    list.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
     const ids = [];
     order.forEach(function (c) {
-        (c.messages || []).forEach(function (m) {
-            const mid = mediaThumbId(m); if (mid && ids.indexOf(mid) < 0) ids.push(mid);
-        });
+        const msgs = c.messages || [];
+        for (let i = msgs.length - 1; i >= 0; i--) {
+            const mid = mediaThumbId(msgs[i]);
+            if (mid && ids.indexOf(mid) < 0) ids.push(mid);
+        }
     });
-    return ids.slice(0, limit || 6);
+    return ids.slice(0, limit == null ? 6 : Math.max(0, limit));
 }
-// Hi-res media to preload (8.28): selected thread only, newest first,
-// so tapping a recent photo opens the cached 900px image instantly
-// instead of waiting on relay conversion + transfer. Bounded small:
-// each is ~2.4MB binary.
+// Hi-res media to preload (8.28 / 8.30): selected thread only, newest
+// first, default limit 2 at max=720+gz so tap opens immediately without
+// starving thumbnails on the car link.
 function mediaPreloadIds(convs, selectedId, limit) {
-    const sel = convs[indexOfId(convs, selectedId)];
+    const list = convs || [];
+    const sel = list[indexOfId(list, selectedId)];
     if (!sel) return [];
     const ids = [];
-    const msgs = (sel.messages || []).slice().reverse();
-    msgs.forEach(function (m) {
-        const mid = mediaThumbId(m);
+    const msgs = sel.messages || [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+        const mid = mediaThumbId(msgs[i]);
         if (mid && ids.indexOf(mid) < 0) ids.push(mid);
-    });
-    return ids.slice(0, limit || 3);
+    }
+    return ids.slice(0, limit == null ? MEDIA_PRELOAD_LIMIT : Math.max(0, limit));
+}
+function thumbFailedRecently(entry, now, ttlMs) {
+    return !!(entry && entry.none && ((now || Date.now()) - (entry.at || 0)) < (ttlMs == null ? 20000 : ttlMs));
+}
+function shouldUpgradeViewer(v, now) {
+    if (!v || v.kind !== 'photo' || v.closingAt || v.upgrading || !v.slot || !v.hiRes || v.loading) return false;
+    if (clampZoom(v.zoom || 1) <= 1.5) return false;
+    if ((v.loadedMax || 0) >= 900) return false;
+    if (v.upgradeFailedAt && ((now || Date.now()) - v.upgradeFailedAt) < 60000) return false;
+    return true;
 }
 // Conversation avatars to warm in background: selected first, then the
 // top two conversations. Group/no-photo rows (avatar_id null) skipped.
@@ -722,7 +801,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.29.0 starting');
+            log.info('bmw messages 8.30.0 starting (gz=' + hasGzip() + ')');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             // No red/orange anywhere (Alex Dec 19 car photo: white text
@@ -823,6 +902,23 @@ if (mgu && Canvas) {
                 }
                 throw lastErr || new Error('relay unreachable');
             }
+            async function fetchJsonImageFallback(path, token, timeoutMs) {
+                const r = await relayTry(path, token, null, timeoutMs);
+                if (!r || !r.img || !validDim(r.w) || !validDim(r.h)) return null;
+                const rgba = Buffer.from(r.img, 'base64');
+                if (rgba.length !== r.w * r.h * 4) return null;
+                return { w: r.w, h: r.h, rgba: rgba, kind: r.kind || null, duration: r.duration || null, binary: false };
+            }
+            async function fetchPhotoBinaryOrJson(id, token) {
+                let got = null;
+                try {
+                    const rb = await relayTryBinary('/photo?id=' + id + '&bin=1&max=256' + gzParam(),
+                        token, 4194304, 10000);
+                    got = parseMediaBody(rb.buf, rb.headers);
+                } catch (e) { got = null; }
+                if (got) return got;
+                return await fetchJsonImageFallback('/photo?id=' + id, token, 10000);
+            }
             async function ensurePhoto(id) {
                 if (!id || photoBusy[id] || !record) return;
                 if (photoSlots[id] && !(photoSlots[id].none && Date.now() - (photoSlots[id].at || 0) > 20000)) return;
@@ -830,18 +926,16 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/photo?id=' + id, token, null, 10000);
-                    const raw = Buffer.from(r.img, 'base64');
-                    if (raw.length === r.w * r.h * 4) {
-                        const cropped = cropPhotoRgba(r.w, r.h, raw, photoAspect(r.w, r.h));
-                        const rgba = cropped.rgba; r.w = cropped.w; r.h = cropped.h;
-                        const slot = 9000 + (photoSeq++ % 12);
+                    const got = await fetchPhotoBinaryOrJson(id, token);
+                    if (got && got.rgba && got.rgba.length === got.w * got.h * 4) {
+                        const cropped = cropPhotoRgba(got.w, got.h, got.rgba, photoAspect(got.w, got.h));
+                        const slot = PHOTO_SLOT_BASE + (photoSeq++ % PHOTO_RING_SIZE);
                         const evicted = slotOwners[slot];
                         if (evicted && evicted !== id && photoSlots[evicted] && photoSlots[evicted].slot === slot)
                             delete photoSlots[evicted];
                         slotOwners[slot] = id;
-                        record.setImage(slot, r.w, r.h, rgba);
-                        photoSlots[id] = { slot: slot, w: r.w, h: r.h, at: Date.now() }; startAnim(220);
+                        record.setImage(slot, cropped.w, cropped.h, cropped.rgba);
+                        photoSlots[id] = { slot: slot, w: cropped.w, h: cropped.h, at: Date.now() }; startAnim(220);
                         requestRender();
                     } else photoSlots[id] = { none: true, at: Date.now() };
                 } catch (e) { photoSlots[id] = { none: true, at: Date.now() }; }
@@ -854,8 +948,19 @@ if (mgu && Canvas) {
                 const worker = async function () {
                     while (next < ids.length) { const id = ids[next++]; await ensurePhoto(id); }
                 };
-                // Background only: 2 workers, never awaited by fetch/tap path.
-                worker(); worker();
+                // Background only: 3 workers, never awaited by fetch/tap path.
+                worker(); worker(); worker();
+            }
+            async function fetchAvatarBinaryOrJson(id, token) {
+                const encId = encodeURIComponent(id);
+                let got = null;
+                try {
+                    const rb = await relayTryBinary('/avatar?id=' + encId + '&bin=1' + gzParam(),
+                        token, 1048576, 6000);
+                    got = parseMediaBody(rb.buf, rb.headers);
+                } catch (e) { got = null; }
+                if (got) return got;
+                return await fetchJsonImageFallback('/avatar?id=' + encId, token, 6000);
             }
             async function ensureAvatar(id) {
                 if (!id || avatarBusy[id] || !record) return;
@@ -864,16 +969,15 @@ if (mgu && Canvas) {
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                    const r = await relayTry('/avatar?id=' + encodeURIComponent(id), token, null, 6000);
-                    const rgba = Buffer.from(r.img, 'base64');
-                    if (rgba.length === r.w * r.h * 4) {
+                    const got = await fetchAvatarBinaryOrJson(id, token);
+                    if (got && got.rgba && got.rgba.length === got.w * got.h * 4) {
                         const slot = 9100 + (avatarSeq++ % 12);
                         const evicted = avatarSlotOwners[slot];
                         if (evicted && evicted !== id && avatarSlots[evicted] && avatarSlots[evicted].slot === slot)
                             delete avatarSlots[evicted];
                         avatarSlotOwners[slot] = id;
-                        record.setImage(slot, r.w, r.h, rgba);
-                        avatarSlots[id] = { slot: slot, w: r.w, h: r.h, at: Date.now() };
+                        record.setImage(slot, got.w, got.h, got.rgba);
+                        avatarSlots[id] = { slot: slot, w: got.w, h: got.h, at: Date.now() };
                         requestRender(); // redraw only on arrival
                     } else avatarSlots[id] = { none: true, at: Date.now() };
                 } catch (e) { avatarSlots[id] = { none: true, at: Date.now() }; }
@@ -890,78 +994,108 @@ if (mgu && Canvas) {
                 worker(); worker();
             }
 
-            // Hi-res media cache (8.28): slots 9210..9217 ring, selected
-            // thread preloaded in background so tap opens full size
-            // instantly. Viewer/frame slots 9200/9201 stay separate.
+            // Hi-res media cache (8.28 / 8.30): slots 9210..9217 ring (8),
+            // newest 2 of selected thread preloaded at max=720+gz after
+            // thumbs settle; tap upgrades to max=900 on zoom > 1.5x.
+            // Photo thumbs 9000..9023, avatars 9100..9111, viewer/frame
+            // 9200/9201 stay separate.
             const mediaCache = {}, mediaBusy = {}, mediaSlotOwners = {};
             let mediaSeq = 0, mediaPreloadTimer = null;
-            function storeMedia(id, got) {
+            function storeMedia(id, got, reqMax) {
                 const slot = 9210 + (mediaSeq++ % 8);
                 const evicted = mediaSlotOwners[slot];
                 if (evicted && evicted !== id && mediaCache[evicted] &&
                     mediaCache[evicted].slot === slot) delete mediaCache[evicted];
                 mediaSlotOwners[slot] = id;
                 record.setImage(slot, got.w, got.h, got.rgba);
-                mediaCache[id] = { slot: slot, w: got.w, h: got.h,
+                const effectiveMax = Math.max(reqMax || 900, got.w || 0, got.h || 0);
+                mediaCache[id] = { slot: slot, w: got.w, h: got.h, reqMax: effectiveMax,
                     duration: got.duration || null, at: Date.now() };
                 return mediaCache[id];
             }
-            async function fetchMedia(id) {
+            async function fetchMedia(id, max) {
+                const reqMax = max || 900;
                 let token = null;
                 try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                const r = await relayTryBinary('/media?id=' + id + '&max=900&bin=1',
+                const r = await relayTryBinary('/media?id=' + id + '&max=' + reqMax + '&bin=1' + gzParam(),
                     token, 16777216, 30000, 12000);
                 const got = parseMediaBody(r.buf, r.headers);
                 if (!got) throw new Error('bad media');
-                return storeMedia(id, got);
+                return storeMedia(id, got, reqMax);
             }
-            async function ensureMedia(id) {
+            async function ensureMedia(id, max) {
                 if (!id || !record) return null;
+                const reqMax = max || 900;
                 const hit = mediaCache[id];
-                if (hit && hit.slot) return hit;
+                if (hit && hit.slot && (hit.reqMax || 900) >= reqMax) return hit;
+                if (hit && hit.slot && reqMax <= 720) return hit;
                 if (hit && hit.none && Date.now() - hit.at < 60000) return null;
                 if (mediaBusy[id]) return null;
                 mediaBusy[id] = true;
-                try { return await fetchMedia(id); }
-                catch (e) { mediaCache[id] = { none: true, at: Date.now() }; return null; }
+                try { return await fetchMedia(id, reqMax); }
+                catch (e) {
+                    if (!(hit && hit.slot)) mediaCache[id] = { none: true, at: Date.now() };
+                    return null;
+                }
                 finally { mediaBusy[id] = false; }
             }
             function prefetchMedia() {
                 if (mediaPreloadTimer || state.viewer) return;
                 // Let thumbnails/avatars win the link first, then warm
-                // hi-res one at a time in the background.
+                // newest 2 hi-res (720px+gz) one at a time in background.
                 mediaPreloadTimer = setTimeout(async function () {
                     mediaPreloadTimer = null;
-                    const ids = mediaPreloadIds(visibleConvs(), state.selectedId, 3)
+                    if (state.viewer) return;
+                    const now = Date.now();
+                    const ids = mediaPreloadIds(visibleConvs(), state.selectedId, MEDIA_PRELOAD_LIMIT)
                         .filter(function (id) {
                             const c = mediaCache[id];
                             return !mediaBusy[id] && !(c && c.slot) &&
-                                !(c && c.none && Date.now() - c.at < 60000);
+                                !(c && c.none && now - c.at < 60000) &&
+                                !thumbFailedRecently(photoSlots[id], now, 20000);
                         });
                     for (let i = 0; i < ids.length; i++) {
                         if (state.viewer) return; // viewer fetch has priority
-                        await ensureMedia(ids[i]);
+                        await ensureMedia(ids[i], 720);
                     }
-                }, 900);
+                }, MEDIA_PRELOAD_DELAY_MS);
             }
             // Fullscreen viewer: instant enlarged thumbnail or cached
             // hi-res, hi-res swap, video frame-play parked, link sheet.
             let viewerSeq = 0;
             function stopViewerTimer() { viewerSeq++; }
+            async function maybeUpgradeViewer(v) {
+                if (!shouldUpgradeViewer(v, Date.now())) return;
+                const seq = viewerSeq;
+                v.upgrading = true;
+                try {
+                    const got = await fetchMedia(v.id, 900);
+                    if (state.viewer !== v || v.closingAt || seq !== viewerSeq || v.kind !== 'photo') return;
+                    v.slot = got.slot; v.w = got.w; v.h = got.h;
+                    v.loadedMax = got.reqMax || 900; v.hiRes = true;
+                    requestRender();
+                } catch (e) {
+                    v.upgradeFailedAt = Date.now();
+                } finally {
+                    v.upgrading = false;
+                }
+            }
             async function loadViewerMedia(v) {
                 const hit = mediaCache[v.id];
                 if (hit && hit.slot) {
                     v.slot = hit.slot; v.w = hit.w; v.h = hit.h;
-                    v.hiRes = true; v.loading = false; v.error = null;
+                    v.hiRes = true; v.loadedMax = hit.reqMax || Math.max(hit.w || 0, hit.h || 0) || 900;
+                    v.loading = false; v.error = null;
                     if (hit.duration) v.duration = hit.duration;
                     requestRender(); return;
                 }
                 if (hit && hit.none) delete mediaCache[v.id]; // explicit tap retries
                 v.loading = true; requestRender();
                 try {
-                    const got = await fetchMedia(v.id);
+                    const got = await fetchMedia(v.id, 900);
                     if (state.viewer !== v || v.closingAt) return;
                     v.slot = got.slot; v.w = got.w; v.h = got.h; v.hiRes = true;
+                    v.loadedMax = got.reqMax || 900;
                     if (got.duration) v.duration = got.duration;
                     v.loading = false; v.error = null;
                 } catch (e) {
@@ -977,7 +1111,8 @@ if (mgu && Canvas) {
                 stopViewerTimer(); state.inertia = null;
                 const v = { kind: kind, id: id, label: label || '', slot: 0, w: 0, h: 0,
                     loading: kind !== 'link', error: null, playing: false, t: 0,
-                    duration: null, ended: false, hiRes: false,
+                    duration: null, ended: false, hiRes: false, loadedMax: 0,
+                    upgrading: false, upgradeFailedAt: 0,
                     openedAt: Date.now(), closingAt: 0, zoom: 1, pan: { x: 0, y: 0 },
                     fromRect: thumb && thumb.rect ? thumb.rect : null,
                     url: kind === 'link' ? label : null };
@@ -985,7 +1120,8 @@ if (mgu && Canvas) {
                 const cached = kind !== 'link' ? mediaCache[id] : null;
                 if (cached && cached.slot) {
                     v.slot = cached.slot; v.w = cached.w; v.h = cached.h;
-                    v.hiRes = true; v.loading = false;
+                    v.hiRes = true; v.loadedMax = cached.reqMax || Math.max(cached.w || 0, cached.h || 0) || 900;
+                    v.loading = false;
                     if (cached.duration) v.duration = cached.duration;
                 }
                 state.viewer = v;
@@ -1018,7 +1154,7 @@ if (mgu && Canvas) {
                     try {
                         let token = null;
                         try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                        const rb = await relayTryBinary('/frame?id=' + v.id + '&t=' + v.t.toFixed(2) + '&max=720&bin=1',
+                        const rb = await relayTryBinary('/frame?id=' + v.id + '&t=' + v.t.toFixed(2) + '&max=720&bin=1' + gzParam(),
                             token, 16777216, 15000, 8000);
                         const r = parseMediaBody(rb.buf, rb.headers);
                         if (state.viewer !== v || seq !== viewerSeq) return;
@@ -1673,6 +1809,7 @@ if (mgu && Canvas) {
                                         const old = clampZoom(v.zoom || 1);
                                         v.zoom = clampZoom(old + z[2]);
                                         if (v.zoom === 1) v.pan = { x: 0, y: 0 };
+                                        maybeUpgradeViewer(v);
                                     }
                                     requestRender();
                                 });
@@ -1695,7 +1832,7 @@ if (mgu && Canvas) {
                         ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
                         ['Touch area', A.touchX === 0 ? 'Full width' :
                             A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
-                        ['Version', 'BMW Messages 8.29.0']
+                        ['Version', 'BMW Messages 8.30.0']
                     ];
                     rows.forEach(function (r, i) {
                         const y = panelY + 96 + i * 46;
@@ -1803,6 +1940,7 @@ if (mgu && Canvas) {
                                       y: mid.y - (v._view ? v._view.top + 20 + v._view.maxH / 2 : mid.y) },
                                     vTouch.startZoom, v.zoom);
                                 if (v.zoom === 1) v.pan = { x: 0, y: 0 };
+                                maybeUpgradeViewer(v);
                                 requestRender();
                             }
                             if (phase === 3) vTouch = null;
@@ -1839,6 +1977,7 @@ if (mgu && Canvas) {
                                         const cx = v._view ? (v._view.left + v._view.right) / 2 : x;
                                         const cy = v._view ? v._view.top + 20 + v._view.maxH / 2 : y;
                                         v.pan = { x: (cx - x) * 1.5, y: (cy - y) * 1.5 };
+                                        maybeUpgradeViewer(v);
                                     }
                                     requestRender();
                                     return true;
@@ -1905,5 +2044,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS };
 }

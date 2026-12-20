@@ -21,7 +21,7 @@ assert.strictEqual(m.mediaThumbId({ video_id: 42 }), 42);
 assert.strictEqual(m.mediaThumbId({ photo_id: 7, video_id: 42 }), 7);
 assert.strictEqual(m.mediaThumbId({}), null);
 const convs = [{ id: 'a', messages: [{ video_id: 42 }, { photo_id: 7 }, { what: 'hi' }] }];
-assert.deepStrictEqual(m.photoPrefetchIds(convs, 'a', 6).sort(), [42, 7].sort());
+assert.deepStrictEqual(m.photoPrefetchIds(convs, 'a', 6), [7, 42]);
 // easing / animation progress
 assert.strictEqual(m.easeOutCubic(0), 0);
 assert.strictEqual(m.easeOutCubic(1), 1);
