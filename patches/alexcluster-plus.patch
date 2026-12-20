@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..5dec4a5 100644
+index a72b03a..5685dfa 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,19 +25,20 @@ index a72b03a..5dec4a5 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.76",
++  "version": "0.9.77",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
-@@ -13,6 +13,7 @@
+@@ -13,6 +13,8 @@
    },
    "bundleNotices": [
      "Cockpit+ (id7_cockpit_plus) - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
 +    "AlexCluster+ modified private build: Messages BC card added Dec 16, 2026. Source must accompany distribution under GPL-3.0.",
++    "Hybrid phone-call handling adapted Dec 20, 2026 from GPL-3.0 Cockpit+ fork ideas by gigidabrunda (call-state hardening, polling, host anchor) and profrank0 (keep map during calls).",
      "Built upon chyiz/idrive7-cluster-plus (GPL-3.0) with Cockpit+ 5AU lane guidance, iOS turn card, ETA pill, and adjustable layout.",
      "",
      "Bundled runtime dependencies retain their upstream licenses:",
-@@ -26,7 +27,9 @@
+@@ -26,7 +28,9 @@
    "repoLink": "github.com/Hyperionism/idrive7-cockpit-plus",
    "loggingId": "OA7C",
    "iconGlyph": "id7_cockpit_plus",
@@ -48,7 +49,7 @@ index a72b03a..5dec4a5 100644
    "requires": {
      "cluster-render": "2.9.11",
      "waze-on-cluster": "2.9.8",
-@@ -107,6 +110,15 @@
+@@ -107,6 +111,15 @@
        "finalDestinationInfo": "rs",
        "nextDestinationInfo": "rs"
      },
@@ -64,7 +65,12 @@ index a72b03a..5dec4a5 100644
      "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
        "_optional": "read turn-by-turn maneuvers for HUD navigation re-rendering",
        "_instances": "Main_Instance",
-@@ -204,8 +216,12 @@
+@@ -200,12 +213,16 @@
+       "currentDisplayLanguage": "rs"
+     },
+     "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+-      "_optional": "detect active / incoming / dialing / held phone calls so cluster 0x203 yields to BMW native Call Card",
++      "_optional": "detect incoming / dialing / active / held phone calls for Native Card, Hybrid, or Always Keep AlexCluster handling",
        "aggregatedCallState": "rs"
      },
      "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
@@ -79,7 +85,7 @@ index a72b03a..5dec4a5 100644
        "playerMetadata": "rs",
        "mainMenuMetadata": "rs",
        "trackProgress": "rs",
-@@ -266,14 +282,14 @@
+@@ -266,14 +283,14 @@
      {
        "name": "MAIN",
        "kind": "menu",
@@ -96,7 +102,15 @@ index a72b03a..5dec4a5 100644
          ],
          [
            "tworow",
-@@ -412,6 +428,9 @@
+@@ -314,6 +331,7 @@
+           "Fine-tune units & oil threshold..."
+         ],
+         "smartAlerts",
++        "phoneCallMode",
+         [
+           "button",
+           "BTN_ALERTS_MENU",
+@@ -412,6 +430,9 @@
          "mediaShowAlbum",
          "widgetTrip",
          "widgetTpms",
@@ -106,7 +120,7 @@ index a72b03a..5dec4a5 100644
          [
            "checkbox",
            "WIDGET_CHARGING",
-@@ -440,6 +459,7 @@
+@@ -440,6 +461,7 @@
          "mapBezelFeather",
          "mapBezelFeatherCustomPx",
          "clusterTurnCard",
@@ -114,7 +128,7 @@ index a72b03a..5dec4a5 100644
          "turnCardTriggerM",
          "turnCardAlign",
          "turnCardScale",
-@@ -559,6 +579,36 @@
+@@ -559,6 +581,36 @@
            "DIAG_MEDIA",
            "Right Widget (Media & BC Button)"
          ],
@@ -151,7 +165,7 @@ index a72b03a..5dec4a5 100644
          [
            "tworow",
            "DIAG_CHARGING",
-@@ -600,7 +650,7 @@
+@@ -600,7 +652,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -160,7 +174,7 @@ index a72b03a..5dec4a5 100644
        "type": "bool",
        "default": true
      },
-@@ -678,6 +728,52 @@
+@@ -678,6 +730,72 @@
        "type": "bool",
        "default": true
      },
@@ -210,10 +224,30 @@ index a72b03a..5dec4a5 100644
 +        ]
 +      ]
 +    },
++    {
++      "key": "phoneCallMode",
++      "label": "Phone calls on cluster",
++      "type": "choice",
++      "default": "hybrid",
++      "options": [
++        [
++          "native",
++          "Native Card"
++        ],
++        [
++          "hybrid",
++          "Hybrid"
++        ],
++        [
++          "always",
++          "Always Keep AlexCluster"
++        ]
++      ]
++    },
      {
        "key": "hudNavMode",
        "label": "HUD during navigation",
-@@ -1419,6 +1515,12 @@
+@@ -1419,6 +1537,12 @@
        "type": "bool",
        "default": true
      },
@@ -226,7 +260,7 @@ index a72b03a..5dec4a5 100644
      {
        "key": "turnCardTriggerM",
        "label": "Turn card trigger distance",
-@@ -2203,5 +2305,6 @@
+@@ -2203,5 +2327,6 @@
          ]
        }
      }
@@ -617,7 +651,7 @@ index 152f07c..c3ba348 100644
      buildStockBackdrop,
  };
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..c8b5fa5 100644
+index 7de9f75..d1e7672 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -720,7 +754,17 @@ index 7de9f75..c8b5fa5 100644
                  if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
                      renderer._lastMediaCtx.page === 'media') {
                      return;
-@@ -339,6 +376,8 @@ function createBackgroundRuntime(bg) {
+@@ -323,6 +360,9 @@ function createBackgroundRuntime(bg) {
+     hub.onCallStateChange = () => {
+         try { state.tick(Date.now(), false); } catch (e) { log.warn('call tick: ' + (e.message || e)); }
+     };
++    renderer.onCallRestoreDue = () => {
++        try { state.tick(Date.now(), false); } catch (e) { log.warn('call restore tick: ' + (e.message || e)); }
++    };
+     hub.start();
+     if (hub.mediaTracker) {
+         hub.mediaTracker.onBcClick = () => {
+@@ -339,6 +379,8 @@ function createBackgroundRuntime(bg) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -729,7 +773,7 @@ index 7de9f75..c8b5fa5 100644
      hub.syncDemand(settings.values, { diagVisible: false });
  
      settings.onChange(() => {
-@@ -352,6 +391,7 @@ function createBackgroundRuntime(bg) {
+@@ -352,6 +394,7 @@ function createBackgroundRuntime(bg) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
@@ -737,7 +781,7 @@ index 7de9f75..c8b5fa5 100644
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
-@@ -558,6 +598,7 @@ mgu.run({
+@@ -558,6 +601,7 @@ mgu.run({
  
              const rwParts = [];
              if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
@@ -745,7 +789,7 @@ index 7de9f75..c8b5fa5 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -677,19 +718,103 @@ mgu.run({
+@@ -677,19 +721,103 @@ mgu.run({
              const md = t.media || {};
              const rwPage = sum.rightWidgetPage || 'off';
              const mdTrack = md.active
@@ -3332,7 +3376,7 @@ index 0000000..6eff366
 +
 +module.exports = { MessagesTracker, normalizeSummary, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..0c06b65 100644
+index c4199eb..3b66038 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
 @@ -38,10 +38,11 @@ const {
@@ -3423,16 +3467,43 @@ index c4199eb..0c06b65 100644
  // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
  const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
  
-@@ -277,7 +340,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
+@@ -274,10 +337,33 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
+ const MAP_TURN_CARD_BASE = { x: 354, y: 12, w: 380, h: 90 };
+ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
+ 
++// 0.9.77 Hybrid phone calls. The pill sits above the ETA capsule and
++// clear of the right widget (x1244..1780) and compass.
++const CALL_PILL_BASE = { x: 795, y: 568, w: 330, h: 46 };
++// Transparent FullView host anchor inside the hosted map rect. This keeps
++// cluster-render hosting eligible when every optional widget is off and
++// after a native call card has preempted the panel.
++const HOST_ANCHOR_RECT = { x: 958, y: 340, w: 2, h: 2 };
++
++function resolvePhoneCallMode(value) {
++    return (value === 'native' || value === 'always') ? value : 'hybrid';
++}
++
++function formatCallDuration(totalSec) {
++    const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
++    const h = Math.floor(sec / 3600);
++    const m = Math.floor((sec % 3600) / 60);
++    const s = sec % 60;
++    const ss = (s < 10 ? '0' : '') + s;
++    if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + ss;
++    return (m < 10 ? '0' : '') + m + ':' + ss;
++}
++
  const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
  const PANEL_ALL_LAYERS = [
-     'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
+-    'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
 -    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
-+    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'cluster_outline', 'cluster_compass',
++    'host_anchor', 'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
++    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'call_pill',
++    'cluster_outline', 'cluster_compass',
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
  const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
-@@ -491,6 +554,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
+@@ -491,6 +577,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
      return { text: cps.join('').trim() + '...', size: minSz };
  }
  
@@ -3478,7 +3549,7 @@ index c4199eb..0c06b65 100644
  function paintRadialGlow(cv, cx, cy, radius, rgb, peakAlpha) {
      const r0 = rgb && typeof rgb[0] === 'number' ? rgb[0] : 56;
      const g0 = rgb && typeof rgb[1] === 'number' ? rgb[1] : 178;
-@@ -1072,6 +1174,20 @@ class OverlayRenderer {
+@@ -1072,6 +1197,30 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -3496,10 +3567,20 @@ index c4199eb..0c06b65 100644
 +        this._msgPopupLastMs = 0;
 +        this._msgPopupActive = false;
 +        this._msgPopupShownEver = false;
++        this._callPrevState = null;
++        this._callPrevMode = '';
++        this._callLocalConnectedAt = 0;
++        this._callRestoreEpoch = 0;
++        this._callRestoreDueAt = 0;
++        this._callRestoreDueEpoch = 0;
++        this._callRestoreRetryAt = 0;
++        this._callRestoreCount = 0;
++        this._callRestoreTimer = null;
++        this.onCallRestoreDue = null;
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1081,6 +1197,10 @@ class OverlayRenderer {
+@@ -1081,6 +1230,10 @@ class OverlayRenderer {
          this.ready = false;
          this.targets = '';
          this.layers = {}; // name -> { ref, target, rect, cv, prevBuf, visible }
@@ -3510,7 +3591,208 @@ index c4199eb..0c06b65 100644
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1270,18 +1390,22 @@ class OverlayRenderer {
+@@ -1217,6 +1370,200 @@ class OverlayRenderer {
+         return this.isBench || this.slotStatus.safe;
+     }
+ 
++    _invalidatePanelPaint(includeHost) {
++        if (includeHost) this.hostConfigKey = '';
++        this.lastRightWidgetKey = '';
++        this.lastTurnCardKey = '';
++        this.lastEtaPillKey = '';
++        this.lastSpeedKey = '';
++        for (let i = 0; i < PANEL_ALL_LAYERS.length; i++) {
++            const l = this.layers[PANEL_ALL_LAYERS[i]];
++            if (!l) continue;
++            l.prevBuf = null;
++            l._renderedKey = undefined;
++        }
++    }
++
++    _scheduleCallRestore(dueAt, epoch, now) {
++        this._callRestoreDueAt = dueAt;
++        this._callRestoreDueEpoch = epoch;
++        if (this._callRestoreTimer) {
++            clearTimeout(this._callRestoreTimer);
++            this._callRestoreTimer = null;
++        }
++        if (typeof setTimeout !== 'function') return;
++        const delay = Math.max(0, Math.min(5000, dueAt - now));
++        const timer = setTimeout(() => {
++            if (this._callRestoreTimer === timer) this._callRestoreTimer = null;
++            if (epoch !== this._callRestoreEpoch) return;
++            if (typeof this.onCallRestoreDue === 'function') {
++                try { this.onCallRestoreDue(); } catch (e) { /* render loop also retries */ }
++            }
++        }, delay);
++        this._callRestoreTimer = timer;
++        if (timer && typeof timer.unref === 'function') timer.unref();
++    }
++
++    _cancelCallRestore() {
++        this._callRestoreDueAt = 0;
++        this._callRestoreDueEpoch = 0;
++        this._callRestoreRetryAt = 0;
++        if (this._callRestoreTimer) {
++            clearTimeout(this._callRestoreTimer);
++            this._callRestoreTimer = null;
++        }
++    }
++
++    // 0.9.77: resolve Native / Hybrid / Always call presentation and
++    // transition side effects. Caller identity is never synthesized; the
++    // aggregatedCallState signal carries state only.
++    _resolveCallPresentation(t, settingsObj, now) {
++        const s = settingsObj || {};
++        const mode = resolvePhoneCallMode(s.phoneCallMode);
++        let state = (t && typeof t.callState === 'number' && isFinite(t.callState))
++            ? Math.round(t.callState) : 0;
++        if (state < 0 || state > 4) state = 0;
++        if (!t || typeof t.callState !== 'number') {
++            state = t && t.callRinging ? 1 : (t && t.callActive ? 2 : 0);
++        }
++        const ringing = state === 1 || state === 3;
++        const connected = state === 2 || state === 4;
++        const endedAt = (t && typeof t.callEndedAt === 'number' && isFinite(t.callEndedAt))
++            ? t.callEndedAt : 0;
++        const endedRecent = state === 0 && endedAt > 0 && now >= endedAt && (now - endedAt) < 2000;
++        const prevState = this._callPrevState;
++        const prevMode = this._callPrevMode;
++        const restoreSeq = (t && typeof t.callRestoreSeq === 'number') ? t.callRestoreSeq : 0;
++        let immediateInvalidate = false;
++
++        if (connected) {
++            if (t && typeof t.callConnectedAt === 'number' && t.callConnectedAt > 0) {
++                this._callLocalConnectedAt = t.callConnectedAt;
++            } else if (!this._callLocalConnectedAt ||
++                (prevState !== 2 && prevState !== 4 && !endedRecent)) {
++                this._callLocalConnectedAt = now;
++            }
++        } else if (ringing && prevState !== 1 && prevState !== 3) {
++            this._callLocalConnectedAt = 0;
++        } else if (state === 0 && !endedRecent) {
++            this._callLocalConnectedAt = 0;
++        }
++
++        if (prevState !== null && prevState !== undefined) {
++            const modeChangedDuringCall = prevMode && prevMode !== mode &&
++                (state > 0 || prevState > 0 || endedRecent);
++            if (modeChangedDuringCall) {
++                this._callRestoreEpoch++;
++                immediateInvalidate = true;
++                this._scheduleCallRestore(now + 300, this._callRestoreEpoch, now);
++            } else if (prevState > 0 && state === 0) {
++                this._callRestoreEpoch++;
++                immediateInvalidate = mode !== 'native';
++                const dueAt = mode === 'native'
++                    ? Math.max(now, (endedAt || now) + 2000)
++                    : now + 300;
++                this._scheduleCallRestore(dueAt, this._callRestoreEpoch, now);
++            } else if ((prevState === 1 || prevState === 3) && connected) {
++                this._callRestoreEpoch++;
++                immediateInvalidate = true;
++                this._scheduleCallRestore(now + 300, this._callRestoreEpoch, now);
++            } else if (prevState === 0 && state > 0) {
++                // A rapid idle bounce cancels the false-end restore. A
++                // direct jump to connected still needs panel recovery.
++                this._callRestoreEpoch++;
++                this._cancelCallRestore();
++                if (connected) {
++                    immediateInvalidate = true;
++                    this._scheduleCallRestore(now + 300, this._callRestoreEpoch, now);
++                }
++            } else if (this._callPrevEndedRecent && !endedRecent && state === 0) {
++                immediateInvalidate = true;
++            }
++        }
++        if (this._callPrevRestoreSeq !== undefined &&
++            restoreSeq !== this._callPrevRestoreSeq && state === 0 &&
++            !(prevState > 0)) {
++            this._callRestoreEpoch++;
++            immediateInvalidate = mode !== 'native';
++            this._scheduleCallRestore(
++                mode === 'native' ? Math.max(now, (endedAt || now) + 2000) : now + 300,
++                this._callRestoreEpoch, now);
++        }
++
++        this._callPrevState = state;
++        this._callPrevMode = mode;
++        this._callPrevEndedRecent = endedRecent;
++        this._callPrevRestoreSeq = restoreSeq;
++
++        const phoneCallYield = mode === 'native' && Boolean(state > 0 || endedRecent);
++        const hudCallYield = Boolean(ringing || (mode === 'native' && endedRecent));
++        const rightWidgetHiddenForCall = Boolean(mode === 'hybrid' && ringing);
++        const popupYieldForCall = Boolean(state > 0 || endedRecent);
++
++        let pillText = '';
++        let pillKind = '';
++        if (mode !== 'native') {
++            if (connected) {
++                const connectedAt = this._callLocalConnectedAt || now;
++                const elapsedSec = Math.max(0, Math.floor((now - connectedAt) / 1000));
++                pillKind = state === 4 ? 'held' : 'active';
++                pillText = (state === 4 ? 'HELD ' : 'ACTIVE ') + formatCallDuration(elapsedSec);
++            } else if (mode === 'always' && ringing) {
++                pillKind = 'ringing';
++                pillText = state === 3 ? 'DIALING' : 'INCOMING';
++            } else if (endedRecent) {
++                const wasConnected = Boolean(t && t.callEndedWasConnected);
++                if (wasConnected) {
++                    let durationSec = (t && typeof t.callEndedDurationSec === 'number')
++                        ? t.callEndedDurationSec : 0;
++                    if (!durationSec && this._callLocalConnectedAt && endedAt > this._callLocalConnectedAt) {
++                        durationSec = Math.floor((endedAt - this._callLocalConnectedAt) / 1000);
++                    }
++                    pillKind = 'ended';
++                    pillText = 'CALL ENDED ' + formatCallDuration(durationSec);
++                } else {
++                    pillKind = 'no_longer_ringing';
++                    pillText = 'No longer ringing';
++                }
++            }
++        }
++
++        return {
++            mode, state, ringing, connected, endedAt, endedRecent,
++            phoneCallYield, hudCallYield, rightWidgetHiddenForCall,
++            popupYieldForCall, pillText, pillKind,
++            immediateInvalidate,
++            restorePending: this._callRestoreDueAt > 0,
++            restoreDueAt: this._callRestoreDueAt,
++            restoreEpoch: this._callRestoreEpoch,
++        };
++    }
++
++    _executeDueCallRestore(call, wantHostMode, now) {
++        if (!call || !this._callRestoreDueAt || now < this._callRestoreDueAt) return false;
++        if (this._callRestoreDueEpoch !== this._callRestoreEpoch) {
++            this._cancelCallRestore();
++            return false;
++        }
++        const epoch = this._callRestoreEpoch;
++        const hostLive = this.hostModeActive === 'fullview_dials' &&
++            (this.hostingState === 'live' || this.mapHostedInto === 'panel');
++        this._callRestoreDueAt = 0;
++        this._callRestoreDueEpoch = 0;
++        this._callRestoreCount++;
++        // Reassert the host only when it is not already live. If FullView
++        // survived the call, repainting overlay layers is enough and avoids
++        // a needless unhost/rehost flicker.
++        this._invalidatePanelPaint(wantHostMode === 'fullview_dials' && !hostLive);
++        if (wantHostMode === 'fullview_dials' && !hostLive && !this._callRestoreRetryAt) {
++            this._callRestoreRetryAt = now + 600;
++            this._scheduleCallRestore(this._callRestoreRetryAt, epoch, now);
++        } else {
++            this._callRestoreRetryAt = 0;
++        }
++        return true;
++    }
++
+     pixelBytesTotal() {
+         let sum = 0;
+         const keys = Object.keys(this.layers);
+@@ -1270,18 +1617,22 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -3536,7 +3818,7 @@ index c4199eb..0c06b65 100644
                  }
                  return existing;
              }
-@@ -1295,17 +1419,19 @@ class OverlayRenderer {
+@@ -1295,17 +1646,19 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -3559,7 +3841,7 @@ index c4199eb..0c06b65 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1458,14 @@ class OverlayRenderer {
+@@ -1332,14 +1685,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -3577,7 +3859,7 @@ index c4199eb..0c06b65 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1566,7 @@ class OverlayRenderer {
+@@ -1440,6 +1793,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -3585,7 +3867,35 @@ index c4199eb..0c06b65 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1617,8 +1744,14 @@ class OverlayRenderer {
+@@ -1484,18 +1838,21 @@ class OverlayRenderer {
+         this._standbyRescueActive = false;
+         this.standbyRescue = false;
+         const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
+-        const phoneCallYield = Boolean(t.callHoldActive || t.callActive);
+-        const hudCallYield = Boolean(
+-            t.callRinging ||
+-            (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)
+-        );
++        const call = this._resolveCallPresentation(t, s, now);
++        const phoneCallYield = call.phoneCallYield;
++        const hudCallYield = call.hudCallYield;
+         let panelAllowed = false;
+         let showMapOverlay = false;
+         if (wantCluster) {
+             panelAllowed = canPanel && !nativePanelReleased && !phoneCallYield;
+-            showMapOverlay = !canPanel && s.fallbackMapBar !== false && wazeOn && !phoneCallYield;
++            // The fallback map-slot overlay must not cover BMW's caller
++            // card while ringing or during the brief ended status.
++            showMapOverlay = !canPanel && s.fallbackMapBar !== false && wazeOn &&
++                !phoneCallYield && !call.ringing && !call.endedRecent;
+         }
+         const wantHostMode = (panelAllowed && !isOuterOnlyMode) ? rawMapMode : 'native';
++        if (call.immediateInvalidate) this._invalidatePanelPaint(false);
++        this._executeDueCallRestore(call, wantHostMode, now);
+         this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx);
+         this._syncNativeMapZoom(s.nativeMapZoom);
+ 
+@@ -1617,8 +1974,15 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -3593,6 +3903,7 @@ index c4199eb..0c06b65 100644
 +        let rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
              : (activeAlert ? 'tpms' : resolveRightWidgetPage(s, media, isCharging, this._bcBase));
 +        const rightWidgetBasePage = rightWidgetPage;
++        if (call.rightWidgetHiddenForCall) rightWidgetPage = 'off';
 +        if (rightWidgetPage !== 'messages') {
 +            this.messagesMarqueeActive = false;
 +            this._messagesPageActive = false;
@@ -3601,7 +3912,17 @@ index c4199eb..0c06b65 100644
  
          let hero;
          let heroCol;
-@@ -1792,6 +1925,34 @@ class OverlayRenderer {
+@@ -1770,7 +2134,8 @@ class OverlayRenderer {
+                 activeGuide = Object.assign({}, rawGuideObj, { dist: dTxt, unit: uTxt });
+             }
+         }
+-        const allowNativeMapNav = Boolean(!panelAllowed && wantCluster && isPureNativeMode && !phoneCallYield);
++        const allowNativeMapNav = Boolean(!panelAllowed && wantCluster && isPureNativeMode &&
++            !phoneCallYield && !call.ringing && !call.endedRecent);
+         const allowClusterNavCards = Boolean(panelAllowed || allowNativeMapNav);
+         let turnCardGuide = null;
+         if (!routeOn || !clusterTurnCardEnabled || !allowClusterNavCards) {
+@@ -1792,6 +2157,33 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -3610,7 +3931,7 @@ index c4199eb..0c06b65 100644
 +        // expiry auto-returns (bcBase untouched). Yields to call, nav turn
 +        // card, and TPMS/12V/gearbox smart alerts (incl. previews).
 +        const popupYieldReason = (!panelAllowed || isPureNativeMode) ? 'panel'
-+            : ((phoneCallYield || hudCallYield) ? 'call'
++            : (call.popupYieldForCall ? 'call'
 +                : (activeAlert ? 'smart_alert'
 +                    : (showPanelTurnCard ? 'nav_turn' : '')));
 +        const msgPopup = this._resolveMessagesPopup(messages, s, now, curBcStep, popupYieldReason);
@@ -3631,12 +3952,28 @@ index c4199eb..0c06b65 100644
 +        const compassYieldReason = (!panelAllowed || isPureNativeMode) ? 'panel'
 +            : (showPanelTurnCard ? 'nav_turn'
 +                : (activeAlert ? 'smart_alert'
-+                    : (msgPopup.active ? 'messages_popup'
-+                        : (hudCallYield ? 'call' : ''))));
++                    : (msgPopup.active ? 'messages_popup' : '')));
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1831,7 +1992,12 @@ class OverlayRenderer {
+@@ -1807,6 +2199,16 @@ class OverlayRenderer {
+             belowSpeedLine1, belowSpeedLine2, showBelowSpeed,
+             iceChargeActive, iceChargeKw, iceChargeLit,
+             panelAllowed, phoneCallYield, hudCallYield,
++            phoneCallMode: call.mode, callState: call.state,
++            callRinging: call.ringing, callConnected: call.connected,
++            callEndedRecent: call.endedRecent,
++            rightWidgetHiddenForCall: call.rightWidgetHiddenForCall,
++            callPillText: call.pillText, callPillKind: call.pillKind,
++            callPillVisible: Boolean(panelAllowed && call.pillText),
++            callRestorePending: this._callRestoreDueAt > 0,
++            callRestoreDueAt: this._callRestoreDueAt,
++            callRestoreEpoch: this._callRestoreEpoch,
++            callRestoreCount: this._callRestoreCount,
+             showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
+             showHvSocGauge, showCabinTemp,
+             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,
+@@ -1831,7 +2233,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -3650,7 +3987,28 @@ index c4199eb..0c06b65 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1926,6 +2092,88 @@ class OverlayRenderer {
+@@ -1840,6 +2247,20 @@ class OverlayRenderer {
+ 
+         // 1. CLUSTER PANEL LAYERS (slot 0x203)
+         if (panelAllowed) {
++            // 1.0 Transparent FullView host anchor. cluster-render needs a
++            // visible client layer overlapping the hosted map rect; this
++            // keeps hosting eligible with all widgets off / after calls.
++            if (this.hostModeActive === 'fullview_dials') {
++                const lHa = this._ensureOrLocal('host_anchor', Object.assign({
++                    target: 'panel', klass: 'overlay', visible: true, z: 1, contend: false,
++                }, HOST_ANCHOR_RECT));
++                if (!lHa.prevBuf) lHa.cv.clear(COL.clear);
++                this._setVisible('host_anchor', true);
++                this._upload('host_anchor');
++            } else {
++                this._setVisible('host_anchor', false);
++            }
++
+             // 1a. Zone 1: Below Speed Indicator (392..606, 445..529; clear gap under speed & above traffic light sign)
+             if (showBelowSpeed) {
+                 const bsRect = resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
+@@ -1926,6 +2347,88 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -3739,9 +4097,26 @@ index c4199eb..0c06b65 100644
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -2120,6 +2368,11 @@ class OverlayRenderer {
+@@ -2119,7 +2622,28 @@ class OverlayRenderer {
+                 this._setVisible('hv_soc_gauge', false);
              }
  
++            // 1e2. Hybrid / Always phone-call pill (795..1125, 568..614).
++            if (call.pillText) {
++                const lCall = this._ensureOrLocal('call_pill', Object.assign({
++                    target: 'panel', visible: true, z: 16,
++                }, CALL_PILL_BASE));
++                const callKey = call.pillKind + '|' + call.pillText + '|' + getLanguage();
++                if (callKey !== lCall._renderedKey || (this.cr && !lCall.prevBuf)) {
++                    this._paintCallPill(lCall.cv, call.pillText, call.pillKind);
++                    lCall._renderedKey = callKey;
++                }
++                this._setVisible('call_pill', true);
++                this._upload('call_pill');
++            } else {
++                this._setVisible('call_pill', false);
++            }
++
              // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
 +            if (rightWidgetPage !== 'messages') {
 +                this.messagesMarqueeActive = false;
@@ -3751,7 +4126,7 @@ index c4199eb..0c06b65 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2152,11 +2405,12 @@ class OverlayRenderer {
+@@ -2152,11 +2676,12 @@ class OverlayRenderer {
                      const titleInfo = (media && media.active && media.title)
                          ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
                          : null;
@@ -3766,7 +4141,7 @@ index c4199eb..0c06b65 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2418,24 @@ class OverlayRenderer {
+@@ -2164,6 +2689,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -3791,7 +4166,7 @@ index c4199eb..0c06b65 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2436,19 +2708,24 @@ class OverlayRenderer {
+@@ -2436,19 +2979,24 @@ class OverlayRenderer {
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -3818,7 +4193,7 @@ index c4199eb..0c06b65 100644
          }
          return this.layers[name];
      }
-@@ -2764,7 +3041,12 @@ class OverlayRenderer {
+@@ -2764,7 +3312,12 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -3832,7 +4207,7 @@ index c4199eb..0c06b65 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2800,12 +3082,15 @@ class OverlayRenderer {
+@@ -2800,12 +3353,15 @@ class OverlayRenderer {
              }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
@@ -3854,7 +4229,7 @@ index c4199eb..0c06b65 100644
          }
  
          if (!hasMedia) {
-@@ -2820,7 +3105,13 @@ class OverlayRenderer {
+@@ -2820,7 +3376,13 @@ class OverlayRenderer {
              this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
          }
  
@@ -3869,7 +4244,7 @@ index c4199eb..0c06b65 100644
          if (subRaw) {
              const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
              drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
-@@ -2843,15 +3134,15 @@ class OverlayRenderer {
+@@ -2843,15 +3405,15 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -3890,7 +4265,7 @@ index c4199eb..0c06b65 100644
          }
      }
  
-@@ -2875,11 +3166,12 @@ class OverlayRenderer {
+@@ -2875,11 +3437,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -3905,7 +4280,7 @@ index c4199eb..0c06b65 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3220,452 @@ class OverlayRenderer {
+@@ -2928,6 +3491,452 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -4358,7 +4733,7 @@ index c4199eb..0c06b65 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -4047,6 +4785,125 @@ class OverlayRenderer {
+@@ -4047,6 +5056,125 @@ class OverlayRenderer {
          }
      }
  
@@ -4484,7 +4859,37 @@ index c4199eb..0c06b65 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4240,7 +5097,16 @@ class OverlayRenderer {
+@@ -4145,6 +5273,21 @@ class OverlayRenderer {
+         return true;
+     }
+ 
++    _paintCallPill(cv, text, kind) {
++        cv.clear(COL.clear);
++        paintNaturalGlassPlate(cv, Math.floor((cv.h - 6) / 2), { style: 'glass' });
++        const dotCol = kind === 'active' ? [52, 211, 153, 255]
++            : (kind === 'held' || kind === 'ringing' ? [255, 179, 71, 255]
++                : [148, 163, 184, 255]);
++        const cy = Math.round(cv.h / 2);
++        cv.circle(28, cy, 7, dotCol);
++        const fit = fitTextLine(cv, text, cv.w - 76, [22, 20, 18, 16], 'bold');
++        drawTextClean(cv, fit.text, Math.round(cv.w / 2) + 12,
++            Math.round(cv.h / 2 + fit.size * 0.35), fit.size, COL.white,
++            { font: 'bold', align: 'center' });
++        return true;
++    }
++
+     _paintClusterEtaPill(cv, eta, units, plateOpt, scaleOpt) {
+         cv.clear(COL.clear);
+         if (!eta || (!eta.text && typeof eta.remainMeters !== 'number')) return false;
+@@ -4207,6 +5350,7 @@ class OverlayRenderer {
+     }
+ 
+     close() {
++        this._cancelCallRestore();
+         if (this.cr) {
+             this.cr.close();
+             this.cr = null;
+@@ -4240,7 +5384,16 @@ class OverlayRenderer {
          this.lastSpeedKey = '';
          this._turnCardHold = null;
          this._iceChgState = {};
@@ -4501,7 +4906,7 @@ index c4199eb..0c06b65 100644
          this.layers = {};
      }
  }
-@@ -4301,6 +5167,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
+@@ -4301,6 +5454,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
  
  module.exports = {
      OverlayRenderer,
@@ -4510,7 +4915,7 @@ index c4199eb..0c06b65 100644
      inspectClusterSlotConfig,
      changes,
      resolveCornerRightMode,
-@@ -4317,8 +5185,14 @@ module.exports = {
+@@ -4317,9 +5472,19 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -4523,16 +4928,55 @@ index c4199eb..0c06b65 100644
 +    COMPASS_STRIP_BASE,
 +    CompassStrip,
      ETA_PILL_BASE,
++    CALL_PILL_BASE,
++    HOST_ANCHOR_RECT,
++    resolvePhoneCallMode,
++    formatCallDuration,
      HUD_BASE,
      HUD_HEADWAY_BASE,
+     HUD_ROAD_BASE,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 70caf57..5269239 100644
+index 70caf57..6225b9a 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
-@@ -1891,6 +1891,78 @@ function decodeCallState(v) {
-     return null;
- }
- 
+@@ -1878,19 +1878,107 @@ function decodeCallState(v) {
+     }
+     if (typeof v === 'number' && isFinite(v)) {
+         const n = Math.round(v);
+-        return (n >= 0 && n <= 4) ? n : null;
++        // 0.9.77: negative / out-of-range enum codes are terminal, not
++        // "unknown". Returning null froze the previous nonzero state and
++        // could leave the cluster yielded after the call had ended.
++        return (n >= 1 && n <= 4) ? n : 0;
+     }
+     const s = String(v).trim().toUpperCase();
+     if (!s) return null;
+-    if (/^[0-4]$/.test(s)) return Number(s);
+-    if (s.indexOf('DISCONNECT') !== -1 || s === 'IDLE' || s === 'NONE' || s === 'NO_CALL') return 0;
++    if (/^[+-]?\d+$/.test(s)) {
++        const n = Number(s);
++        return (n >= 1 && n <= 4) ? n : 0;
++    }
++    if (s.indexOf('INACTIVE') !== -1 || s.indexOf('NO_ACTIVE') !== -1 ||
++        s.indexOf('NOT_ACTIVE') !== -1 || s.indexOf('UNCONNECT') !== -1 ||
++        s.indexOf('NOT_CONNECT') !== -1 || s.indexOf('DISCONNECT') !== -1 ||
++        s.indexOf('TERMINAT') !== -1 || s.indexOf('ENDED') !== -1 ||
++        s.indexOf('END_CALL') !== -1 || s.indexOf('CLEARED') !== -1 ||
++        s.indexOf('RELEASED') !== -1 || s.indexOf('HANGUP') !== -1 ||
++        s.indexOf('HUNG') !== -1 || s.indexOf('REJECT') !== -1 ||
++        s.indexOf('CANCEL') !== -1 || s.indexOf('FAILED') !== -1 ||
++        s.indexOf('MISSED') !== -1 || s.indexOf('NO_CALL') !== -1 ||
++        s === 'IDLE' || s === 'NONE' || s === 'OFF' ||
++        s === 'UNKNOWN' || s === 'INVALID') return 0;
++    if (s.indexOf('HELD') !== -1 || s.indexOf('HOLD') !== -1) return 4;
+     if (s.indexOf('INCOMING') !== -1 || s.indexOf('RING') !== -1 || s.indexOf('ALERT') !== -1) return 1;
+-    if (s.indexOf('ACTIVE') !== -1 || s.indexOf('CONNECT') !== -1 || s.indexOf('TALK') !== -1) return 2;
+     if (s.indexOf('DIAL') !== -1 || s.indexOf('OUTGOING') !== -1 || s.indexOf('CALLING') !== -1) return 3;
+-    if (s.indexOf('HELD') !== -1 || s.indexOf('HOLD') !== -1) return 4;
++    if (s.indexOf('ACTIVE') !== -1 || s.indexOf('CONNECT') !== -1 || s.indexOf('TALK') !== -1) return 2;
++    return null;
++}
++
 +
 +// 0.9.69: compass heading parser. 0.9.58 assumed exactly
 +// {coordinatesValid:true, heading:<deg>} and the strip never appeared in
@@ -4561,9 +5005,9 @@ index 70caf57..5269239 100644
 +            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
 +        });
 +    }
-+    return null;
-+}
-+
+     return null;
+ }
+ 
 +// 0.9.70: some Positioning payloads carry coordinates without heading.
 +// Derive course from successive fixes; caller holds it while stopped.
 +function parseCoordinates(v) {
@@ -4608,7 +5052,80 @@ index 70caf57..5269239 100644
  class SignalHub {
      constructor(ctx, opts) {
          this.ctx = ctx;
-@@ -2176,6 +2248,62 @@ class SignalHub {
+@@ -1911,7 +1999,14 @@ class SignalHub {
+         this.onCallStateChange = null;
+         this.callState = 0;
+         this.callStateChangedAt = 0;
++        this.callStateSeenAt = 0;
++        this.callConnectedAt = 0;
+         this.callEndedAt = 0;
++        this.callEndedPrevState = 0;
++        this.callEndedWasConnected = false;
++        this.callEndedDurationSec = 0;
++        this.callRestoreSeq = 0;
++        this.callSessionEpoch = 0;
+         this.live = { tpms: {}, brakeRestVal: null, rawBraking: null };
+         this._bdsGbxFirst = null;
+         this._bdsGbxMoved = false;
+@@ -1951,6 +2046,57 @@ class SignalHub {
+         this._lastWantedWrite = 0;
+     }
+ 
++    // 0.9.77 Hybrid calls: one session tracker for timer, ended status,
++    // rapid idle bounce, and restore sequencing. A nonzero state that
++    // returns within 1s of idle resumes the same session, so a CarPlay /
++    // HFP flap does not reset the connected timer or strand a deferred
++    // restore from the false end edge.
++    _feedCallState(rawValue, nowMs) {
++        const st = decodeCallState(rawValue);
++        if (st === null) return false;
++        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        this.callStateSeenAt = now;
++        try {
++            this.live.rawCallState = (typeof rawValue === 'object'
++                ? JSON.stringify(rawValue) : String(rawValue)).slice(0, 48);
++        } catch (e) { /* diagnostics only */ }
++        const prev = this.callState || 0;
++        if (st === prev) return false;
++
++        if (st > 0) {
++            const bounceResume = prev === 0 && this.callEndedAt > 0 &&
++                now >= this.callEndedAt && (now - this.callEndedAt) < 1000;
++            if (prev === 0 && !bounceResume) {
++                this.callSessionEpoch++;
++                this.callConnectedAt = 0;
++                this.callEndedPrevState = 0;
++                this.callEndedWasConnected = false;
++                this.callEndedDurationSec = 0;
++            }
++            if ((st === 2 || st === 4) && !this.callConnectedAt) {
++                this.callConnectedAt = now;
++            }
++            this.callEndedAt = 0;
++        } else if (prev > 0) {
++            this.callEndedAt = now;
++            this.callEndedPrevState = prev;
++            this.callEndedWasConnected = Boolean(
++                this.callConnectedAt > 0 || prev === 2 || prev === 4);
++            this.callEndedDurationSec = this.callConnectedAt > 0
++                ? Math.max(0, Math.floor((now - this.callConnectedAt) / 1000)) : 0;
++            this.callRestoreSeq++;
++            // Keep callConnectedAt through the 1s bounce window. It is
++            // cleared when a genuinely new nonzero session starts.
++        }
++
++        this.callState = st;
++        this.callStateChangedAt = now;
++        if (typeof this.onCallStateChange === 'function') {
++            try { this.onCallStateChange(st, prev); } catch (e) { /* ignore listener error */ }
++        }
++        return true;
++    }
++
+     start() {
+         const cfg = (this.ctx.spec && this.ctx.spec.config) || {};
+         const S = cfg.scaling || {};
+@@ -2176,6 +2322,62 @@ class SignalHub {
              },
          });
  
@@ -4671,7 +5188,75 @@ index 70caf57..5269239 100644
          watch('de.bmw.infotainment.lsc.LSCDataSink', {
              statusHighVoltageStorage: (v) => {
                  if (!v || typeof v !== 'object') return;
-@@ -3718,6 +3846,11 @@ class SignalHub {
+@@ -2476,23 +2678,9 @@ class SignalHub {
+ 
+         watch('de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator', {
+             aggregatedCallState: (v) => {
+-                const st = decodeCallState(v);
+-                if (st === null) return;
+-                const prev = this.callState;
+-                if (st === prev) return;
+-                const now = Date.now();
+-                this.callState = st;
+-                this.callStateChangedAt = now;
+-                if (st === 0 && prev > 0) {
+-                    this.callEndedAt = now;
+-                } else if (st > 0) {
+-                    this.callEndedAt = 0;
+-                }
+-                if (typeof this.onCallStateChange === 'function') {
+-                    try { this.onCallStateChange(st, prev); } catch (e) { /* ignore listener error */ }
+-                }
++                this._feedCallState(v, Date.now());
+             },
+-        });
++        }, { pollMs: 5000 });
+ 
+         watchInst('de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID', {
+             currentDisplayLanguage: (v) => {
+@@ -3562,12 +3750,21 @@ class SignalHub {
+         const probeRemainingSec = this.probe.untilMs > now ? Math.ceil((this.probe.untilMs - now) / 1000) : 0;
+ 
+         const rawCallState = this.callState || 0;
++        // Stale ringing means the signal itself went silent. The 5s poll
++        // refreshes callStateSeenAt even when the state is unchanged, so a
++        // genuinely long ring confirmed by polling is not falsely ended.
++        const callSeenAt = Math.max(this.callStateSeenAt || 0, this.callStateChangedAt || 0);
+         const callRingingStale = (rawCallState === 1 || rawCallState === 3) &&
+-            this.callStateChangedAt > 0 && (now - this.callStateChangedAt) > 120000;
++            callSeenAt > 0 && (now - callSeenAt) > 120000;
+         const effCallState = callRingingStale ? 0 : rawCallState;
+         const callActive = effCallState > 0;
+         const callRinging = effCallState === 1 || effCallState === 3;
+-        const callEndedAt = this.callEndedAt || 0;
++        const callConnected = effCallState === 2 || effCallState === 4;
++        const staleEndedAt = callRingingStale ? callSeenAt + 120000 : 0;
++        const callEndedAt = Math.max(this.callEndedAt || 0, staleEndedAt);
++        const callEndedPrevState = callRingingStale ? rawCallState : (this.callEndedPrevState || 0);
++        const callEndedWasConnected = callRingingStale ? false : Boolean(this.callEndedWasConnected);
++        const callEndedDurationSec = callRingingStale ? 0 : (this.callEndedDurationSec || 0);
+         const callHoldActive = callActive || (callEndedAt > 0 && now >= callEndedAt && (now - callEndedAt) < 2000);
+ 
+         if (this.isDemoActive()) {
+@@ -3600,7 +3797,17 @@ class SignalHub {
+             d.callState = effCallState;
+             d.callActive = callActive;
+             d.callRinging = callRinging;
++            d.callConnected = callConnected;
++            d.callStateChangedAt = this.callStateChangedAt || 0;
++            d.callStateSeenAt = callSeenAt;
++            d.callConnectedAt = this.callConnectedAt || 0;
+             d.callEndedAt = callEndedAt;
++            d.callEndedPrevState = callEndedPrevState;
++            d.callEndedWasConnected = callEndedWasConnected;
++            d.callEndedDurationSec = callEndedDurationSec;
++            d.callRestoreSeq = this.callRestoreSeq || 0;
++            d.callSessionEpoch = this.callSessionEpoch || 0;
++            d.callRingingStale = callRingingStale;
+             d.callHoldActive = callHoldActive;
+             return d;
+         }
+@@ -3718,6 +3925,11 @@ class SignalHub {
              frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
              gLong,
              gLat: l.gLat !== undefined ? l.gLat : null,
@@ -4683,7 +5268,25 @@ index 70caf57..5269239 100644
              pedalPct: l.pedalPct !== undefined ? l.pedalPct : null,
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
-@@ -3824,5 +3957,5 @@ module.exports = {
+@@ -3780,7 +3992,17 @@ class SignalHub {
+             callState: effCallState,
+             callActive,
+             callRinging,
++            callConnected,
++            callStateChangedAt: this.callStateChangedAt || 0,
++            callStateSeenAt: callSeenAt,
++            callConnectedAt: this.callConnectedAt || 0,
+             callEndedAt,
++            callEndedPrevState,
++            callEndedWasConnected,
++            callEndedDurationSec,
++            callRestoreSeq: this.callRestoreSeq || 0,
++            callSessionEpoch: this.callSessionEpoch || 0,
++            callRingingStale,
+             callHoldActive,
+             smeAnswered: this.uds.smeAnswered,
+             ipcActive: ipcFresh,
+@@ -3824,5 +4046,5 @@ module.exports = {
      calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
      computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
      decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100, bcEvToKmPerKwh, decodeResetOption, decodeResetLogicData,
@@ -4691,7 +5294,7 @@ index 70caf57..5269239 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..ac7f17f 100644
+index 070fcc0..70820ee 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4713,7 +5316,7 @@ index 070fcc0..ac7f17f 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.76",
++      "version": "0.9.77",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4737,14 +5340,14 @@ index 070fcc0..ac7f17f 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..46528de 100644
+index 7586782..dccb67c 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.76",
++  "version": "0.9.77",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -4753,10 +5356,10 @@ index 7586782..46528de 100644
      "test": "node test/run_tests.js && node test/fullview_companion_test.js",
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..2c98c0b
+index 0000000..7431318
 --- /dev/null
 +++ b/test/messages_widget_test.js
-@@ -0,0 +1,929 @@
+@@ -0,0 +1,939 @@
 +'use strict';
 +const assert = require('assert');
 +const Module = require('module');
@@ -5121,9 +5724,19 @@ index 0000000..2c98c0b
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.76');
-+    assert.strictEqual(pkg.version, '0.9.76');
-+    assert.strictEqual(repo.components[1].version, '0.9.76');
++    assert.strictEqual(app.version, '0.9.77');
++    assert.strictEqual(pkg.version, '0.9.77');
++    assert.strictEqual(repo.components[1].version, '0.9.77');
++    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
++    assert.ok(phoneSetting && phoneSetting.type === 'choice' && phoneSetting.default === 'hybrid',
++        'phoneCallMode defaults to Hybrid');
++    assert.deepStrictEqual(phoneSetting.options, [
++        ['native', 'Native Card'],
++        ['hybrid', 'Hybrid'],
++        ['always', 'Always Keep AlexCluster'],
++    ]);
++    const general = app.screens.filter(function (x) { return x.name === 'GENERAL'; })[0];
++    assert.ok(general.settings.indexOf('phoneCallMode') >= 0, 'phoneCallMode on General screen');
 +    const setting = app.settings.filter(function (x) { return x.key === 'messagesPopup'; })[0];
 +    assert.ok(setting && setting.type === 'choice' && setting.default === 'preview', 'messagesPopup default sender+preview');
 +    assert.deepStrictEqual(setting.options.map(function (o) { return o[0]; }), ['preview', 'sender', 'off']);
@@ -5687,7 +6300,7 @@ index 0000000..2c98c0b
 +    }, 80);
 +}
 diff --git a/test/run_tests.js b/test/run_tests.js
-index d8896d9..63fae11 100644
+index d8896d9..f1a2285 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -1606,7 +1606,7 @@ function inBox(x, y, box) {
@@ -5916,7 +6529,7 @@ index d8896d9..63fae11 100644
          const cov1 = makeSolidCover('blue-cover', 20, 80, 240);
          const cov2 = makeSolidCover('red-cover', 245, 70, 20);
          const makeMediaModel = (title, artist, cov, rev) => ({
-@@ -4059,7 +4078,7 @@ function inBox(x, y, box) {
+@@ -4059,30 +4078,45 @@ function inBox(x, y, box) {
          const effSnap = et.update({ speedKmh: 72, rpm: 2000, engineOn: true, dmeFuelLh: 5.76 }, 21000);
          assert(typeof effSnap.tripAvgFuelL100 === 'number' && Math.abs(effSnap.tripAvgFuelL100 - 8.0) < 0.2, 'Expected ~8.0 L/100km tripAvgFuelL100, got ' + effSnap.tripAvgFuelL100);
  
@@ -5925,7 +6538,333 @@ index d8896d9..63fae11 100644
          assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'trip');
          assert(rClean.lastRightWidgetKey.indexOf('|76|') >= 0, 'Trip rwKey must track bcFuelLPer100km (7.6 -> 76)');
  
-@@ -4367,7 +4386,7 @@ function inBox(x, y, box) {
+-        // 4. Phone call state decoding + SignalHub subscription + full-call panel yield & ringing HUD yield
++        // 4. Hybrid phone calls: hardened decode, session timer, modes,
++        // popup/HUD rules, restore sequencing, and transparent host anchor.
+         assert.strictEqual(decodeCallState(0), 0);
+         assert.strictEqual(decodeCallState(1), 1);
+         assert.strictEqual(decodeCallState(2), 2);
+         assert.strictEqual(decodeCallState(3), 3);
+         assert.strictEqual(decodeCallState(4), 4);
++        assert.strictEqual(decodeCallState(-1), 0, 'negative enum is terminal, not ignored');
++        assert.strictEqual(decodeCallState(5), 0, 'out-of-range enum is terminal');
++        assert.strictEqual(decodeCallState(255), 0);
++        assert.strictEqual(decodeCallState('-1'), 0);
++        assert.strictEqual(decodeCallState('255'), 0);
+         assert.strictEqual(decodeCallState('INCOMING'), 1);
+         assert.strictEqual(decodeCallState('ACTIVE'), 2);
++        assert.strictEqual(decodeCallState('INACTIVE'), 0, 'INACTIVE must not match ACTIVE');
++        assert.strictEqual(decodeCallState('NOT_CONNECTED'), 0, 'NOT_CONNECTED must not match CONNECT');
+         assert.strictEqual(decodeCallState('DIALING'), 3);
+         assert.strictEqual(decodeCallState('HELD'), 4);
++        assert.strictEqual(decodeCallState('ON_HOLD_CONNECTED'), 4);
+         assert.strictEqual(decodeCallState('DISCONNECTED'), 0);
++        assert.strictEqual(decodeCallState('UNKNOWN'), 0);
++        assert.strictEqual(decodeCallState('SOMETHING_NEW'), null, 'unrecognized non-terminal vocabulary is ignored');
++        assert.strictEqual(decodeCallState(NaN), null);
+         assert.strictEqual(decodeCallState({ aggregatedCallState: 2 }), 2);
++        assert.strictEqual(decodeCallState({ aggregatedCallState: -9 }), 0);
+ 
+         const watchMap = {};
++        const watchOpts = {};
+         const callHub = new SignalHub({
+             log: { info: () => {}, warn: () => {}, error: () => {} },
+             spec: appSpec,
+             signals: {
+-                watch(iface, _inst, handlers) {
++                watch(iface, _inst, handlers, _log, opts) {
+                     watchMap[iface] = handlers;
++                    watchOpts[iface] = opts;
+                     return Promise.resolve({ shutdown() {} });
+                 },
+             },
+@@ -4090,46 +4124,251 @@ function inBox(x, y, box) {
+         const callTransitions = [];
+         callHub.onCallStateChange = (st, prev) => callTransitions.push([prev, st]);
+         callHub.start();
+-        const callCb = watchMap['de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator'].aggregatedCallState;
++        const callIface = 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator';
++        const callCb = watchMap[callIface].aggregatedCallState;
+         assert(typeof callCb === 'function', 'SignalHub must watch ConnectivityAggregator.aggregatedCallState');
+-        callCb(1); // INCOMING
+-        const snapRing = callHub.snapshot(Date.now());
+-        assert.strictEqual(snapRing.callState, 1);
+-        assert.strictEqual(snapRing.callActive, true);
+-        assert.strictEqual(snapRing.callRinging, true);
+-        assert.strictEqual(snapRing.callHoldActive, true);
+-
+-        callCb(2); // ACTIVE
+-        const snapAct = callHub.snapshot(Date.now());
+-        assert.strictEqual(snapAct.callActive, true);
+-        assert.strictEqual(snapAct.callRinging, false);
+-        assert.strictEqual(snapAct.callHoldActive, true);
+-
+-        callCb(0); // DISCONNECTED -> 2s grace hold
+-        const tHangup = callHub.callEndedAt;
+-        assert.strictEqual(callHub.snapshot(tHangup + 500).callHoldActive, true, 'Must hold panel yield for 2s after hangup');
+-        assert.strictEqual(callHub.snapshot(tHangup + 2500).callHoldActive, false, 'Must restore panel after 2s hangup grace');
+-        assert.deepStrictEqual(callTransitions, [[0, 1], [1, 2], [2, 0]]);
++        assert.strictEqual(watchOpts[callIface].pollMs, 5000, 'call state polls every 5s');
++
++        // Deterministic session: ring -> active -> held -> active -> ended.
++        const tCall = 1000000;
++        callHub._feedCallState(1, tCall);
++        let snap = callHub.snapshot(tCall + 1000);
++        assert.strictEqual(snap.callState, 1);
++        assert.strictEqual(snap.callRinging, true);
++        assert.strictEqual(snap.callConnectedAt, 0, 'timer does not start while ringing');
++        callHub._feedCallState(2, tCall + 10000);
++        snap = callHub.snapshot(tCall + 70000);
++        assert.strictEqual(snap.callConnected, true);
++        assert.strictEqual(snap.callConnectedAt, tCall + 10000);
++        callHub._feedCallState(4, tCall + 80000);
++        snap = callHub.snapshot(tCall + 100000);
++        assert.strictEqual(snap.callState, 4);
++        assert.strictEqual(snap.callConnectedAt, tCall + 10000, 'held keeps total elapsed timer');
++        callHub._feedCallState(2, tCall + 110000);
++        callHub._feedCallState(0, tCall + 130000);
++        snap = callHub.snapshot(tCall + 130500);
++        assert.strictEqual(snap.callEndedPrevState, 2);
++        assert.strictEqual(snap.callEndedWasConnected, true);
++        assert.strictEqual(snap.callEndedDurationSec, 120);
++        assert.strictEqual(snap.callHoldActive, true);
++        assert.strictEqual(callHub.snapshot(tCall + 132500).callHoldActive, false);
++
++        // Rapid idle bounce resumes the same connected session/timer.
++        const seqBeforeBounce = callHub.callRestoreSeq;
++        callHub._feedCallState(2, tCall + 200000);
++        callHub._feedCallState(0, tCall + 260000);
++        callHub._feedCallState(2, tCall + 260500);
++        assert.strictEqual(callHub.callConnectedAt, tCall + 200000, 'sub-1s bounce preserves timer');
++        assert.strictEqual(callHub.callEndedAt, 0);
++        callHub._feedCallState(-1, tCall + 320000);
++        assert.strictEqual(callHub.callState, 0, 'negative terminal code ends session');
++        assert.strictEqual(callHub.callEndedDurationSec, 120);
++        assert(callHub.callRestoreSeq > seqBeforeBounce, 'restore sequence advances on end edges');
++
++        // Unconnected end is not a connected/missed claim.
++        callHub._feedCallState(3, tCall + 400000);
++        callHub._feedCallState(0, tCall + 420000);
++        snap = callHub.snapshot(tCall + 420500);
++        assert.strictEqual(snap.callEndedPrevState, 3);
++        assert.strictEqual(snap.callEndedWasConnected, false);
++        assert.strictEqual(snap.callEndedDurationSec, 0);
++
++        // Poll-confirmed ringing is not stale; silent ringing decays after
++        // 120s without claiming a connected end.
++        callHub._feedCallState(1, tCall + 500000);
++        callHub._feedCallState(1, tCall + 630000); // duplicate poll refreshes seen-at
++        assert.strictEqual(callHub.snapshot(tCall + 631000).callState, 1, 'poll-confirmed ring stays ringing');
++        snap = callHub.snapshot(tCall + 751000);
++        assert.strictEqual(snap.callState, 0, 'silent ring decays');
++        assert.strictEqual(snap.callRingingStale, true);
++        assert.strictEqual(snap.callEndedWasConnected, false);
++        assert.deepStrictEqual(callTransitions.slice(0, 5), [[0, 1], [1, 2], [2, 4], [4, 2], [2, 0]]);
+         callHub.stop();
+ 
+-        // Renderer behavior during ringing (yields panel + HUD) vs active call (yields panel, keeps HUD)
+-        const hudOnCfg = { enabled: true, hudLine1: 'efficiency_gear' };
+-        const ringModel = Object.assign({}, baseModel, {
+-            telemetry: Object.assign({}, baseModel.telemetry, { callState: 1, callActive: true, callRinging: true, callHoldActive: true }),
++        const hudOnCfg = { enabled: true, hudLine1: 'efficiency_gear', widgetMessages: true };
++        const callModel = (telemetry) => Object.assign({}, baseModel, {
++            telemetry: Object.assign({}, baseModel.telemetry, { headingDeg: 90 }, telemetry),
++            messages: {
++                paired: true, online: true,
++                chats: [{ sender: 'Dana', time: '4:07 PM', preview: 'hi' }],
++                popup: { key: 'call-popup-test', sender: 'Dana', preview: 'hi', mode: 'preview' },
++            },
+         });
+-        rClean.render(ringModel, hudOnCfg, 6000);
+-        assert.strictEqual(rClean.lastSummary.phoneCallYield, true);
+-        assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Incoming call must yield panel 0x203 to BMW Call Card');
+-        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, true, 'Incoming/dialing call must yield HUD 0x323');
+-        assert.strictEqual(rClean.lastSummary.hudYieldReason, 'phone_call');
+ 
+-        const activeCallModel = Object.assign({}, baseModel, {
+-            telemetry: Object.assign({}, baseModel.telemetry, { callState: 2, callActive: true, callRinging: false, callHoldActive: true }),
++        // Hybrid is the default: ringing keeps panel/compass, hides only
++        // the right widget, yields HUD, and waits the Messages popup.
++        rClean.render(callModel({
++            callState: 1, callActive: true, callRinging: true, callHoldActive: true,
++            callConnectedAt: 0, callEndedAt: 0,
++        }), hudOnCfg, 6000);
++        assert.strictEqual(rClean.lastSummary.phoneCallMode, 'hybrid');
++        assert.strictEqual(rClean.lastSummary.phoneCallYield, false);
++        assert.strictEqual(rClean.lastSummary.panelAllowed, true, 'Hybrid ringing keeps map/compass panel');
++        assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'off', 'Hybrid ringing frees right side for BMW caller card');
++        assert.strictEqual(rClean.lastSummary.rightWidgetHiddenForCall, true);
++        assert.strictEqual(rClean.lastSummary.compassYieldReason, '', 'compass stays during Hybrid ringing');
++        assert.strictEqual(rClean.layers.cluster_compass.visible, true);
++        assert.strictEqual(rClean.layers.host_anchor.visible, true, 'transparent host anchor present in FullView');
++        assert.deepStrictEqual(
++            [rClean.layers.host_anchor.rect.x, rClean.layers.host_anchor.rect.y,
++             rClean.layers.host_anchor.rect.w, rClean.layers.host_anchor.rect.h],
++            [958, 340, 2, 2]);
++        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, true);
++        assert.strictEqual(rClean.lastSummary.hudYieldReason, 'phone_call');
++        assert.strictEqual(rClean.lastSummary.messagesPopupActive, false);
++        assert.strictEqual(rClean.lastSummary.messagesPopupYield, 'call');
++        assert.strictEqual(rClean.lastSummary.callPillVisible, false, 'no fake caller pill while Hybrid ringing');
++
++        // Hybrid active: full panel/right widget returns, timer pill shows,
++        // HUD returns, auto popup stays suppressed.
++        rClean.render(callModel({
++            callState: 2, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 7000, callEndedAt: 0,
++        }), hudOnCfg, 72000);
++        assert.strictEqual(rClean.lastSummary.panelAllowed, true);
++        assert.notStrictEqual(rClean.lastSummary.rightWidgetPage, 'off', 'right widget returns when active');
++        assert.strictEqual(rClean.lastSummary.callPillText, 'ACTIVE 01:05');
++        assert.strictEqual(rClean.lastSummary.callPillVisible, true);
++        assert.deepStrictEqual(
++            [rClean.layers.call_pill.rect.x, rClean.layers.call_pill.rect.y,
++             rClean.layers.call_pill.rect.w, rClean.layers.call_pill.rect.h],
++            [795, 568, 330, 46]);
++        assert.strictEqual(rClean.layers.call_pill.visible, true);
++        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false, 'HUD returns promptly when active');
++        assert.strictEqual(rClean.lastSummary.messagesPopupYield, 'call', 'auto popup suppressed while active');
++        assert.strictEqual(rClean.lastSummary.callRestorePending, true, 'ringing->active schedules deferred restore');
++
++        // Deferred restore executes after the 300ms linger and invalidates
++        // paint caches; a later render keeps the pill/timer.
++        rClean.layers.call_pill.prevBuf = Buffer.alloc(4);
++        rClean.render(callModel({
++            callState: 2, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 7000, callEndedAt: 0,
++        }), hudOnCfg, 72400);
++        assert(rClean.lastSummary.callRestoreCount >= 1, 'deferred restore executed');
++        assert.strictEqual(rClean.lastSummary.callPillText, 'ACTIVE 01:05');
++
++        // Held keeps total elapsed time.
++        rClean.render(callModel({
++            callState: 4, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 7000, callEndedAt: 0,
++        }), hudOnCfg, 127000);
++        assert.strictEqual(rClean.lastSummary.callPillText, 'HELD 02:00');
++        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false);
++        assert.strictEqual(rClean.lastSummary.messagesPopupYield, 'call');
++
++        // Connected end: brief CALL ENDED pill, HUD back, popup still waits.
++        rClean.render(callModel({
++            callState: 0, callActive: false, callRinging: false, callConnected: false,
++            callHoldActive: true, callConnectedAt: 7000, callEndedAt: 127000,
++            callEndedPrevState: 4, callEndedWasConnected: true, callEndedDurationSec: 120,
++            callRestoreSeq: 9,
++        }), hudOnCfg, 127500);
++        assert.strictEqual(rClean.lastSummary.panelAllowed, true);
++        assert.strictEqual(rClean.lastSummary.callPillText, 'CALL ENDED 02:00');
++        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false);
++        assert.strictEqual(rClean.lastSummary.messagesPopupYield, 'call');
++        assert.strictEqual(rClean.lastSummary.callRestorePending, true);
++
++        // After the brief status, popup may resume if its offer is alive.
++        rClean.render(callModel({
++            callState: 0, callActive: false, callRinging: false, callConnected: false,
++            callHoldActive: false, callConnectedAt: 7000, callEndedAt: 127000,
++            callEndedPrevState: 4, callEndedWasConnected: true, callEndedDurationSec: 120,
++            callRestoreSeq: 9,
++        }), hudOnCfg, 129500);
++        assert.strictEqual(rClean.lastSummary.callPillVisible, false);
++        assert.strictEqual(rClean.lastSummary.messagesPopupActive, true, 'popup resumes after ended status');
++        assert.strictEqual(rClean.lastSummary.rightWidgetPage, 'messages');
++
++        // Unconnected end wording is factual, never "Missed".
++        const rNoRing = new OverlayRenderer({ ClusterRender: ContendCheckCR, allowPanel: true });
++        rNoRing.connect();
++        rNoRing.render(callModel({
++            callState: 1, callActive: true, callRinging: true, callHoldActive: true, callEndedAt: 0,
++        }), hudOnCfg, 10000);
++        rNoRing.render(callModel({
++            callState: 0, callActive: false, callRinging: false, callHoldActive: true,
++            callEndedAt: 20000, callEndedPrevState: 1, callEndedWasConnected: false,
++            callEndedDurationSec: 0, callRestoreSeq: 1,
++        }), hudOnCfg, 20500);
++        assert.strictEqual(rNoRing.lastSummary.callPillText, 'No longer ringing');
++        assert.strictEqual(rNoRing.lastSummary.hudYieldedToNav, false);
++        rNoRing.close();
++
++        // Native Card preserves the old full yield in every call state and
++        // the brief ended hold; HUD yields ringing + ended hold.
++        const rNative = new OverlayRenderer({ ClusterRender: ContendCheckCR, allowPanel: true });
++        rNative.connect();
++        const nativeCfg = Object.assign({}, hudOnCfg, { phoneCallMode: 'native' });
++        rNative.render(callModel({
++            callState: 1, callActive: true, callRinging: true, callHoldActive: true, callEndedAt: 0,
++        }), nativeCfg, 10000);
++        assert.strictEqual(rNative.lastSummary.phoneCallYield, true);
++        assert.strictEqual(rNative.lastSummary.panelAllowed, false);
++        assert.strictEqual(rNative.lastSummary.hudYieldReason, 'phone_call');
++        rNative.render(callModel({
++            callState: 2, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 11000, callEndedAt: 0,
++        }), nativeCfg, 20000);
++        assert.strictEqual(rNative.lastSummary.panelAllowed, false, 'Native active keeps full yield');
++        assert.strictEqual(rNative.lastSummary.hudYieldedToNav, false, 'Native HUD returns active');
++        assert.strictEqual(rNative.lastSummary.callPillVisible, false);
++        rNative.render(callModel({
++            callState: 0, callActive: false, callRinging: false, callHoldActive: true,
++            callConnectedAt: 11000, callEndedAt: 30000, callEndedPrevState: 2,
++            callEndedWasConnected: true, callEndedDurationSec: 19, callRestoreSeq: 1,
++        }), nativeCfg, 30500);
++        assert.strictEqual(rNative.lastSummary.panelAllowed, false, 'Native ended hold yields');
++        assert.strictEqual(rNative.lastSummary.hudYieldReason, 'phone_call', 'Native HUD yields ended hold');
++        rNative.render(callModel({
++            callState: 0, callActive: false, callRinging: false, callHoldActive: false,
++            callConnectedAt: 11000, callEndedAt: 30000, callEndedPrevState: 2,
++            callEndedWasConnected: true, callEndedDurationSec: 19, callRestoreSeq: 1,
++        }), nativeCfg, 32500);
++        assert.strictEqual(rNative.lastSummary.panelAllowed, true, 'Native panel restores after hold');
++        assert.strictEqual(rNative.lastSummary.hudYieldedToNav, false);
++        rNative.close();
++
++        // Always Keep: right widget stays while ringing, compact pill shows
++        // state, HUD still yields, popup still waits.
++        const rAlways = new OverlayRenderer({ ClusterRender: ContendCheckCR, allowPanel: true });
++        rAlways.connect();
++        const alwaysCfg = Object.assign({}, hudOnCfg, { phoneCallMode: 'always' });
++        rAlways.render(callModel({
++            callState: 3, callActive: true, callRinging: true, callHoldActive: true, callEndedAt: 0,
++        }), alwaysCfg, 10000);
++        assert.strictEqual(rAlways.lastSummary.panelAllowed, true);
++        assert.notStrictEqual(rAlways.lastSummary.rightWidgetPage, 'off');
++        assert.strictEqual(rAlways.lastSummary.callPillText, 'DIALING');
++        assert.strictEqual(rAlways.lastSummary.hudYieldReason, 'phone_call');
++        assert.strictEqual(rAlways.lastSummary.messagesPopupYield, 'call');
++        rAlways.render(callModel({
++            callState: 2, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 15000, callEndedAt: 0,
++        }), alwaysCfg, 75000);
++        assert.strictEqual(rAlways.lastSummary.callPillText, 'ACTIVE 01:00');
++        assert.strictEqual(rAlways.lastSummary.hudYieldedToNav, false);
++        rAlways.close();
++
++        // Invalid setting resolves to Hybrid; manual BC Messages remains
++        // available during an active Hybrid call.
++        const rManual = new OverlayRenderer({ ClusterRender: ContendCheckCR, allowPanel: true });
++        rManual.connect();
++        const manualModel = callModel({
++            callState: 2, callActive: true, callRinging: false, callConnected: true,
++            callHoldActive: true, callConnectedAt: 10000, callEndedAt: 0,
+         });
+-        rClean.render(activeCallModel, hudOnCfg, 7000);
+-        assert.strictEqual(rClean.lastSummary.phoneCallYield, true);
+-        assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Active call must keep panel 0x203 yielded so Call Card stays visible instead of BC Music');
+-        assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false, 'Active call allows HUD telemetry back');
++        manualModel.telemetry.media = Object.assign({}, manualModel.telemetry.media, { bcStep: 1 });
++        rManual.render(manualModel,
++            Object.assign({}, hudOnCfg, { phoneCallMode: 'bogus' }), 20000);
++        assert.strictEqual(rManual.lastSummary.phoneCallMode, 'hybrid');
++        assert.strictEqual(rManual.lastSummary.rightWidgetPage, 'messages',
++            'manual BC Messages page remains available active');
++        assert.strictEqual(rManual.lastSummary.messagesPopupActive, false,
++            'manual page is not the auto popup');
++        rManual.close();
++
+         rClean.close();
+     });
+ 
+@@ -4367,7 +4606,7 @@ function inBox(x, y, box) {
          mt4a.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 11 }, Date.now());
          assert.strictEqual(mt4a._coverPending, true, 'Switching to new track after >1.2s must set _coverPending=true');
          mt4a.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
@@ -5934,7 +6873,7 @@ index d8896d9..63fae11 100644
          assert.strictEqual(mt4a.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace on Track B');
          mt4a.stop();
  
-@@ -4380,7 +4399,7 @@ function inBox(x, y, box) {
+@@ -4380,7 +4619,7 @@ function inBox(x, y, box) {
          mt4b.feedHmiCoverArt({ totalSize: 0, coverArt: [] }, true, false);
          assert.strictEqual(mt4b._coverClearAt, 0, 'Empty before metadata must not clear Track A before switch');
          mt4b.feedHmiMetadata({ firstLineText: 'Track B', firstLineType: 3, secondLineText: 'Artist B', secondLineType: 1, trackId: 21 }, Date.now());
@@ -5943,7 +6882,7 @@ index d8896d9..63fae11 100644
          assert.strictEqual(mt4b.snapshot(Date.now() + 6000, false).cover, null, 'Stale Cover A must clear after 5s grace (empty->meta order)');
          mt4b.stop();
  
-@@ -4403,11 +4422,28 @@ function inBox(x, y, box) {
+@@ -4403,11 +4642,28 @@ function inBox(x, y, box) {
          assert.strictEqual(mt6.feedHmiCoverArt({ coverArtId: 6, totalSize: iconPng.length, offset: 0, coverArt: iconPng }, true, false), true);
          const seqBefore = mt6._decodeSeq;
          const coverIdBefore = mt6.cover.id;
@@ -5974,7 +6913,7 @@ index d8896d9..63fae11 100644
      });
  
      /* 37. v0.9.25 Bluetooth & USB Multi-Instance MediaPlayer Regressions */
-@@ -4419,17 +4455,19 @@ function inBox(x, y, box) {
+@@ -4419,17 +4675,19 @@ function inBox(x, y, box) {
  
          // 1. Instance discovery filters out overlay/chime and prioritizes CarPlay, BT, USB, AA
          const mockSigApi = {
@@ -6006,7 +6945,7 @@ index d8896d9..63fae11 100644
          const discovered = discoverMediaPlayerInstances(mockSigApi);
          assert(discovered.indexOf('OapGenericOverlay') < 0, 'Overlay sink must be excluded from MediaPlayer discovery');
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
-index 8319d59..68fb4b5 100644
+index 8319d59..8b069e3 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 @@ -144,7 +144,7 @@
@@ -6079,7 +7018,7 @@ index 8319d59..68fb4b5 100644
    "Dismissed via BC: ": "已通过 BC 关闭：",
    "Showing: ": "正在预览：",
    "Media card show album line": "多媒体卡片显示专辑名称 (三行模式)",
-@@ -456,5 +452,21 @@
+@@ -456,5 +452,25 @@
    "HOT": "偏热",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -6100,10 +7039,14 @@ index 8319d59..68fb4b5 100644
 +  "New message - Press BC to dismiss": "新消息 - 按 BC 键关闭",
 +  "AlexCluster+": "AlexCluster+ 驾驶舱增强",
 +  "AlexCluster+ Status": "AlexCluster+ 运行状态",
-+  "Enable AlexCluster+": "启用 AlexCluster+"
++  "Enable AlexCluster+": "启用 AlexCluster+",
++  "Phone calls on cluster": "仪表盘通话",
++  "Native Card": "原厂卡片",
++  "Hybrid": "混合",
++  "Always Keep AlexCluster": "始终保留 AlexCluster"
  }
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
-index 38b55f4..729f778 100644
+index 38b55f4..d9bc95c 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 @@ -144,7 +144,7 @@
@@ -6176,7 +7119,7 @@ index 38b55f4..729f778 100644
    "Dismissed via BC: ": "已透過 BC 關閉：",
    "Showing: ": "正在預覽：",
    "Media card show album line": "多媒體卡片顯示專輯名稱 (三行模式)",
-@@ -456,5 +452,21 @@
+@@ -456,5 +452,25 @@
    "HOT": "偏熱",
    "WARM": "偏高",
    "COLD": "偏冷",
@@ -6197,5 +7140,9 @@ index 38b55f4..729f778 100644
 +  "New message - Press BC to dismiss": "新訊息 - 按 BC 鍵關閉",
 +  "AlexCluster+": "AlexCluster+ 駕駛艙增強",
 +  "AlexCluster+ Status": "AlexCluster+ 運行狀態",
-+  "Enable AlexCluster+": "啟用 AlexCluster+"
++  "Enable AlexCluster+": "啟用 AlexCluster+",
++  "Phone calls on cluster": "儀表板通話",
++  "Native Card": "原廠卡片",
++  "Hybrid": "混合",
++  "Always Keep AlexCluster": "始終保留 AlexCluster"
  }
