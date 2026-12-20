@@ -33,6 +33,10 @@
       "repo": "adivro-hub/cartv"
     },
     {
+      "note": "Raslin777 app suite added Dec 20 2026 at Alex request: Virtual View, Cluster 3D, Adaptive Check, AI Terminal, Signal Watch, Camera Cluster, Better Lighting, HUD Blindspot, Button Tester and companions. Many prototype/not car-tested. No shared ids with AlexCluster+/Maps/renderer; cluster-render requirement satisfied by Cockpit+ feed 2.9.11, mgu-deploy/mgu-uplink default-owned.",
+      "repo": "Raslin777/mgu-private-apps"
+    },
+    {
       "note": "Third-party aggregator with pinned snapshots; lowest priority, direct upstream always wins.",
       "repo": "tiraUnderCode23/AQ_MGU"
     }
