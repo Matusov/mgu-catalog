@@ -1,5 +1,5 @@
 diff --git a/kit/runtime/display.js b/kit/runtime/display.js
-index 6a4577a..cb5204d 100644
+index 6a4577a..5d1fec4 100644
 --- a/kit/runtime/display.js
 +++ b/kit/runtime/display.js
 @@ -42,6 +42,7 @@ const { Canvas } = require('./canvas');
@@ -123,7 +123,7 @@ index 6a4577a..cb5204d 100644
                  }
              }
          }
-+        if (this.fill() && pl.full) {
++        if (this.fillScreen() && pl.full) {
 +            // fill (RideTube): page 1600 across the 1920 from top-left,
 +            // extra logical px below 520. touchX: taps start at 0 only
 +            // when every renderer lets apps claim the back column.
@@ -200,14 +200,16 @@ index 6a4577a..cb5204d 100644
          if (!bl || !bl.length || !(x1 > 0) || !(y1 > y0)) return;
          const n = a.words.length;
          r.clip(0, y0, x1, y1 - y0);
-@@ -913,6 +962,10 @@ class Display {
+@@ -913,6 +962,12 @@ class Display {
      }
      /** Header height: 0 for "chrome": false (the app draws the whole screen itself, e.g. a game). */
      headH() { return this.screen && this.screen.chrome === false ? 0 : FULL.headH; }
++    /** Screen flags requesting fill ("fill": true + "hmi": false), safe before first placement. */
++    fillScreen() { return !!(this.screen && this.screen.fill === true && this.screen.hmi === false); }
 +    /** "fill": true + "hmi": false: page alone across the whole width,
 +     * covering the back-arrow column; status strip stays the HMI's. */
-+    fill() { return !!(this.screen && this.screen.fill === true && this.screen.hmi === false && this.place && this.place.full); }
-+    left() { return this.screen && this.screen.fill === true && this.screen.hmi === false ? 0 : HMI.left; }
++    fill() { return !!(this.fillScreen() && this.place && this.place.full); }
++    left() { return this.fillScreen() ? 0 : HMI.left; }
  
      /**
       * The HMI's bar buttons in screen pixels, unscrolled: [{ id, label, x, w }]. Where the kit runs

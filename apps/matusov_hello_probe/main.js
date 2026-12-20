@@ -1,5 +1,14 @@
 'use strict';
-/* BMW Messages 8.28.0 alignment + media speed (Alex Dec 19 2026 car
+/* BMW Messages 8.29.0 flush-left nav + refresh icon (Alex Dec 20 2026:
+   "Messages nav still not all the way left. And update refresh icon").
+   Kit patch fixes Display._place() checking fill() before this.place was
+   assigned (first placement left touchX null, pushing rail to x=100 /
+   ~108 device px). App also forces railX=0, left=railW as defense in
+   depth (top/bottom/right from FS.area, nav touch targets start at x=0).
+   Refresh icon upgraded to bold ~296 deg arc (r 10.6..15.0, stroke 4.4)
+   with filled triangular arrowhead at top-right pointing clockwise
+   (cv.triangle when present, kit Recorder cv.quad fallback).
+   Was 8.28.0 alignment + media speed (Alex Dec 19 2026 car
    photo: not aligned, red text, title clipped at top, rail text only;
    zoom works, high-res photo long delay). App sits under the BMW
    status bar (kit chrome clears the whole strip, HMI title/status/
@@ -685,6 +694,27 @@ function createAreaTracker() {
     };
 }
 
+// Defense-in-depth nav rail layout (8.29): always flush at logical x=0,
+// content right of the rail regardless of A.x; keep top/bottom/right from A.
+function railLayout(A, railW) {
+    const w = railW == null ? 88 : railW;
+    return { railX: 0, railW: w, left: w, top: A.y, bottom: A.bottom, right: A.right };
+}
+
+// Refresh icon geometry (8.29): bold ~296 deg clockwise arc (r 10.6..15.0,
+// stroke 4.4) with a filled triangular arrowhead at top-right pointing
+// clockwise and a clear gap before the tail. Angles stay in [0, 360].
+function refreshIconGeometry(cx, cy) {
+    const r0 = 10.6, r1 = 15.0, rMid = (r0 + r1) / 2;
+    const a0 = 62, a1 = 358;
+    const pt = function (deg, r) {
+        const th = deg * Math.PI / 180;
+        return [cx + Math.sin(th) * r, cy - Math.cos(th) * r];
+    };
+    const head = [pt(40, rMid), pt(353, rMid + 5.7), pt(353, rMid - 5.7)];
+    return { cx, cy, r0, r1, rMid, stroke: r1 - r0, a0, a1, span: a1 - a0, head };
+}
+
 let mgu = null, Canvas = null, record = null;
 try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; record = require('./kit/record'); } catch (e) { /* local test */ }
 
@@ -692,7 +722,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.28.0 starting');
+            log.info('bmw messages 8.29.0 starting');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             // No red/orange anywhere (Alex Dec 19 car photo: white text
@@ -1243,9 +1273,10 @@ if (mgu && Canvas) {
 
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
                 const convs = visibleConvs();
-                const top = A.y, bottom = A.bottom, right = A.right;
-                const railX = A.x, railW = 88;
-                const left = A.x + railW; // content right of the nav rail
+                const RL = railLayout(A, 88);
+                const top = RL.top, bottom = RL.bottom, right = RL.right;
+                const railX = RL.railX, railW = RL.railW;
+                const left = RL.left; // content right of the nav rail
                 const palette = ['#3a4457', '#394c66', '#4a4463', '#33525c', '#544650', '#44524a'];
                 const colorFor = function (who) { let h = 7; for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0; return palette[h % palette.length]; };
                 const avatar = function (cx, cy, r, who, avatarId) {
@@ -1285,9 +1316,12 @@ if (mgu && Canvas) {
                                     cx + Math.sin(th) * 15, cy - Math.cos(th) * 15, lw, color);
                         }
                         disc(cx, cy, 2.6, color);
-                    } else { // refresh: open arc + arrowhead at top right
-                        cv.arc(cx, cy, 9, 12.5, 55, 360, color, { round: true });
-                        cv.polyline([[cx + 16, cy - 13], [cx + 9, cy - 11], [cx + 11, cy - 3]], lw, color);
+                    } else { // refresh: bold ~296 deg arc + filled arrowhead at top-right
+                        const g = refreshIconGeometry(cx, cy);
+                        cv.arc(cx, cy, g.r0, g.r1, g.a0, g.a1, color, { round: true });
+                        if (typeof cv.triangle === 'function') cv.triangle(g.head, color);
+                        else if (typeof cv.quad === 'function') cv.quad([g.head[0], g.head[0], g.head[1], g.head[2]], color);
+                        else cv.polyline([g.head[1], g.head[0], g.head[2]], 3.2, color);
                     }
                 };
                 const drawRail = function () {
@@ -1661,7 +1695,7 @@ if (mgu && Canvas) {
                         ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
                         ['Touch area', A.touchX === 0 ? 'Full width' :
                             A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
-                        ['Version', 'BMW Messages 8.28.0']
+                        ['Version', 'BMW Messages 8.29.0']
                     ];
                     rows.forEach(function (r, i) {
                         const y = panelY + 96 + i * 46;
@@ -1871,5 +1905,5 @@ if (mgu && Canvas) {
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody };
+    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry };
 }

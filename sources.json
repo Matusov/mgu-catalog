@@ -217,7 +217,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v8.28.0 Dec 19 2026: app under BMW status bar flush left, nav icon rail, neutral theme, hi-res preload/cache + binary media. Kit fork patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 (fill/hmi strip clear, flush-left area, toucharea, gated X_FINGERS pinch). Rollback: reinstall 8.27.0 / remove kit_patch+kit_commit and fill/pinch flags.",
+      "note": "v8.29.0 Dec 20 2026: fixes nav rail left inset (kit patch fillScreen() check in Display._place() before this.place assignment so first placement engages fill + touchX; app forces railX=0, left=railW as defense in depth) and updates refresh icon to bold ~296 deg circular arrow with filled triangular arrowhead. Preserves 8.28.0 under-status-bar layout, neutral theme, hi-res preload/cache + binary media. Kit fork patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 (fill/hmi strip clear, flush-left area, toucharea, gated X_FINGERS pinch). Rollback: reinstall 8.28.0 / remove kit_patch+kit_commit and fill/pinch flags.",
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
     },
