@@ -60,6 +60,22 @@
       ]
     },
     {
+      "id": "adaptive_check",
+      "kind": "app",
+      "title": "Adaptive Check",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "adaptive_check@0.1.0.tgz",
+        "size": 819590,
+        "sha256": "9765e08d5953889a52245f7664201c566100a23c33f94a0fe405b55387443308",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/adaptive-check-v0.1.0/adaptive_check%400.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "apex_dash",
       "kind": "app",
       "title": "E39 M5 Cluster (Marko DEV)",
@@ -544,6 +560,22 @@
       "iconSha256": "fc3a56a2d771f184249404c3dab2635eff48c18e7369a04113532ed62ae28e17"
     },
     {
+      "id": "awd_diag",
+      "kind": "app",
+      "title": "AWD Diagnostic",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "awd_diag@0.1.0.tgz",
+        "size": 916862,
+        "sha256": "5a5037561a7e52708813350b894374b4521ece3cb92cdec41b6aaa95d3f62e22",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/awd-diag-v0.1.0/awd_diag%400.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "base-player-receiver",
       "kind": "tool",
       "title": "Base Player receiver",
@@ -582,6 +614,22 @@
         "mgu-uplink": "0.7.3",
         "mgu-render": "0.6.11",
         "mgu-deploy": "0.7.17"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "better_lighting",
+      "kind": "app",
+      "title": "Better Lighting (not car-tested)",
+      "version": "0.1.1",
+      "artifact": {
+        "name": "better_lighting@0.1.1.tgz",
+        "size": 835907,
+        "sha256": "09c89b7520627e3a6c38b01c136b72b37e0ad578974765fd547fd7a9771a4fb8",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/better-lighting-v0.1.1/better_lighting%400.1.1.tgz"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -633,6 +681,61 @@
       ]
     },
     {
+      "id": "button_tester",
+      "kind": "app",
+      "title": "Button Tester",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "button_tester@0.1.0.tgz",
+        "size": 805881,
+        "sha256": "038e6e5a526cfb5e9ae305cc71ccf96954229a78671cd78623389bbbf8031329",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/button-tester-v0.1.0/button_tester%400.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "camera-cluster-feed",
+      "kind": "tool",
+      "title": "Camera Cluster feed (not car-tested)",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "camera-cluster-feed@0.1.0.tgz",
+        "size": 2240944,
+        "sha256": "657cb129f714efbfbe1827bfa10b925d80470e8e4887a381fc8d782ad30b5867",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/camera-cluster-v0.1.1/camera-cluster-feed%400.1.0.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.5.3"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "camera_cluster",
+      "kind": "app",
+      "title": "Camera Cluster (prototype)",
+      "version": "0.1.1",
+      "artifact": {
+        "name": "camera_cluster@0.1.1.tgz",
+        "size": 802172,
+        "sha256": "0fceb3cfd4e8ad1d8f883d8055dba2fa1caa51d285eaf9494da270b69155d1bc",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/camera-cluster-v0.1.1/camera_cluster%400.1.1.tgz"
+      },
+      "requires": {
+        "camera-cluster-feed": "0.1.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "clucraft-jellyfin",
       "kind": "tool",
       "title": "Drivefin service",
@@ -675,6 +778,29 @@
       },
       "mguNeeds": [
         "renderer"
+      ]
+    },
+    {
+      "id": "cluster-3d-panel-test",
+      "kind": "tool",
+      "title": "Cluster 3D Panel Test",
+      "description": "Optional parked test for Cluster 3D 0.13.10. Uses a modified shared renderer on ID7 with cluster-render 0.10.0 only. Off by default. Takes effect next renderer start. Not car tested.",
+      "author": "Raslin777",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "cluster-3d-panel-test@0.1.0.tgz",
+        "size": 677364,
+        "sha256": "751d9ccfdeed3ae05ea546db037fecee46cdd88da5677d1e8a70ff47f13152b4",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.10/cluster-3d-panel-test%400.1.0.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.10.0",
+        "mgu-deploy": "0.8.27"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
       ]
     },
     {
@@ -829,6 +955,30 @@
       }
     },
     {
+      "id": "cluster_3d",
+      "kind": "app",
+      "title": "Cluster 3D",
+      "description": "11 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default. Not tested on a car.",
+      "author": "Raslin777",
+      "version": "0.13.14",
+      "artifact": {
+        "name": "cluster_3d@0.13.14.tgz",
+        "size": 5747862,
+        "sha256": "1340a593da438cb172c6b274bac90a9df6c68a6cc1532caff24ecf026f9d3f40",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/cluster_3d%400.13.14.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.8.19",
+        "mgu-deploy": "0.8.27"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/cluster_3d_icon.png",
+      "iconSha256": "f895101479f2427f2435fe6990265df08e7994d7a331a26385e4f8110d6fc75b"
+    },
+    {
       "id": "cluster_info",
       "kind": "app",
       "title": "Cluster Info",
@@ -943,6 +1093,22 @@
       }
     },
     {
+      "id": "dme_backup",
+      "kind": "app",
+      "title": "DME Backup (read only, not car-tested)",
+      "version": "0.1.1",
+      "artifact": {
+        "name": "dme_backup@0.1.1.tgz",
+        "size": 833642,
+        "sha256": "96d53bb1f2cfb2ae9b02308f3f64d81a78242356c03666465e54fe9b9b4df0d9",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/dme-backup-v0.1.1/dme_backup%400.1.1.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "doodle-gpu",
       "kind": "tool",
       "title": "Doodle Jump GPU support",
@@ -1030,6 +1196,22 @@
       ]
     },
     {
+      "id": "external_lights",
+      "kind": "app",
+      "title": "External Lights (not car-tested)",
+      "version": "0.2.10",
+      "artifact": {
+        "name": "external_lights@0.2.10.tgz",
+        "size": 811721,
+        "sha256": "3d2c56165550ce70e6135427ed6267cb1736e24f2be068b9be37238a057d7caa",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/external-lights-v0.2.10/external_lights%400.2.10.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "hotspot-studio-helper",
       "kind": "tool",
       "title": "Hotspot Studio helper",
@@ -1045,6 +1227,25 @@
         "mgu-deploy": "0.7.11",
         "mgu-python": "1.0.2",
         "mgu-uplink": "0.7.3"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "hud_blindspot",
+      "kind": "app",
+      "title": "HUD Blindspot (prototype)",
+      "version": "0.1.9",
+      "artifact": {
+        "name": "hud_blindspot@0.1.9.tgz",
+        "size": 829438,
+        "sha256": "08e8c49bd84976ddd0cc4cb44c63dc2d4afa7c3c6165e6df3c39487a7897aac6",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/hud-blindspot-v0.1.9/hud_blindspot%400.1.9.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.6.7"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -1459,6 +1660,23 @@
       "iconSha256": "c588cb54d16397e778750c3e3c268b508cb2aef59a417c6d114fc02d3f33bf69"
     },
     {
+      "id": "mgu-ai-root",
+      "kind": "tool",
+      "title": "AI Terminal root helper (not car-tested)",
+      "version": "0.1.1",
+      "artifact": {
+        "name": "mgu-ai-root@0.1.1.tgz",
+        "size": 7147,
+        "sha256": "d6896ff1dcd6797ed7550929c28690729af27fed1aca805516686b6c476d1971",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/ai-terminal-v0.3.0/mgu-ai-root%400.1.1.tgz"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "mgu-fscpatch",
       "kind": "tool",
       "title": "FSC patch service",
@@ -1524,6 +1742,25 @@
       ]
     },
     {
+      "id": "mgu_ai_terminal",
+      "kind": "app",
+      "title": "AI Terminal (prototype)",
+      "version": "0.3.0",
+      "artifact": {
+        "name": "mgu_ai_terminal@0.3.0.tgz",
+        "size": 963909,
+        "sha256": "1ee8d38ebb1ce9c1ea7bc7f852f1c8e795729c89e3dc10ce28552db3ced7a8c4",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/ai-terminal-v0.3.0/mgu_ai_terminal%400.3.0.tgz"
+      },
+      "requires": {
+        "mgu-uplink": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "mlurker-hud-signals",
       "kind": "tool",
       "title": "HUD signals",
@@ -1545,6 +1782,26 @@
       ],
       "icon": "https://github.com/mlurker/bmw-idrive7-apps/releases/download/catalog/mlurker-hud-signals.png",
       "iconSha256": "1293dd07cc1a02e7a5c6bdb9f65be16451eff89d84d09d718209356315132ce5"
+    },
+    {
+      "id": "my_cluster",
+      "kind": "app",
+      "title": "My Cluster (not car-tested)",
+      "version": "0.2.6",
+      "artifact": {
+        "name": "my_cluster@0.2.6.tgz",
+        "size": 1843041,
+        "sha256": "be4dac5f260e43fa992bbcb9acc9d32bc7a03ea18da73c629b6bf6bb66db5509",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/my-cluster-v0.2.6/my_cluster%400.2.6.tgz"
+      },
+      "requires": {
+        "cluster-render": "0.8.7",
+        "mgu-deploy": "0.8.27"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
     },
     {
       "id": "noahg_fscpatcher",
@@ -1845,6 +2102,28 @@
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
     {
+      "id": "raslin777-mgu-uplink",
+      "kind": "tool",
+      "title": "Raslin777 Wi-Fi Uplink",
+      "description": "Signal Watch access point data and dashboard refresh through the built-in uplink, with or without a joined network.",
+      "author": "Raslin777",
+      "version": "0.4.1",
+      "artifact": {
+        "name": "raslin777-mgu-uplink@0.4.1.tgz",
+        "size": 1468288,
+        "sha256": "11f250729cb6f6b87f9612357da4766ac8b377f0e89c6da56e1761932af46a15",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.5.1/raslin777-mgu-uplink%400.4.1.tgz"
+      },
+      "requires": {
+        "mgu-uplink": "0.7.0"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "rear_comfort",
       "kind": "app",
       "title": "Rear Comfort",
@@ -1867,6 +2146,22 @@
       ],
       "icon": "https://github.com/tiraUnderCode23/AQ_MGU/releases/download/catalog/rear_comfort.png",
       "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
+    },
+    {
+      "id": "road_sight",
+      "kind": "app",
+      "title": "Road Sight",
+      "version": "0.9.8",
+      "artifact": {
+        "name": "road_sight@0.9.8.tgz",
+        "size": 970635,
+        "sha256": "af88264f79056d113e4e646f2424d439079c5b2ced8976f44e7e955a87feda59",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/road-sight-v0.9.8/road_sight%400.9.8.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
     },
     {
       "id": "robertn_waze_cluster",
@@ -2045,6 +2340,26 @@
       "iconSha256": "6e9247721abc304184949b1893e7cd255136096d077d2077b1a9468d52a752a1"
     },
     {
+      "id": "signal_watch",
+      "kind": "app",
+      "title": "Signal Watch",
+      "description": "Wi-Fi signal trends, filters and visual alerts. Refresh with the Store closed, even without a hotspot. Requires Raslin777 Wi-Fi Uplink 0.4.1 or newer for automatic refresh while unjoined.",
+      "author": "Raslin777",
+      "version": "0.5.1",
+      "artifact": {
+        "name": "signal_watch@0.5.1.tgz",
+        "size": 1301701,
+        "sha256": "fa4fc6bf44f21281887a14c732fb892569cb3a7c1597d42b47bb4b7527796474",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.5.1/signal_watch%400.5.1.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/signal-watch-v0.5.1/signal_watch.png",
+      "iconSha256": "6991658aad27debc3527fdee402dcd42f2508fcc3ac02f28d551d7ead31a1d20"
+    },
+    {
       "id": "threeads_cluster",
       "kind": "app",
       "title": "Cluster Threeads",
@@ -2060,6 +2375,51 @@
       "mguHmi": [
         "ID7"
       ]
+    },
+    {
+      "id": "virtual-view-feed",
+      "kind": "tool",
+      "title": "Virtual View camera receiver",
+      "description": "Local 3D video receiver with Intel hardware decoding and automatic OpenH264 fallback.",
+      "author": "Raslin777",
+      "version": "0.5.10",
+      "artifact": {
+        "name": "virtual-view-feed@0.5.10.tgz",
+        "size": 256182,
+        "sha256": "b5eb862085d142b726976ecec7ca855e7fe485f6d5213498bd25ab24bf8c5d90",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual-view-feed%400.5.10.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.7.11"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "virtual_view",
+      "kind": "app",
+      "title": "Virtual View",
+      "description": "Choose one of eight 3D Surround View angles. Stay on the selected view without a countdown. Requires iDrive 7 and compatible ICAM2 Surround View.",
+      "author": "Raslin777",
+      "version": "0.5.10",
+      "artifact": {
+        "name": "virtual_view@0.5.10.tgz",
+        "size": 1284467,
+        "sha256": "b46754b2daa9eb5d06198114b77a1a58592090428b3f457d310f9a87f686682a",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual_view%400.5.10.tgz"
+      },
+      "requires": {
+        "virtual-view-feed": "0.5.10"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual_view.png",
+      "iconSha256": "c35e54f398c084f6dc5a77580e88bc0db46ee6cb09e3259adcd9b66fbf2cc96e"
     },
     {
       "id": "vizualyse-bus",
