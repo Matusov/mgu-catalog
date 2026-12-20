@@ -1,10 +1,13 @@
 'use strict';
-/* 1.12.0 stronger read-only watcher + flush-left layout tests:
+/* 1.12.1 watcher false-positive fixes + ONE-tap Record/Stop + flush-left layout tests:
+   - EntryPoint / de.bmw.infotainment.hmi.* interfaces excluded entirely
+   - baseline settling window absorbs startup churn silently
+   - initial '(not seen)' snapshots absorbed as baseline, never FOUND
+   - same-value (0->0) transitions ignored and repeated polls deduped
+   - ONE-tap Record / Stop auto-diff, filtering, ranking, and SEAT_WATCHER_SESSION log
    - 250ms priority polling, widened body/door/latch/switch/cargo/PaDi/proxy discovery
-   - dedupe + per-transition SEAT_WATCHER_CHANGE logging + MAX_STEP_EVENTS cap
-   - clear plain-language wording when mechanical tilt shows no electrical change
    - flush-left full-width layout constants (x=0, w=1600, 8 buttons)
-   - read-only: supported stays false, no movement calls, kit fork configured */
+   - read-only: supported stays false, no movement calls, version 1.12.1 */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -56,7 +59,14 @@ const catalog = {
                 seatAdjustmentDRR: { setter: { id: 5 } }
             }
         },
-        /* noise: mirror folding, climate, radio must stay excluded */
+        /* noise: mirror folding, climate, radio, EntryPoint/HMI must stay excluded */
+        'de.bmw.infotainment.hmi.entrypoint.EntryPoint': {
+            fields: {
+                configText: { getter: { id: 1 }, notifier: { id: 2 } },
+                previewIcon: { getter: { id: 3 }, notifier: { id: 4 } },
+                previewText: { getter: { id: 5 }, notifier: { id: 6 } }
+            }
+        },
         'de.bmw.bodytypes.BodyTypes.ControlExteriorMirrorFoldingMirror_3': {
             fields: { mirrorFolded: { getter: { id: 1 }, notifier: { id: 2 } } }
         },
@@ -106,8 +116,14 @@ test('watch list covers seat, body, door, latch, switch, cargo, PaDi, proxy', fu
         assert(g.broadcasts.indexOf('sitzStatusEvent') >= 0);
         assert(g.broadcasts.indexOf('cargoSwitchEvent') >= 0);
     });
-    assert(!lw.some(function (w) { return /Mirror|Climate|Radio/.test(w.iface); }),
+    assert(!lw.some(function (w) { return /Mirror|Climate|Radio|EntryPoint|infotainment\.hmi/i.test(w.iface); }),
         JSON.stringify(lw));
+    assert(app.isExcludedWatchField('de.bmw.infotainment.hmi.entrypoint.EntryPoint.configText'));
+    assert(app.isExcludedWatchField('de.bmw.infotainment.hmi.entrypoint.EntryPoint.previewIcon'));
+    assert(app.isExcludedWatchField('de.bmw.infotainment.hmi.entrypoint.EntryPoint.previewText'));
+    assert(app.isExcludedWatchField('de.bmw.infotainment.hmi.nav.Menu.entryState'));
+    assert(!app.isExcludedWatchField('de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat'));
+    assert(!app.isExcludedWatchField('de.bmw.infotainment.misc.ComfortFunctionIuK.statusSeatMassageRR'));
     assert(p.oneShot.liveWatchFields >= 12, 'fields ' + p.oneShot.liveWatchFields);
     const lines = app.oneShotLogLines(p);
     assert(lines.some(function (l) { return /seatSensorFields=\d+/.test(l); }));
@@ -163,13 +179,21 @@ test('action record + dedupe + per-transition SEAT_WATCHER_CHANGE logging', func
     assert.strictEqual(chParsed.after, '{"state":"DONE"}');
     assert.strictEqual(chParsed.at, '10:00:05');
 
-    app.watcherObserve(w, 'New.field', '(not seen)', '{"folded":true}', '10:00:03');
+    /* initial '(not seen)' sighting is absorbed as baseline, never triggers FOUND */
+    assert.strictEqual(app.watcherObserve(w, 'New.field', '(not seen)', '{"folded":true}', '10:00:03'), null);
+    /* excluded EntryPoint / HMI fields never trigger FOUND */
+    assert.strictEqual(app.watcherObserve(w, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.configText', '0', '1', '10:00:03'), null);
+    /* same-value 0->0 and '0'->0 never trigger FOUND */
+    assert.strictEqual(app.watcherObserve(w, 'Proxy.status', 0, '0', '10:00:03'), null);
+    /* real transition after baseline sighting DOES trigger */
+    const o3 = app.watcherObserve(w, 'New.field', '{"folded":true}', '{"folded":false}', '10:00:04');
+    assert(o3 && o3.event);
     const rec = app.watcherEnd(w, '10:00:09', false);
     assert.strictEqual(rec.label, 'Tilt the LEFT 2nd-row seat');
     assert.strictEqual(rec.startedAt, '10:00:00');
     assert.strictEqual(rec.endedAt, '10:00:09');
     assert.strictEqual(rec.skipped, false);
-    assert.strictEqual(rec.baselineFields, 2);
+    assert.strictEqual(rec.baselineFields, 3);
     assert.strictEqual(rec.changes.length, 2);
     assert.strictEqual(rec.eventCount, 3);
     assert.strictEqual(rec.events.length, 3);
@@ -301,28 +325,149 @@ test('diag page 1 carries watcher summary, still 2 pages capped', function () {
         gateReasons: ['operation not verified'], rawGear: 'x',
         iface: { proxy: 'live', comfort: 'live' }, probe: probe, probeError: null,
         live: { changes: [], positions: {},
-            watcher: { records: 6, lastLabel: 'Move the front passenger seat',
+            watcher: { records: 2, lastLabel: 'Record/Stop',
                 lastChanges: 3 } },
         imageInfo: 'v11'
     });
     assert.strictEqual(pages.length, 2);
     const p1 = pages[0].lines.map(function (l) { return l.t; }).join('\n');
-    assert(/Watcher: 6 action\(s\)/.test(p1), p1);
-    assert(/SEAT_WATCHER_ACTION/.test(p1), p1);
+    assert(/Watcher: 2 session\(s\)/.test(p1), p1);
+    assert(/SEAT_WATCHER_SESSION/.test(p1), p1);
     pages.forEach(function (pg) {
         assert(pg.lines.length <= app.DIAG.maxLines, pg.title);
     });
 });
 
-test('read-only, version 1.12.0, flush-left app.json and sources.json kit fork', function () {
+test('watcher false-positive regression: startup churn, EntryPoint, 0->0 never FOUND', function () {
+    const s = app.createRecordSession();
+    assert.strictEqual(app.recordView(s, { fields: 20, ifaces: 5, available: 4 }).mode, 'idle');
+    assert.deepStrictEqual(app.recordView(s, {}).buttons, ['Record', 'Back to diag', 'Close']);
+
+    /* Start recording at t=10000 with 1500ms settle window */
+    app.recordStart(s, {
+        'de.bmw.infotainment.hmi.entrypoint.EntryPoint.configText': '0',
+        'SeatCommandProxyCtrl.seatProxySeatOperationStatus': '{"state":"IDLE"}'
+    }, '12:00:00', 10000, { settleMs: 1500 });
+    assert.strictEqual(s.settled, false);
+    assert.strictEqual(app.recordView(s, {}, 10200).status, 'settling');
+    assert(/SETTLING BASELINE/.test(app.recordView(s, {}, 10200).statusTitle));
+
+    /* Startup churn during settling window must be absorbed silently */
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat', '(not seen)', '{"pos":0}', '12:00:00', 10300), null);
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat', '{"pos":0}', '{"pos":1}', '12:00:00', 10700), null);
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat', '{"pos":1}', '{"pos":0}', '12:00:01', 11000), null);
+
+    /* After settling at t=12000: EntryPoint spam (0->0 x622, x726, x518) + late initial snapshot */
+    for (let i = 0; i < 622; i++) {
+        assert.strictEqual(app.recordObserve(s, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.configText', '0', '0', '12:00:02', 12000 + i), null);
+    }
+    for (let i = 0; i < 726; i++) {
+        assert.strictEqual(app.recordObserve(s, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.previewIcon', '0', '0', '12:00:03', 13000 + i), null);
+    }
+    for (let i = 0; i < 518; i++) {
+        assert.strictEqual(app.recordObserve(s, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.previewText', 0, 0, '12:00:04', 14000 + i), null);
+    }
+    /* EntryPoint changing values too must stay completely excluded */
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.configText', '0', '1', '12:00:05', 15000), null);
+    /* Late initial snapshot of a real seat signal is absorbed into baseline, NOT FOUND */
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.cargo.TailgateSwitch.statusCargoButton', '(not seen)', '0', '12:00:05', 15100), null);
+    /* Same-value 0->0 and duplicate poll on real seat signal are ignored */
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.cargo.TailgateSwitch.statusCargoButton', 0, '0', '12:00:05', 15200), null);
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.cargo.TailgateSwitch.statusCargoButton', '0', '0', '12:00:05', 15300), null);
+
+    const waiting = app.recordView(s, {}, 15400);
+    assert.strictEqual(waiting.status, 'waiting');
+    assert(/RECORDING - WAITING/.test(waiting.statusTitle));
+    assert.strictEqual(waiting.lines.length, 0);
+
+    const emptySummary = app.recordStop(s, '12:00:06', 16000);
+    assert.strictEqual(emptySummary.candidates.length, 0);
+    assert(emptySummary.filtered.excluded > 1800, 'excluded=' + emptySummary.filtered.excluded);
+    assert(emptySummary.filtered.settleChurn >= 2, 'settleChurn=' + emptySummary.filtered.settleChurn);
+    assert(emptySummary.filtered.initialSnapshot >= 2, 'initialSnapshot=' + emptySummary.filtered.initialSnapshot);
+    const doneEmpty = app.recordView(s, {}, 16000);
+    assert.strictEqual(doneEmpty.mode, 'results');
+    assert.strictEqual(doneEmpty.status, 'none');
+    assert(/No real seat signal detected/.test(doneEmpty.statusTitle));
+    assert(/mechanical/i.test(doneEmpty.statusDetail));
+});
+
+test('ONE-tap Record/Stop auto-diffs, ranks real seat candidates, and saves log', function () {
+    const s = app.createRecordSession();
+    app.recordStart(s, {
+        'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat': '{"pos":0}',
+        'de.bmw.cargo.TailgateSwitch.statusCargoButton': '0',
+        'de.bmw.vehicle.DoorLatch.statusRearLeftLatch': '0',
+        'SeatCommandProxyCtrl.seatProxySeatOperationStatus': '{"state":"IDLE"}'
+    }, '14:00:00', 20000, { settleMs: 1000 });
+
+    /* Real changes after settling (t >= 21000) */
+    const o1 = app.recordObserve(s, 'de.bmw.vehicle.DoorLatch.statusRearLeftLatch', '0', '1', '14:00:02', 22000);
+    assert(o1 && o1.event);
+    /* Pulse on proxy: IDLE -> MOVING -> IDLE (distinct values >= 2) */
+    assert(app.recordObserve(s, 'SeatCommandProxyCtrl.seatProxySeatOperationStatus', '{"state":"IDLE"}', '{"state":"MOVING"}', '14:00:02', 22100));
+    /* Dedupe repeat MOVING */
+    assert.strictEqual(app.recordObserve(s, 'SeatCommandProxyCtrl.seatProxySeatOperationStatus', '{"state":"MOVING"}', '{"state":"MOVING"}', '14:00:02', 22200), null);
+    assert(app.recordObserve(s, 'SeatCommandProxyCtrl.seatProxySeatOperationStatus', '{"state":"MOVING"}', '{"state":"IDLE"}', '14:00:03', 23000));
+    /* Persistent real seat target change -> should rank #1 */
+    assert(app.recordObserve(s, 'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat', '{"pos":0}', '{"pos":100}', '14:00:03', 23100));
+    /* Excluded EntryPoint chatter mixed in */
+    assert.strictEqual(app.recordObserve(s, 'de.bmw.infotainment.hmi.entrypoint.EntryPoint.previewIcon', '0', '1', '14:00:03', 23200), null);
+
+    const live = app.recordView(s, {}, 23300);
+    assert.strictEqual(live.status, 'found');
+    assert(/FOUND 3 SIGNAL/.test(live.statusTitle));
+    assert.deepStrictEqual(live.buttons, ['Stop', 'Cancel']);
+
+    const summary = app.recordStop(s, '14:00:04', 24000);
+    assert.strictEqual(summary.candidates.length, 3);
+    assert.strictEqual(summary.candidates[0].field, 'de.bmw.body.seat.SeatTargetAdjustment.targetAdjustmentSeat');
+    assert.strictEqual(summary.candidates[0].persistent, true);
+    assert(summary.candidates[0].score > summary.candidates[1].score);
+    const proxy = summary.candidates.filter(function (c) { return /SeatCommandProxyCtrl/.test(c.field); })[0];
+    assert(proxy && !proxy.persistent);
+    assert(/pulse/.test(proxy.transition), 'pulse format: ' + proxy.transition);
+    assert(!/0\s*->\s*0/.test(proxy.transition));
+
+    const logLine = app.recordSessionLogLine(summary);
+    assert(logLine.indexOf('SEAT_WATCHER_SESSION ') === 0);
+    const parsed = JSON.parse(logLine.slice('SEAT_WATCHER_SESSION '.length));
+    assert.strictEqual(parsed.candidates.length, 3);
+    assert.strictEqual(parsed.durationMs, 4000);
+
+    let written = '';
+    const saved = app.saveRecordSessionLog(summary, {
+        appendFileSync: function (p, data) { written += data; }
+    }, '/mock/watcher-sessions.jsonl');
+    assert.strictEqual(saved.saved, true);
+    assert(written.startsWith('SEAT_WATCHER_SESSION '));
+    assert(written.endsWith('\n'));
+
+    /* Failing fs never throws */
+    const failSave = app.saveRecordSessionLog(summary, {
+        appendFileSync: function () { throw new Error('EROFS'); }
+    }, '/ro/watcher-sessions.jsonl');
+    assert.strictEqual(failSave.saved, false);
+
+    const results = app.recordView(s, {}, 24000);
+    assert.strictEqual(results.mode, 'results');
+    assert.strictEqual(results.status, 'found');
+    assert.deepStrictEqual(results.buttons, ['Record again', 'Back to diag', 'Close']);
+    assert(results.lines.length === 3);
+    assert(results.lines[0].startsWith('#1 [STATE '));
+});
+
+test('read-only, version 1.12.1, flush-left app.json and sources.json kit fork', function () {
     const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert(/supported: false/.test(src));
     assert(!/signals\.call\([^)]*(startSeatOperation|aliveSeatOperation|stopSeatOperation|setTargetPosition|cancelTargetPosition)/.test(src));
     assert(!/\.call\([^)]*seatAdjustment/.test(src));
     assert(src.includes('SEAT_WATCHER_CHANGE'));
+    assert(src.includes('SEAT_WATCHER_SESSION'));
+    assert(src.includes('CRASH_GUARD'));
     const appJson = JSON.parse(fs.readFileSync(
         path.join(__dirname, '..', 'app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '1.12.0');
+    assert.strictEqual(appJson.version, '1.12.1');
     assert.strictEqual(appJson.screens[0].fullscreen, true);
     assert.strictEqual(appJson.screens[0].fill, true);
     assert.strictEqual(appJson.screens[0].hmi, false);
@@ -337,6 +482,7 @@ test('read-only, version 1.12.0, flush-left app.json and sources.json kit fork',
     assert(entry, 'matusov_seats missing from sources.json');
     assert.strictEqual(entry.kit_patch, 'patches/bmw-messages-kit.patch');
     assert.strictEqual(entry.kit_commit, 'f594ab61f417698146ca4214bbf6d1bf056ed2d1');
+    assert(/v1\.12\.1/.test(entry.note), entry.note);
 });
 
 console.log(passed + ' passed, ' + failed + ' failed');

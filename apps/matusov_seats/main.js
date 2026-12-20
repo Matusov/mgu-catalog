@@ -1,5 +1,24 @@
 'use strict';
-/* X7 Seats 1.12.0 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+/* X7 Seats 1.12.1 - X7 rear seat cutaway, exact 1600x520 logical canvas.
+   1.12.1 (Dec 20 2026, LOCAL PREVIEW, not committed/pushed):
+   - Global crash guard: every button handler (main bar, diag pill,
+     diag nav, watcher buttons), lifecycle hook (onVisible/onFocus/
+     onLayout), signal callback, timer, animation tick, tile upload,
+     and draw() is wrapped in try/catch with safe state fallback,
+     error logging (CRASH_GUARD), and UI kept alive.
+   - Watcher false-positive fixes: baseline settling window
+     (BASELINE_SETTLE_MS = 1500ms) absorbs startup snapshots/churn
+     silently before real transitions can trigger FOUND; initial
+     '(not seen)' / '(baseline)' values are absorbed into baseline;
+     entrypoint and de.bmw.infotainment.hmi.* interfaces are excluded
+     entirely; canonical non-truncated value comparison; same-value
+     transitions (0->0) are ignored; duplicate polls are deduped.
+   - Watcher redesign: ONE-tap Record / Stop replaces the 6-step
+     wizard. Tap Record, perform any seat action, tap Stop; the app
+     auto-diffs, filters entrypoint/same-value/startup churn, ranks
+     real seat candidates, and saves SEAT_WATCHER_SESSION JSON log
+     for Muse to read. Read-only, supported stays false, no movement
+     commands sent.
    1.12.0 (Dec 20 2026, LOCAL PREVIEW, not committed/pushed):
    - Graphics: preview-fluid-v11 3D SDF Merino leather cabin scene
      (3rd row at R3_OFF_X = 1.29, pure #000000 empty cabin composite,
@@ -320,18 +339,65 @@ const SEAT_SENSOR_RE = /seat|sitz|lehne|backrest|recline|klapp|fond|reihe|dritt|
    Noise regex filters unrelated domains (climate/audio/media/navi/etc.)
    for broad matches only; explicit seat/PaDi/proxy always included. */
 const BROAD_WATCH_IFACE_RE = /^de\.bmw\.body\.|door|tuer|tür|latch|schloss|verriegel|entriegel|switch|schalter|button|taster|hardbutton|keypad|cargo|trunk|tailgate|heckklappe|kofferraum|gepaeck|gepäck|luggage|boot|load.?floor|padi|seatcommandproxy|interior|cabin|fond|armrest|armlehne|headrest|tilt|fold(?!er)|easy.?entry|maxspace|maxcomfort|bdc/i;
-const BROAD_WATCH_MEMBER_RE = /door|tuer|tür|latch|schloss|verriegel|entriegel|switch|schalter|button|taster|hardbutton|keypad|cargo|trunk|tailgate|heckklappe|kofferraum|gepaeck|gepäck|luggage|boot|load.?floor|interior|cabin|fond|armrest|armlehne|headrest|tilt|fold(?!er)|rail|schiene|track|slide|recline|angle|winkel|hall|actuator|motor|lock|catch|striker|entry|egress|bench|bank|bolster|lumbar/i;
-const WATCH_NOISE_RE = /mirror|folder|climate|audio|radio|media|navi|phone|bluetooth|telephony|browser|weather|calendar|news|map|wiper|washer|tpms|tire/i;
+const BROAD_WATCH_MEMBER_RE = /door|tuer|tür|latch|schloss|verriegel|entriegel|switch|schalter|button|taster|hardbutton|keypad|cargo|trunk|tailgate|heckklappe|kofferraum|gepaeck|gepäck|luggage|boot|load.?floor|interior|cabin|fond|armrest|armlehne|headrest|tilt|fold(?!er)|rail|schiene|track|slide|recline|angle|winkel|hall|actuator|motor|lock|catch|striker|easy.?entry|entry(?!point)|egress|bench|bank|bolster|lumbar/i;
+const WATCH_NOISE_RE = /entrypoint|de\.bmw\.infotainment\.hmi\.|\bhmi\.\w+\.|mirror|folder|climate|audio|radio|media|navi|phone|bluetooth|telephony|browser|weather|calendar|news|map|wiper|washer|tpms|tire/i;
+const EXCLUDED_WATCH_FIELD_RE = /entrypoint|de\.bmw\.infotainment\.hmi\.|\bhmi\.\w+\.|\.(configText|previewIcon|previewText)$|mirror|folder|climate|audio|radio|media|navi|phone|bluetooth|telephony|browser|weather|calendar|news|map|wiper|washer|tpms|tire/i;
 
-/* 1.12.0 polling cadence constants (read-only).
-   Priority seat/proxy/PaDi/target sensors poll at 250ms; broad sensors
-   poll at 250ms when <= 12 broad instances, or 500ms when larger so
-   the head unit IPC is never flooded. */
+/* 1.12.1 baseline settling & value canonicalization constants. */
+const BASELINE_SETTLE_MS = 1500;
 const WATCH_POLL_FAST_MS = 250;
 const WATCH_POLL_BROAD_MS = 500;
 const POSITION_POLL_ACTIVE_MS = 1000;
 const POSITION_POLL_DIAG_MS = 3000;
 const MAX_STEP_EVENTS = 200;
+
+function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+}
+function isExcludedWatchField(field) {
+    const s = String(field || '');
+    if (!s) return true;
+    return EXCLUDED_WATCH_FIELD_RE.test(s);
+}
+function isBaselineMarker(v) {
+    return v === undefined || v === null || v === '(not seen)' || v === '(baseline)';
+}
+function stableStringify(v, depth) {
+    if (depth > 6) return String(v);
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'string') return v.trim();
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (Array.isArray(v)) {
+        return '[' + v.map(function (x) { return stableStringify(x, depth + 1); }).join(',') + ']';
+    }
+    if (typeof v === 'object') {
+        try {
+            const keys = Object.keys(v).sort();
+            return '{' + keys.map(function (k) {
+                return JSON.stringify(k) + ':' + JSON.stringify(v[k]);
+            }).join(',') + '}';
+        } catch (e) {
+            return String(v);
+        }
+    }
+    return String(v);
+}
+function canonicalValue(v) {
+    if (typeof v === 'string') {
+        const t = v.trim();
+        if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+            try { return stableStringify(JSON.parse(t), 0); } catch (e) { return t; }
+        }
+        return t;
+    }
+    return stableStringify(v, 0);
+}
+function isSameValue(a, b) {
+    if (a === b) return true;
+    if (isBaselineMarker(a) && isBaselineMarker(b)) return true;
+    if (isBaselineMarker(a) || isBaselineMarker(b)) return false;
+    return canonicalValue(a) === canonicalValue(b);
+}
 
 function watchPollMs(entry, broadCount) {
     if (!entry || entry.priority === 'seat') return WATCH_POLL_FAST_MS;
@@ -399,40 +465,73 @@ const WATCH_ACTIONS = [
 function createWatcher() {
     return { phase: 'idle', step: 0, records: [], current: null };
 }
-function watcherBegin(w, baseline, stamp) {
+function watcherBegin(w, baseline, stamp, nowMs, opts) {
     if (w.step >= WATCH_ACTIONS.length) { w.phase = 'done'; w.current = null; return null; }
     const a = WATCH_ACTIONS[w.step];
-    const base = Object.assign({}, baseline || {});
+    const base = {};
+    Object.keys(baseline || {}).forEach(function (k) {
+        if (!isExcludedWatchField(k) && !isBaselineMarker(baseline[k])) {
+            base[k] = canonicalValue(baseline[k]);
+        }
+    });
+    const settleMs = opts && typeof opts.settleMs === 'number' && opts.settleMs >= 0
+        ? opts.settleMs
+        : (typeof nowMs === 'number' ? BASELINE_SETTLE_MS : 0);
     w.current = { id: a.id, label: a.label, detail: a.detail,
-        startedAt: stamp, baseline: base, lastValues: Object.assign({}, base),
+        startedAt: stamp, startedAtMs: typeof nowMs === 'number' ? nowMs : 0,
+        settleMs: settleMs, settled: settleMs === 0,
+        baseline: base, lastValues: Object.assign({}, base),
         changes: {}, order: [], events: [], eventsDropped: 0 };
     w.phase = 'active';
     return w.current;
 }
-function watcherObserve(w, field, before, after, stamp) {
+function watcherObserve(w, field, before, after, stamp, nowMs) {
     if (!w || w.phase !== 'active' || !w.current) return null;
-    if (before === after) return null;
+    if (isExcludedWatchField(field)) return null;
     const cur = w.current;
     if (!cur.lastValues) cur.lastValues = Object.assign({}, cur.baseline || {});
     if (!cur.events) { cur.events = []; cur.eventsDropped = 0; }
-    const hasLast = Object.prototype.hasOwnProperty.call(cur.lastValues, field);
-    if (hasLast && cur.lastValues[field] === after) return null; // dedupe repeated polls
+    const normAfter = canonicalValue(after);
+    const normBefore = isBaselineMarker(before) ? null : canonicalValue(before);
+    /* Settling window: absorb startup snapshots & churn into baseline */
+    if (typeof nowMs === 'number' && !cur.settled) {
+        if (nowMs - (cur.startedAtMs || 0) >= (cur.settleMs || 0)) {
+            cur.settled = true;
+        } else {
+            cur.baseline[field] = normAfter;
+            cur.lastValues[field] = normAfter;
+            return null;
+        }
+    }
+    /* First sighting of a field is ALWAYS its baseline, never FOUND */
+    const hasLast = hasOwn(cur.lastValues, field);
+    if (!hasLast && normBefore === null) {
+        cur.baseline[field] = normAfter;
+        cur.lastValues[field] = normAfter;
+        return null;
+    }
+    if (normBefore !== null && normBefore === normAfter) return null; // ignore same-value (e.g. 0->0)
+    if (hasLast && cur.lastValues[field] === normAfter) return null; // dedupe repeated polls
     const effBefore = hasLast ? cur.lastValues[field]
-        : (Object.prototype.hasOwnProperty.call(cur.baseline, field) ? cur.baseline[field] : before);
-    if (effBefore === after) return null;
-    cur.lastValues[field] = after;
-    const ev = { at: stamp, field: field, before: effBefore, after: after };
+        : (hasOwn(cur.baseline, field) ? cur.baseline[field] : normBefore);
+    if (effBefore === null || effBefore === normAfter) return null;
+    cur.lastValues[field] = normAfter;
+    const ev = { at: stamp, field: field, before: effBefore, after: normAfter };
     if (cur.events.length < MAX_STEP_EVENTS) cur.events.push(ev);
     else cur.eventsDropped++;
     let ch = cur.changes[field];
     if (!ch) {
         ch = { field: field,
-            before: Object.prototype.hasOwnProperty.call(cur.baseline, field) ? cur.baseline[field] : effBefore,
-            after: after, count: 0, firstAt: stamp, lastAt: stamp };
+            before: hasOwn(cur.baseline, field) ? cur.baseline[field] : effBefore,
+            after: normAfter, count: 0, firstAt: stamp, lastAt: stamp,
+            distinctValues: [hasOwn(cur.baseline, field) ? cur.baseline[field] : effBefore] };
         cur.changes[field] = ch;
         cur.order.push(field);
     }
-    ch.after = after;
+    ch.after = normAfter;
+    if (ch.distinctValues.indexOf(normAfter) < 0 && ch.distinctValues.length < 16) {
+        ch.distinctValues.push(normAfter);
+    }
     ch.count++;
     ch.lastAt = stamp;
     return { field: ch.field, before: ch.before, after: ch.after,
@@ -468,6 +567,335 @@ function watcherChangeLogLine(w, event) {
 }
 function watcherLogLine(record) {
     return 'SEAT_WATCHER_ACTION ' + JSON.stringify(record);
+}
+
+/* ---- 1.12.1 ONE-tap Record / Stop watcher engine ----
+   Replaces the 6-step wizard burden:
+   1. Tap Record -> settles baseline for BASELINE_SETTLE_MS (absorbing
+      startup snapshots and churn silently).
+   2. Perform any seat action.
+   3. Tap Stop -> auto-diffs, excludes EntryPoint/HMI and same-value
+      (0->0) noise, ranks real seat candidates, saves log for Muse. */
+function createRecordSession() {
+    return {
+        mode: 'idle',
+        startedAt: null, startedAtMs: 0,
+        endedAt: null, endedAtMs: 0,
+        settleMs: BASELINE_SETTLE_MS,
+        settled: false,
+        baseline: {},
+        lastValues: {},
+        churnDuringSettle: {},
+        candidates: {},
+        order: [],
+        filtered: { excluded: 0, sameValue: 0, initialSnapshot: 0, settleChurn: 0, dedupe: 0 },
+        events: [],
+        eventsDropped: 0,
+        ranked: [],
+        summary: null,
+        logPath: null
+    };
+}
+function recordStart(session, baseline, stamp, nowMs, opts) {
+    const s = session || createRecordSession();
+    const settleMs = opts && typeof opts.settleMs === 'number' && opts.settleMs >= 0
+        ? opts.settleMs : BASELINE_SETTLE_MS;
+    s.mode = 'recording';
+    s.startedAt = stamp || '';
+    s.startedAtMs = typeof nowMs === 'number' ? nowMs : 0;
+    s.endedAt = null;
+    s.endedAtMs = 0;
+    s.settleMs = settleMs;
+    s.settled = settleMs === 0;
+    s.baseline = {};
+    s.lastValues = {};
+    s.churnDuringSettle = {};
+    s.candidates = {};
+    s.order = [];
+    s.filtered = { excluded: 0, sameValue: 0, initialSnapshot: 0, settleChurn: 0, dedupe: 0 };
+    s.events = [];
+    s.eventsDropped = 0;
+    s.ranked = [];
+    s.summary = null;
+    s.logPath = null;
+    Object.keys(baseline || {}).forEach(function (k) {
+        if (isExcludedWatchField(k)) {
+            s.filtered.excluded++;
+            return;
+        }
+        if (isBaselineMarker(baseline[k])) return;
+        const val = canonicalValue(baseline[k]);
+        s.baseline[k] = val;
+        s.lastValues[k] = val;
+    });
+    return s;
+}
+function recordCheckSettle(session, nowMs) {
+    if (!session || session.mode !== 'recording') return false;
+    if (session.settled) return true;
+    const t = typeof nowMs === 'number' ? nowMs : session.startedAtMs;
+    if (t - session.startedAtMs >= session.settleMs) {
+        session.settled = true;
+    }
+    return session.settled;
+}
+function recordObserve(session, field, before, after, stamp, nowMs) {
+    if (!session || session.mode !== 'recording') return null;
+    if (isExcludedWatchField(field)) {
+        session.filtered.excluded++;
+        return null;
+    }
+    const normAfter = canonicalValue(after);
+    const normBefore = isBaselineMarker(before) ? null : canonicalValue(before);
+    if (typeof nowMs === 'number') recordCheckSettle(session, nowMs);
+    /* During baseline settling, absorb everything silently into baseline. */
+    if (!session.settled) {
+        if (hasOwn(session.baseline, field) && session.baseline[field] !== normAfter) {
+            session.filtered.settleChurn++;
+            session.churnDuringSettle[field] = (session.churnDuringSettle[field] || 0) + 1;
+        } else {
+            session.filtered.initialSnapshot++;
+        }
+        session.baseline[field] = normAfter;
+        session.lastValues[field] = normAfter;
+        return null;
+    }
+    const hasLast = hasOwn(session.lastValues, field);
+    /* Initial sighting after settling: absorb as baseline, never FOUND. */
+    if (!hasLast && normBefore === null) {
+        session.baseline[field] = normAfter;
+        session.lastValues[field] = normAfter;
+        session.filtered.initialSnapshot++;
+        return null;
+    }
+    /* Same-value transition (e.g. 0->0): ignore completely. */
+    if (normBefore !== null && normBefore === normAfter) {
+        session.filtered.sameValue++;
+        return null;
+    }
+    /* Repeated poll with unchanged value: dedupe. */
+    if (hasLast && session.lastValues[field] === normAfter) {
+        session.filtered.dedupe++;
+        return null;
+    }
+    const effBefore = hasLast ? session.lastValues[field] : normBefore;
+    if (effBefore === null || effBefore === normAfter) {
+        session.filtered.sameValue++;
+        return null;
+    }
+    session.lastValues[field] = normAfter;
+    const ev = { at: stamp || '', atMs: typeof nowMs === 'number' ? nowMs : 0,
+        field: field, before: effBefore, after: normAfter };
+    if (session.events.length < MAX_STEP_EVENTS) session.events.push(ev);
+    else session.eventsDropped++;
+    let c = session.candidates[field];
+    if (!c) {
+        const initBefore = hasOwn(session.baseline, field) ? session.baseline[field] : effBefore;
+        c = {
+            field: field,
+            before: initBefore,
+            after: normAfter,
+            count: 0,
+            firstAt: stamp || '',
+            lastAt: stamp || '',
+            distinctValues: [initBefore],
+            settleChurn: session.churnDuringSettle[field] || 0
+        };
+        session.candidates[field] = c;
+        session.order.push(field);
+    }
+    c.after = normAfter;
+    if (c.distinctValues.indexOf(normAfter) < 0 && c.distinctValues.length < 16) {
+        c.distinctValues.push(normAfter);
+    }
+    c.count++;
+    c.lastAt = stamp || '';
+    return { field: c.field, before: c.before, after: c.after, count: c.count, event: ev };
+}
+function rankSeatCandidate(c) {
+    const f = String(c && c.field || '');
+    let score = 0;
+    if (/SeatTargetAdjustment|SeatCommandProxyCtrl|de\.bmw\.body\.seat\./i.test(f)) score += 50;
+    else if (/SeatFunction|ComfortFunctionIuK|ControlPaDi|statusPaDi|controlPaDi/i.test(f)) score += 35;
+    if (/seat|sitz|lehne|backrest|recline|klapp|fond|reihe|dritt|ladeboden|rueckbank|rückbank|kopfstuetze|kopfstütze|easy.?entry|maxspace|maxcomfort|tilt/i.test(f)) score += 25;
+    if (/cargo|trunk|tailgate|latch|switch|button|taster|schalter|armrest|headrest|rail|actuator|bench|bank/i.test(f)) score += 15;
+    const persistent = c.before !== c.after;
+    if (persistent) score += 15;
+    else if ((c.distinctValues || []).length >= 2) score -= 10;
+    else score -= 100;
+    if (c.count >= 1 && c.count <= 10) score += 10;
+    else if (c.count > 50) score -= 15;
+    if ((c.settleChurn || 0) >= 3) score -= 25;
+    return score;
+}
+function formatCandidateTransition(c) {
+    if (!c) return '';
+    if (c.before !== c.after) {
+        return trunc(c.before, 36) + ' -> ' + trunc(c.after, 36);
+    }
+    const vals = (c.distinctValues || []).slice(0, 3).map(function (v) { return trunc(v, 20); });
+    if (vals.length >= 2) return vals.join(' -> ') + ' -> ' + vals[0] + ' (pulse)';
+    return '';
+}
+function recordStop(session, stamp, nowMs) {
+    if (!session) return null;
+    session.mode = 'results';
+    session.endedAt = stamp || '';
+    session.endedAtMs = typeof nowMs === 'number' ? nowMs : session.startedAtMs;
+    const ranked = [];
+    session.order.forEach(function (field) {
+        const c = session.candidates[field];
+        if (!c) return;
+        if (isExcludedWatchField(c.field)) {
+            session.filtered.excluded++;
+            return;
+        }
+        const distinct = c.distinctValues || [];
+        if (c.before === c.after && distinct.length < 2) {
+            session.filtered.sameValue++;
+            return;
+        }
+        const item = {
+            field: c.field,
+            before: c.before,
+            after: c.after,
+            count: c.count,
+            firstAt: c.firstAt,
+            lastAt: c.lastAt,
+            distinctValues: distinct.slice(),
+            settleChurn: c.settleChurn || 0,
+            persistent: c.before !== c.after,
+            score: rankSeatCandidate(c),
+            transition: formatCandidateTransition(c)
+        };
+        ranked.push(item);
+    });
+    ranked.sort(function (a, b) {
+        return b.score - a.score || a.count - b.count || a.field.localeCompare(b.field);
+    });
+    session.ranked = ranked;
+    const totalFiltered = session.filtered.excluded + session.filtered.sameValue +
+        session.filtered.initialSnapshot + session.filtered.settleChurn + session.filtered.dedupe;
+    const summary = {
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        durationMs: Math.max(0, session.endedAtMs - session.startedAtMs),
+        settleMs: session.settleMs,
+        baselineFields: Object.keys(session.baseline).length,
+        filtered: Object.assign({ total: totalFiltered }, session.filtered),
+        totalEvents: session.events.length + session.eventsDropped,
+        eventsDropped: session.eventsDropped,
+        candidates: ranked,
+        events: session.events.slice()
+    };
+    session.summary = summary;
+    return summary;
+}
+function recordSessionLogLine(summary) {
+    return 'SEAT_WATCHER_SESSION ' + JSON.stringify(summary);
+}
+function saveRecordSessionLog(summary, fsImpl, logPath) {
+    if (!summary || !fsImpl || typeof fsImpl.appendFileSync !== 'function' || !logPath) {
+        return { saved: false, path: null };
+    }
+    try {
+        fsImpl.appendFileSync(logPath, recordSessionLogLine(summary) + '\n', 'utf8');
+        return { saved: true, path: logPath };
+    } catch (e) {
+        return { saved: false, path: null, error: String(e && e.message || e) };
+    }
+}
+function recordView(session, info, nowMs) {
+    info = info || {};
+    const s = session || createRecordSession();
+    const watchLine = 'Watching ' + (info.fields || 0) + ' fields on ' +
+        (info.ifaces || 0) + ' interfaces (' + (info.available || 0) +
+        ' available, ' + (info.pollMs || WATCH_POLL_FAST_MS) +
+        'ms poll) - EntryPoint/HMI excluded, read-only';
+    const filt = s.filtered || { excluded: 0, sameValue: 0, initialSnapshot: 0, settleChurn: 0, dedupe: 0 };
+    const filteredTotal = filt.excluded + filt.sameValue + filt.initialSnapshot + filt.settleChurn + filt.dedupe;
+    if (s.mode === 'recording') {
+        const t = typeof nowMs === 'number' ? nowMs : s.startedAtMs;
+        const settled = s.settled || (t - s.startedAtMs >= s.settleMs);
+        const liveRanked = s.order.map(function (f) { return s.candidates[f]; })
+            .filter(function (c) { return c && !isExcludedWatchField(c.field) && (c.before !== c.after || (c.distinctValues || []).length >= 2); })
+            .map(function (c) { return Object.assign({}, c, { score: rankSeatCandidate(c), transition: formatCandidateTransition(c) }); })
+            .sort(function (a, b) { return b.score - a.score || a.count - b.count || a.field.localeCompare(b.field); });
+        if (!settled) {
+            return {
+                mode: 'recording',
+                title: 'Seat Watcher: settling',
+                status: 'settling',
+                statusTitle: 'SETTLING BASELINE...',
+                statusDetail: 'Hold still briefly while startup values stabilize. Noise is ignored automatically.',
+                prompt: 'Preparing to record',
+                detail: 'Baseline fields: ' + Object.keys(s.baseline).length + '  |  Filtered noise: ' + filteredTotal,
+                watchLine: watchLine,
+                changedHeader: '',
+                lines: [],
+                buttons: ['Stop', 'Cancel']
+            };
+        }
+        const elapsedSec = Math.max(0, Math.round((t - s.startedAtMs) / 1000));
+        const found = liveRanked.length > 0;
+        return {
+            mode: 'recording',
+            title: 'Seat Watcher: recording (' + elapsedSec + 's)',
+            status: found ? 'found' : 'waiting',
+            statusTitle: found ? 'FOUND ' + liveRanked.length + ' SIGNAL(S)' : 'RECORDING - WAITING',
+            statusDetail: found
+                ? 'Wait for the seat to stop, then tap Stop for ranked results.'
+                : 'Do your seat action now (tilt, fold, or unfold), then tap Stop.',
+            prompt: found ? 'Signal change detected' : 'Waiting for seat movement',
+            detail: 'Baseline: ' + Object.keys(s.baseline).length + ' fields  |  Filtered noise: ' + filteredTotal,
+            watchLine: watchLine,
+            changedHeader: found ? 'Top live candidates:' : '',
+            lines: liveRanked.slice(0, 4).map(function (c, i) {
+                return '#' + (i + 1) + ' ' + c.field + ': ' + c.transition +
+                    (c.count > 1 ? ' (x' + c.count + ')' : '');
+            }),
+            buttons: ['Stop', 'Cancel']
+        };
+    }
+    if (s.mode === 'results') {
+        const ranked = s.ranked || [];
+        const hasFound = ranked.length > 0;
+        return {
+            mode: 'results',
+            title: 'Seat Watcher: results',
+            status: hasFound ? 'found' : 'none',
+            statusTitle: hasFound
+                ? 'FOUND ' + ranked.length + ' CANDIDATE(S)'
+                : 'No real seat signal detected',
+            statusDetail: hasFound
+                ? 'Filtered ' + filteredTotal + ' noise/churn event(s). Ranked log saved for Muse.'
+                : 'Filtered ' + filteredTotal + ' noise/churn event(s). Mechanical tilt may send no signal. Log saved.',
+            prompt: hasFound ? 'Ranked real seat candidates' : 'Nothing moved electrically',
+            detail: 'Duration: ' + Math.max(0, Math.round(((s.endedAtMs || 0) - (s.startedAtMs || 0)) / 1000)) +
+                's  |  Log: SEAT_WATCHER_SESSION' + (s.logPath ? ' + file' : ''),
+            watchLine: watchLine,
+            changedHeader: hasFound ? 'Best matches first:' : '',
+            lines: ranked.slice(0, 6).map(function (c, i) {
+                const tag = c.persistent ? 'STATE' : 'PULSE';
+                return '#' + (i + 1) + ' [' + tag + ' ' + c.score + '] ' + c.field +
+                    ': ' + c.transition + (c.count > 1 ? ' (x' + c.count + ')' : '');
+            }),
+            buttons: ['Record again', 'Back to diag', 'Close']
+        };
+    }
+    return {
+        mode: 'idle',
+        title: 'Seat Watcher',
+        status: 'waiting',
+        statusTitle: 'READY TO RECORD',
+        statusDetail: 'ONE tap Record, move any seat, then tap Stop.',
+        prompt: 'Record & auto-diff seat signals',
+        detail: 'Automatically waits for a stable baseline, ignores EntryPoint/HMI and 0->0 churn, ranks real candidates, and saves the log for Muse.',
+        watchLine: watchLine,
+        changedHeader: '',
+        lines: [],
+        buttons: ['Record', 'Back to diag', 'Close']
+    };
 }
 /* Screen model for the watcher prompt/summary, pure so the preview
    image and tests render exactly what the car draws. */
@@ -608,25 +1036,23 @@ function probeScan(catalog) {
                 });
             });
         }
-        /* 1.12.0 widened live-diff targets: ALL seat-related sensors
-           plus body, door, latch, switch, cargo, PaDi, seatcommandproxy,
-           and plausibly related interior/actuator interfaces.
-           Seat-named / de.bmw.body.* interfaces: every getter/notify
-           field plus broadcasts, every instance. Generic interfaces:
-           matching members only. Unrelated noise domains excluded from
-           broad matching only (never excluding explicit seat/PaDi/proxy). */
-        if (!NOISE_RE.test(name)) {
+        /* 1.12.1 live-diff targets: ALL seat-related sensors plus body,
+           door, latch, switch, cargo, PaDi, seatcommandproxy, and
+           plausibly related interior/actuator interfaces. EntryPoint,
+           de.bmw.infotainment.hmi.*, and unrelated noise domains are
+           excluded entirely so they can never spam or trigger FOUND. */
+        if (!NOISE_RE.test(name) && !WATCH_NOISE_RE.test(name)) {
             const ifaceSeat = SEAT_SENSOR_RE.test(name);
-            const ifaceBroad = !WATCH_NOISE_RE.test(name) &&
-                (BROAD_WATCH_IFACE_RE.test(name) || /^de\.bmw\.body\./i.test(name));
+            const ifaceBroad = BROAD_WATCH_IFACE_RE.test(name) || /^de\.bmw\.body\./i.test(name);
             const memberSeat = function (m) {
-                return ifaceSeat || SEAT_SENSOR_RE.test(m.name) ||
+                return !isExcludedWatchField(name + '.' + m.name) &&
+                    (ifaceSeat || SEAT_SENSOR_RE.test(m.name) ||
                     collectRefs(m.def, [], 0).some(function (r) {
                         return SEAT_SENSOR_RE.test(r);
-                    });
+                    }));
             };
             const memberBroad = function (m) {
-                if (WATCH_NOISE_RE.test(name)) return false;
+                if (isExcludedWatchField(name + '.' + m.name)) return false;
                 return ifaceBroad || BROAD_WATCH_MEMBER_RE.test(m.name) ||
                     collectRefs(m.def, [], 0).some(function (r) {
                         return BROAD_WATCH_MEMBER_RE.test(r);
@@ -1019,13 +1445,13 @@ function diagPages(d) {
     }
     const changes = live.changes || [];
     if (live.watcher && live.watcher.records) {
-        p1.push(L('Watcher: ' + live.watcher.records + ' action(s), last ' +
+        p1.push(L('Watcher: ' + live.watcher.records + ' session(s), last ' +
             live.watcher.lastLabel + ' ' + live.watcher.lastChanges +
-            ' field(s). SEAT_WATCHER_ACTION in log. Tap Watcher to run.',
+            ' candidate(s). SEAT_WATCHER_SESSION in log. Tap Watcher.',
             17, '#4ade80'));
     } else {
         p1.push(L(changes.length ? 'Latest change: ' + changes[changes.length - 1]
-            : 'Changes: none yet. Tap Watcher below for guided button steps.',
+            : 'Changes: none yet. Tap Watcher below to Record & Stop.',
             17, changes.length ? '#4ade80' : '#ffd60a'));
     }
     const padi = (probe.padiOwners || [])[0] || ifaceOf(/(^|\.)ControlPaDi$/);
@@ -1087,10 +1513,18 @@ try { mgu = require('./kit/mgu'); record = require('./kit/record'); } catch (e) 
 if (mgu) {
     mgu.run({
         async start(ctx) {
-            const log = ctx.log;
-            log.info('x7 seats 1.12.0 starting');
+            const log = ctx && ctx.log ? ctx.log : null;
+            const safeLog = function (msg) {
+                try { if (log && typeof log.info === 'function') log.info(msg); } catch (e) { /* never crash on logging */ }
+            };
+            const safeError = function (tag, e) {
+                const detail = trunc(e && (e.stack || e.message) || e, 160);
+                safeLog('CRASH_GUARD ' + tag + ': ' + detail);
+                try { if (typeof state !== 'undefined' && state) state.lastError = tag + ': ' + trunc(e && e.message || e, 60); } catch (e2) {}
+            };
+            safeLog('x7 seats 1.12.1 starting');
             let FS = null;
-            try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
+            try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { safeLog('fullscreen kit missing ' + e); }
 
             const state = {
                 seats: { '2L': 0, '2R': 0, '3L': 0, '3R': 0 }, // visual/preview config
@@ -1098,12 +1532,59 @@ if (mgu) {
                 shownKey: '0000', anim: null, queue: [], busy: false,
                 pendingTarget: null, pendingLabel: null, animGen: 0,
                 note: 'Preview only, physical state unknown',
+                lastError: null,
                 diag: false, diagPage: 0, probe: null, probeError: null, iface: {},
                 speed: null, gear: null, speedAt: null, gearAt: null,
                 rawSpeed: null, rawGear: null, connected: false,
                 live: { changes: [], positions: {}, values: {}, watchAvail: 0, watchTotal: 0 },
-                watcher: createWatcher(), watcherMode: false
+                watcher: createWatcher(),
+                recordSession: createRecordSession(),
+                watcherMode: false,
+                watcherSessions: 0
             };
+            function normalizeSeats(src) {
+                const out = {};
+                SEATS.forEach(function (k) {
+                    const v = src && src[k];
+                    const valid = (v === 0 || v === 1 || v === 2) ? v : 0;
+                    out[k] = (valid === 2 && (k === '3L' || k === '3R')) ? 0 : valid;
+                });
+                return out;
+            }
+            let animTimer = null;
+            function safeHandler(id, fn) {
+                return function () {
+                    try {
+                        if (typeof fn === 'function') return fn.apply(this, arguments);
+                    } catch (e) {
+                        safeError('handler:' + id, e);
+                        try {
+                            cancelAnimation();
+                            state.note = 'Recovered (' + trunc(e && e.message || e, 36) + ')';
+                            requestRender();
+                        } catch (e2) {
+                            safeError('recover:' + id, e2);
+                        }
+                    }
+                };
+            }
+            function safeButton(cv, id, x, y, w, h, fn, opts) {
+                try {
+                    if (!FS || typeof FS.button !== 'function') return;
+                    if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return;
+                    FS.button(cv, id, x, y, w, h, safeHandler(id, fn), opts);
+                } catch (e) {
+                    safeError('button:' + id, e);
+                }
+            }
+            function safeTimeout(id, fn, ms) {
+                try {
+                    return setTimeout(safeHandler(id, fn), ms);
+                } catch (e) {
+                    safeError('timeout:' + id, e);
+                    return null;
+                }
+            }
 
             /* ---- v11 layered 3D cabin scene + per-unit tracks ---- */
             let IMG = null, scene = null;
@@ -1135,40 +1616,59 @@ if (mgu) {
             function ensureBgTiles() {
                 if (!scene || !record) return [];
                 const tiles = [];
+                let allOk = true;
                 for (let x = 0, i = 0; x < scene.w; x += TILE_W, i++) {
                     const tw = Math.min(TILE_W, scene.w - x);
                     const slot = BG_SLOT_BASE + i;
                     if (!bgUploaded) {
-                        record.setImage(slot, tw, scene.h, scene.renderBgTileRgba(x, tw));
+                        try {
+                            record.setImage(slot, tw, scene.h, scene.renderBgTileRgba(x, tw));
+                        } catch (e) {
+                            allOk = false;
+                            safeError('bgTile:' + slot, e);
+                        }
                     }
                     tiles.push({ slot: slot, x: x, w: tw });
                 }
-                bgUploaded = true;
+                if (allOk) bgUploaded = true;
                 return tiles;
             }
             function seatZonePatch(animState) {
                 if (!scene || !record) return null;
-                let poses;
-                let cacheKey;
-                if (animState) {
-                    poses = scene.posesFromState(animState.baseSeats || state.seats);
-                    poses[animState.seat] = scene.sampleTransitionPose(
-                        animState.stFrom, animState.stTo, animState.rawProgress || 0);
-                    cacheKey = null;
-                } else {
-                    poses = scene.posesFromState(state.seats);
-                    cacheKey = state.shownKey;
+                try {
+                    let poses;
+                    if (animState && SEATS.indexOf(animState.seat) >= 0) {
+                        poses = scene.posesFromState(normalizeSeats(animState.baseSeats || state.seats));
+                        poses[animState.seat] = scene.sampleTransitionPose(
+                            animState.stFrom, animState.stTo,
+                            seatAnim.clamp01(animState.rawProgress));
+                    } else {
+                        poses = scene.posesFromState(normalizeSeats(state.seats));
+                    }
+                    const box = scene.unionBox;
+                    if (!Array.isArray(box) || box.length < 4) return null;
+                    const pw = box[2] - box[0], ph = box[3] - box[1];
+                    if (pw <= 0 || ph <= 0 || pw > seatAnim.MAX_TILE_DIM || ph > seatAnim.MAX_TILE_DIM) return null;
+                    const cacheKey = SEATS.map(function (k) {
+                        const p = poses && poses[k];
+                        return p ? (k + ':' + (p.track === 'tilt' ? 't' : 'f') + p.step) : (k + ':f0');
+                    }).join('|');
+                    if (cacheKey !== lastPatchKey) {
+                        const frame = scene.renderSeatZone(poses);
+                        if (!frame || !frame.rgba ||
+                            frame.w <= 0 || frame.h <= 0 ||
+                            frame.w > seatAnim.MAX_TILE_DIM || frame.h > seatAnim.MAX_TILE_DIM) {
+                            return null;
+                        }
+                        record.setImage(PATCH_SLOT, frame.w, frame.h, frame.rgba);
+                        lastPatchKey = cacheKey;
+                    }
+                    return { slot: PATCH_SLOT, x0: box[0], y0: box[1], w: pw, h: ph };
+                } catch (e) {
+                    safeError('seatZonePatch', e);
+                    lastPatchKey = null;
+                    return null;
                 }
-                const box = scene.unionBox;
-                const pw = box[2] - box[0], ph = box[3] - box[1];
-                if (pw > seatAnim.MAX_TILE_DIM || ph > seatAnim.MAX_TILE_DIM) return null;
-                if (!cacheKey || cacheKey !== lastPatchKey) {
-                    const frame = scene.renderSeatZone(poses);
-                    if (!frame) return null;
-                    record.setImage(PATCH_SLOT, frame.w, frame.h, frame.rgba);
-                    lastPatchKey = cacheKey;
-                }
-                return { slot: PATCH_SLOT, x0: box[0], y0: box[1], w: pw, h: ph };
             }
 
             /* ---- read-only probe ---- */
@@ -1221,26 +1721,45 @@ if (mgu) {
                     return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
                 };
                 const recordLive = function (key, v, label) {
-                    let raw;
-                    try { raw = trunc(JSON.stringify(v), 220); }
-                    catch (e) { raw = trunc(String(v), 220); }
-                    if (live[key] === raw) return;
-                    const first = live[key] === undefined;
-                    const before = first ? '(baseline)' : live[key];
-                    live[key] = raw;
-                    const field = label || key;
-                    const prevVal = live.values[field];
-                    live.values[field] = raw;
-                    const obs = watcherObserve(state.watcher, field,
-                        prevVal === undefined ? '(not seen)' : prevVal, raw, stamp());
-                    if (obs && obs.event) log.info(watcherChangeLogLine(state.watcher, obs.event));
-                    live.changes.push(stamp() + ' ' + key + (first ? ' baseline ' : ' -> ') + raw);
-                    if (live.changes.length > 12) live.changes.shift();
-                    log.info('LIVE_DELTA ' + stamp() + ' ' + (label || key) +
-                        ' ' + before + ' -> ' + raw);
-                    log.info('seats live ' + key + ' ' + raw);
-                    state.connected = true;
-                    if (state.diag || state.watcherMode) requestRender();
+                    try {
+                        const field = label || key;
+                        if (isExcludedWatchField(field) || isExcludedWatchField(key)) return;
+                        const canon = canonicalValue(v);
+                        const raw = trunc(canon, 220);
+                        const nowMs = Date.now();
+                        const stStr = stamp();
+                        if (live[key] === canon) {
+                            /* Feed same-value check to session stats so filtered count is accurate */
+                            recordObserve(state.recordSession, field, canon, canon, stStr, nowMs);
+                            return;
+                        }
+                        const first = live[key] === undefined;
+                        const beforeCanon = first ? '(baseline)' : live[key];
+                        live[key] = canon;
+                        const prevVal = live.values[field];
+                        live.values[field] = canon;
+                        const recObs = recordObserve(state.recordSession, field,
+                            prevVal === undefined ? '(not seen)' : prevVal, canon, stStr, nowMs);
+                        if (recObs && recObs.event) {
+                            safeLog('SEAT_WATCHER_CHANGE ' + JSON.stringify({
+                                mode: 'record', at: recObs.event.at, field: recObs.event.field,
+                                before: trunc(recObs.event.before, 120),
+                                after: trunc(recObs.event.after, 120)
+                            }));
+                        }
+                        const obs = watcherObserve(state.watcher, field,
+                            prevVal === undefined ? '(not seen)' : prevVal, canon, stStr, nowMs);
+                        if (obs && obs.event && !recObs) safeLog(watcherChangeLogLine(state.watcher, obs.event));
+                        live.changes.push(stStr + ' ' + key + (first ? ' baseline ' : ' -> ') + raw);
+                        if (live.changes.length > 12) live.changes.shift();
+                        safeLog('LIVE_DELTA ' + stStr + ' ' + field +
+                            ' ' + trunc(beforeCanon, 120) + ' -> ' + raw);
+                        safeLog('seats live ' + key + ' ' + raw);
+                        state.connected = true;
+                        if (state.diag || state.watcherMode) requestRender();
+                    } catch (e) {
+                        safeError('recordLive:' + key, e);
+                    }
                 };
                 /* 1.8.0: record EVERY SeatCommandProxyCtrl status change.
                    start/alive/stop is the dead-man's-switch pattern for
@@ -1380,19 +1899,30 @@ if (mgu) {
                         Promise.race([call, new Promise(function (res, rej) {
                             setTimeout(function () { rej(new Error('timeout')); }, 3500);
                         })]).then(function (r) {
-                            let raw;
-                            try { raw = trunc(JSON.stringify(r), 140); }
-                            catch (e) { raw = trunc(String(r), 140); }
-                            if (live.positions[ids[i]] !== raw) {
+                            const canon = canonicalValue(r);
+                            const raw = trunc(canon, 140);
+                            if (live.positions[ids[i]] !== canon) {
                                 const prevPos = live.positions[ids[i]];
-                                live.positions[ids[i]] = raw;
+                                live.positions[ids[i]] = canon;
                                 const posField = 'SeatTargetAdjustment.getCurrentPosition seat ' + ids[i];
-                                live.values[posField] = raw;
+                                live.values[posField] = canon;
+                                const nowMs = Date.now();
+                                const stStr = stamp();
+                                const recObs = recordObserve(state.recordSession, posField,
+                                    prevPos === undefined ? '(not seen)' : prevPos,
+                                    canon, stStr, nowMs);
+                                if (recObs && recObs.event) {
+                                    safeLog('SEAT_WATCHER_CHANGE ' + JSON.stringify({
+                                        mode: 'record', at: recObs.event.at, field: recObs.event.field,
+                                        before: trunc(recObs.event.before, 120),
+                                        after: trunc(recObs.event.after, 120)
+                                    }));
+                                }
                                 const obs = watcherObserve(state.watcher, posField,
                                     prevPos === undefined ? '(not seen)' : prevPos,
-                                    raw, stamp());
-                                if (obs && obs.event) log.info(watcherChangeLogLine(state.watcher, obs.event));
-                                log.info('seats live getCurrentPosition seat ' + ids[i] + ' ' + raw);
+                                    canon, stStr, nowMs);
+                                if (obs && obs.event && !recObs) safeLog(watcherChangeLogLine(state.watcher, obs.event));
+                                safeLog('seats live getCurrentPosition seat ' + ids[i] + ' ' + raw);
                                 if (state.watcherMode) requestRender();
                             }
                             step(i + 1);
@@ -1415,13 +1945,19 @@ if (mgu) {
                     });
                 };
                 let lastPosPoll = 0;
-                setInterval(function () {
+                setInterval(safeHandler('posPoll', function () {
                     const now = Date.now();
+                    if (state.watcherMode && state.recordSession && state.recordSession.mode === 'recording' && !state.recordSession.settled) {
+                        if (recordCheckSettle(state.recordSession, now)) {
+                            safeLog('SEAT_WATCHER_SETTLED baselineFields=' + Object.keys(state.recordSession.baseline).length);
+                            requestRender();
+                        }
+                    }
                     const gap = state.watcherMode ? POSITION_POLL_ACTIVE_MS : POSITION_POLL_DIAG_MS;
                     if (now - lastPosPoll < gap) return;
                     lastPosPoll = now;
                     readPositions();
-                }, WATCH_POLL_FAST_MS);
+                }), WATCH_POLL_FAST_MS);
                 state.readPositions = readPositions;
             } catch (e) { log.info('signals kit missing ' + e); }
             /* Clearly moving only on a fresh speed signal; used to
@@ -1445,137 +1981,268 @@ if (mgu) {
 
             /* ---- render queue, coalesced ---- */
             let renderBusy = false, renderPending = false;
+            function drawSafeFallback(errMsg) {
+                const cv = ctx.canvas(LAYOUT.canvasW, LAYOUT.canvasH);
+                const fullH = LAYOUT.canvasH + (cv.extra || 0);
+                try {
+                    cv.fillRect(0, 0, LAYOUT.canvasW, fullH, '#000000');
+                    cv.roundRect(24, 90, LAYOUT.canvasW - 48, 200, 18, '#3a1414f2');
+                    cv.text('X7 Seats recovered from a display error', 48, 150, 30, '#ffd60a', { font: 'bold', literal: true });
+                    cv.text(trunc(errMsg || 'Unknown error', 90), 48, 198, 20, '#ffffff', { font: 'label', literal: true });
+                    cv.text('Read-only preview. No movement commands sent.', 48, 240, 18, '#dce8f5', { font: 'label', literal: true });
+                    cv.roundRect(24, fullH - 108, 320, 76, 18, '#0a64c8f2');
+                    cv.text('Reset View', 184, fullH - 62, 24, '#ffffff', { font: 'bold', literal: true, align: 'center' });
+                    safeButton(cv, 'safeReset', 24, fullH - 108, 320, 76, function () {
+                        cancelAnimation();
+                        state.diag = false;
+                        state.watcherMode = false;
+                        state.seats = { '2L': 0, '2R': 0, '3L': 0, '3R': 0 };
+                        state.shownKey = '0000';
+                        state.note = 'View reset after error';
+                        requestRender();
+                    }, { r: 18, slop: 4 });
+                } catch (e) {
+                    safeError('drawSafeFallback', e);
+                }
+                return cv;
+            }
             function requestRender() {
                 if (renderBusy) { renderPending = true; return; }
                 renderBusy = true;
-                try { ctx.ui.image('MAIN_GFX', draw()); } catch (e) { log.info('draw failed ' + e); }
+                try {
+                    let frame;
+                    try { frame = draw(); }
+                    catch (e) {
+                        safeError('draw', e);
+                        frame = drawSafeFallback(e && e.message || e);
+                    }
+                    ctx.ui.image('MAIN_GFX', frame);
+                } catch (e) {
+                    safeError('ui.image', e);
+                }
                 renderBusy = false;
                 if (renderPending) { renderPending = false; requestRender(); }
             }
             let settleTimer = null;
             function scheduleRender(ms) {
                 if (settleTimer) return;
-                settleTimer = setTimeout(function () { settleTimer = null; requestRender(); }, ms);
+                settleTimer = safeTimeout('scheduleRender', function () { settleTimer = null; requestRender(); }, ms);
             }
             function forceRender() { requestRender(); scheduleRender(450); }
 
-            /* ---- animation: one seat at a time, 460ms crossfade.
+            /* ---- animation: v11 fold (1400ms) / tilt (1200ms).
                Preview only: updates requested state, never confirmed.
                Rapid taps coalesce to the latest target; a generation
                token stops stale ticks from overwriting newer state. */
             function animateTo(target, label) {
-                const v = core.validateConfig(target);
-                if (!v.ok) { state.note = 'Invalid: ' + v.errors[0]; requestRender(); return; }
-                if (moving()) {
-                    state.note = 'Park to preview seats';
+                try {
+                    const safeTarget = normalizeSeats(target);
+                    const v = core.validateConfig(safeTarget);
+                    if (!v.ok) { state.note = 'Invalid: ' + v.errors[0]; requestRender(); return; }
+                    if (moving()) {
+                        state.note = 'Park to preview seats';
+                        requestRender();
+                        return;
+                    }
+                    core.applyPreviewRequest(state.seatStates, safeTarget);
+                    const safeLabel = label || 'Seats';
+                    if (state.busy) {
+                        state.pendingTarget = safeTarget;
+                        state.pendingLabel = safeLabel;
+                        state.note = safeLabel + ' queued';
+                        requestRender();
+                        return;
+                    }
+                    state.seats = normalizeSeats(state.seats);
+                    const plan = core.planSteps(state.seats, safeTarget);
+                    if (!plan.steps.length) { state.note = safeLabel + ' already shown (preview)'; requestRender(); return; }
+                    state.busy = true;
+                    state.queue = plan.steps.map(function (st) { return { seat: st.seat, to: st.to }; });
+                    state.queueLabel = safeLabel;
+                    nextStep();
+                } catch (e) {
+                    safeError('animateTo', e);
+                    cancelAnimation();
+                    state.note = 'Recovered from animation error';
                     requestRender();
-                    return;
                 }
-                core.applyPreviewRequest(state.seatStates, target);
-                if (state.busy) {
-                    state.pendingTarget = target;
-                    state.pendingLabel = label;
-                    state.note = label + ' queued';
-                    requestRender();
-                    return;
-                }
-                const plan = core.planSteps(state.seats, target);
-                if (!plan.steps.length) { state.note = label + ' already shown (preview)'; requestRender(); return; }
-                state.busy = true;
-                state.queue = plan.steps.map(function (st) { return { seat: st.seat, to: st.to }; });
-                state.queueLabel = label;
-                nextStep();
             }
             function cancelAnimation() {
                 state.animGen++;
+                if (animTimer) {
+                    try { clearTimeout(animTimer); } catch (e) {}
+                    animTimer = null;
+                }
                 state.anim = null;
                 lastPatchKey = null;
                 state.queue = [];
                 state.pendingTarget = null;
+                state.pendingLabel = null;
                 state.busy = false;
-                SEATS.forEach(function (k, i) { state.seats[k] = Number(state.shownKey[i]); });
+                SEATS.forEach(function (k, i) {
+                    const d = state.shownKey && Number(state.shownKey[i]);
+                    const valid = (d === 0 || d === 1 || d === 2) ? d : 0;
+                    state.seats[k] = (valid === 2 && (k === '3L' || k === '3R')) ? 0 : valid;
+                });
+                state.shownKey = keyOf(state.seats);
             }
             function nextStep() {
-                const step = state.queue.shift();
-                if (!step) {
-                    state.busy = false;
-                    state.note = state.queueLabel + ' shown. Preview, not confirmed';
-                    requestRender();
-                    if (state.pendingTarget) {
-                        const t = state.pendingTarget, l = state.pendingLabel;
-                        state.pendingTarget = null; state.pendingLabel = null;
-                        animateTo(t, l);
+                try {
+                    const step = state.queue.shift();
+                    if (!step) {
+                        state.busy = false;
+                        state.note = (state.queueLabel || 'Seats') + ' shown. Preview, not confirmed';
+                        if (state.pendingTarget) {
+                            const t = state.pendingTarget, l = state.pendingLabel;
+                            state.pendingTarget = null; state.pendingLabel = null;
+                            animateTo(t, l);
+                            return;
+                        }
+                        requestRender();
+                        return;
                     }
-                    return;
-                }
-                const fromKey = state.shownKey;
-                const baseSeats = Object.assign({}, state.seats);
-                const stFrom = state.seats[step.seat];
-                state.seats[step.seat] = step.to;
-                const toKey = keyOf(state.seats);
-                const dur = seatAnim.durationForTransition(stFrom, step.to);
-                state.note = ['Raising ', 'Folding ', 'Tilting '][step.to] + step.seat + ' (preview)...';
-                const gen = ++state.animGen;
-                state.anim = {
-                    seat: step.seat, stFrom: stFrom, stTo: step.to,
-                    baseSeats: baseSeats,
-                    fromKey: fromKey, toKey: toKey,
-                    duration: dur,
-                    start: Date.now(), rawProgress: 0, progress: 0
-                };
-                const tick = function () {
-                    if (gen !== state.animGen || !state.anim) return; // superseded
-                    const timing = seatAnim.sampleTiming(Date.now() - state.anim.start, state.anim.duration);
-                    state.anim.rawProgress = timing.raw;
-                    state.anim.progress = timing.eased;
-                    requestRender();
-                    if (!timing.done) setTimeout(tick, seatAnim.ANIM_FRAME_MS);
-                    else {
+                    if (SEATS.indexOf(step.seat) < 0) {
+                        const skipGen = state.animGen;
+                        animTimer = safeTimeout('nextStepSkip', function () {
+                            animTimer = null;
+                            if (skipGen === state.animGen) nextStep();
+                        }, 0);
+                        return;
+                    }
+                    const fromKey = state.shownKey;
+                    state.seats = normalizeSeats(state.seats);
+                    const baseSeats = Object.assign({}, state.seats);
+                    const rawFrom = state.seats[step.seat];
+                    const stFrom = (rawFrom === 0 || rawFrom === 1 || rawFrom === 2) ? rawFrom : 0;
+                    const rawTo = step.to;
+                    const stTo = (rawTo === 0 || rawTo === 1 || rawTo === 2)
+                        ? ((rawTo === 2 && (step.seat === '3L' || step.seat === '3R')) ? 0 : rawTo)
+                        : 0;
+                    state.seats[step.seat] = stTo;
+                    const toKey = keyOf(state.seats);
+                    const dur = seatAnim.durationForTransition(stFrom, stTo);
+                    if (dur <= 0) {
                         state.shownKey = toKey;
                         state.anim = null;
                         lastPatchKey = null;
-                        requestRender();
-                        nextStep();
+                        const noopGen = state.animGen;
+                        animTimer = safeTimeout('nextStepNoop', function () {
+                            animTimer = null;
+                            if (noopGen === state.animGen) nextStep();
+                        }, 0);
+                        return;
                     }
-                };
-                tick();
+                    state.note = (['Raising ', 'Folding ', 'Tilting '][stTo] || 'Moving ') + step.seat + ' (preview)...';
+                    const gen = ++state.animGen;
+                    state.anim = {
+                        seat: step.seat, stFrom: stFrom, stTo: stTo,
+                        baseSeats: baseSeats,
+                        fromKey: fromKey, toKey: toKey,
+                        duration: dur,
+                        start: Date.now(), rawProgress: 0, progress: 0
+                    };
+                    const tick = function () {
+                        if (gen !== state.animGen || !state.anim) return; // superseded
+                        try {
+                            const timing = seatAnim.sampleTiming(Date.now() - state.anim.start, state.anim.duration);
+                            state.anim.rawProgress = timing.raw;
+                            state.anim.progress = timing.eased;
+                            if (!timing.done) {
+                                requestRender();
+                                animTimer = safeTimeout('animTick', tick, seatAnim.ANIM_FRAME_MS);
+                            } else {
+                                state.shownKey = toKey;
+                                state.anim = null;
+                                const hasMore = state.queue.length > 0 || !!state.pendingTarget;
+                                if (!hasMore) {
+                                    requestRender();
+                                }
+                                animTimer = safeTimeout('nextStepDone', function () {
+                                    animTimer = null;
+                                    if (gen !== state.animGen) return;
+                                    nextStep();
+                                }, 0);
+                            }
+                        } catch (e) {
+                            safeError('animTick', e);
+                            cancelAnimation();
+                            state.note = 'Recovered from animation error';
+                            requestRender();
+                        }
+                    };
+                    tick();
+                } catch (e) {
+                    safeError('nextStep', e);
+                    cancelAnimation();
+                    state.note = 'Recovered from animation error';
+                    requestRender();
+                }
             }
 
-            /* ---- 1.11.0 guided seat watcher ---- */
+            /* ---- 1.12.1 ONE-tap Record / Stop seat watcher ---- */
             const stampNow = function () {
                 const d = new Date();
                 const pad = function (n) { return (n < 10 ? '0' : '') + n; };
                 return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
             };
-            function watcherBeginStep() {
-                const cur = watcherBegin(state.watcher, state.live.values, stampNow());
-                if (cur) log.info('SEAT_WATCHER_STEP_START step=' +
-                    (state.watcher.step + 1) + '/' + WATCH_ACTIONS.length +
-                    ' id=' + cur.id + ' label="' + cur.label + '" at=' +
-                    cur.startedAt + ' baselineFields=' +
-                    Object.keys(cur.baseline).length);
-                if (state.readPositions) setTimeout(state.readPositions, 300);
+            const watcherLogFile = (typeof __dirname === 'string' && __dirname)
+                ? (__dirname + '/watcher-sessions.jsonl') : null;
+            let watcherSettleTimer = null;
+            function clearWatcherSettleTimer() {
+                if (watcherSettleTimer) {
+                    try { clearTimeout(watcherSettleTimer); } catch (e) {}
+                    watcherSettleTimer = null;
+                }
+            }
+            function startRecording() {
+                clearWatcherSettleTimer();
+                const nowMs = Date.now();
+                recordStart(state.recordSession, state.live.values, stampNow(), nowMs,
+                    { settleMs: BASELINE_SETTLE_MS });
+                safeLog('SEAT_WATCHER_RECORD_START at=' + state.recordSession.startedAt +
+                    ' settleMs=' + BASELINE_SETTLE_MS +
+                    ' baselineFields=' + Object.keys(state.recordSession.baseline).length);
+                watcherSettleTimer = safeTimeout('watcherSettle', function () {
+                    watcherSettleTimer = null;
+                    if (state.recordSession && state.recordSession.mode === 'recording') {
+                        recordCheckSettle(state.recordSession, Date.now());
+                        safeLog('SEAT_WATCHER_SETTLED baselineFields=' +
+                            Object.keys(state.recordSession.baseline).length);
+                        requestRender();
+                    }
+                }, BASELINE_SETTLE_MS + 20);
+                if (state.readPositions) safeTimeout('watcherPosStart', state.readPositions, 300);
                 requestRender();
             }
-            function watcherEndStep(skipped, finish) {
-                const rec = watcherEnd(state.watcher, stampNow(), skipped);
-                if (rec) {
-                    log.info(watcherLogLine(rec));
-                    state.live.watcher = { records: state.watcher.records.length,
-                        lastLabel: rec.label, lastChanges: rec.changes.length };
+            function stopRecording() {
+                clearWatcherSettleTimer();
+                const summary = recordStop(state.recordSession, stampNow(), Date.now());
+                if (summary) {
+                    state.watcherSessions++;
+                    safeLog(recordSessionLogLine(summary));
+                    const saved = saveRecordSessionLog(summary, fs, watcherLogFile);
+                    if (saved.saved) {
+                        state.recordSession.logPath = saved.path;
+                        safeLog('SEAT_WATCHER_LOG_SAVED ' + saved.path);
+                    }
+                    state.live.watcher = {
+                        records: state.watcherSessions,
+                        lastLabel: 'Record/Stop',
+                        lastChanges: summary.candidates.length
+                    };
                 }
-                if (finish) {
-                    state.watcher.step = WATCH_ACTIONS.length;
-                    state.watcher.phase = 'done';
-                    requestRender();
-                } else if (state.watcher.phase === 'idle') watcherBeginStep();
-                else requestRender();
+                requestRender();
+            }
+            function cancelRecording() {
+                clearWatcherSettleTimer();
+                state.recordSession = createRecordSession();
+                safeLog('SEAT_WATCHER_RECORD_CANCEL');
+                requestRender();
             }
             function openWatcher() {
                 state.watcherMode = true;
-                if (state.watcher.phase === 'idle' &&
-                    state.watcher.step < WATCH_ACTIONS.length) watcherBeginStep();
-                else requestRender();
+                if (state.readPositions) safeTimeout('watcherPosOpen', state.readPositions, 300);
+                requestRender();
             }
             function drawWatcher(cv, L, txt, rr) {
                 const info = { fields: state.live.watchTotal,
@@ -1583,16 +2250,13 @@ if (mgu) {
                         ? state.probe.oneShot.liveWatch.length : 0,
                     available: state.live.watchAvail,
                     pollMs: WATCH_POLL_FAST_MS };
-                const view = watcherView(state.watcher, info);
+                const view = recordView(state.recordSession, info, Date.now());
                 const dx = L.panelX, dy = L.panelY, dw = L.panelW, dh = L.panelH;
                 const px = L.diagPadX;
                 rr(dx, dy, dw, dh, 0, '#0a101cf5');
                 txt(view.title, dx + px, dy + 42, 25, '#ffffff', true);
                 txt('READ-ONLY', dx + dw - px, dy + 42, 20, '#ffd60a', true, 'right');
-                const navH = 64, navY = dy + dh - navH - 16;
-                /* Big status banner: green FOUND IT the moment a seat
-                   signal changes, amber while waiting. This is how
-                   Alex knows the app found it, at a glance. */
+                const navH = 68, navY = dy + dh - navH - 16;
                 const found = view.status === 'found';
                 const bannerY = dy + 60, bannerH = 82;
                 rr(dx + px, bannerY, dw - px * 2, bannerH, 18,
@@ -1603,61 +2267,56 @@ if (mgu) {
                     txt(ln, dx + px + 24, bannerY + 69, 17, '#ffffff');
                 });
                 let y = bannerY + bannerH + 46;
-                wrapLine(view.prompt, 36, dw - px * 2).forEach(function (ln) {
-                    txt(ln, dx + px, y, 36, '#ffffff', true); y += 42;
+                wrapLine(view.prompt, 34, dw - px * 2).forEach(function (ln) {
+                    txt(ln, dx + px, y, 34, '#ffffff', true); y += 40;
                 });
-                wrapLine(view.detail, 20, dw - px * 2).forEach(function (ln) {
-                    txt(ln, dx + px, y, 20, '#dce8f5'); y += 25;
+                wrapLine(view.detail, 19, dw - px * 2).forEach(function (ln) {
+                    txt(ln, dx + px, y, 19, '#dce8f5'); y += 24;
                 });
-                if (view.mode === 'idle') {
-                    wrapLine(view.watchLine, 17, dw - px * 2).forEach(function (ln) {
-                        txt(ln, dx + px, y, 17, '#8e96a6'); y += 22;
+                if (view.mode === 'idle' || view.mode === 'recording') {
+                    wrapLine(view.watchLine, 16, dw - px * 2).forEach(function (ln) {
+                        txt(ln, dx + px, y, 16, '#8e96a6'); y += 21;
                     });
                 }
                 y += 4;
                 if (view.changedHeader) {
-                    txt(view.changedHeader, dx + px, y, 22, '#4ade80', true);
-                    y += 28;
+                    txt(view.changedHeader, dx + px, y, 21, '#4ade80', true);
+                    y += 26;
                 }
                 view.lines.forEach(function (ln) {
                     if (y > navY - 12) return;
                     wrapLine(ln, 17, dw - px * 2).slice(0, 2).forEach(function (part) {
                         if (y > navY - 12) return;
                         txt(part, dx + px, y, 17,
-                            view.mode === 'done' ? '#dce8f5' : '#4ade80');
+                            view.mode === 'results' ? '#dce8f5' : '#4ade80');
                         y += 20;
                     });
                 });
                 const actions = {
-                    'Next': function () { watcherEndStep(false, false); },
-                    'Skip': function () { watcherEndStep(true, false); },
-                    'Redo': function () {
-                        log.info('SEAT_WATCHER_STEP_RESTART step=' +
-                            (state.watcher.step + 1));
-                        watcherBeginStep();
-                    },
-                    'Finish': function () { watcherEndStep(false, true); },
-                    'Start': function () { watcherBeginStep(); },
+                    'Record': function () { startRecording(); },
+                    'Record again': function () { startRecording(); },
+                    'Stop': function () { stopRecording(); },
+                    'Cancel': function () { cancelRecording(); },
                     'Back to diag': function () {
+                        clearWatcherSettleTimer();
                         state.watcherMode = false; state.diag = true; requestRender();
                     },
-                    'Run again': function () {
-                        state.watcher = createWatcher(); watcherBeginStep();
-                    },
                     'Close': function () {
+                        clearWatcherSettleTimer();
                         state.watcherMode = false; state.diag = false; requestRender();
                     }
                 };
                 const gap = 16;
                 const nw = Math.floor((dw - px * 2 - gap * (view.buttons.length - 1)) /
-                    view.buttons.length);
+                    Math.max(1, view.buttons.length));
                 let nx = dx + px;
                 view.buttons.forEach(function (label, i) {
                     const primary = i === 0;
-                    rr(nx, navY, nw, navH, 18, primary ? '#0a64c8f2' : '#ffffff1f');
-                    txt(label, nx + nw / 2, navY + 41, 22, '#ffffff', true, 'center');
-                    if (FS) FS.button(cv, 'watch' + i, nx, navY, nw, navH,
-                        actions[label], { r: 18, slop: 4 });
+                    const bg = primary ? (label === 'Stop' ? '#b91c1cf2' : '#0a64c8f2') : '#ffffff1f';
+                    rr(nx, navY, nw, navH, 18, bg);
+                    txt(label, nx + nw / 2, navY + 42, 24, '#ffffff', true, 'center');
+                    const fn = actions[label];
+                    if (fn) safeButton(cv, 'watch' + i, nx, navY, nw, navH, fn, { r: 18, slop: 4 });
                     nx += nw + gap;
                 });
                 return cv;
@@ -1729,7 +2388,7 @@ if (mgu) {
                     rr(nx, navY, nw, navH, 18, b.on ? '#0a64c8f2' : '#ffffff14');
                     txt(b.label, nx + nw / 2, navY + 41, 22,
                         b.on ? '#ffffff' : '#5b6675', true, 'center');
-                    if (FS && b.on) FS.button(cv, b.id, nx, navY, nw, navH, b.run,
+                    if (b.on) safeButton(cv, b.id, nx, navY, nw, navH, b.run,
                         { r: 18, slop: 4 });
                     nx += nw + gap;
                 });
@@ -1739,7 +2398,13 @@ if (mgu) {
             function draw() {
                 const cv = ctx.canvas(LAYOUT.canvasW, LAYOUT.canvasH);
                 const fullH = LAYOUT.canvasH + (cv.extra || 0);
-                const A = FS ? FS.area(cv, 0) : { x: 0, y: LAYOUT.fallbackTop, right: LAYOUT.canvasW, bottom: fullH, touchX: 0 };
+                let A = { x: 0, y: LAYOUT.fallbackTop, right: LAYOUT.canvasW, bottom: fullH, touchX: 0 };
+                try {
+                    if (FS && typeof FS.area === 'function') {
+                        const got = FS.area(cv, 0);
+                        if (got && typeof got === 'object') A = got;
+                    }
+                } catch (e) { safeError('FS.area', e); }
                 const L = computeLayout(A, fullH);
                 const txt = function (s, x, y, size, color, bold, align) {
                     cv.text(clean(s), x, y, size, color, { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
@@ -1751,14 +2416,18 @@ if (mgu) {
                 if (state.watcherMode) return drawWatcher(cv, L, txt, rr);
                 if (state.diag) return drawDiag(cv, L, txt, rr);
                 if (cv.image && scene) {
-                    ensureBgTiles().forEach(function (t) {
-                        cv.image(t.slot, t.x / scene.w * L.w, 0, t.w / scene.w * L.w, fullH);
-                    });
-                    const patch = seatZonePatch(state.anim);
-                    if (patch) {
-                        cv.image(patch.slot,
-                            patch.x0 / scene.w * L.w, patch.y0 / scene.h * fullH,
-                            patch.w / scene.w * L.w, patch.h / scene.h * fullH);
+                    try {
+                        ensureBgTiles().forEach(function (t) {
+                            cv.image(t.slot, t.x / scene.w * L.w, 0, t.w / scene.w * L.w, fullH);
+                        });
+                        const patch = seatZonePatch(state.anim);
+                        if (patch) {
+                            cv.image(patch.slot,
+                                patch.x0 / scene.w * L.w, patch.y0 / scene.h * fullH,
+                                patch.w / scene.w * L.w, patch.h / scene.h * fullH);
+                        }
+                    } catch (e) {
+                        safeError('drawScene', e);
                     }
                 }
                 /* subtle bottom scrim under controls — opaque enough to keep
@@ -1777,21 +2446,23 @@ if (mgu) {
                 const sx = L.right - sw - 8;
                 rr(sx, L.y, sw, 38, 19, '#0a111cc4');
                 txt(statusShown, sx + sw / 2, L.y + 25, 16, '#dce8f5', false, 'center');
-                if (FS) FS.button(cv, 'diag', sx, L.y, sw, 38, function () {
+                safeButton(cv, 'diag', sx, L.y, sw, 38, function () {
                     state.diag = true; state.diagPage = 0; requestRender();
-                    if (state.readPositions) setTimeout(state.readPositions, 300);
+                    if (state.readPositions) safeTimeout('diagPos', state.readPositions, 300);
                 }, { r: 19, slop: 4 });
 
                 /* seat state pills above the bar */
                 const barH = L.barH, barY = L.barY;
                 const pillX = { '2L': 0.455, '2R': 0.560, '3L': 0.695, '3R': 0.815 };
+                state.seats = normalizeSeats(state.seats);
                 SEATS.forEach(function (k) {
-                    const label = k + ' ' + STATE_NAMES[state.seats[k]];
+                    const stVal = state.seats[k];
+                    const label = k + ' ' + (STATE_NAMES[stVal] || 'UPRIGHT');
                     const w = 44 + label.length * 8.6;
                     const x = Math.round(pillX[k] * L.w - w / 2), y = barY - 44;
-                    const c = state.seats[k] === 1 ? '#0a2a4ee0' : state.seats[k] === 2 ? '#4a3006e0' : '#0a111cd8';
+                    const c = stVal === 1 ? '#0a2a4ee0' : stVal === 2 ? '#4a3006e0' : '#0a111cd8';
                     rr(x, y, w, 34, 17, c);
-                    cv.circle(x + 17, y + 17, 5, state.seats[k] === 2 ? '#f5b041' : '#3ea6ff');
+                    cv.circle(x + 17, y + 17, 5, stVal === 2 ? '#f5b041' : '#3ea6ff');
                     txt(label, x + w / 2 + 9, y + 23, 16, '#eaf2fb', true, 'center');
                 });
 
@@ -1814,8 +2485,8 @@ if (mgu) {
                         sub: state.seats[k] === 1 ? 'Folded' : state.seats[k] === 2 ? 'Easy entry' : 'Upright',
                         active: state.seats[k] === 1,
                         run: (function (kk) { return function () {
-                            const t = Object.assign({}, state.seats);
-                            t[kk] = state.seats[kk] === 1 ? 0 : 1;
+                            const t = normalizeSeats(state.seats);
+                            t[kk] = t[kk] === 1 ? 0 : 1;
                             animateTo(t, kk + ' fold');
                         }; })(k) });
                 });
@@ -1824,8 +2495,8 @@ if (mgu) {
                         sub: state.seats[k] === 2 ? 'Tilted' : 'Easy entry',
                         active: state.seats[k] === 2, tilt: true,
                         run: (function (kk) { return function () {
-                            const t = Object.assign({}, state.seats);
-                            t[kk] = state.seats[kk] === 2 ? 0 : 2;
+                            const t = normalizeSeats(state.seats);
+                            t[kk] = t[kk] === 2 ? 0 : 2;
                             animateTo(t, kk + ' tilt');
                         }; })(k) });
                 });
@@ -1834,8 +2505,8 @@ if (mgu) {
                         sub: state.seats[k] === 1 ? 'Folded' : 'Upright',
                         active: state.seats[k] === 1,
                         run: (function (kk) { return function () {
-                            const t = Object.assign({}, state.seats);
-                            t[kk] = state.seats[kk] === 1 ? 0 : 1;
+                            const t = normalizeSeats(state.seats);
+                            t[kk] = t[kk] === 1 ? 0 : 1;
                             animateTo(t, kk + ' fold');
                         }; })(k) });
                 });
@@ -1855,7 +2526,7 @@ if (mgu) {
                     txt(b.icon, x + 27, y + h / 2 + 7, 19, b.active ? '#ffffff' : '#a9c8e8', true, 'center');
                     txt(b.title, x + 54, y + 32, b.title.length > 10 ? 15 : 16, '#ffffff', true);
                     txt(b.sub, x + 54, y + 55, 14, b.active ? '#dbeeff' : '#b9c9dc', false);
-                    if (FS) FS.button(cv, b.id, x, y, bw, h, b.run, { r: 17, slop: 2 });
+                    safeButton(cv, b.id, x, y, bw, h, b.run, { r: 17, slop: 2 });
                 });
 
                 return cv;
@@ -1864,17 +2535,30 @@ if (mgu) {
             ensureBgTiles(); // upload v11 empty cabin tiles before first frame
             requestRender();
             scheduleRender(700);
-            if (typeof ctx.onLayout === 'function') ctx.onLayout(forceRender);
+            if (typeof ctx.onLayout === 'function') ctx.onLayout(safeHandler('onLayout', forceRender));
             if (ctx.ui && typeof ctx.ui.onVisible === 'function')
-                ctx.ui.onVisible(function (name, on) {
+                ctx.ui.onVisible(safeHandler('onVisible', function (name, on) {
                     if (name !== 'MAIN') return;
                     if (on) forceRender(); else cancelAnimation();
-                });
+                }));
             if (ctx.ui && typeof ctx.ui.onFocus === 'function')
-                ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
+                ctx.ui.onFocus(safeHandler('onFocus', function (name, on) { if (name === 'MAIN' && on) forceRender(); }));
         }
     });
 }
 if (typeof module !== 'undefined') {
-    module.exports = { keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines, describeRef, diagPages, wrapLine, DIAG, REGIONS, LAYOUT, computeLayout, core, SEAT_SENSOR_RE, BROAD_WATCH_IFACE_RE, BROAD_WATCH_MEMBER_RE, WATCH_NOISE_RE, WATCH_POLL_FAST_MS, WATCH_POLL_BROAD_MS, POSITION_POLL_ACTIVE_MS, POSITION_POLL_DIAG_MS, MAX_STEP_EVENTS, watchPollMs, isTiltStepId, WATCH_ACTIONS, createWatcher, watcherBegin, watcherObserve, watcherEnd, watcherChangeLogLine, watcherLogLine, watcherView };
+    module.exports = {
+        keyOf, stepsTo, extractSpeed, extractGear, probeScan, oneShotLogLines,
+        describeRef, diagPages, wrapLine, DIAG, REGIONS, LAYOUT, computeLayout, core,
+        SEAT_SENSOR_RE, BROAD_WATCH_IFACE_RE, BROAD_WATCH_MEMBER_RE, WATCH_NOISE_RE,
+        EXCLUDED_WATCH_FIELD_RE, BASELINE_SETTLE_MS,
+        WATCH_POLL_FAST_MS, WATCH_POLL_BROAD_MS, POSITION_POLL_ACTIVE_MS, POSITION_POLL_DIAG_MS,
+        MAX_STEP_EVENTS, watchPollMs, isTiltStepId,
+        isExcludedWatchField, isBaselineMarker, canonicalValue, isSameValue,
+        WATCH_ACTIONS, createWatcher, watcherBegin, watcherObserve, watcherEnd,
+        watcherChangeLogLine, watcherLogLine, watcherView,
+        createRecordSession, recordStart, recordCheckSettle, recordObserve,
+        rankSeatCandidate, formatCandidateTransition, recordStop,
+        recordSessionLogLine, saveRecordSessionLog, recordView
+    };
 }

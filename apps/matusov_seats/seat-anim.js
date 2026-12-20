@@ -25,7 +25,13 @@ const R3_OFF_X = 1.29;
 const DEPTH_ORDER = ['3L', '3R', '2L', '2R'];
 const AA_LUT = [0, 85 / 255, 170 / 255, 1];
 
-function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+function clamp01(x) {
+    if (typeof x !== 'number' || !isFinite(x)) return 0;
+    return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+function normState(st) {
+    return (st === 0 || st === 1 || st === 2) ? st : 0;
+}
 function smoothstep(x) {
     const t = clamp01(x);
     return t * t * (3 - 2 * t);
@@ -33,8 +39,10 @@ function smoothstep(x) {
 
 /* Duration depends on transition type: tilt 1200ms, fold 1400ms. */
 function durationForTransition(stFrom, stTo) {
-    if (stFrom === stTo) return 0;
-    if ((stFrom === 0 && stTo === 2) || (stFrom === 2 && stTo === 0)) {
+    const a = normState(stFrom);
+    const b = normState(stTo);
+    if (a === b) return 0;
+    if ((a === 0 && b === 2) || (a === 2 && b === 0)) {
         return TILT_DURATION_MS;
     }
     return FOLD_DURATION_MS;
@@ -49,19 +57,24 @@ function sampleTiming(elapsedMs, durationMs) {
 
 /* Map a seat state (0=upright, 1=folded, 2=tilt) to static v11 pose. */
 function poseForState(st, foldSteps, tiltSteps) {
-    if (st === 1) return { track: 'fold', step: foldSteps };
-    if (st === 2) return { track: 'tilt', step: tiltSteps };
+    const s = normState(st);
+    const fs = foldSteps > 0 ? foldSteps : 28;
+    const ts = tiltSteps > 0 ? tiltSteps : 24;
+    if (s === 1) return { track: 'fold', step: fs };
+    if (s === 2) return { track: 'tilt', step: ts };
     return { track: 'fold', step: 0 };
 }
 
 function posesFromState(seats, foldSteps, tiltSteps) {
+    const s = seats && typeof seats === 'object' ? seats : {};
     const fs = foldSteps > 0 ? foldSteps : 28;
     const ts = tiltSteps > 0 ? tiltSteps : 24;
+    const r3 = function (v) { return normState(v) === 2 ? 0 : normState(v); };
     return {
-        '2L': poseForState(seats['2L'] || 0, fs, ts),
-        '2R': poseForState(seats['2R'] || 0, fs, ts),
-        '3L': poseForState(seats['3L'] || 0, fs, ts),
-        '3R': poseForState(seats['3R'] || 0, fs, ts)
+        '2L': poseForState(s['2L'], fs, ts),
+        '2R': poseForState(s['2R'], fs, ts),
+        '3L': poseForState(r3(s['3L']), fs, ts),
+        '3R': poseForState(r3(s['3R']), fs, ts)
     };
 }
 
@@ -73,24 +86,31 @@ function posesFromState(seats, foldSteps, tiltSteps) {
 function sampleTransitionPose(stFrom, stTo, rawProgress, foldSteps, tiltSteps) {
     const fs = foldSteps > 0 ? foldSteps : 28;
     const ts = tiltSteps > 0 ? tiltSteps : 24;
+    const a = normState(stFrom);
+    const b = normState(stTo);
     const p = clamp01(rawProgress);
-    if (stFrom === stTo) return poseForState(stFrom, fs, ts);
-    if (stFrom === 0 && stTo === 1) return { track: 'fold', step: Math.round(p * fs) };
-    if (stFrom === 1 && stTo === 0) return { track: 'fold', step: Math.round((1 - p) * fs) };
-    if (stFrom === 0 && stTo === 2) return { track: 'tilt', step: Math.round(p * ts) };
-    if (stFrom === 2 && stTo === 0) return { track: 'tilt', step: Math.round((1 - p) * ts) };
+    const clampStep = function (v, max) {
+        if (typeof v !== 'number' || !isFinite(v)) return 0;
+        const r = Math.round(v);
+        return r < 0 ? 0 : r > max ? max : r;
+    };
+    if (a === b) return poseForState(a, fs, ts);
+    if (a === 0 && b === 1) return { track: 'fold', step: clampStep(p * fs, fs) };
+    if (a === 1 && b === 0) return { track: 'fold', step: clampStep((1 - p) * fs, fs) };
+    if (a === 0 && b === 2) return { track: 'tilt', step: clampStep(p * ts, ts) };
+    if (a === 2 && b === 0) return { track: 'tilt', step: clampStep((1 - p) * ts, ts) };
     /* 2 <-> 1 passes smoothly through upright (0) */
     const split = TILT_DURATION_MS / (TILT_DURATION_MS + FOLD_DURATION_MS);
-    if (stFrom === 2 && stTo === 1) {
-        if (p < split) return { track: 'tilt', step: Math.round((1 - p / split) * ts) };
-        return { track: 'fold', step: Math.round(((p - split) / (1 - split)) * fs) };
+    if (a === 2 && b === 1) {
+        if (p < split) return { track: 'tilt', step: clampStep((1 - p / split) * ts, ts) };
+        return { track: 'fold', step: clampStep(((p - split) / (1 - split)) * fs, fs) };
     }
-    if (stFrom === 1 && stTo === 2) {
+    if (a === 1 && b === 2) {
         const inv = 1 - split;
-        if (p < inv) return { track: 'fold', step: Math.round((1 - p / inv) * fs) };
-        return { track: 'tilt', step: Math.round(((p - inv) / split) * ts) };
+        if (p < inv) return { track: 'fold', step: clampStep((1 - p / inv) * fs, fs) };
+        return { track: 'tilt', step: clampStep(((p - inv) / split) * ts, ts) };
     }
-    return poseForState(stTo, fs, ts);
+    return poseForState(b, fs, ts);
 }
 
 /* Nearest baked index in sorted array ids. */
@@ -140,13 +160,20 @@ function createScene(bundle) {
 
     function decodeFrame(unitName, track, step) {
         const u = bundle.units[unitName];
-        if (!u) return null;
+        if (!u || !Array.isArray(u.box) || u.box.length < 4 ||
+            !Array.isArray(u.sbox) || u.sbox.length < 4 ||
+            !Array.isArray(u.palette)) {
+            return null;
+        }
+        const safeStep = (typeof step === 'number' && isFinite(step) && step > 0) ? step : 0;
         let actualTrack = track;
         let arr, ids;
-        if (actualTrack === 'tilt' && u.tilt && u.tilt.length && step > 0) {
+        if (actualTrack === 'tilt' && Array.isArray(u.tilt) && u.tilt.length > 0 &&
+            Array.isArray(u.tiltIdx) && u.tiltIdx.length > 0 && safeStep > 0) {
             ids = u.tiltIdx;
-            const slot = nearestIdx(ids, step);
-            if (ids[slot] === 0) {
+            const slot = nearestIdx(ids, safeStep);
+            const tiltIdx = slot - 1; // tilt[0] shares fold[0]
+            if (ids[slot] === 0 || tiltIdx < 0 || tiltIdx >= u.tilt.length || !u.tilt[tiltIdx]) {
                 actualTrack = 'fold';
                 arr = u.fold;
                 ids = u.foldIdx;
@@ -159,15 +186,19 @@ function createScene(bundle) {
                     frameCache.set(key, hit);
                     return hit;
                 }
-                const entry = arr[slot - 1]; // tilt[0] shares fold[0]
-                return inflateAndCache(key, entry, u);
+                return inflateAndCache(key, arr[tiltIdx], u);
             }
         } else {
             actualTrack = 'fold';
             arr = u.fold;
             ids = u.foldIdx;
         }
-        const slot = nearestIdx(ids, actualTrack === 'tilt' ? 0 : step);
+        if (!Array.isArray(arr) || !arr.length) return null;
+        let slot = nearestIdx(ids, actualTrack === 'tilt' ? 0 : safeStep);
+        if (slot < 0) slot = 0;
+        if (slot >= arr.length) slot = arr.length - 1;
+        const entry = arr[slot];
+        if (!entry) return null;
         const key = unitName + ':f:' + slot;
         if (frameCache.has(key)) {
             const hit = frameCache.get(key);
@@ -175,17 +206,27 @@ function createScene(bundle) {
             frameCache.set(key, hit);
             return hit;
         }
-        return inflateAndCache(key, arr[slot], u);
+        return inflateAndCache(key, entry, u);
     }
 
     function inflateAndCache(key, entry, u) {
+        if (!Array.isArray(entry) || !entry[0] || !entry[1]) return null;
         const nFg = u.box[2] * u.box[3];
         const nSh = u.sbox[2] * u.sbox[3];
-        const idx = zlib.inflateSync(Buffer.from(entry[0], 'base64'));
-        const sh = unpack4Bit(zlib.inflateSync(Buffer.from(entry[1], 'base64')), nSh);
-        const aa = (u.aa && entry[2])
-            ? unpack2Bit(zlib.inflateSync(Buffer.from(entry[2], 'base64')), nFg)
-            : null;
+        if (!(nFg > 0) || !(nSh > 0)) return null;
+        let idx, sh, aa = null;
+        try {
+            idx = zlib.inflateSync(Buffer.from(entry[0], 'base64'));
+            sh = unpack4Bit(zlib.inflateSync(Buffer.from(entry[1], 'base64')), nSh);
+            if (u.aa && entry[2]) {
+                aa = unpack2Bit(zlib.inflateSync(Buffer.from(entry[2], 'base64')), nFg);
+            }
+        } catch (e) {
+            return null;
+        }
+        if (idx.length < nFg || sh.length < nSh || (aa && aa.length < nFg)) {
+            return null;
+        }
         const decoded = { idx: idx, sh: sh, aa: aa, u: u };
         frameCache.set(key, decoded);
         if (frameCache.size > CACHE_MAX) {
@@ -196,54 +237,78 @@ function createScene(bundle) {
     }
 
     function renderBgTileRgba(x0, tw) {
-        const rgba = Buffer.alloc(tw * h * 4);
+        const bx0 = Math.max(0, Math.min(w, x0 | 0));
+        const btw = Math.max(0, Math.min(w - bx0, tw | 0));
+        const rgba = Buffer.alloc(btw * h * 4);
+        const bgLen = bgIdx.length;
+        const palLen = bgPal.length;
         for (let y = 0; y < h; y++) {
-            const row = y * w + x0;
-            let o = y * tw * 4;
-            for (let x = 0; x < tw; x++) {
-                const p = bgIdx[row + x] * 3;
-                rgba[o++] = bgPal[p];
-                rgba[o++] = bgPal[p + 1];
-                rgba[o++] = bgPal[p + 2];
+            const row = y * w + bx0;
+            let o = y * btw * 4;
+            for (let x = 0; x < btw; x++) {
+                const bi = row + x;
+                const p = bi < bgLen ? bgIdx[bi] * 3 : -1;
+                if (p >= 0 && p + 2 < palLen) {
+                    rgba[o++] = bgPal[p];
+                    rgba[o++] = bgPal[p + 1];
+                    rgba[o++] = bgPal[p + 2];
+                } else {
+                    rgba[o++] = 0; rgba[o++] = 0; rgba[o++] = 0;
+                }
                 rgba[o++] = 255;
             }
         }
         return rgba;
     }
 
-    /* Reusable scratch buffers for the union seat-zone patch. */
-    const patchCache = { w: 0, h: 0, rgba: null, shad: null };
+    /* Ping-pong scratch buffers for the union seat-zone patch so a buffer
+       handed to record.setImage is never overwritten by the very next tick
+       while IPC is still draining. */
+    const patchCache = { w: 0, h: 0, rgbas: [null, null], idx: 0, shad: null };
 
     function renderRegion(poses, box) {
-        const rx0 = Math.max(0, box[0]);
-        const ry0 = Math.max(0, box[1]);
-        const rx1 = Math.min(w, box[2]);
-        const ry1 = Math.min(h, box[3]);
+        if (!Array.isArray(box) || box.length < 4) return null;
+        const rx0 = Math.max(0, box[0] | 0);
+        const ry0 = Math.max(0, box[1] | 0);
+        const rx1 = Math.min(w, box[2] | 0);
+        const ry1 = Math.min(h, box[3] | 0);
         const rw = rx1 - rx0;
         const rh = ry1 - ry0;
         if (rw <= 0 || rh <= 0) return null;
 
         let rgba, shad;
-        if (patchCache.w === rw && patchCache.h === rh) {
-            rgba = patchCache.rgba;
+        if (patchCache.w === rw && patchCache.h === rh &&
+            patchCache.rgbas[0] && patchCache.rgbas[1] && patchCache.shad) {
+            patchCache.idx ^= 1;
+            rgba = patchCache.rgbas[patchCache.idx];
             shad = patchCache.shad;
             shad.fill(0);
         } else {
-            rgba = Buffer.alloc(rw * rh * 4);
+            const bytes = rw * rh * 4;
+            patchCache.rgbas = [Buffer.alloc(bytes), Buffer.alloc(bytes)];
+            patchCache.idx = 0;
+            rgba = patchCache.rgbas[0];
             shad = new Uint8Array(rw * rh);
             patchCache.w = rw; patchCache.h = rh;
-            patchCache.rgba = rgba; patchCache.shad = shad;
+            patchCache.shad = shad;
         }
 
         /* 1. Fill clean empty cabin background */
+        const bgLen = bgIdx.length;
+        const bgPalLen = bgPal.length;
         for (let y = 0; y < rh; y++) {
             const row = (ry0 + y) * w + rx0;
             let o = y * rw * 4;
             for (let x = 0; x < rw; x++) {
-                const p = bgIdx[row + x] * 3;
-                rgba[o++] = bgPal[p];
-                rgba[o++] = bgPal[p + 1];
-                rgba[o++] = bgPal[p + 2];
+                const bi = row + x;
+                const p = bi < bgLen ? bgIdx[bi] * 3 : -1;
+                if (p >= 0 && p + 2 < bgPalLen) {
+                    rgba[o++] = bgPal[p];
+                    rgba[o++] = bgPal[p + 1];
+                    rgba[o++] = bgPal[p + 2];
+                } else {
+                    rgba[o++] = 0; rgba[o++] = 0; rgba[o++] = 0;
+                }
                 rgba[o++] = 255;
             }
         }
@@ -264,13 +329,16 @@ function createScene(bundle) {
             const sx1 = Math.min(rx1, sbx0 + sw * 2);
             const sy1 = Math.min(ry1, sby0 + shH * 2);
             const shBuf = fr.sh;
+            const shLen = shBuf.length;
             for (let gy = sy0; gy < sy1; gy++) {
                 const dy = gy - ry0;
                 const sy = (gy - sby0) >> 1;
                 const sRow = sy * sw;
                 const dRow = dy * rw;
                 for (let gx = sx0; gx < sx1; gx++) {
-                    const v = shBuf[sRow + ((gx - sbx0) >> 1)];
+                    const si = sRow + ((gx - sbx0) >> 1);
+                    if (si >= shLen) continue;
+                    const v = shBuf[si];
                     const di = dRow + (gx - rx0);
                     if (v > shad[di]) shad[di] = v;
                 }
@@ -300,8 +368,11 @@ function createScene(bundle) {
             const cx1 = Math.min(rx1, bx0 + cw);
             const cy1 = Math.min(ry1, by0 + ch);
             const idx = fr.idx;
+            const idxLen = idx.length;
             const aa = fr.aa;
+            const aaLen = aa ? aa.length : 0;
             const pal = u.palette;
+            const palLen = pal.length;
 
             for (let gy = cy0; gy < cy1; gy++) {
                 const ly = gy - by0;
@@ -309,11 +380,13 @@ function createScene(bundle) {
                 const dRow = (gy - ry0) * rw;
                 for (let gx = cx0; gx < cx1; gx++) {
                     const si = sRow + (gx - bx0);
+                    if (si >= idxLen) continue;
                     const ci = idx[si];
                     if (ci === 0) continue;
-                    const o = (dRow + (gx - rx0)) * 4;
                     const p = ci * 3;
-                    if (!aa) {
+                    if (p + 2 >= palLen) continue;
+                    const o = (dRow + (gx - rx0)) * 4;
+                    if (!aa || si >= aaLen) {
                         rgba[o] = pal[p];
                         rgba[o + 1] = pal[p + 1];
                         rgba[o + 2] = pal[p + 2];
