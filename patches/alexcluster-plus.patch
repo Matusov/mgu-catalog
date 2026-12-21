@@ -14,7 +14,7 @@ index 18954db..d6ff861 100644
  **BMW iDrive 7 (MGU / KOMBI4 液晶仪表 + HUD 抬头显示) 全屏导航与数字驾驶舱套件**  
  [简体中文](#简体中文) | [English](#english)
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index a72b03a..5d27357 100644
+index a72b03a..5610e9f 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -25,7 +25,7 @@ index a72b03a..5d27357 100644
 -  "version": "0.9.29",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for Alex, Messages BC card + FM radio art attempt) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card build for Alex (modified, GPL-3.0).",
-+  "version": "0.9.83",
++  "version": "0.9.84",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -282,6 +282,170 @@ index a72b03a..5d27357 100644
 +  },
 +  "internet": true
  }
+diff --git a/apps/id7_cockpit_plus/bmw_font.js b/apps/id7_cockpit_plus/bmw_font.js
+index a927385..b6179aa 100644
+--- a/apps/id7_cockpit_plus/bmw_font.js
++++ b/apps/id7_cockpit_plus/bmw_font.js
+@@ -21,6 +21,8 @@ const SHARED_FONT_DIR = '/var/opt/cluster-render/fonts';
+ const LATIN_PACK_FILENAME = 'latin_auto.pack';
+ const CJK_PACK_FILENAME = 'cjk_gothic.pack';
+ const GLYPH_CACHE_MAX = 1600;
++const MEASURE_CACHE_MAX = 1024;
++const DYN_HANDLE_CACHE_MAX = 64;
+ const EMPTY_ALPHA = new Uint8Array(0);
+ const PLAIN_FALLBACK = {
+     0x2018: 0x27, 0x2019: 0x27, 0x201c: 0x22, 0x201d: 0x22,
+@@ -29,13 +31,6 @@ const PLAIN_FALLBACK = {
+     0xff1f: 0x3f, 0xff1a: 0x3a,
+ };
+ 
+-const TEXT_CHARS = (function () {
+-    let s = '';
+-    for (let c = 32; c < 127; c++) s += String.fromCharCode(c);
+-    return s + '\u00b0\u00b1\u00b7\u2013\u2014\u2026';
+-})();
+-const DIGIT_CHARS = '0123456789.,:-+%\u00b0/ kmhKMHrpmbarpsiVNCFgsxRPDSWLOTAM';
+-
+ function parseTtf(buf) {
+     if (!Buffer.isBuffer(buf) || buf.length < 64) return null;
+     const numTables = buf.readUInt16BE(4);
+@@ -480,46 +475,6 @@ function bakeSizeAtlas(ttf, pxSize, charset, emboldenRatio) {
+     };
+ }
+ 
+-function serializeFamilies(fams) {
+-    const out = {};
+-    const names = Object.keys(fams);
+-    for (let i = 0; i < names.length; i++) {
+-        const k = names[i];
+-        out[k] = fams[k].map((s) => ({
+-            size: s.size,
+-            ascent: s.ascent,
+-            descent: s.descent,
+-            atlasW: s.atlasW,
+-            atlasH: s.atlasH,
+-            glyphs: s.glyphs,
+-            alphaB64: zlib.deflateSync(s.alpha, { level: 6 }).toString('base64'),
+-        }));
+-    }
+-    return JSON.stringify({ v: 1, families: out });
+-}
+-
+-function deserializeFamilies(jsonStr) {
+-    const parsed = JSON.parse(jsonStr);
+-    if (!parsed || parsed.v !== 1 || !parsed.families) return null;
+-    const out = Object.create(null);
+-    const names = Object.keys(parsed.families);
+-    for (let i = 0; i < names.length; i++) {
+-        const k = names[i];
+-        out[k] = parsed.families[k].map((s) => ({
+-            size: s.size,
+-            ascent: s.ascent,
+-            descent: s.descent,
+-            atlasW: s.atlasW,
+-            atlasH: s.atlasH,
+-            glyphs: s.glyphs,
+-            alpha: zlib.inflateSync(Buffer.from(s.alphaB64, 'base64')),
+-            family: k,
+-            cacheKey: 'bmw_' + k,
+-        }));
+-    }
+-    return out;
+-}
+-
+ let hookedFontsMod = null;
+ let origGetFn = null;
+ let origResolveFn = null;
+@@ -534,7 +489,9 @@ let activeFontDir = '';
+ let lastFontError = '';
+ 
+ const dynHandleCache = Object.create(null);
++const dynHandleOrder = [];
+ const glyphCache = new Map();
++const measureCache = new Map();
+ 
+ function loadBundledLatinTtf(log) {
+     if (latinPackTried) return null;
+@@ -627,7 +584,11 @@ function loadSportVectorTtf() {
+ function getOrRasterizeGlyph(ttf, fontTag, pxSize, emb, cp, skewRatio, xStretch) {
+     const key = fontTag + ':' + pxSize + ':' + cp;
+     const hit = glyphCache.get(key);
+-    if (hit !== undefined) return hit;
++    if (hit !== undefined) {
++        glyphCache.delete(key);
++        glyphCache.set(key, hit);
++        return hit;
++    }
+ 
+     const g = rasterizeGlyph(ttf, cp, pxSize, emb, skewRatio || 0, xStretch || 1);
+     const scale = pxSize / ttf.unitsPerEm;
+@@ -688,9 +649,22 @@ function getDynamicHandle(familyName, pxSize) {
+         cacheKey: 'vec_' + canonFam + '_' + sz,
+     };
+     dynHandleCache[key] = handle;
++    dynHandleOrder.push(key);
++    if (dynHandleOrder.length > DYN_HANDLE_CACHE_MAX) {
++        const oldest = dynHandleOrder.shift();
++        delete dynHandleCache[oldest];
++    }
+     return handle;
+ }
+ 
++function hasCyrillic(str) {
++    for (let i = 0; i < str.length; i++) {
++        const c = str.charCodeAt(i);
++        if (c >= 0x0400 && c <= 0x04ff) return true;
++    }
++    return false;
++}
++
+ function ensureFontsHooked(fontsMod, log) {
+     if (!fontsMod || typeof fontsMod.get !== 'function') return;
+     if (hookedFontsMod === fontsMod) return;
+@@ -699,7 +673,7 @@ function ensureFontsHooked(fontsMod, log) {
+     origResolveFn = fontsMod.resolveGlyph;
+ 
+     fontsMod.get = function (name, size, text) {
+-        if (name !== 'cjk' && text && /[\u0400-\u04ff]/.test(text)) {
++        if (name !== 'cjk' && text && hasCyrillic(String(text))) {
+             return origGetFn.call(fontsMod, 'cyrillic', size, text);
+         }
+         if (name === 'cyrillic' || name === 'gear') {
+@@ -780,7 +754,18 @@ function ensureFontsHooked(fontsMod, log) {
+     fontsMod.measureMixed = function (f, size, s, spacing) {
+         if (!f || s === undefined || s === null) return 0;
+         const str = String(s);
++        if (!str.length) return 0;
+         const sp = spacing || 0;
++        const fKey = f.cacheKey || f.family || 'default';
++        const mKey = str.length <= 160 ? (fKey + '|' + f.size + '|' + size + '|' + sp + '|' + str) : null;
++        if (mKey !== null) {
++            const cached = measureCache.get(mKey);
++            if (cached !== undefined) {
++                measureCache.delete(mKey);
++                measureCache.set(mKey, cached);
++                return cached;
++            }
++        }
+         let w = 0;
+         let count = 0;
+         for (const ch of str) {
+@@ -790,7 +775,14 @@ function ensureFontsHooked(fontsMod, log) {
+             }
+             count++;
+         }
+-        return w + sp * Math.max(0, count - 1);
++        const total = w + sp * Math.max(0, count - 1);
++        if (mKey !== null) {
++            measureCache.set(mKey, total);
++            if (measureCache.size > MEASURE_CACHE_MAX) {
++                measureCache.delete(measureCache.keys().next().value);
++            }
++        }
++        return total;
+     };
+ 
+     fontsMod.measure = function (f, s) {
 diff --git a/apps/id7_cockpit_plus/compass_strip.js b/apps/id7_cockpit_plus/compass_strip.js
 new file mode 100644
 index 0000000..44c651e
@@ -520,10 +684,10 @@ index 0000000..44c651e
 +
 +module.exports = { COMPASS_STRIP_BASE, COMPASS_FOV_DEG, COMPASS_CARDINALS, compassAngleDiff, paintCompassStrip, CompassStrip };
 diff --git a/apps/id7_cockpit_plus/image_decode.js b/apps/id7_cockpit_plus/image_decode.js
-index 152f07c..c3ba348 100644
+index 152f07c..e6bcf9d 100644
 --- a/apps/id7_cockpit_plus/image_decode.js
 +++ b/apps/id7_cockpit_plus/image_decode.js
-@@ -232,6 +232,130 @@ function decodeCoverThumb(buf, side) {
+@@ -232,6 +232,128 @@ function decodeCoverThumb(buf, side) {
      return shrinkSquare(img.rgba, img.w, img.h, side || 176);
  }
  
@@ -538,8 +702,6 @@ index 152f07c..c3ba348 100644
 +// native tuner/album art.
 +const STATION_PLATE = [10, 17, 29];
 +const STATION_ALPHA = 186;   // 0.9.60: radio art semi-transparent (was 255)
-+const STATION_PLATE_BORDER = [5, 9, 16];
-+const STATION_PLATE_RIM = [52, 88, 128];
 +
 +function shrinkSquareAlpha(rgba, sw, sh, side) {
 +    const s = Math.min(sw, sh);
@@ -654,7 +816,7 @@ index 152f07c..c3ba348 100644
  function smoothstep(e0, e1, x) {
      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
      return t * t * (3 - 2 * t);
-@@ -497,6 +621,9 @@ module.exports = {
+@@ -497,6 +619,9 @@ module.exports = {
      imageSize,
      decodeImage,
      shrinkSquare,
@@ -694,7 +856,7 @@ index 0d00e5b..d8116c0 100644
      },
      below_speed: {
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 7de9f75..e92e8ac 100644
+index 7de9f75..6387571 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
 @@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
@@ -725,7 +887,7 @@ index 7de9f75..e92e8ac 100644
      let prevEnabled = settings.get('enabled') !== false;
  
      const state = {
-@@ -218,7 +228,7 @@ function createBackgroundRuntime(bg) {
+@@ -218,19 +228,45 @@ function createBackgroundRuntime(bg) {
                  state.alertPreviewKey = null;
                  state.alertPreviewUntilMs = 0;
              }
@@ -733,91 +895,185 @@ index 7de9f75..e92e8ac 100644
 +            return { telemetry, units, profile, efficiency, previewAlert, alertPreviewRemSec, messages: messagesTracker.snapshot(now) };
          },
          tick(nowMs, forceUi) {
-             const now = typeof nowMs === 'number' ? nowMs : Date.now();
-@@ -226,7 +236,9 @@ function createBackgroundRuntime(bg) {
-             renderer.render(model, settings.values, now);
-             const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
-             syncLaneAnimTimer(animating);
+-            const now = typeof nowMs === 'number' ? nowMs : Date.now();
+-            const model = state.computeModel(now);
+-            renderer.render(model, settings.values, now);
+-            const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
+-            syncLaneAnimTimer(animating);
 -            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
-+            syncCompassTimer(Boolean(renderer.compassAnimating));
-+            syncRwAnimTimer(Boolean(renderer.rwAnimating));
-+            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
-             if (typeof state.onUiTick === 'function') {
-                 state.onUiTick(model, now, Boolean(forceUi));
+-            if (typeof state.onUiTick === 'function') {
+-                state.onUiTick(model, now, Boolean(forceUi));
++            if (inTick) {
++                if (forceUi) pendingForceUi = true;
++                renderer.skippedFrames = (renderer.skippedFrames || 0) + 1;
++                return null;
++            }
++            inTick = true;
++            try {
++                const now = typeof nowMs === 'number' ? nowMs : Date.now();
++                const isLocked = Boolean(hub.live && hub.live.carLocked);
++                const isEnabled = settings.get('enabled') !== false;
++                if (typeof messagesTracker.setPaused === 'function') {
++                    messagesTracker.setPaused(isLocked || !isEnabled);
++                }
++                const model = state.computeModel(now);
++                // When disabled and already hidden (and not forced), skip full render work.
++                if (!isEnabled && !forceUi && prevRenderEnabled === false) {
++                    syncAnimTimer();
++                    return model;
++                }
++                renderer.render(model, settings.values, now);
++                prevRenderEnabled = isEnabled;
++                laneAnimActive = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
++                compassAnimActive = Boolean(renderer.compassAnimating);
++                rwAnimActive = Boolean(renderer.rwAnimating);
++                marqueeAnimActive = Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive);
++                syncAnimTimer();
++                if (typeof state.onUiTick === 'function') {
++                    state.onUiTick(model, now, Boolean(forceUi));
++                }
++                return model;
++            } finally {
++                inTick = false;
++                if (pendingForceUi) {
++                    pendingForceUi = false;
++                }
              }
-@@ -243,7 +255,10 @@ function createBackgroundRuntime(bg) {
+-            return model;
+         },
+         cleanup() {
+             clearInterval(timer);
+@@ -242,36 +278,73 @@ function createBackgroundRuntime(bg) {
+                 clearTimeout(mediaFastTimer);
                  mediaFastTimer = null;
              }
-             syncLaneAnimTimer(false);
-+            syncCompassTimer(false);
-+            syncRwAnimTimer(false);
-             syncMediaMarqueeTimer(false);
+-            syncLaneAnimTimer(false);
+-            syncMediaMarqueeTimer(false);
++            laneAnimActive = false;
++            compassAnimActive = false;
++            rwAnimActive = false;
++            marqueeAnimActive = false;
++            syncAnimTimer();
 +            messagesTracker.stop();
              hub.stop();
              renderer.close();
          },
-@@ -262,6 +277,42 @@ function createBackgroundRuntime(bg) {
+     };
+ 
+-    let laneAnimTimer = null;
+-    function syncLaneAnimTimer(active) {
+-        if (active && !laneAnimTimer) {
+-            laneAnimTimer = setInterval(() => {
+-                try { state.tick(Date.now(), false); } catch (e) { log.warn('anim tick: ' + (e.message || e)); }
+-            }, 50);
+-            if (laneAnimTimer && typeof laneAnimTimer.unref === 'function') laneAnimTimer.unref();
+-        } else if (!active && laneAnimTimer) {
+-            clearInterval(laneAnimTimer);
+-            laneAnimTimer = null;
+-        }
+-    }
+-
+-    let mediaMarqueeTimer = null;
+-    function syncMediaMarqueeTimer(active) {
+-        if (active && !mediaMarqueeTimer) {
+-            mediaMarqueeTimer = setInterval(() => {
+-                try { flushMediaFast(); } catch (e) { log.warn('marquee tick: ' + (e.message || e)); }
+-            }, 66);
+-            if (mediaMarqueeTimer && typeof mediaMarqueeTimer.unref === 'function') mediaMarqueeTimer.unref();
+-        } else if (!active && mediaMarqueeTimer) {
+-            clearInterval(mediaMarqueeTimer);
+-            mediaMarqueeTimer = null;
++    let inTick = false;
++    let pendingForceUi = false;
++    let prevRenderEnabled = null;
++    let laneAnimActive = false;
++    let compassAnimActive = false;
++    let rwAnimActive = false;
++    let marqueeAnimActive = false;
++    let animTickCount = 0;
++    let animTimer = null;
++    let lastIdleTickAt = 0;
++
++    // Consolidated 33ms animation scheduler (replaces 4 separate intervals:
++    // laneAnim 50ms, compass 33ms, rwAnim 33ms, mediaMarquee 66ms).
++    // Stops itself completely when no animation is active.
++    function syncAnimTimer() {
++        const anyActive = laneAnimActive || compassAnimActive || rwAnimActive || marqueeAnimActive;
++        if (anyActive && !animTimer) {
++            animTimer = setInterval(() => {
++                const now = Date.now();
++                if (settings.get('enabled') === false || (hub.live && hub.live.carLocked)) {
++                    laneAnimActive = false;
++                    compassAnimActive = false;
++                    rwAnimActive = false;
++                    marqueeAnimActive = false;
++                    syncAnimTimer();
++                    return;
++                }
++                animTickCount++;
++                // Frame budget guard: skip stale intermediate animation ticks while cooling down.
++                if (renderer.nextFastAllowedAt && now < renderer.nextFastAllowedAt) {
++                    renderer.skippedFrames = (renderer.skippedFrames || 0) + 1;
++                    return;
++                }
++                if (compassAnimActive) {
++                    try {
++                        compassAnimActive = Boolean(renderer.renderCompassFast(now));
++                    } catch (e) { log.warn('compass tick: ' + (e.message || e)); compassAnimActive = false; }
++                }
++                if (rwAnimActive) {
++                    try {
++                        rwAnimActive = Boolean(renderer.renderRightWidgetTransitionFast(now));
++                    } catch (e) { log.warn('rw anim tick: ' + (e.message || e)); rwAnimActive = false; }
++                }
++                if (laneAnimActive && (animTickCount % 2 === 0)) {
++                    try { state.tick(now, false); } catch (e) { log.warn('anim tick: ' + (e.message || e)); }
++                }
++                if (marqueeAnimActive && (animTickCount % 2 === 0)) {
++                    try { flushMediaFast(); } catch (e) { log.warn('marquee tick: ' + (e.message || e)); }
++                }
++                syncAnimTimer();
++            }, 33);
++            if (animTimer && typeof animTimer.unref === 'function') animTimer.unref();
++        } else if (!anyActive && animTimer) {
++            clearInterval(animTimer);
++            animTimer = null;
++            animTickCount = 0;
          }
      }
  
-+    // 0.9.72: buttery compass. 33ms compass-only repaints while the
-+    // interpolated heading is moving; stops itself once settled.
-+    let compassTimer = null;
-+    function syncCompassTimer(active) {
-+        if (active && !compassTimer) {
-+            compassTimer = setInterval(() => {
-+                try {
-+                    const still = renderer.renderCompassFast(Date.now());
-+                    if (!still) syncCompassTimer(false);
-+                } catch (e) { log.warn('compass tick: ' + (e.message || e)); syncCompassTimer(false); }
-+            }, 33);
-+            if (compassTimer && typeof compassTimer.unref === 'function') compassTimer.unref();
-+        } else if (!active && compassTimer) {
-+            clearInterval(compassTimer);
-+            compassTimer = null;
-+        }
-+    }
-+
-+    // 0.9.78: buttery BMW-native BC widget transitions. 33ms right-widget
-+    // slide/fade repaints while transitioning; stops itself once settled.
-+    let rwAnimTimer = null;
-+    function syncRwAnimTimer(active) {
-+        if (active && !rwAnimTimer) {
-+            rwAnimTimer = setInterval(() => {
-+                try {
-+                    const still = renderer.renderRightWidgetTransitionFast(Date.now());
-+                    if (!still) syncRwAnimTimer(false);
-+                } catch (e) { log.warn('rw anim tick: ' + (e.message || e)); syncRwAnimTimer(false); }
-+            }, 33);
-+            if (rwAnimTimer && typeof rwAnimTimer.unref === 'function') rwAnimTimer.unref();
-+        } else if (!active && rwAnimTimer) {
-+            clearInterval(rwAnimTimer);
-+            rwAnimTimer = null;
-+        }
-+    }
-+
-     let mediaMarqueeTimer = null;
-     function syncMediaMarqueeTimer(active) {
-         if (active && !mediaMarqueeTimer) {
-@@ -308,10 +359,16 @@ function createBackgroundRuntime(bg) {
+@@ -285,7 +358,7 @@ function createBackgroundRuntime(bg) {
+         pendingSpeedKmh = null;
+         lastSpeedFastAt = Date.now();
+         try {
+-            if (settings.get('enabled') !== false && typeof renderer.renderSpeedFast === 'function') {
++            if (settings.get('enabled') !== false && !(hub.live && hub.live.carLocked) && typeof renderer.renderSpeedFast === 'function') {
+                 renderer.renderSpeedFast(spd, hub.resolvedUnits(), settings.values, lastSpeedFastAt);
+             }
+         } catch (e) { log.warn('speed fast: ' + (e.message || e)); }
+@@ -307,11 +380,19 @@ function createBackgroundRuntime(bg) {
+         mediaFastTimer = null;
          const now = Date.now();
          try {
-             if (settings.get('enabled') === false) return;
+-            if (settings.get('enabled') === false) return;
++            if (settings.get('enabled') === false || (hub.live && hub.live.carLocked)) return;
 +            if (renderer._lastMessagesCtx && renderer._lastMessagesCtx.page === 'messages' &&
 +                typeof renderer.renderMessagesFast === 'function') {
 +                renderer.renderMessagesFast(messagesTracker.snapshot(now), settings.values, now);
-+                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
++                marqueeAnimActive = Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive);
++                syncAnimTimer();
 +                return;
 +            }
              if (hub.mediaTracker && typeof renderer.renderMediaFast === 'function') {
                  const snap = hub.mediaTracker.snapshot(now, Boolean(settings.get('demoMode')));
                  const handled = renderer.renderMediaFast(snap, settings.values, now);
 -                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
-+                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive));
++                marqueeAnimActive = Boolean(renderer.mediaMarqueeActive || renderer.messagesMarqueeActive);
++                syncAnimTimer();
                  if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
                      renderer._lastMediaCtx.page === 'media') {
                      return;
-@@ -323,10 +380,16 @@ function createBackgroundRuntime(bg) {
+@@ -323,10 +404,17 @@ function createBackgroundRuntime(bg) {
      hub.onCallStateChange = () => {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('call tick: ' + (e.message || e)); }
      };
@@ -830,12 +1086,13 @@ index 7de9f75..e92e8ac 100644
 -            try { state.tick(Date.now(), false); } catch (e) { log.warn('bc tick: ' + (e.message || e)); }
 +            try {
 +                state.tick(Date.now(), false);
-+                syncRwAnimTimer(Boolean(renderer.rwAnimating));
++                rwAnimActive = Boolean(renderer.rwAnimating);
++                syncAnimTimer();
 +            } catch (e) { log.warn('bc tick: ' + (e.message || e)); }
          };
          hub.mediaTracker.onMediaChange = () => {
              if (!mediaFastTimer) {
-@@ -339,6 +402,8 @@ function createBackgroundRuntime(bg) {
+@@ -339,6 +427,8 @@ function createBackgroundRuntime(bg) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -844,15 +1101,33 @@ index 7de9f75..e92e8ac 100644
      hub.syncDemand(settings.values, { diagVisible: false });
  
      settings.onChange(() => {
-@@ -352,6 +417,7 @@ function createBackgroundRuntime(bg) {
+@@ -352,6 +442,10 @@ function createBackgroundRuntime(bg) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
-+        messagesTracker.pollOnce();
++        if (typeof messagesTracker.setPaused === 'function') {
++            messagesTracker.setPaused(Boolean(hub.live && hub.live.carLocked) || !nowEnabled);
++        }
++        if (nowEnabled && !(hub.live && hub.live.carLocked)) messagesTracker.pollOnce();
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
-@@ -558,6 +624,7 @@ mgu.run({
+@@ -364,7 +458,13 @@ function createBackgroundRuntime(bg) {
+     }
+ 
+     const timer = setInterval(() => {
+-        try { state.tick(Date.now(), false); } catch (e) { log.warn('tick: ' + (e.message || e)); }
++        const now = Date.now();
++        // Throttle parked/locked or disabled background ticks to every 2s.
++        if ((settings.get('enabled') === false || (hub.live && hub.live.carLocked)) && (now - lastIdleTickAt) < 2000) {
++            return;
++        }
++        lastIdleTickAt = now;
++        try { state.tick(now, false); } catch (e) { log.warn('tick: ' + (e.message || e)); }
+     }, 250);
+     state.tick(Date.now(), false);
+ 
+@@ -558,6 +658,7 @@ mgu.run({
  
              const rwParts = [];
              if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
@@ -860,7 +1135,7 @@ index 7de9f75..e92e8ac 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -677,19 +744,103 @@ mgu.run({
+@@ -677,19 +778,103 @@ mgu.run({
              const md = t.media || {};
              const rwPage = sum.rightWidgetPage || 'off';
              const mdTrack = md.active
@@ -967,10 +1242,10 @@ index 7de9f75..e92e8ac 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index 4fbec9c..4a00d42 100644
+index 4fbec9c..099500c 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
-@@ -7,7 +7,11 @@
+@@ -7,10 +7,19 @@
   */
  
  const fs = require('fs');
@@ -983,7 +1258,15 @@ index 4fbec9c..4a00d42 100644
  const { foldAscii } = require('./hud_nav_renderer');
  
  const COVER_SIDE = 176;
-@@ -36,43 +40,678 @@ function sourceLabelForInstance(inst) {
++const STATION_LOGO_CACHE_MAX = 16;
++const STATION_LOGO_CACHE_MAX_BYTES = 2 * 1024 * 1024;
++const RADIO_ART_CACHE_MAX = 12;
++const RADIO_ART_CACHE_MAX_BYTES = 4 * 1024 * 1024;
++const NEGATIVE_CACHE_MAX = 24;
+ const META_KEYS = { 3: 'TITLE', 5: 'ARTIST', 7: 'ALBUM', 9: 'ALBUM_ARTIST', 16: 'COVER_FILE', 17: 'COVER_FILE', 18: 'COVER_ART', 32: 'PERFORMER', 40: 'EPISODE', 47: 'SERIES' };
+ const ITEM_TYPES = { 0: 'UNDEFINED', 1: 'ARTIST', 2: 'ALBUM', 3: 'TITLE', ARTIST: 'ARTIST', ALBUM: 'ALBUM', TITLE: 'TITLE', TRACK: 'TITLE', SONG: 'TITLE', UNDEFINED: 'UNDEFINED' };
+ const PAGES = ['media', 'trip', 'tpms', 'off'];
+@@ -36,43 +45,674 @@ function sourceLabelForInstance(inst) {
      if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
      if (/usb|ipod|mtp/i.test(s)) return 'USB';
      if (/music|internal|hdd/i.test(s)) return 'Music';
@@ -1299,10 +1582,6 @@ index 4fbec9c..4a00d42 100644
 +    return { discovered, watched };
 +}
 +
-+function discoverHmiInstances(signalsApi) {
-+    return hmiInstanceLists(signalsApi).watched;
-+}
-+
 +// AlexCluster+ 0.9.41: read-only scan of the unit master SOME/IP catalog
 +// (/etc/oap/someip/someip-interfaces.json, the same catalog the installer
 +// generates configs from) IF readable. Diagnostics only for HmiMediaState
@@ -1483,7 +1762,9 @@ index 4fbec9c..4a00d42 100644
 +    const distinct = (t) => {
 +        const v = String(t || '').trim();
 +        return v && !isStationishText(v, station) ? v : '';
-+    };
+     };
+-    list.sort((a, b) => rank(a) - rank(b));
+-    return list.slice(0, 10);
 +    let tileTitle = distinct(title);
 +    let secondary = '';
 +    if (tileTitle) {
@@ -1585,9 +1866,7 @@ index 4fbec9c..4a00d42 100644
 +        title,
 +        artist,
 +        key: normalizeArtText(artist) + '|' + normalizeArtText(title),
-     };
--    list.sort((a, b) => rank(a) - rank(b));
--    return list.slice(0, 10);
++    };
 +}
 +
 +function itunesArtworkUrl(row) {
@@ -1687,7 +1966,7 @@ index 4fbec9c..4a00d42 100644
  }
  
  function fnv1aHex(buf) {
-@@ -172,6 +811,83 @@ function isNoSourcePlaceholder(s) {
+@@ -172,6 +812,83 @@ function isNoSourcePlaceholder(s) {
      return /^(no active entertainment source|no entertainment source|no media( playing| source)?|no device connected|no source|entertainment|无启动的娱乐源|无可用娱乐源|未连接设备|未播放媒体|無啟動的娛樂源|無可用娛樂源)$/i.test(s.trim());
  }
  
@@ -1771,7 +2050,7 @@ index 4fbec9c..4a00d42 100644
  function parseMediaPlayerMetadata(meta) {
      const list = Array.isArray(meta) ? meta : (isObj(meta) && Array.isArray(meta.metadata) ? meta.metadata : null);
      if (list) {
-@@ -408,30 +1124,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
+@@ -408,30 +1125,34 @@ function paginateTitle(cv, title, maxW, sizes, minSize, elapsedMs) {
   * fits cleanly inside `maxW` across `sizes` if possible; otherwise slides smoothly
   * from start -> end -> start with ease-in-out pauses at both ends.
   */
@@ -1814,7 +2093,7 @@ index 4fbec9c..4a00d42 100644
      const totalCycle = START_HOLD_MS + fwdMs + END_HOLD_MS + backMs;
      const tIn = Math.max(0, typeof elapsedMs === 'number' && isFinite(elapsedMs) ? elapsedMs : 0) % totalCycle;
  
-@@ -468,6 +1188,18 @@ function parseTimeStruct(v) {
+@@ -468,6 +1189,18 @@ function parseTimeStruct(v) {
      };
  }
  
@@ -1833,7 +2112,7 @@ index 4fbec9c..4a00d42 100644
  function toBytesBuffer(raw) {
      if (!raw) return null;
      if (Buffer.isBuffer(raw)) return raw;
-@@ -477,10 +1209,22 @@ function toBytesBuffer(raw) {
+@@ -477,10 +1210,22 @@ function toBytesBuffer(raw) {
          if (raw instanceof ArrayBuffer) return Buffer.from(raw);
      }
      if (Array.isArray(raw) && raw.length > 0) return Buffer.from(raw);
@@ -1860,7 +2139,15 @@ index 4fbec9c..4a00d42 100644
          }
          return null;
      }
-@@ -559,7 +1303,28 @@ class MediaTracker {
+@@ -529,7 +1274,6 @@ class MediaTracker {
+         this._hmiMetaAt = 0;
+         this.hmiMainThird = '';
+         this.hmiMain = null;
+-        this._hmiMainAt = 0;
+         this.mpMeta = null;
+         this.mpPlaying = false;
+         this.mpUpdatedAt = 0;
+@@ -559,7 +1303,27 @@ class MediaTracker {
          this._hmiEmptySince = 0;
          this._hmiEmptyTimer = null;
          this._everActive = false;
@@ -1872,7 +2159,7 @@ index 4fbec9c..4a00d42 100644
 +        this._hmiInstancesDiscovered = []; this._hmiWatched = ['HMI_CID']; this._hmiSubs = [];
 +        this._mpInstancesDiscovered = []; this._mpWatched = [];
 +        this.mpMetaProbeByInst = Object.create(null); this.mpTunerProbe = null; this.mpMetaProbeCount = 0;
-+        this._radioTile = null; this.someipScan = null;
++        this.someipScan = null;
 +        this._started = false;
 +        this._station = null; this._stationSinceMs = 0;
 +        this._stationLogoCache = Object.create(null); // key -> {bytes|null, at, state}
@@ -1882,7 +2169,6 @@ index 4fbec9c..4a00d42 100644
 +        this._radioArtCache = Object.create(null); // query key -> {bytes,source,at,state}
 +        this._radioArtTimer = null;
 +        this._radioArtKey = '';
-+        this._radioArtQuery = null;
 +        this._radioArtSinceMs = 0;
 +        this._radioArtSeq = 0;
 +        this._radioArtFetchingKey = '';
@@ -1890,23 +2176,85 @@ index 4fbec9c..4a00d42 100644
          this._decodeTimer = null;
          this._coverRefetchTimer = null;
          this._coverRefetchTimer2 = null;
-@@ -577,6 +1342,10 @@ class MediaTracker {
+@@ -577,14 +1341,14 @@ class MediaTracker {
          this.bcClicks = 0;
          this.lastBcAt = 0;
          this.lastBcSource = '';
 +        this._lastBcFamily = '';
-+        this._lastStalkAt = 0;
 +        this._stalkLatched = false;
-+        this._stalkSeen = false;
          this.onBcClick = typeof o.onBcClick === 'function' ? o.onBcClick : null;
          this.onMediaChange = typeof o.onMediaChange === 'function' ? o.onMediaChange : null;
          this._kombiSelBase = null;
-@@ -610,16 +1379,18 @@ class MediaTracker {
+         this._kombiBcBase = null;
+         this._kombiBcSeen = false;
+-        this._stalkRest = null;
+         this._stalkChannels = Object.create(null);
+-        this._lastTurnSignalAt = 0;
+         this.rawStalk = null;
+         this.rawKombiSel = null;
+ 
+@@ -600,26 +1364,73 @@ class MediaTracker {
+ 
+     _cacheGet(key) {
+         for (let i = 0; i < this.coverCache.length; i++) {
+-            if (this.coverCache[i].key === key) return this.coverCache[i].cover;
++            if (this.coverCache[i].key === key) {
++                const hit = this.coverCache[i];
++                if (i > 0) {
++                    this.coverCache.splice(i, 1);
++                    this.coverCache.unshift(hit);
++                }
++                return hit.cover;
++            }
+         }
+         return null;
+     }
+ 
+     _cachePut(key, cover) {
++        for (let i = 0; i < this.coverCache.length; i++) {
++            if (this.coverCache[i].key === key) {
++                this.coverCache.splice(i, 1);
++                break;
++            }
++        }
+         this.coverCache.unshift({ key, cover });
          if (this.coverCache.length > 8) this.coverCache.length = 8;
      }
  
 -    _cancelCoverTimers() {
 -        if (this._coverRefetchTimer) {
++    _pruneByteCache(cache, maxOk, maxBytes, maxNeg) {
++        const okKeys = [];
++        const negKeys = [];
++        let totalBytes = 0;
++        const all = Object.keys(cache);
++        for (let i = 0; i < all.length; i++) {
++            const k = all[i];
++            const e = cache[k];
++            if (!e) { delete cache[k]; continue; }
++            if (e.bytes) {
++                okKeys.push(k);
++                totalBytes += e.bytes.length;
++            } else {
++                negKeys.push(k);
++            }
++        }
++        if (okKeys.length > maxOk || totalBytes > maxBytes) {
++            okKeys.sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
++            while (okKeys.length > 0 && (okKeys.length > maxOk || totalBytes > maxBytes)) {
++                const oldest = okKeys.shift();
++                totalBytes -= cache[oldest].bytes.length;
++                delete cache[oldest];
++            }
++        }
++        if (negKeys.length > maxNeg) {
++            negKeys.sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
++            while (negKeys.length > maxNeg) {
++                delete cache[negKeys.shift()];
++            }
++        }
++    }
++
 +    _cancelCoverTimers(keepRefetch) {
 +        // Station-logo apply keeps native-art refetch stages alive: the
 +        // logo is fallback, FoMo/tuner art may still land on a poll.
@@ -1924,10 +2272,14 @@ index 4fbec9c..4a00d42 100644
              clearTimeout(this._coverRefetchTimer3);
              this._coverRefetchTimer3 = null;
          }
-@@ -696,6 +1467,17 @@ class MediaTracker {
+@@ -696,23 +1507,60 @@ class MediaTracker {
          );
          this._lastTrackChangeAt = wallNow;
          this._coverPending = !coverJustArrived;
+-        if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
+-            (wallNow - this._lastEmptyCoverAt) <= 1500 &&
+-            this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
+-            this._coverClearAt = wallNow + 5000;
 +        // AlexCluster+ source-switch fix (Spotify/CarPlay -> FM): previous
 +        // source art must never sit under new radio name/song text. Clear it
 +        // immediately instead of upstream 5s grace; placeholder shows until
@@ -1938,11 +2290,6 @@ index 4fbec9c..4a00d42 100644
 +            this.cover = null;
 +            this._coverUpdatedAt = 0;
 +            this.coverRev++;
-+        }
-         if (this._coverPending && this.cover && this._lastEmptyCoverAt > 0 &&
-             (wallNow - this._lastEmptyCoverAt) <= 1500 &&
-             this._coverUpdatedAt < this._lastEmptyCoverAt && !this._coverClearAt) {
-@@ -703,16 +1485,47 @@ class MediaTracker {
          }
      }
  
@@ -1993,7 +2340,7 @@ index 4fbec9c..4a00d42 100644
              const changed = this.cover !== cached;
              this.cover = cached;
              if (changed) {
-@@ -729,9 +1542,14 @@ class MediaTracker {
+@@ -729,9 +1577,14 @@ class MediaTracker {
          const runDecode = () => {
              this._decodeTimer = null;
              if (this._stopped || seq !== this._decodeSeq) return false;
@@ -2010,7 +2357,7 @@ index 4fbec9c..4a00d42 100644
              this._cachePut(key, thumb);
              this.cover = thumb;
              this.coverRev++;
-@@ -765,7 +1583,8 @@ class MediaTracker {
+@@ -765,7 +1618,8 @@ class MediaTracker {
          this._coverRefetchTimer = setTimeout(() => {
              this._coverRefetchTimer = null;
              if (this._stopped) return;
@@ -2020,7 +2367,7 @@ index 4fbec9c..4a00d42 100644
                  this._queryCoverArtNow();
              }
          }, 450);
-@@ -776,7 +1595,8 @@ class MediaTracker {
+@@ -776,7 +1630,8 @@ class MediaTracker {
          this._coverRefetchTimer2 = setTimeout(() => {
              this._coverRefetchTimer2 = null;
              if (this._stopped) return;
@@ -2030,7 +2377,7 @@ index 4fbec9c..4a00d42 100644
                  this._queryCoverArtNow();
              }
          }, 1800);
-@@ -787,7 +1607,8 @@ class MediaTracker {
+@@ -787,7 +1642,8 @@ class MediaTracker {
          this._coverRefetchTimer3 = setTimeout(() => {
              this._coverRefetchTimer3 = null;
              if (this._stopped) return;
@@ -2040,7 +2387,7 @@ index 4fbec9c..4a00d42 100644
                  this._queryCoverArtNow();
              }
          }, 3200);
-@@ -797,12 +1618,16 @@ class MediaTracker {
+@@ -797,12 +1653,16 @@ class MediaTracker {
      }
  
      _queryCoverArtNow() {
@@ -2063,7 +2410,7 @@ index 4fbec9c..4a00d42 100644
      }
  
      refresh() {
-@@ -816,9 +1641,18 @@ class MediaTracker {
+@@ -816,9 +1676,18 @@ class MediaTracker {
                  if (!this._stopped && v) this.feedHmiMainMenuMetadata(v);
              }).catch(() => {});
              px.getValue('coverArt', 2500).then((v) => {
@@ -2083,7 +2430,7 @@ index 4fbec9c..4a00d42 100644
          const mpList = this._mpSubs.length
              ? this._mpSubs
              : (this._mpSub ? [{ inst: 'CarPlayMedia', sub: this._mpSub }] : []);
-@@ -839,7 +1673,7 @@ class MediaTracker {
+@@ -839,7 +1708,7 @@ class MediaTracker {
          }
      }
  
@@ -2092,7 +2439,7 @@ index 4fbec9c..4a00d42 100644
          const filePath = typeof rawPath === 'string' ? rawPath.replace(/^file:\/\/(?:localhost)?/i, '').trim() : '';
          if (!filePath || filePath.length > 360 || filePath.indexOf('..') >= 0) return;
          const fseq = ++this._coverFileSeq;
-@@ -853,7 +1687,7 @@ class MediaTracker {
+@@ -853,7 +1722,7 @@ class MediaTracker {
              this._coverFileRetryTimer = setTimeout(() => {
                  this._coverFileRetryTimer = null;
                  if (!this._stopped && fseq === this._coverFileSeq) {
@@ -2101,7 +2448,7 @@ index 4fbec9c..4a00d42 100644
                  }
              }, 700);
              if (this._coverFileRetryTimer && typeof this._coverFileRetryTimer.unref === 'function') {
-@@ -879,7 +1713,7 @@ class MediaTracker {
+@@ -879,7 +1748,7 @@ class MediaTracker {
                          onFail();
                          return;
                      }
@@ -2110,7 +2457,7 @@ index 4fbec9c..4a00d42 100644
                      if (!ok) onFail();
                  });
              });
-@@ -1004,7 +1838,12 @@ class MediaTracker {
+@@ -1004,7 +1873,12 @@ class MediaTracker {
          }
          const trackIdChanged = parsed.trackId !== null && prevTrackId !== null && parsed.trackId !== prevTrackId;
          const albumChanged = Boolean(prevAlbum && parsed.album && parsed.album !== prevAlbum);
@@ -2124,7 +2471,7 @@ index 4fbec9c..4a00d42 100644
          if (!prevKey || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
              if (prevKey) this.time = null;
              this._lastHmiProg = null;
-@@ -1074,9 +1913,59 @@ class MediaTracker {
+@@ -1074,9 +1948,59 @@ class MediaTracker {
          }
      }
  
@@ -2186,7 +2533,7 @@ index 4fbec9c..4a00d42 100644
          const chunk = toBytesBuffer(v.coverArt || v.data || v.image || v.bytes || v.imageData || v.binaryData || v.picture);
          const uriStr = (typeof v.filePath === 'string' && v.filePath.trim()) ||
              (typeof v.coverArtUri === 'string' && v.coverArtUri.trim()) ||
-@@ -1086,23 +1975,38 @@ class MediaTracker {
+@@ -1086,23 +2010,38 @@ class MediaTracker {
              (typeof v.artworkUri === 'string' && v.artworkUri.trim()) ||
              (typeof v.imageUri === 'string' && v.imageUri.trim()) || '';
          if ((!chunk || chunk.length === 0) && uriStr && /^(?:file:\/\/(?:localhost)?)?\//i.test(uriStr)) {
@@ -2233,7 +2580,7 @@ index 4fbec9c..4a00d42 100644
                      if (!this._coverClearAt) {
                          this._coverClearAt = wallNow + 5000;
                      }
-@@ -1126,39 +2030,82 @@ class MediaTracker {
+@@ -1126,39 +2065,89 @@ class MediaTracker {
              clearTimeout(this._hmiEmptyRefetchTimer);
              this._hmiEmptyRefetchTimer = null;
          }
@@ -2312,7 +2659,14 @@ index 4fbec9c..4a00d42 100644
 +        this._chunkState = st;
 +        if (st.filled >= st.totalSize) {
 +            st.done = true;
-+            const applied2 = this._applyCoverBytes(cid, st.buf, Boolean(syncDecode), Boolean(fromPoll));
++            if (st.refetchTimer) {
++                clearTimeout(st.refetchTimer);
++                st.refetchTimer = null;
++            }
++            const fullBuf = st.buf;
++            st.buf = null;
++            st.bits = null;
++            const applied2 = this._applyCoverBytes(cid, fullBuf, Boolean(syncDecode), Boolean(fromPoll));
 +            outcome(applied2 ? 'applied-chunked' : 'rejected-bytes');
 +            return applied2;
 +        }
@@ -2338,7 +2692,7 @@ index 4fbec9c..4a00d42 100644
      feedMediaPlayerState(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          let raw = isObj(v)
-@@ -1240,6 +2187,15 @@ class MediaTracker {
+@@ -1240,6 +2229,15 @@ class MediaTracker {
  
      feedMediaPlayerMetadata(v, nowMs, instName) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -2354,7 +2708,7 @@ index 4fbec9c..4a00d42 100644
          const parsed = parseMediaPlayerMetadata(v);
          const slot = this._getMpSlot(instName);
          if (!parsed) {
-@@ -1274,8 +2230,11 @@ class MediaTracker {
+@@ -1274,8 +2272,11 @@ class MediaTracker {
          const artistChanged = Boolean(prev && prevArtist && parsed.artist && prevArtist !== parsed.artist);
          const albumChanged = Boolean(prev && prevAlbum && parsed.album && prevAlbum !== parsed.album);
          const coverFileChanged = Boolean(parsed.coverFile && (!prev || parsed.coverFile !== prev.coverFile));
@@ -2368,7 +2722,7 @@ index 4fbec9c..4a00d42 100644
  
          slot.meta = parsed;
          slot.metaAt = now;
-@@ -1283,6 +2242,17 @@ class MediaTracker {
+@@ -1283,6 +2284,17 @@ class MediaTracker {
  
          const activeMp = this._pickActiveMp();
          if (activeMp && activeMp.playing === true && activeMp.inst !== slot.inst) {
@@ -2386,7 +2740,7 @@ index 4fbec9c..4a00d42 100644
              return;
          }
  
-@@ -1305,7 +2275,7 @@ class MediaTracker {
+@@ -1305,7 +2317,7 @@ class MediaTracker {
          if (parsed.coverBytes && hasImageMagic(parsed.coverBytes)) {
              this._applyCoverBytes('mp:' + slot.inst, parsed.coverBytes, false);
          } else if (parsed.coverFile && (coverFileChanged || !this.cover || this._coverPending)) {
@@ -2395,7 +2749,7 @@ index 4fbec9c..4a00d42 100644
          } else if (trackChanged && !isLyricOnlyUpdate) {
              this._scheduleCoverRefetch();
          }
-@@ -1345,22 +2315,61 @@ class MediaTracker {
+@@ -1345,22 +2357,57 @@ class MediaTracker {
          if (durationChanged || trackRestarted) {
              this._markTrackChanged();
              if (slot.meta && slot.meta.coverFile) {
@@ -2453,14 +2807,18 @@ index 4fbec9c..4a00d42 100644
          this.bcStep++;
          this.lastBcSource = src;
 +        this._lastBcFamily = family;
-+        if (family === 'stalk') {
-+            this._lastStalkAt = now;
-+            this._stalkSeen = true;
-+        }
          this.pageIndex = (this.pageIndex + 1) % PAGES.length;
          if (typeof this.onBcClick === 'function') {
              try { this.onBcClick(this.bcStep, src); } catch (e) { /* ignore listener errors */ }
-@@ -1411,8 +2420,14 @@ class MediaTracker {
+@@ -1404,15 +2451,18 @@ class MediaTracker {
+         return false;
+     }
+ 
+-    feedTurnSignal(v, nowMs) {
+-        if (!isObj(v)) return;
+-        this._lastTurnSignalAt = typeof nowMs === 'number' ? nowMs : Date.now();
+-    }
++    feedTurnSignal() {}
  
      feedStalk(v, nowMs, channel) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
@@ -2477,7 +2835,15 @@ index 4fbec9c..4a00d42 100644
          this.rawStalk = raw;
          const chKey = channel || 'default';
          // Real BMW iDrive 7 (KOMBI4) hardware-verified bitmask on de.bmw.body.Light.IndicatorSteeringColumn:
-@@ -1434,21 +2449,23 @@ class MediaTracker {
+@@ -1423,7 +2473,6 @@ class MediaTracker {
+         if (!st) {
+             st = { bcDown: bcPressed, downAt: bcPressed ? now : 0 };
+             this._stalkChannels[chKey] = st;
+-            this._stalkRest = raw;
+             return false;
+         }
+         // Ignore if HBA button is actively pressed on the same event object
+@@ -1434,21 +2483,23 @@ class MediaTracker {
                  return false;
              }
          }
@@ -2509,7 +2875,7 @@ index 4fbec9c..4a00d42 100644
          return false;
      }
  
-@@ -1496,6 +2513,288 @@ class MediaTracker {
+@@ -1496,6 +2547,286 @@ class MediaTracker {
          };
      }
  
@@ -2518,7 +2884,6 @@ index 4fbec9c..4a00d42 100644
 +    // over the internet logo; the logo (dark-processed) is fallback only
 +    // when there is no distinct title and no native art.
 +    _updateStation(station, now, radioTile) {
-+        this._radioTile = station ? (radioTile || null) : null;
 +        const key = station ? station.key : '';
 +        const prevKey = this._station ? this._station.key : '';
 +        if (key !== prevKey) {
@@ -2677,6 +3042,7 @@ index 4fbec9c..4a00d42 100644
 +            if (i >= attempts.length) {
 +                this._radioArtFetchingKey = '';
 +                this._radioArtCache[query.key] = { bytes: null, source: '', at: Date.now(), state: 'none' };
++                this._pruneByteCache(this._radioArtCache, RADIO_ART_CACHE_MAX, RADIO_ART_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX);
 +                this.radioArtState = 'none';
 +                return;
 +            }
@@ -2688,11 +3054,7 @@ index 4fbec9c..4a00d42 100644
 +                this._radioArtFetchingKey = '';
 +                const entry = { bytes: res.bytes, source: res.source, at: Date.now(), state: 'ok' };
 +                this._radioArtCache[query.key] = entry;
-+                const keys = Object.keys(this._radioArtCache);
-+                if (keys.length > 24) {
-+                    keys.sort((a, b) => this._radioArtCache[a].at - this._radioArtCache[b].at);
-+                    while (keys.length > 24) delete this._radioArtCache[keys.shift()];
-+                }
++                this._pruneByteCache(this._radioArtCache, RADIO_ART_CACHE_MAX, RADIO_ART_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX);
 +                this._applyRadioArt(query, entry);
 +            }, () => { if (!stale()) run(i + 1); });
 +        };
@@ -2708,7 +3070,6 @@ index 4fbec9c..4a00d42 100644
 +        const key = query ? query.key : '';
 +        if (key !== this._radioArtKey) {
 +            this._radioArtKey = key;
-+            this._radioArtQuery = query;
 +            this._radioArtSinceMs = now;
 +            this._radioArtSeq++;
 +            if (this._radioArtTimer) { clearTimeout(this._radioArtTimer); this._radioArtTimer = null; }
@@ -2731,6 +3092,7 @@ index 4fbec9c..4a00d42 100644
 +        if (this.cover && this.cover.kind === 'web' && this.cover.webKey === key) return;
 +        const cached = this._radioArtCache[key];
 +        if (cached && cached.bytes) {
++            cached.at = now;
 +            if (now - this._radioArtSinceMs >= 900) this._applyRadioArt(query, cached);
 +            else if (!this._radioArtTimer && this._started && !this._stopped) {
 +                const seq = this._radioArtSeq;
@@ -2784,11 +3146,13 @@ index 4fbec9c..4a00d42 100644
 +        }).then((buf) => {
 +            if (!buf || buf.length < 16 || !hasImageMagic(buf)) throw new Error('not image');
 +            this._stationLogoCache[key] = { bytes: buf, at: Date.now(), state: 'ok' };
++            this._pruneByteCache(this._stationLogoCache, STATION_LOGO_CACHE_MAX, STATION_LOGO_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX);
 +            if (this._station && this._station.key === key && !this.cover) {
 +                if (this._applyCoverBytes('station:' + key, buf, true, false, 'station')) this.stationLogoState = 'ok-dark';
 +            }
 +        }).catch((e) => {
 +            this._stationLogoCache[key] = { bytes: null, at: Date.now(), state: 'none' };
++            this._pruneByteCache(this._stationLogoCache, STATION_LOGO_CACHE_MAX, STATION_LOGO_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX);
 +            if (this._station && this._station.key === key) {
 +                this.stationLogoState = 'none:' + String((e && e.message) || e).slice(0, 40);
 +            }
@@ -2798,7 +3162,7 @@ index 4fbec9c..4a00d42 100644
      snapshot(nowMs, isDemo) {
          const now = typeof nowMs === 'number' ? nowMs : Date.now();
          if (isDemo) return this.demoSnapshot(now);
-@@ -1504,13 +2803,14 @@ class MediaTracker {
+@@ -1504,13 +2835,14 @@ class MediaTracker {
          }
          if (this._coverClearAt && now >= this._coverClearAt) {
              this._coverClearAt = 0;
@@ -2814,7 +3178,7 @@ index 4fbec9c..4a00d42 100644
          const h = this.hmiMeta;
          const activeMp = this._pickActiveMp();
          const m = activeMp ? activeMp.meta : this.mpMeta;
-@@ -1528,24 +2828,31 @@ class MediaTracker {
+@@ -1528,24 +2860,31 @@ class MediaTracker {
          ));
  
          if (mpFresherThanHmi) {
@@ -2846,7 +3210,7 @@ index 4fbec9c..4a00d42 100644
              title = this.hmiMain.l3 || this.hmiMain.l1;
              artist = this.hmiMain.l3 ? (this.hmiMain.l1 || this.hmiMain.l2 || '') : (this.hmiMain.l2 || '');
          }
-@@ -1596,11 +2903,31 @@ class MediaTracker {
+@@ -1596,11 +2935,31 @@ class MediaTracker {
          }
          const album = (rawAlbum && rawAlbum !== title && rawAlbum !== artist) ? rawAlbum : '';
  
@@ -2879,7 +3243,7 @@ index 4fbec9c..4a00d42 100644
              title,
              artist,
              album,
-@@ -1608,11 +2935,31 @@ class MediaTracker {
+@@ -1608,11 +2967,31 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -2912,7 +3276,7 @@ index 4fbec9c..4a00d42 100644
              page: PAGES[this.pageIndex] || 'media',
              bcStep: this.bcStep,
              bcClicks: this.bcClicks,
-@@ -1624,6 +2971,7 @@ class MediaTracker {
+@@ -1624,6 +3003,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -2920,7 +3284,7 @@ index 4fbec9c..4a00d42 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -1644,26 +2992,42 @@ class MediaTracker {
+@@ -1644,26 +3024,41 @@ class MediaTracker {
              }
          };
  
@@ -2948,8 +3312,6 @@ index 4fbec9c..4a00d42 100644
 -                log
 -            ), (r) => { this._hmiSub = r; });
 -        } catch (e) { /* optional */ }
--
--        const mpInsts = discoverMediaPlayerInstances(ctx.signals);
 +                    coverArt: (v) => this.feedHmiCoverArt(v, false, false, inst),
 +                } : {
 +                    coverArt: (v) => this.feedHmiCoverArt(v, false, false, inst),
@@ -2960,8 +3322,8 @@ index 4fbec9c..4a00d42 100644
 +                });
 +            } catch (e) { /* optional */ }
 +        });
-+
-+        if (!this.someipScan) this.someipScan = readSomeipCatalog(o.someipCatalogPath);
+ 
+-        const mpInsts = discoverMediaPlayerInstances(ctx.signals);
 +        const mpLists = mediaPlayerInstanceLists(ctx.signals,
 +            this.someipScan && this.someipScan.ok ? this.someipScan.mpInstances : []);
 +        this._mpInstancesDiscovered = mpLists.discovered;
@@ -2976,7 +3338,7 @@ index 4fbec9c..4a00d42 100644
                      inst,
                      {
                          currentItemMetadata: (v) => this.feedMediaPlayerMetadata(v, Date.now(), inst),
-@@ -1705,6 +3069,21 @@ class MediaTracker {
+@@ -1705,6 +3100,26 @@ class MediaTracker {
              this._hmiEmptyTimer = null;
          }
          this._cancelCoverTimers();
@@ -2993,12 +3355,17 @@ index 4fbec9c..4a00d42 100644
 +            Object.keys(this._chunkAssemblers).forEach((k) => {
 +                const a = this._chunkAssemblers[k];
 +                if (a && a.refetchTimer) { clearTimeout(a.refetchTimer); a.refetchTimer = null; }
++                if (a) { a.buf = null; a.bits = null; }
 +            });
 +        }
++        this._chunkState = null;
++        this.coverCache = [];
++        this._stationLogoCache = Object.create(null);
++        this._radioArtCache = Object.create(null);
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -1714,6 +3093,7 @@ class MediaTracker {
+@@ -1714,6 +3129,7 @@ class MediaTracker {
          }
          this._subs = [];
          this._mpSubs = [];
@@ -3006,7 +3373,7 @@ index 4fbec9c..4a00d42 100644
          this._hmiSub = null;
          this._mpSub = null;
      }
-@@ -1731,9 +3111,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
+@@ -1731,9 +3147,11 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
      const allowMedia = s.widgetMedia !== false;
      const allowTrip = s.widgetTrip !== false;
      const allowTpms = Boolean(s.widgetTpms);
@@ -3018,12 +3385,11 @@ index 4fbec9c..4a00d42 100644
      if (allowTrip) enabled.push('trip');
      if (allowTpms) enabled.push('tpms');
      if (!enabled.length) return 'off';
-@@ -1766,5 +3148,28 @@ module.exports = {
+@@ -1766,5 +3184,27 @@ module.exports = {
      normId,
      getDemoCover,
      discoverMediaPlayerInstances,
 +    mediaPlayerInstanceLists,
-+    discoverHmiInstances,
 +    hmiInstanceLists,
 +    isTunerInstance,
 +    isStationishText,
@@ -3049,10 +3415,10 @@ index 4fbec9c..4a00d42 100644
  };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..6eff366
+index 0000000..0302623
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,562 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -3073,6 +3439,9 @@ index 0000000..6eff366
 +const POPUP_PER_SENDER_MS = 120000;
 +const POPUP_STALE_MS = 180000;
 +const POPUP_SEEN_MAX = 24;
++const IMAGES_MAX_ENTRIES = 24;
++const IMAGES_MAX_BYTES = 2 * 1024 * 1024;
++const IMAGE_FAILS_MAX = 64;
 +
 +function clean(s) {
 +    s = String(s == null ? '' : s);
@@ -3300,8 +3669,11 @@ index 0000000..6eff366
 +        this._lastPopupBySender = {};
 +        this._popupSuppressed = 0;
 +        this._images = {};       // 'a:<avatarId>' / 'p:<photoId>' -> {w,h,data}
++        this._imageOrder = [];   // LRU order (oldest first)
++        this._imageBytes = 0;
 +        this._imageFails = {};   // key -> last failure ms (retry after 5 min)
 +        this._imageBusy = false;
++        this._paused = false;
 +        this._loadSeen();
 +    }
 +    _get(key) {
@@ -3437,7 +3809,7 @@ index 0000000..6eff366
 +        throw lastErr || new Error('relay unreachable');
 +    }
 +    async pollOnce() {
-+        if (this._busy || this._stopped) return this.snapshot();
++        if (this._busy || this._stopped || this._paused) return this.snapshot();
 +        if (!this.enabled()) return this.snapshot();
 +        this._busy = true;
 +        this._polls++;
@@ -3489,16 +3861,46 @@ index 0000000..6eff366
 +        }
 +        return keys.filter(function (k, idx) { return keys.indexOf(k) === idx; });
 +    }
++    _touchImageKey(key) {
++        const idx = this._imageOrder.indexOf(key);
++        if (idx >= 0) this._imageOrder.splice(idx, 1);
++        this._imageOrder.push(key);
++    }
++    _evictImages() {
++        const keep = this._neededImageKeys();
++        for (let pass = 0; pass < 2; pass++) {
++            for (let i = 0; i < this._imageOrder.length && (this._imageOrder.length > IMAGES_MAX_ENTRIES || this._imageBytes > IMAGES_MAX_BYTES); ) {
++                const k = this._imageOrder[i];
++                if (pass === 0 && keep.indexOf(k) >= 0) { i++; continue; }
++                const entry = this._images[k];
++                if (entry && entry.data) this._imageBytes -= entry.data.length;
++                delete this._images[k];
++                this._imageOrder.splice(i, 1);
++            }
++        }
++        const failKeys = Object.keys(this._imageFails);
++        if (failKeys.length > IMAGE_FAILS_MAX) {
++            failKeys.sort((a, b) => (this._imageFails[a] || 0) - (this._imageFails[b] || 0));
++            for (let i = 0; i < failKeys.length - IMAGE_FAILS_MAX; i++) {
++                delete this._imageFails[failKeys[i]];
++            }
++        }
++    }
 +    async _fetchImages(token) {
-+        if (this._imageBusy || this._stopped || !token) return;
++        if (this._imageBusy || this._stopped || this._paused || !token) return;
 +        const now = Date.now();
-+        const want = this._neededImageKeys().filter(function (k) {
++        const needed = this._neededImageKeys();
++        for (let i = 0; i < needed.length; i++) {
++            if (this._images[needed[i]]) this._touchImageKey(needed[i]);
++        }
++        const want = needed.filter(function (k) {
 +            return !this._images[k] && !(this._imageFails[k] && now - this._imageFails[k] < 300000);
 +        }, this);
 +        if (!want.length) return;
 +        this._imageBusy = true;
 +        let got = false;
 +        for (let i = 0; i < want.length; i++) {
++            if (this._stopped || this._paused) break;
 +            const key = want[i];
 +            const id = key.slice(2);
 +            const path = key.charAt(0) === 'a'
@@ -3509,9 +3911,14 @@ index 0000000..6eff366
 +                const w = Math.max(0, Number(r && r.w) || 0);
 +                const h = Math.max(0, Number(r && r.h) || 0);
 +                const data = r && r.img ? Buffer.from(String(r.img), 'base64') : null;
-+                if (w > 0 && h > 0 && data && data.length >= w * h * 4) {
++                if (w > 0 && h > 0 && data && data.length >= w * h * 4 && data.length <= IMAGES_MAX_BYTES) {
++                    const prev = this._images[key];
++                    if (prev && prev.data) this._imageBytes -= prev.data.length;
 +                    this._images[key] = { w: w, h: h, data: data };
++                    this._imageBytes += data.length;
++                    this._touchImageKey(key);
 +                    delete this._imageFails[key];
++                    this._evictImages();
 +                    got = true;
 +                } else {
 +                    this._imageFails[key] = Date.now();
@@ -3520,14 +3927,7 @@ index 0000000..6eff366
 +                this._imageFails[key] = Date.now();
 +            }
 +        }
-+        // Bound the cache; current top-3 needs at most ~13 images.
-+        const all = Object.keys(this._images);
-+        if (all.length > 32) {
-+            const keep = this._neededImageKeys();
-+            for (let i = 0; i < all.length; i++) {
-+                if (keep.indexOf(all[i]) < 0) delete this._images[all[i]];
-+            }
-+        }
++        this._evictImages();
 +        this._imageBusy = false;
 +        if (got && typeof this.onChange === 'function') this.onChange();
 +    }
@@ -3551,8 +3951,19 @@ index 0000000..6eff366
 +            images: this._images,
 +        };
 +    }
++    setPaused(paused) {
++        const next = Boolean(paused);
++        if (next === this._paused) return;
++        this._paused = next;
++        if (next) {
++            if (this._timer) { clearInterval(this._timer); this._timer = null; }
++            if (this._retryTimer) { clearTimeout(this._retryTimer); this._retryTimer = null; }
++        } else if (!this._stopped) {
++            this.start();
++        }
++    }
 +    start() {
-+        if (this._timer) return;
++        if (this._timer || this._paused || this._stopped) return;
 +        const self = this;
 +        this.pollOnce();
 +        this._timer = setInterval(function () { self.pollOnce(); }, POLL_MS);
@@ -3562,15 +3973,81 @@ index 0000000..6eff366
 +        this._stopped = true;
 +        if (this._timer) { clearInterval(this._timer); this._timer = null; }
 +        if (this._retryTimer) { clearTimeout(this._retryTimer); this._retryTimer = null; }
++        this._images = {};
++        this._imageOrder = [];
++        this._imageBytes = 0;
++        this._imageFails = {};
 +    }
 +}
 +
 +module.exports = { MessagesTracker, normalizeSummary, isRawHandle, fixSpelling, sanitizeDisplayName, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
+diff --git a/apps/id7_cockpit_plus/nav_tracker.js b/apps/id7_cockpit_plus/nav_tracker.js
+index f16daf0..f2ceb6e 100644
+--- a/apps/id7_cockpit_plus/nav_tracker.js
++++ b/apps/id7_cockpit_plus/nav_tracker.js
+@@ -821,10 +821,17 @@ class NavTracker {
+         }
+ 
+         const is = this.routing();
+-        if (is && !was) this.routeActiveSince = now;
++        if (is && !was) {
++            this.routeActiveSince = now;
++            this._ensureElTimer();
++        }
+         const keepBmwDart = Boolean(is && this.guideSource() === 'BMW' && (this.route.state === 'ACTIVE' || this.route.state === 2));
+         if ((was && !is) || (wasSure && !this.routeSure()) || this.guideSource() !== oldGuide) {
+             this._reset(now, keepBmwDart);
++            if (!is && this._elTimer) {
++                clearInterval(this._elTimer);
++                this._elTimer = null;
++            }
+         }
+     }
+ 
+@@ -1192,7 +1199,13 @@ class NavTracker {
+ 
+         const ask = () => {
+             const now = mono();
+-            if (this._stopped || !this.routing() || !want()) return;
++            if (this._stopped || !this.routing() || !want()) {
++                if (!this.routing() && this._elTimer) {
++                    clearInterval(this._elTimer);
++                    this._elTimer = null;
++                }
++                return;
++            }
+             if (rcProxy && !rcPolling && ctx.signals.call) {
+                 const vIds = Object.keys(knownViewIds);
+                 const hudIds = vIds.filter((id) => !queriedConfigs[id] || this._isHudView(id, this.viewStates[id]));
+@@ -1232,12 +1245,22 @@ class NavTracker {
+                 }).then(() => { asking = false; });
+         };
+ 
+-        this._elTimer = setInterval(ask, QUERY_MS);
++        this._askFn = ask;
++        this._wantFn = want;
++        this._ensureElTimer();
++    }
++
++    _ensureElTimer() {
++        if (this._stopped || this._elTimer || !this._askFn) return;
++        if (!this.routing() || (this._wantFn && !this._wantFn())) return;
++        this._elTimer = setInterval(this._askFn, QUERY_MS);
+         if (this._elTimer && typeof this._elTimer.unref === 'function') this._elTimer.unref();
+     }
+ 
+     stop() {
+         this._stopped = true;
++        this._askFn = null;
++        this._wantFn = null;
+         if (this._elTimer) {
+             clearInterval(this._elTimer);
+             this._elTimer = null;
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index c4199eb..d6fabcd 100644
+index c4199eb..f2762de 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -38,10 +38,11 @@ const {
+@@ -38,6 +38,7 @@ const {
      drawHudNav, drawHudRoadBanner, drawExitBadge, measureExitBadge, hudNavKey, hudRoadKey,
  } = require('./hud_nav_renderer');
  const { drawArrow } = require('./redline_hud_nav');
@@ -3578,11 +4055,6 @@ index c4199eb..d6fabcd 100644
  const { metres } = require('./redline_nav');
  const { buildStockBackdrop } = require('./image_decode');
  const { getCarTopSchematic } = require('./car_schematic');
--const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
-+const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage, radioTileInfo } = require('./media_tracker');
- const { computeIceBatteryCharge } = require('./signals');
- const { LayoutStore, resolveWidgetRect } = require('./layout_config');
- 
 @@ -248,14 +249,104 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
@@ -3692,7 +4164,7 @@ index c4199eb..d6fabcd 100644
  
  // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
  const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
-@@ -274,10 +365,33 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
+@@ -274,13 +365,35 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
  const MAP_TURN_CARD_BASE = { x: 354, y: 12, w: 380, h: 90 };
  const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
  
@@ -3727,54 +4199,11 @@ index c4199eb..d6fabcd 100644
 +    'cluster_outline', 'cluster_compass',
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
- const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
-@@ -491,6 +605,45 @@ function fitTextLine(cv, str, maxW, sizes, fontName) {
-     return { text: cps.join('').trim() + '...', size: minSz };
- }
+-const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
  
-+// Wrap a tile title into up to maxLines centered lines at the largest size
-+// that fits; last line ellipsizes. Used by the radio song/program tile.
-+function wrapTileTitle(cv, str, maxW, sizes, maxLines) {
-+    const clean = String(str || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-+    if (!clean) return { lines: [], size: sizes[0] };
-+    const words = clean.split(' ');
-+    for (let si = 0; si < sizes.length; si++) {
-+        const sz = sizes[si];
-+        const lines = [];
-+        let line = '';
-+        let ok = true;
-+        for (let wi = 0; wi < words.length; wi++) {
-+            const cand = line ? line + ' ' + words[wi] : words[wi];
-+            if (cv.textWidth(cand, sz, { font: 'bold' }) <= maxW) { line = cand; continue; }
-+            if (!line) { ok = false; break; }
-+            lines.push(line);
-+            line = words[wi];
-+            if (cv.textWidth(line, sz, { font: 'bold' }) > maxW) { ok = false; break; }
-+            if (lines.length >= maxLines) { ok = false; break; }
-+        }
-+        if (ok && line) lines.push(line);
-+        if (ok && lines.length && lines.length <= maxLines) return { lines, size: sz };
-+    }
-+    const minSz = sizes[sizes.length - 1];
-+    const lines = [];
-+    let rest = clean;
-+    while (rest && lines.length < maxLines) {
-+        if (cv.textWidth(rest, minSz, { font: 'bold' }) <= maxW) { lines.push(rest); rest = ''; break; }
-+        let cut = rest.length;
-+        while (cut > 3 && cv.textWidth(rest.slice(0, cut).trim() + (lines.length === maxLines - 1 ? '...' : ''), minSz, { font: 'bold' }) > maxW) cut--;
-+        let part = rest.slice(0, cut).trim();
-+        const sp = part.lastIndexOf(' ');
-+        if (lines.length < maxLines - 1 && sp > 3) part = part.slice(0, sp);
-+        lines.push(lines.length === maxLines - 1 && part.length < rest.length ? part + '...' : part);
-+        rest = rest.slice(part.length).trim();
-+    }
-+    return { lines: lines.length ? lines : [clean], size: minSz };
-+}
-+
- function paintRadialGlow(cv, cx, cy, radius, rgb, peakAlpha) {
-     const r0 = rgb && typeof rgb[0] === 'number' ? rgb[0] : 56;
-     const g0 = rgb && typeof rgb[1] === 'number' ? rgb[1] : 178;
-@@ -1072,6 +1225,30 @@ class OverlayRenderer {
+ const COL = {
+     clear: [0, 0, 0, 0],
+@@ -1072,6 +1185,30 @@ class OverlayRenderer {
          this.nativeMapZoomPct = 140;
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
@@ -3805,7 +4234,7 @@ index c4199eb..d6fabcd 100644
          this._marqueeCv = null;
          this.ClusterRenderCtor = o.ClusterRender || ClusterRender;
          this.layoutStore = new LayoutStore(o.layoutPath);
-@@ -1081,6 +1258,17 @@ class OverlayRenderer {
+@@ -1081,18 +1218,31 @@ class OverlayRenderer {
          this.ready = false;
          this.targets = '';
          this.layers = {}; // name -> { ref, target, rect, cv, prevBuf, visible }
@@ -3823,22 +4252,63 @@ index c4199eb..d6fabcd 100644
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1217,6 +1405,200 @@ class OverlayRenderer {
+         this.lastCrStatusCheck = 0;
+         this.slotStatus = inspectClusterSlotConfig(this.confDir);
++        this.lastSlotStatusCheck = 0;
+         this.bytesSent = 0;
++        this.lastRenderMs = 0;
++        this.maxRenderMs = 0;
++        this.skippedFrames = 0;
++        this.nextFastAllowedAt = 0;
+         this.lastHudNavKey = '';
+         this.lastHudRoadKey = '';
+         this.lastRightWidgetKey = '';
+-        this.lastTurnCardKey = '';
+-        this.lastEtaPillKey = '';
+-        this.lastSpeedKey = '';
+         this._turnCardHold = null;
+         this._wasCharging = false;
+         this._bcBase = 0;
+@@ -1175,7 +1325,7 @@ class OverlayRenderer {
+         } catch (e) { /* non-fatal on read-only / Windows test paths */ }
+     }
+ 
+-    _syncMapHost(mode, featherMode, standbyCenter, panelAllowed, customFeatherPx) {
++    _syncMapHost(mode, featherMode, _standbyCenter, panelAllowed, customFeatherPx) {
+         const cleanMode = (mode === 'native' || mode === 'off')
+             ? 'native'
+             : ((mode === 'center_panel' || mode === 'center') ? 'center_panel' : 'fullview_dials');
+@@ -1217,6 +1367,215 @@ class OverlayRenderer {
          return this.isBench || this.slotStatus.safe;
      }
  
 +    _invalidatePanelPaint(includeHost) {
 +        if (includeHost) this.hostConfigKey = '';
 +        this.lastRightWidgetKey = '';
-+        this.lastTurnCardKey = '';
-+        this.lastEtaPillKey = '';
-+        this.lastSpeedKey = '';
 +        for (let i = 0; i < PANEL_ALL_LAYERS.length; i++) {
 +            const l = this.layers[PANEL_ALL_LAYERS[i]];
 +            if (!l) continue;
 +            l.prevBuf = null;
 +            l._renderedKey = undefined;
 +        }
++    }
++
++    _recordFrameMs(ms, now) {
++        if (!isFinite(ms) || ms < 0) return;
++        this.lastRenderMs = ms;
++        if (ms > this.maxRenderMs) this.maxRenderMs = ms;
++        if (ms > 18) {
++            const backoff = Math.min(250, Math.round(ms * 1.5));
++            this.nextFastAllowedAt = Math.max(this.nextFastAllowedAt || 0, (now || Date.now()) + backoff);
++        }
++    }
++
++    _shouldSkipFastFrame(now) {
++        if (this.nextFastAllowedAt && now < this.nextFastAllowedAt) {
++            this.skippedFrames++;
++            return true;
++        }
++        return false;
 +    }
 +
 +    _scheduleCallRestore(dueAt, epoch, now) {
@@ -4024,7 +4494,7 @@ index c4199eb..d6fabcd 100644
      pixelBytesTotal() {
          let sum = 0;
          const keys = Object.keys(this.layers);
-@@ -1270,18 +1652,22 @@ class OverlayRenderer {
+@@ -1270,18 +1629,22 @@ class OverlayRenderer {
      }
  
      _ensureLayer(name, opts) {
@@ -4050,7 +4520,7 @@ index c4199eb..d6fabcd 100644
                  }
                  return existing;
              }
-@@ -1295,17 +1681,19 @@ class OverlayRenderer {
+@@ -1295,17 +1658,19 @@ class OverlayRenderer {
              y: opts.y,
              w: opts.w,
              h: opts.h,
@@ -4073,7 +4543,7 @@ index c4199eb..d6fabcd 100644
              prevBuf: null,
              visible: opts.visible !== false,
          };
-@@ -1332,14 +1720,14 @@ class OverlayRenderer {
+@@ -1332,14 +1697,14 @@ class OverlayRenderer {
              this.bytesSent += nowBuf.length;
              return;
          }
@@ -4091,7 +4561,30 @@ index c4199eb..d6fabcd 100644
              this.cr.pixels(l.ref, [rect], packed);
              this.bytesSent += packed.length;
          }
-@@ -1440,6 +1828,7 @@ class OverlayRenderer {
+@@ -1365,6 +1730,7 @@ class OverlayRenderer {
+             const keys = Object.keys(this.layers);
+             for (let i = 0; i < keys.length; i++) {
+                 this.layers[keys[i]].prevBuf = null;
++                this.layers[keys[i]]._renderedKey = undefined;
+             }
+             this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', texts=' + this.crTexts + ')');
+         });
+@@ -1427,9 +1793,13 @@ class OverlayRenderer {
+      * Safe to invoke headlessly in unit tests (when connect() hasn't been called).
+      */
+     render(model, settingsObj, nowMs) {
++        const renderStartHr = (typeof process !== 'undefined' && process.hrtime) ? process.hrtime() : null;
+         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
+         const s = settingsObj || {};
+-        this.slotStatus = inspectClusterSlotConfig(this.confDir);
++        if (!this.lastSlotStatusCheck || now < this.lastSlotStatusCheck || (now - this.lastSlotStatusCheck) >= 2000) {
++            this.slotStatus = inspectClusterSlotConfig(this.confDir);
++            this.lastSlotStatusCheck = now;
++        }
+         const enabled = s.enabled !== false;
+         const targetPref = s.displayTarget || 'both';
+         const wantHud = enabled && (targetPref === 'both' || targetPref === 'hud');
+@@ -1440,6 +1810,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -4099,7 +4592,23 @@ index c4199eb..d6fabcd 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1484,18 +1873,21 @@ class OverlayRenderer {
+@@ -1468,34 +1839,24 @@ class OverlayRenderer {
+         const isPureNativeMode = rawMapMode === 'native';
+         const isCenterPanelMode = rawMapMode === 'center_panel';
+         const isNativeMapMode = isPureNativeMode || isCenterPanelMode;
+-        const wazeSlotLocked = Boolean(this.wazeStatus && /locked/i.test((this.wazeStatus.error || '') + ' ' + (this.wazeStatus.reason || '')));
+-        const drivingActive = Boolean(
+-            (typeof t.rpm === 'number' && t.rpm > 100) ||
+-            t.stage === 'D' ||
+-            t.stage === 'R' ||
+-            (typeof t.speedKmh === 'number' && t.speedKmh > 1.5)
+-        );
+-        const engineOffStandby = Boolean(
+-            !t.demo &&
+-            !t.stage &&
+-            (t.rpm === 0 || t.rpm === null || t.rpm === undefined) &&
+-            (t.speedKmh === null || t.speedKmh === undefined || t.speedKmh < 0.5)
+-        );
          this._standbyRescueActive = false;
          this.standbyRescue = false;
          const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
@@ -4127,7 +4636,7 @@ index c4199eb..d6fabcd 100644
          this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx);
          this._syncNativeMapZoom(s.nativeMapZoom);
  
-@@ -1564,7 +1956,9 @@ class OverlayRenderer {
+@@ -1564,7 +1925,9 @@ class OverlayRenderer {
          const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
          const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
          const speedScale = scaleFactorOf(s.speedScale);
@@ -4138,7 +4647,7 @@ index c4199eb..d6fabcd 100644
          const showMediaBackdrop = s.mediaBackdrop !== false;
          const showMediaAlbum = s.mediaShowAlbum === true;
          const tempThresh = resolveTempThresholds(s);
-@@ -1617,8 +2011,15 @@ class OverlayRenderer {
+@@ -1617,8 +1980,15 @@ class OverlayRenderer {
              this._bcBase = curBcStep;
          }
          const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
@@ -4155,7 +4664,7 @@ index c4199eb..d6fabcd 100644
  
          let hero;
          let heroCol;
-@@ -1770,7 +2171,8 @@ class OverlayRenderer {
+@@ -1770,7 +2140,8 @@ class OverlayRenderer {
                  activeGuide = Object.assign({}, rawGuideObj, { dist: dTxt, unit: uTxt });
              }
          }
@@ -4165,7 +4674,7 @@ index c4199eb..d6fabcd 100644
          const allowClusterNavCards = Boolean(panelAllowed || allowNativeMapNav);
          let turnCardGuide = null;
          if (!routeOn || !clusterTurnCardEnabled || !allowClusterNavCards) {
-@@ -1787,11 +2189,40 @@ class OverlayRenderer {
+@@ -1787,11 +2158,40 @@ class OverlayRenderer {
          const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
          const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
          const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
@@ -4207,7 +4716,7 @@ index c4199eb..d6fabcd 100644
          const showHudMain = Boolean(
              showHud && (
                  hudLine1 !== 'off' ||
-@@ -1807,6 +2238,16 @@ class OverlayRenderer {
+@@ -1807,6 +2207,16 @@ class OverlayRenderer {
              belowSpeedLine1, belowSpeedLine2, showBelowSpeed,
              iceChargeActive, iceChargeKw, iceChargeLit,
              panelAllowed, phoneCallYield, hudCallYield,
@@ -4224,7 +4733,7 @@ index c4199eb..d6fabcd 100644
              showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
              showHvSocGauge, showCabinTemp,
              showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,
-@@ -1831,7 +2272,12 @@ class OverlayRenderer {
+@@ -1831,7 +2241,12 @@ class OverlayRenderer {
              wazeStatus: this.wazeStatus,
              wocHudOverlay, hudYieldedToNav, hudYieldReason,
              showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
@@ -4238,7 +4747,7 @@ index c4199eb..d6fabcd 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -1840,6 +2286,20 @@ class OverlayRenderer {
+@@ -1840,24 +2255,46 @@ class OverlayRenderer {
  
          // 1. CLUSTER PANEL LAYERS (slot 0x203)
          if (panelAllowed) {
@@ -4249,9 +4758,10 @@ index c4199eb..d6fabcd 100644
 +                const lHa = this._ensureOrLocal('host_anchor', Object.assign({
 +                    target: 'panel', klass: 'overlay', visible: true, z: 1, contend: false,
 +                }, HOST_ANCHOR_RECT));
-+                if (!lHa.prevBuf) lHa.cv.clear(COL.clear);
++                const needHa = !lHa.prevBuf;
++                if (needHa) lHa.cv.clear(COL.clear);
 +                this._setVisible('host_anchor', true);
-+                this._upload('host_anchor');
++                if (needHa) this._upload('host_anchor');
 +            } else {
 +                this._setVisible('host_anchor', false);
 +            }
@@ -4259,7 +4769,21 @@ index c4199eb..d6fabcd 100644
              // 1a. Zone 1: Below Speed Indicator (392..606, 445..529; clear gap under speed & above traffic light sign)
              if (showBelowSpeed) {
                  const bsRect = resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
-@@ -1853,11 +2313,12 @@ class OverlayRenderer {
+                     minX: 387, maxX: 412, minY: 433, maxY: 452,
+                 });
+                 const lBs = this._ensureOrLocal('below_speed', Object.assign({ target: 'panel', visible: true, z: 12 }, bsRect));
+-                this._paintBelowSpeed(lBs.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, gearDisplay === 'below_speed' && !useStandaloneGearBadge, 108, showBsLine1, showBsLine2, belowSpeedPlate);
++                const bsReserve = gearDisplay === 'below_speed' && !useStandaloneGearBadge;
++                const bsKey = [hero.value, hero.unit, hero.bolt ? 1 : 0, heroCol, heroUnitCol, subText, subCol, subBolt ? 1 : 0, bsGearStr, bsReserve ? 1 : 0, showBsLine1 ? 1 : 0, showBsLine2 ? 1 : 0, belowSpeedPlate, bsRect.w, bsRect.h, getLanguage()].join('|');
++                const needBs = bsKey !== lBs._renderedKey || !lBs.prevBuf;
++                if (needBs) {
++                    this._paintBelowSpeed(lBs.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, bsReserve, 108, showBsLine1, showBsLine2, belowSpeedPlate);
++                    lBs._renderedKey = bsKey;
++                }
+                 this._setVisible('below_speed', true);
+-                this._upload('below_speed');
++                if (needBs) this._upload('below_speed');
+             } else {
                  this._setVisible('below_speed', false);
              }
  
@@ -4276,7 +4800,7 @@ index c4199eb..d6fabcd 100644
                  const spW = Math.round(SPEED_BASE.w * speedScale);
                  const spH = Math.round(SPEED_BASE.h * speedScale);
                  const spScaledBase = {
-@@ -1866,29 +2327,41 @@ class OverlayRenderer {
+@@ -1866,35 +2303,48 @@ class OverlayRenderer {
                      w: spW,
                      h: spH,
                  };
@@ -4323,12 +4847,37 @@ index c4199eb..d6fabcd 100644
 +                    if (speedPlate !== 'none' || showSpdUnit || isStockSpd) {
                          const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 11 }, spRect));
 -                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
+-                        if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
 +                        const stockLenTag = isStockSpd ? String(spdFmt.value || '').length : 0;
 +                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, stockLenTag].join('|');
-                         if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
++                        const needSpd = spKey !== lSpd._renderedKey || !lSpd.prevBuf;
++                        if (needSpd) {
                              this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
                              lSpd._renderedKey = spKey;
-@@ -1926,6 +2399,90 @@ class OverlayRenderer {
+                         }
+                         this._setVisible('speed', true);
+-                        this._upload('speed');
++                        if (needSpd) this._upload('speed');
+                     } else {
+                         this._setVisible('speed', false);
+                     }
+@@ -1902,12 +2352,13 @@ class OverlayRenderer {
+                     this._setSpeedGpuVisible(false);
+                     const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 12 }, spRect));
+                     const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
+-                    if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
++                    const needSpd = spKey !== lSpd._renderedKey || !lSpd.prevBuf;
++                    if (needSpd) {
+                         this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
+                         lSpd._renderedKey = spKey;
+                     }
+                     this._setVisible('speed', true);
+-                    this._upload('speed');
++                    if (needSpd) this._upload('speed');
+                 }
+                 this._lastSpeedCtx = {
+                     show: true,
+@@ -1926,6 +2377,87 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -4397,16 +4946,13 @@ index c4199eb..d6fabcd 100644
 +                    }
 +                    this.compassAnimating = this.compassStrip.advance(now);
 +                    const cpKey = 'compass-v7-' + this.compassStrip.headingDeg.toFixed(1) + '-' + getLanguage();
-+                    const needsCpPaint = lCp._renderedKey !== cpKey || (this.cr && !lCp.prevBuf);
++                    const needsCpPaint = lCp._renderedKey !== cpKey || !lCp.prevBuf;
 +                    if (needsCpPaint) {
 +                        this._paintClusterCompass(lCp.cv);
 +                        lCp._renderedKey = cpKey;
 +                    }
 +                    this._setVisible('cluster_compass', true);
-+                    // Upload every visible render (diff inside _upload):
-+                    // recovers after cluster-render reconnect/refusal
-+                    // instead of staying blank on a stale key.
-+                    this._upload('cluster_compass');
++                    if (needsCpPaint) this._upload('cluster_compass');
 +                } catch (e) {
 +                    if (this.log) this.log.warn('compass: ' + (e.message || e));
 +                }
@@ -4419,13 +4965,31 @@ index c4199eb..d6fabcd 100644
              // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -1979,11 +2536,16 @@ class OverlayRenderer {
+@@ -1944,12 +2476,13 @@ class OverlayRenderer {
+                 });
+                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
+                 const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
+-                if (tk !== lTc._renderedKey || (this.cr && !lTc.prevBuf)) {
++                const needTc = tk !== lTc._renderedKey || !lTc.prevBuf;
++                if (needTc) {
+                     this._paintClusterTurnCard(lTc.cv, turnCardGuide, units, turnCardPlate, turnCardScale, turnCardAlign, turnCardTextOffsetX);
+                     lTc._renderedKey = tk;
+                 }
+                 this._setVisible('guidance_turn_card', true);
+-                this._upload('guidance_turn_card');
++                if (needTc) this._upload('guidance_turn_card');
+             } else {
+                 this._setVisible('guidance_turn_card', false);
+             }
+@@ -1979,15 +2512,21 @@ class OverlayRenderer {
                      epRect.x = Math.max(220, 1378 - epRect.w);
                  }
                  const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
 -                const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
 -                const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
 -                const epKey = [clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
+-                if (epKey !== lEp._renderedKey || (this.cr && !lEp.prevBuf)) {
+-                    this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
 +                const remMinKey = (!clusterPillObj.isStreet && typeof clusterPillObj.remainSec === 'number') ? Math.round(clusterPillObj.remainSec / 60) : -1;
 +                const remKmKey = (!clusterPillObj.isStreet && typeof clusterPillObj.remainMeters === 'number') ? Math.round(clusterPillObj.remainMeters / 100) : -1;
 +                const epKey = [
@@ -4434,13 +4998,158 @@ index c4199eb..d6fabcd 100644
 +                    clusterPillObj.text || '',
 +                    remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage(),
 +                ].join('|');
-                 if (epKey !== lEp._renderedKey || (this.cr && !lEp.prevBuf)) {
--                    this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
++                const needEp = epKey !== lEp._renderedKey || !lEp.prevBuf;
++                if (needEp) {
 +                    this._paintClusterEtaPill(lEp.cv, clusterPillObj, units, etaPillPlate, etaPillScale);
                      lEp._renderedKey = epKey;
                  }
                  this._setVisible('eta_pill', true);
-@@ -2119,7 +2681,28 @@ class OverlayRenderer {
+-                this._upload('eta_pill');
++                if (needEp) this._upload('eta_pill');
+             } else {
+                 this._setVisible('eta_pill', false);
+             }
+@@ -2005,9 +2544,15 @@ class OverlayRenderer {
+                 });
+                 gdRect.x = Math.max(1461, gdRect.x);
+                 const lGd = this._ensureOrLocal('gear_d', Object.assign({ target: 'panel', visible: true, z: 14 }, gdRect));
+-                this._paintGearNextToD(lGd.cv, String(Math.round(t.gear)));
++                const gdDigit = String(Math.round(t.gear));
++                const gdKey = gdDigit + '|' + gdRect.w + 'x' + gdRect.h;
++                const needGd = gdKey !== lGd._renderedKey || !lGd.prevBuf;
++                if (needGd) {
++                    this._paintGearNextToD(lGd.cv, gdDigit);
++                    lGd._renderedKey = gdKey;
++                }
+                 this._setVisible('gear_d', true);
+-                this._upload('gear_d');
++                if (needGd) this._upload('gear_d');
+             } else {
+                 this._setVisible('gear_d', false);
+             }
+@@ -2023,13 +2568,14 @@ class OverlayRenderer {
+                 }
+                 const lGb = this._ensureOrLocal('gear_badge', Object.assign({ target: 'panel', visible: true, z: 14 }, gbRect));
+                 const gbKey = dGearText + '|' + gbRect.w + 'x' + gbRect.h;
+-                if (gbKey !== lGb._renderedKey || (this.cr && !lGb.prevBuf)) {
++                const needGb = gbKey !== lGb._renderedKey || !lGb.prevBuf;
++                if (needGb) {
+                     lGb.cv.clear(COL.clear);
+                     drawTextBoldShadow(lGb.cv, dGearText, Math.round(lGb.cv.w / 2), 30, 26, COL.white, { font: 'bold', align: 'center' });
+                     lGb._renderedKey = gbKey;
+                 }
+                 this._setVisible('gear_badge', true);
+-                this._upload('gear_badge');
++                if (needGb) this._upload('gear_badge');
+             } else {
+                 this._setVisible('gear_badge', false);
+             }
+@@ -2056,9 +2602,15 @@ class OverlayRenderer {
+                         h: CABIN_TEMP_BASE.h,
+                     };
+                 const lCt = this._ensureOrLocal('cabin_temp', Object.assign({ target: 'panel', visible: true, z: 14 }, ctRect));
+-                this._paintCabinTemp(lCt.cv, t.cabinTempC, units, t.cabinHvacMode);
++                const ctTf = formatTemp(t.cabinTempC, units);
++                const ctKey = [ctTf.value, ctTf.unit, t.cabinHvacMode || '', ctRect.w, ctRect.h, getLanguage()].join('|');
++                const needCt = ctKey !== lCt._renderedKey || !lCt.prevBuf;
++                if (needCt) {
++                    this._paintCabinTemp(lCt.cv, t.cabinTempC, units, t.cabinHvacMode);
++                    lCt._renderedKey = ctKey;
++                }
+                 this._setVisible('cabin_temp', true);
+-                this._upload('cabin_temp');
++                if (needCt) this._upload('cabin_temp');
+             } else {
+                 this._setVisible('cabin_temp', false);
+             }
+@@ -2069,13 +2621,21 @@ class OverlayRenderer {
+             });
+             const lBr = this._ensureOrLocal('brake_rail', Object.assign({ target: 'panel', visible: showBrakeRail, z: 13 }, brRect));
+             if (showBrakeRail) {
+-                this._paintBrakeRail(
+-                    lBr.cv, fg, brakeLit, Boolean(t.absActive),
+-                    brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold),
+-                    t.brakeBar, iceChargeKw, iceChargeLit
+-                );
++                const brShowNum = brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold);
++                const brBarKey = (typeof t.brakeBar === 'number' && isFinite(t.brakeBar)) ? Math.round(t.brakeBar) : -1;
++                const brFgKey = brakeLit > 0 ? fg.toFixed(2) : '0';
++                const brKwKey = (typeof iceChargeKw === 'number' && isFinite(iceChargeKw)) ? iceChargeKw.toFixed(1) : '-';
++                const brKey = [brFgKey, brakeLit, t.absActive ? 1 : 0, brShowNum ? 1 : 0, brBarKey, brKwKey, iceChargeLit || 0, brRect.w, brRect.h].join('|');
++                const needBr = brKey !== lBr._renderedKey || !lBr.prevBuf;
++                if (needBr) {
++                    this._paintBrakeRail(
++                        lBr.cv, fg, brakeLit, Boolean(t.absActive),
++                        brShowNum, t.brakeBar, iceChargeKw, iceChargeLit
++                    );
++                    lBr._renderedKey = brKey;
++                }
+                 this._setVisible('brake_rail', true);
+-                this._upload('brake_rail');
++                if (needBr) this._upload('brake_rail');
+             } else {
+                 this._setVisible('brake_rail', false);
+             }
+@@ -2086,9 +2646,23 @@ class OverlayRenderer {
+             });
+             const lCl = this._ensureOrLocal('corner_left', Object.assign({ target: 'panel', visible: cornerLeftMode !== 'off', z: 12 }, clRect));
+             if (cornerLeftMode !== 'off') {
+-                this._paintCornerLeft(lCl.cv, t, units, cornerLeftMode, tempThresh, isBevCar);
++                const clKey = [
++                    cornerLeftMode, isBevCar ? 1 : 0, units.tempUnit,
++                    Math.round((t.oilTempC == null ? -999 : t.oilTempC)),
++                    Math.round((t.coolantTempC == null ? -999 : t.coolantTempC)),
++                    Math.round((t.gearboxOilC == null ? -999 : t.gearboxOilC)),
++                    Math.round((t.battTempC == null ? -999 : t.battTempC)),
++                    Math.round((t.hvSocPct == null ? -999 : t.hvSocPct)),
++                    tempThresh.coldOilC, tempThresh.oilWarnC, tempThresh.coolantWarnC, tempThresh.gearboxWarnC,
++                    clRect.w, clRect.h, getLanguage(),
++                ].join('|');
++                const needCl = clKey !== lCl._renderedKey || !lCl.prevBuf;
++                if (needCl) {
++                    this._paintCornerLeft(lCl.cv, t, units, cornerLeftMode, tempThresh, isBevCar);
++                    lCl._renderedKey = clKey;
++                }
+                 this._setVisible('corner_left', true);
+-                this._upload('corner_left');
++                if (needCl) this._upload('corner_left');
+             } else {
+                 this._setVisible('corner_left', false);
+             }
+@@ -2099,9 +2673,15 @@ class OverlayRenderer {
+             });
+             const lCr = this._ensureOrLocal('corner_right', Object.assign({ target: 'panel', visible: cornerRightMode !== 'off', z: 12 }, crRect));
+             if (cornerRightMode !== 'off') {
+-                this._paintCornerRight(lCr.cv, t, units, cornerRightMode, tempThresh);
++                const crMetric = formatCornerRightMetric(t, units, cornerRightMode, tempThresh);
++                const crKey = [crMetric.tag, crMetric.valText, crMetric.col, crRect.w, crRect.h, getLanguage()].join('|');
++                const needCr = crKey !== lCr._renderedKey || !lCr.prevBuf;
++                if (needCr) {
++                    this._paintCornerRight(lCr.cv, t, units, cornerRightMode, tempThresh);
++                    lCr._renderedKey = crKey;
++                }
+                 this._setVisible('corner_right', true);
+-                this._upload('corner_right');
++                if (needCr) this._upload('corner_right');
+             } else {
+                 this._setVisible('corner_right', false);
+             }
+@@ -2112,14 +2692,42 @@ class OverlayRenderer {
+                     minX: 1788, maxX: 1804, minY: 446, maxY: 458,
+                 });
+                 const lHg = this._ensureOrLocal('hv_soc_gauge', Object.assign({ target: 'panel', visible: true, z: 15 }, hgRect));
+-                this._paintHvSocGauge(lHg.cv, t.soc);
++                const hgPct = clamp(Math.round(t.soc), 0, 100);
++                const hgKey = hgPct + '|' + hgRect.w + 'x' + hgRect.h;
++                const needHg = hgKey !== lHg._renderedKey || !lHg.prevBuf;
++                if (needHg) {
++                    this._paintHvSocGauge(lHg.cv, t.soc);
++                    lHg._renderedKey = hgKey;
++                }
+                 this._setVisible('hv_soc_gauge', true);
+-                this._upload('hv_soc_gauge');
++                if (needHg) this._upload('hv_soc_gauge');
+             } else {
                  this._setVisible('hv_soc_gauge', false);
              }
  
@@ -4450,12 +5159,13 @@ index c4199eb..d6fabcd 100644
 +                    target: 'panel', visible: true, z: 16,
 +                }, CALL_PILL_BASE));
 +                const callKey = call.pillKind + '|' + call.pillText + '|' + getLanguage();
-+                if (callKey !== lCall._renderedKey || (this.cr && !lCall.prevBuf)) {
++                const needCall = callKey !== lCall._renderedKey || !lCall.prevBuf;
++                if (needCall) {
 +                    this._paintCallPill(lCall.cv, call.pillText, call.pillKind);
 +                    lCall._renderedKey = callKey;
 +                }
 +                this._setVisible('call_pill', true);
-+                this._upload('call_pill');
++                if (needCall) this._upload('call_pill');
 +            } else {
 +                this._setVisible('call_pill', false);
 +            }
@@ -4469,7 +5179,7 @@ index c4199eb..d6fabcd 100644
              if (rightWidgetPage !== 'off') {
                  const rwRect = {
                      x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2128,6 +2711,33 @@ class OverlayRenderer {
+@@ -2128,6 +2736,35 @@ class OverlayRenderer {
                      h: RIGHT_WIDGET_BASE.h,
                  };
                  const lRw = this._ensureOrLocal('right_widget', Object.assign({ target: 'panel', visible: true, z: 11 }, rwRect));
@@ -4497,13 +5207,15 @@ index c4199eb..d6fabcd 100644
 +                this._rwLastPage = rightWidgetPage;
 +                this._rwLastBcStep = curBcStep;
 +                // Restore crisp target buffer before deciding whether to repaint
++                const prevRwKey = this.lastRightWidgetKey;
++                const prevRwBuf = lRw.prevBuf;
 +                if (this.rwAnimating && this._rwTargetBuf && this._rwTargetBuf.length === lRw.cv.d.length) {
 +                    lRw.cv.d.set(this._rwTargetBuf);
 +                }
                  if (rightWidgetPage === 'charging') {
                      const hvVKey = (typeof t.hvVolts === 'number' && isFinite(t.hvVolts)) ? Math.round(t.hvVolts) : -1;
                      const battTKey = (typeof t.battTempC === 'number' && isFinite(t.battTempC)) ? Math.round(t.battTempC) : -99;
-@@ -2152,11 +2762,12 @@ class OverlayRenderer {
+@@ -2152,11 +2789,12 @@ class OverlayRenderer {
                      const titleInfo = (media && media.active && media.title)
                          ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
                          : null;
@@ -4518,7 +5230,7 @@ index c4199eb..d6fabcd 100644
                              offKey, remKey, totKey].join('|')
                          : 'none');
                      if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-@@ -2164,6 +2775,24 @@ class OverlayRenderer {
+@@ -2164,6 +2802,24 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                      this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
@@ -4543,7 +5255,7 @@ index c4199eb..d6fabcd 100644
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
                      const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-@@ -2228,14 +2857,31 @@ class OverlayRenderer {
+@@ -2228,14 +2884,32 @@ class OverlayRenderer {
                          this.lastRightWidgetKey = rwKey;
                      }
                  }
@@ -4556,8 +5268,10 @@ index c4199eb..d6fabcd 100644
 +                    this._rwPrevBuf = null;
 +                    this._rwTargetBuf = null;
 +                }
++                const needRwUpload = this.rwAnimating || this.lastRightWidgetKey !== prevRwKey || !prevRwBuf;
                  this._setVisible('right_widget', true);
-                 this._upload('right_widget');
+-                this._upload('right_widget');
++                if (needRwUpload) this._upload('right_widget');
              } else {
                  this.mediaMarqueeActive = false;
 +                this.rwAnimating = false;
@@ -4575,7 +5289,225 @@ index c4199eb..d6fabcd 100644
              PANEL_ALL_LAYERS.forEach((n) => this._setVisible(n, false));
              this._setSpeedGpuVisible(false);
              if (this._lastSpeedCtx) this._lastSpeedCtx.show = false;
-@@ -2436,19 +3082,24 @@ class OverlayRenderer {
+@@ -2250,12 +2924,13 @@ class OverlayRenderer {
+                 target: 'hud', klass: 'overlay', x: roadX, y: hudTopY, w: HUD_ROAD_W, h: HUD_ROAD_H, visible: true, z: 14,
+             });
+             const rk = hudRoadKey(hn.show);
+-            if (rk !== this.lastHudRoadKey || !lHudRoad.prevBuf) {
++            const needHr = rk !== this.lastHudRoadKey || !lHudRoad.prevBuf;
++            if (needHr) {
+                 drawHudRoadBanner(lHudRoad.cv, hn.show);
+                 this.lastHudRoadKey = rk;
+             }
+             this._setVisible('hud_road', true);
+-            this._upload('hud_road');
++            if (needHr) this._upload('hud_road');
+         } else {
+             this._setVisible('hud_road', false);
+         }
+@@ -2266,19 +2941,43 @@ class OverlayRenderer {
+             const lHud = this._ensureOrLocal('hud_main', {
+                 target: 'hud', klass: 'overlay', x: hudX, y: hudTopY, w: HUD_BASE.w, h: HUD_BASE.h, visible: true, z: 12,
+             });
+-            this._paintHud(
+-                lHud.cv,
+-                [hudLine1, hudLine2, hudLine3],
+-                hero, heroCol, heroUnitCol, subText, subCol, subBolt,
+-                gearDisplay !== 'off' ? dGearText : '',
+-                t, profile, units, fg, brakeLit, brakeHold, activeAlert,
+-                showHudRoad, showHudHeadway, iceChargeKw
+-            );
++            const hudGearStr = gearDisplay !== 'off' ? dGearText : '';
++            const hudKey = [
++                hudLine1, hudLine2, hudLine3,
++                hero.value, hero.unit, hero.bolt ? 1 : 0, heroCol, heroUnitCol,
++                subText, subCol, subBolt ? 1 : 0, hudGearStr,
++                Math.round(t.soc == null ? -999 : t.soc),
++                Math.round(t.oilTempC == null ? -999 : t.oilTempC),
++                Math.round(t.coolantTempC == null ? -999 : t.coolantTempC),
++                Math.round(t.gearboxOilC == null ? -999 : t.gearboxOilC),
++                Math.round(t.rpm == null ? -1 : t.rpm / 50),
++                profile.isCold ? 1 : 0, profile.mode || '',
++                units.system, units.tempUnit, units.speedUnit,
++                brakeLit > 0 ? fg.toFixed(2) : '0', brakeLit, brakeHold ? 1 : 0,
++                t.absActive ? 1 : 0,
++                activeAlert ? (activeAlert.id + ':' + activeAlert.severity + ':' + (activeAlert.hudText || activeAlert.label || '')) : '',
++                showHudRoad ? 1 : 0, showHudHeadway ? 1 : 0,
++                (typeof iceChargeKw === 'number' && isFinite(iceChargeKw)) ? iceChargeKw.toFixed(1) : '-',
++                getLanguage(),
++            ].join('|');
++            const needHud = hudKey !== lHud._renderedKey || !lHud.prevBuf;
++            if (needHud) {
++                this._paintHud(
++                    lHud.cv,
++                    [hudLine1, hudLine2, hudLine3],
++                    hero, heroCol, heroUnitCol, subText, subCol, subBolt,
++                    hudGearStr,
++                    t, profile, units, fg, brakeLit, brakeHold, activeAlert,
++                    showHudRoad, showHudHeadway, iceChargeKw
++                );
++                lHud._renderedKey = hudKey;
++            }
+             this._setVisible('hud_main', true);
+-            this._upload('hud_main');
++            if (needHud) this._upload('hud_main');
+         } else {
+-            if (this.layers.hud_main && this.layers.hud_main.cv) {
++            if (this.layers.hud_main && this.layers.hud_main.cv && this.layers.hud_main.visible) {
+                 this.layers.hud_main.cv.clear(COL.clear);
++                this.layers.hud_main._renderedKey = undefined;
+             }
+             this._setVisible('hud_main', false);
+         }
+@@ -2291,9 +2990,17 @@ class OverlayRenderer {
+             const lHudHw = this._ensureOrLocal('hud_headway', {
+                 target: 'hud', klass: 'overlay', x: hwX, y: hwY, w: HUD_HEADWAY_BASE.w, h: HUD_HEADWAY_BASE.h, visible: true, z: 13,
+             });
+-            this._paintHudHeadway(lHudHw.cv, t.leadVehicle, units, hudHeadwayMode);
++            const hwP = formatLeadHeadwayParts(t.leadVehicle, units, hudHeadwayMode);
++            const hwKey = hwP
++                ? [hwP.primaryStr, hwP.primaryCol, hwP.secDistStr || '', hwP.deltaStr || '', hwP.deltaCol || '', getLanguage()].join('|')
++                : 'none';
++            const needHw = hwKey !== lHudHw._renderedKey || !lHudHw.prevBuf;
++            if (needHw) {
++                this._paintHudHeadway(lHudHw.cv, t.leadVehicle, units, hudHeadwayMode);
++                lHudHw._renderedKey = hwKey;
++            }
+             this._setVisible('hud_headway', true);
+-            this._upload('hud_headway');
++            if (needHw) this._upload('hud_headway');
+         } else {
+             this._setVisible('hud_headway', false);
+         }
+@@ -2307,12 +3014,13 @@ class OverlayRenderer {
+                 target: 'hud', klass: 'overlay', x: navX, y: navY, w: HUD_NAV_W, h: HUD_NAV_H, visible: true, z: 13,
+             });
+             const nk = hudNavKey(hn.show) + '|hr=' + (showHudRoad ? 1 : 0);
+-            if (nk !== this.lastHudNavKey || !lHudNav.prevBuf) {
++            const needHn = nk !== this.lastHudNavKey || !lHudNav.prevBuf;
++            if (needHn) {
+                 drawHudNav(lHudNav.cv, hn.show, { hideRoad: showHudRoad });
+                 this.lastHudNavKey = nk;
+             }
+             this._setVisible('hud_nav', true);
+-            this._upload('hud_nav');
++            if (needHn) this._upload('hud_nav');
+         } else {
+             this._setVisible('hud_nav', false);
+         }
+@@ -2331,9 +3039,15 @@ class OverlayRenderer {
+                     x: msRect.x, y: msRect.y, w: msRect.w, h: msRect.h,
+                     visible: true, z: 20,
+                 });
+-                this._paintBelowSpeed(lMapSpd.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, gearDisplay === 'below_speed', 84, showBsLine1, showBsLine2);
++                const msReserve = gearDisplay === 'below_speed';
++                const msKey = [hero.value, hero.unit, hero.bolt ? 1 : 0, heroCol, heroUnitCol, subText, subCol, subBolt ? 1 : 0, bsGearStr, msReserve ? 1 : 0, showBsLine1 ? 1 : 0, showBsLine2 ? 1 : 0, msRect.w, msRect.h, getLanguage()].join('|');
++                const needMs = msKey !== lMapSpd._renderedKey || !lMapSpd.prevBuf;
++                if (needMs) {
++                    this._paintBelowSpeed(lMapSpd.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, msReserve, 84, showBsLine1, showBsLine2);
++                    lMapSpd._renderedKey = msKey;
++                }
+                 this._setVisible('map_speed', true);
+-                this._upload('map_speed');
++                if (needMs) this._upload('map_speed');
+             } else {
+                 this._setVisible('map_speed', false);
+             }
+@@ -2350,9 +3064,21 @@ class OverlayRenderer {
+                 visible: cornerLeftMode !== 'off', z: 20,
+             });
+             if (cornerLeftMode !== 'off') {
+-                this._paintMapLeft(lMapLeft.cv, t, units, cornerLeftMode, tempThresh);
++                const mlKey = [
++                    cornerLeftMode, units.tempUnit,
++                    Math.round((t.oilTempC == null ? -999 : t.oilTempC)),
++                    Math.round((t.coolantTempC == null ? -999 : t.coolantTempC)),
++                    Math.round((t.gearboxOilC == null ? -999 : t.gearboxOilC)),
++                    tempThresh.coldOilC, tempThresh.oilWarnC, tempThresh.coolantWarnC, tempThresh.gearboxWarnC,
++                    mlRect.w, mlRect.h, getLanguage(),
++                ].join('|');
++                const needMl = mlKey !== lMapLeft._renderedKey || !lMapLeft.prevBuf;
++                if (needMl) {
++                    this._paintMapLeft(lMapLeft.cv, t, units, cornerLeftMode, tempThresh);
++                    lMapLeft._renderedKey = mlKey;
++                }
+                 this._setVisible('map_left', true);
+-                this._upload('map_left');
++                if (needMl) this._upload('map_left');
+             } else {
+                 this._setVisible('map_left', false);
+             }
+@@ -2372,13 +3098,27 @@ class OverlayRenderer {
+                 visible: showMapRight, z: 20,
+             });
+             if (showMapRight) {
+-                this._paintMapRight(
+-                    lMapRight.cv, gearOnMapRight, t, units, cornerRightMode,
+-                    showBrakeRail, brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold),
+-                    fg, brakeLit, Boolean(t.absActive), alertMap, iceChargeKw
+-                );
++                const mrMetric = formatCornerRightMetric(t, units, cornerRightMode, tempThresh);
++                const mrShowNum = brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold);
++                const mrKwKey = (typeof iceChargeKw === 'number' && isFinite(iceChargeKw)) ? iceChargeKw.toFixed(1) : '-';
++                const mrKey = [
++                    gearOnMapRight, cornerRightMode, mrMetric.tag, mrMetric.valText, mrMetric.col,
++                    showBrakeRail ? 1 : 0, mrShowNum ? 1 : 0, brakeLit > 0 ? fg.toFixed(2) : '0',
++                    brakeLit, t.absActive ? 1 : 0,
++                    alertMap ? (alertMap.id + ':' + alertMap.severity + ':' + (alertMap.hudText || alertMap.label || '')) : '',
++                    mrKwKey, mrRect.w, mrRect.h, getLanguage(),
++                ].join('|');
++                const needMr = mrKey !== lMapRight._renderedKey || !lMapRight.prevBuf;
++                if (needMr) {
++                    this._paintMapRight(
++                        lMapRight.cv, gearOnMapRight, t, units, cornerRightMode,
++                        showBrakeRail, mrShowNum,
++                        fg, brakeLit, Boolean(t.absActive), alertMap, iceChargeKw
++                    );
++                    lMapRight._renderedKey = mrKey;
++                }
+                 this._setVisible('map_right', true);
+-                this._upload('map_right');
++                if (needMr) this._upload('map_right');
+             } else {
+                 this._setVisible('map_right', false);
+             }
+@@ -2399,12 +3139,13 @@ class OverlayRenderer {
+                 x: tcX, y: tcY, w: tcW, h: tcH, visible: true, z: 22,
+             });
+             const mtk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcW + 'x' + tcH, getLanguage()].join('|');
+-            if (mtk !== lMtc._renderedKey || (this.cr && !lMtc.prevBuf)) {
++            const needMtc = mtk !== lMtc._renderedKey || !lMtc.prevBuf;
++            if (needMtc) {
+                 this._paintClusterTurnCard(lMtc.cv, turnCardGuide, units, turnCardPlate, turnCardScale, turnCardAlign, turnCardTextOffsetX);
+                 lMtc._renderedKey = mtk;
+             }
+             this._setVisible('map_turn_card', true);
+-            this._upload('map_turn_card');
++            if (needMtc) this._upload('map_turn_card');
+         } else {
+             this._setVisible('map_turn_card', false);
+         }
+@@ -2423,32 +3164,42 @@ class OverlayRenderer {
+             const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
+             const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
+             const mepk = [clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epW, epH, getLanguage()].join('|');
+-            if (mepk !== lMep._renderedKey || (this.cr && !lMep.prevBuf)) {
++            const needMep = mepk !== lMep._renderedKey || !lMep.prevBuf;
++            if (needMep) {
+                 this._paintClusterEtaPill(lMep.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
+                 lMep._renderedKey = mepk;
+             }
+             this._setVisible('map_eta_pill', true);
+-            this._upload('map_eta_pill');
++            if (needMep) this._upload('map_eta_pill');
+         } else {
+             this._setVisible('map_eta_pill', false);
+         }
++        if (renderStartHr) {
++            const diff = process.hrtime(renderStartHr);
++            this._recordFrameMs(diff[0] * 1000 + diff[1] / 1e6, now);
++        }
+     }
  
      _ensureOrLocal(name, opts) {
          if (this.cr) return this._ensureLayer(name, opts);
@@ -4602,7 +5534,7 @@ index c4199eb..d6fabcd 100644
          }
          return this.layers[name];
      }
-@@ -2764,7 +3415,12 @@ class OverlayRenderer {
+@@ -2764,7 +3515,12 @@ class OverlayRenderer {
  
          const hasMedia = Boolean(media && media.active && media.title);
          const showAlbum = Boolean(o.showAlbum && hasMedia && media.album);
@@ -4616,7 +5548,7 @@ index c4199eb..d6fabcd 100644
  
          if (cover && cover.d && cover.w === coverSide && cover.h === coverSide) {
              if (showBackdrop) {
-@@ -2800,12 +3456,15 @@ class OverlayRenderer {
+@@ -2800,12 +3556,15 @@ class OverlayRenderer {
              }
              const noteCol = isIce ? COL.amberOrange : COL.icyBlue;
              cv.roundRect(coverX, coverY, coverSide, coverSide, 4, COL.tileBg);
@@ -4638,7 +5570,7 @@ index c4199eb..d6fabcd 100644
          }
  
          if (!hasMedia) {
-@@ -2820,7 +3479,13 @@ class OverlayRenderer {
+@@ -2820,7 +3579,13 @@ class OverlayRenderer {
              this._drawMarqueeTitle(cv, tInfo, fgCx, showAlbum ? 316 : 324, showAlbum ? 390 : 392);
          }
  
@@ -4653,7 +5585,7 @@ index c4199eb..d6fabcd 100644
          if (subRaw) {
              const aFit = fitTextLine(cv, subRaw, showAlbum ? 384 : 388, showAlbum ? [25, 23, 21] : [30, 27, 24], 'label');
              drawMediaTxt(cv, aFit.text, fgCx, showAlbum ? 350 : 366, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
-@@ -2843,19 +3508,20 @@ class OverlayRenderer {
+@@ -2843,19 +3608,20 @@ class OverlayRenderer {
              const frac = clamp(media.frac || 0, 0, 1);
              const fillW = Math.max(barH + 2, Math.round(barW * frac));
              const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
@@ -4679,7 +5611,15 @@ index c4199eb..d6fabcd 100644
          const ctx = this._lastMediaCtx;
          if (!ctx || !ctx.panelAllowed || ctx.page !== 'media' || !this.lastSummary || !this.lastSummary.panelAllowed) return false;
          if (this.lastSummary.rightWidgetPage !== 'media') return false;
-@@ -2875,11 +3541,12 @@ class OverlayRenderer {
+@@ -2864,6 +3630,7 @@ class OverlayRenderer {
+         const lRw = this.layers.right_widget;
+         if (!lRw || !lRw.visible) return false;
+         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        if (this._shouldSkipFastFrame(now)) return false;
+         const media = mediaSnap || null;
+         const showMediaBackdrop = s.mediaBackdrop !== false;
+         const showMediaAlbum = s.mediaShowAlbum === true;
+@@ -2875,11 +3642,12 @@ class OverlayRenderer {
          const titleInfo = (media && media.active && media.title)
              ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
              : null;
@@ -4694,7 +5634,7 @@ index c4199eb..d6fabcd 100644
                  offKey, remKey, totKey].join('|')
              : 'none');
          if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-@@ -2928,6 +3595,453 @@ class OverlayRenderer {
+@@ -2928,6 +3696,454 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
@@ -4934,6 +5874,7 @@ index c4199eb..d6fabcd 100644
 +        const lRw = this.layers.right_widget;
 +        if (!lRw || !lRw.visible) return false;
 +        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
++        if (this._shouldSkipFastFrame(now)) return false;
 +        // Popup expiry / yield / BC return are owned by the full render tick.
 +        if (ctx.popupKey && ctx.popupDisplayUntilMs && now >= ctx.popupDisplayUntilMs) return false;
 +        const previewMode = ctx.previewMode || s.messagesPreview || 'preview';
@@ -5148,7 +6089,7 @@ index c4199eb..d6fabcd 100644
      _paintRightTrip(cv, t, hero, profile, units, eff) {
          cv.clear(COL.clear);
          const tel = t || {};
-@@ -3874,7 +4988,7 @@ class OverlayRenderer {
+@@ -3874,7 +5090,7 @@ class OverlayRenderer {
              typeof this.cr.setText !== 'function') {
              return false;
          }
@@ -5157,7 +6098,7 @@ index c4199eb..d6fabcd 100644
          const alignMode = alignOpt === 'right' ? 'right' : 'center';
          const fontKey = fKey + '|' + effFontSz + '|' + alignMode;
          const txt = String(valStr !== undefined ? valStr : '--');
-@@ -3994,12 +5108,28 @@ class OverlayRenderer {
+@@ -3994,12 +5210,28 @@ class OverlayRenderer {
          if (s.enabled === false) return false;
          const spdFmt = formatSpeed(speedKmh, units, s.speedDisplayOffset);
          if (spdFmt.value === ctx.valStr) return false;
@@ -5186,7 +6127,7 @@ index c4199eb..d6fabcd 100644
              return true;
          }
  
-@@ -4024,10 +5154,102 @@ class OverlayRenderer {
+@@ -4024,10 +5256,102 @@ class OverlayRenderer {
              paintNaturalGlassPlate(cv, 18, { style: plateStyle });
          }
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
@@ -5290,7 +6231,7 @@ index c4199eb..d6fabcd 100644
          const sz = clamp(Number(fontSizeOpt) || 84, 48, 112);
          const unitSz = clamp(Math.round(sz * 0.29), 18, 30);
          const digitY = Math.round(cv.h * 0.77);
-@@ -4047,6 +5269,211 @@ class OverlayRenderer {
+@@ -4047,6 +5371,217 @@ class OverlayRenderer {
          }
      }
  
@@ -5337,6 +6278,7 @@ index c4199eb..d6fabcd 100644
 +        }
 +        const lCp = this.layers.cluster_compass;
 +        if (!lCp || !lCp.visible) { this.compassAnimating = false; return false; }
++        if (this._shouldSkipFastFrame(now)) return true;
 +        try {
 +            const before = this.compassStrip.headingDeg;
 +            this.compassAnimating = this.compassStrip.advance(now);
@@ -5434,7 +6376,12 @@ index c4199eb..d6fabcd 100644
 +            this._rwTargetBuf = null;
 +            return false;
 +        }
-+        const still = this._applyRightWidgetTransition(lRw.cv, nowMs);
++        const now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
++        // Never skip the final settling frame of a BC transition.
++        if (now - (this._rwAnimStart || 0) < RW_TRANSITION_MS && this._shouldSkipFastFrame(now)) {
++            return true;
++        }
++        const still = this._applyRightWidgetTransition(lRw.cv, now);
 +        this._upload('right_widget');
 +        return still;
 +    }
@@ -5502,7 +6449,7 @@ index c4199eb..d6fabcd 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -4145,9 +5572,24 @@ class OverlayRenderer {
+@@ -4145,9 +5680,24 @@ class OverlayRenderer {
          return true;
      }
  
@@ -5528,7 +6475,7 @@ index c4199eb..d6fabcd 100644
  
          const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
-@@ -4158,6 +5600,17 @@ class OverlayRenderer {
+@@ -4158,6 +5708,17 @@ class OverlayRenderer {
          const drawTxt = plateOn ? drawTextClean : drawTextOutline;
          const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
  
@@ -5546,7 +6493,7 @@ index c4199eb..d6fabcd 100644
          const lang = getLanguage();
          const isTw = lang === 'zh-TW';
          const isZh = lang === 'zh-CN' || isTw;
-@@ -4191,7 +5644,7 @@ class OverlayRenderer {
+@@ -4191,7 +5752,7 @@ class OverlayRenderer {
          const rawFull = etaPrefix + tailStr;
          if (!rawFull) return false;
  
@@ -5555,7 +6502,7 @@ index c4199eb..d6fabcd 100644
          const fit = fitTextLine(cv, rawFull, Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
          const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
          if (etaPrefix && fit.text.indexOf(etaPrefix) === 0) {
-@@ -4207,6 +5660,7 @@ class OverlayRenderer {
+@@ -4207,6 +5768,7 @@ class OverlayRenderer {
      }
  
      close() {
@@ -5563,8 +6510,14 @@ index c4199eb..d6fabcd 100644
          if (this.cr) {
              this.cr.close();
              this.cr = null;
-@@ -4240,7 +5694,23 @@ class OverlayRenderer {
-         this.lastSpeedKey = '';
+@@ -4235,12 +5797,26 @@ class OverlayRenderer {
+         this.lastHudNavKey = '';
+         this.lastHudRoadKey = '';
+         this.lastRightWidgetKey = '';
+-        this.lastTurnCardKey = '';
+-        this.lastEtaPillKey = '';
+-        this.lastSpeedKey = '';
++        this.nextFastAllowedAt = 0;
          this._turnCardHold = null;
          this._iceChgState = {};
 +        this._msgPopupKey = '';
@@ -5587,7 +6540,7 @@ index c4199eb..d6fabcd 100644
          this.layers = {};
      }
  }
-@@ -4301,6 +5771,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
+@@ -4301,6 +5877,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
  
  module.exports = {
      OverlayRenderer,
@@ -5596,7 +6549,7 @@ index c4199eb..d6fabcd 100644
      inspectClusterSlotConfig,
      changes,
      resolveCornerRightMode,
-@@ -4317,9 +5789,23 @@ module.exports = {
+@@ -4317,9 +5895,23 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -5621,7 +6574,7 @@ index c4199eb..d6fabcd 100644
      HUD_HEADWAY_BASE,
      HUD_ROAD_BASE,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 70caf57..842736a 100644
+index 70caf57..bb822f7 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
 @@ -1878,19 +1878,133 @@ function decodeCallState(v) {
@@ -5659,9 +6612,9 @@ index 70caf57..842736a 100644
      if (s.indexOf('DIAL') !== -1 || s.indexOf('OUTGOING') !== -1 || s.indexOf('CALLING') !== -1) return 3;
 -    if (s.indexOf('HELD') !== -1 || s.indexOf('HOLD') !== -1) return 4;
 +    if (s.indexOf('ACTIVE') !== -1 || s.indexOf('CONNECT') !== -1 || s.indexOf('TALK') !== -1) return 2;
-+    return null;
-+}
-+
+     return null;
+ }
+ 
 +
 +// 0.9.69: compass heading parser. 0.9.58 assumed exactly
 +// {coordinatesValid:true, heading:<deg>} and the strip never appeared in
@@ -5690,9 +6643,9 @@ index 70caf57..842736a 100644
 +            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
 +        });
 +    }
-     return null;
- }
- 
++    return null;
++}
++
 +// 0.9.70: some Positioning payloads carry coordinates without heading.
 +// Derive course from successive fixes; caller holds it while stopped.
 +function parseCoordinates(v) {
@@ -5841,7 +6794,7 @@ index 70caf57..842736a 100644
      start() {
          const cfg = (this.ctx.spec && this.ctx.spec.config) || {};
          const S = cfg.scaling || {};
-@@ -2176,6 +2353,72 @@ class SignalHub {
+@@ -2176,6 +2353,64 @@ class SignalHub {
              },
          });
  
@@ -5880,14 +6833,6 @@ index 70caf57..842736a 100644
 +        };
 +        this._headingHandler = onCurrentLocation;
 +        this._subscribeHeading();
-+        if (!this._headingWatchdogTimer) {
-+            this._headingWatchdogTimer = setInterval(() => {
-+                try { this.checkHeadingWatchdog(Date.now()); } catch (e) { /* ignore watchdog error */ }
-+            }, 15000);
-+            if (this._headingWatchdogTimer && typeof this._headingWatchdogTimer.unref === 'function') {
-+                this._headingWatchdogTimer.unref();
-+            }
-+        }
 +        // GPSData fallback: only fills heading when navigation positioning
 +        // has been silent >5s, from the bearing between successive fixes.
 +        watch('de.bmw.infotainment.GPSData', {
@@ -5914,7 +6859,7 @@ index 70caf57..842736a 100644
          watch('de.bmw.infotainment.lsc.LSCDataSink', {
              statusHighVoltageStorage: (v) => {
                  if (!v || typeof v !== 'object') return;
-@@ -2476,23 +2719,9 @@ class SignalHub {
+@@ -2476,23 +2711,9 @@ class SignalHub {
  
          watch('de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator', {
              aggregatedCallState: (v) => {
@@ -5940,7 +6885,105 @@ index 70caf57..842736a 100644
  
          watchInst('de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID', {
              currentDisplayLanguage: (v) => {
-@@ -3562,12 +3791,21 @@ class SignalHub {
+@@ -2574,6 +2795,7 @@ class SignalHub {
+         const ipcTimer = setInterval(() => {
+             try { this._scanIpc(); } catch (e) { this.log.warn('ipc: ' + (e.message || e)); }
+         }, 500);
++        if (ipcTimer && typeof ipcTimer.unref === 'function') ipcTimer.unref();
+         this.timers.push(ipcTimer);
+         try { this._scanIpc(); } catch (e) { /* ignore initial */ }
+ 
+@@ -2812,7 +3034,7 @@ class SignalHub {
+ 
+         if (wantNav && !this._navActive) {
+             this._navActive = true;
+-            this.navTracker.start(this.ctx, this.log, () => Boolean(this._demand.nav));
++            this.navTracker.start(this.ctx, this.log, () => Boolean(this._demand.nav && !this.live.carLocked));
+         } else if (!wantNav && this._navActive) {
+             this._navActive = false;
+             this.navTracker.stop();
+@@ -3051,11 +3273,14 @@ class SignalHub {
+     }
+ 
+     _scanIpc() {
++        if (this.stopped) return;
++        const enabled = !this.ctx.settings || this.ctx.settings.get('enabled') !== false;
++        const demoMode = (this.ctx.settings && this.ctx.settings.get('demo')) || 'auto';
++        if (!enabled || this.live.carLocked || (demoMode !== 'auto' && this.isDemoActive())) return;
+         const now = Date.now();
+         // Cooperatively signal eDrive (/tmp/mgu-edrive-wanted.json) so if eDrive is installed & running,
+         // it shares live HV kW & SoC into /dev/shm/cluster-info instead of both apps competing over UDS.
+-        const enabled = !this.ctx.settings || this.ctx.settings.get('enabled') !== false;
+-        if (enabled && !this.live.carLocked && !this.opts.noDiag && now - this._lastWantedWrite >= 1500) {
++        if (!this.opts.noDiag && now - this._lastWantedWrite >= 1500) {
+             this._lastWantedWrite = now;
+             try {
+                 fs.writeFileSync(this.edriveWantedPath, JSON.stringify({ t: now, power: true, soc: true }));
+@@ -3416,6 +3641,7 @@ class SignalHub {
+                 readDscPressureFast().catch(() => {}).then(() => { dscBusy = false; });
+             }
+         }, 260);
++        if (dscTimer && typeof dscTimer.unref === 'function') dscTimer.unref();
+         this.timers.push(dscTimer);
+ 
+         // Fast SME HV voltage/current loop (~420 ms) + fallback DME fuelRate (~840 ms) when ICE runs without SOME/IP injection counter
+@@ -3448,6 +3674,7 @@ class SignalHub {
+                 fastBusy = false;
+             }
+         }, 420);
++        if (fastTimer && typeof fastTimer.unref === 'function') fastTimer.unref();
+         this.timers.push(fastTimer);
+ 
+         // Slow round-robin UDS loop for SoC %, CellTemp, DME fuelRate (calibration / backup), 12V, IAT, Gearbox oil
+@@ -3458,6 +3685,10 @@ class SignalHub {
+             slowBusy = true;
+             slowTick++;
+             try {
++                // Consolidated heading watchdog (every 6th tick = 15s; stopped when locked/disabled/demo)
++                if (slowTick % 6 === 0) {
++                    try { this.checkHeadingWatchdog(Date.now()); } catch (e) { /* ignore watchdog error */ }
++                }
+                 if (this._demand.hvUds && !(this.ipc.active && typeof this.ipc.soc === 'number') && !checkSmeSilence()) {
+                     await readSmeSocAndTemp();
+                 }
+@@ -3502,7 +3733,8 @@ class SignalHub {
+                         }, false);
+                     }
+                 }
+-                if (this._demand.gbxUds && slowTick % 2 === 0) {
++                const parkedIdle = this.live.stage === 'P' && (this.live.rpm || 0) < 250;
++                if (this._demand.gbxUds && !parkedIdle && slowTick % 2 === 0) {
+                     if (link.silent(egsCfg.ecu || 24) && slowTick % 24 === 2 && typeof link.wake === 'function') {
+                         link.wake(egsCfg.ecu || 24);
+                     }
+@@ -3520,7 +3752,7 @@ class SignalHub {
+                         }, false);
+                     }
+                 }
+-                if (this._demand.iatUds && slowTick % 6 === 4 && !link.silent(dmeCfg.ecu || 18)) {
++                if (this._demand.iatUds && !parkedIdle && slowTick % 6 === 4 && !link.silent(dmeCfg.ecu || 18)) {
+                     await exclusive(async () => {
+                         const iatVal = await this.readers.dme.value('iat', dmeCfg.iat || []);
+                         if (typeof iatVal === 'number') this.live.iatC = iatVal;
+@@ -3532,6 +3764,7 @@ class SignalHub {
+                 slowBusy = false;
+             }
+         }, 2500);
++        if (slowTimer && typeof slowTimer.unref === 'function') slowTimer.unref();
+         this.timers.push(slowTimer);
+     }
+ 
+@@ -3552,27 +3785,32 @@ class SignalHub {
+         return resolveUnits(settingsObj, this.detectedUnits());
+     }
+ 
+-    isNavRouteActive() {
+-        return this.navTracker.routing() && !this.navTracker.phonesMismatch();
+-    }
+-
+     snapshot(nowMs) {
+         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
+         const demoMode = (this.ctx.settings && this.ctx.settings.get('demo')) || 'auto';
          const probeRemainingSec = this.probe.untilMs > now ? Math.ceil((this.probe.untilMs - now) / 1000) : 0;
  
          const rawCallState = this.callState || 0;
@@ -5964,6 +7007,12 @@ index 70caf57..842736a 100644
          const callHoldActive = callActive || (callEndedAt > 0 && now >= callEndedAt && (now - callEndedAt) < 2000);
  
          if (this.isDemoActive()) {
+             const vehPref = (this.ctx.settings && this.ctx.settings.get('vehicle')) || 'auto';
+-            const simKind = demoMode === 'charging' ? 'charging' : (demoMode === 'ice' ? 'ice' : (demoMode === 'phev' ? 'phev' : (vehPref === 'ice' ? 'ice' : 'phev')));
++            const simKind = demoMode === 'ice' ? 'ice' : (demoMode === 'phev' ? 'phev' : (vehPref === 'ice' ? 'ice' : 'phev'));
+             const d = this.demoGen.sample(simKind, now);
+             d.smeAnswered = simKind === 'phev' || simKind === 'charging';
+             d.ipcActive = false;
 @@ -3600,7 +3838,17 @@ class SignalHub {
              d.callState = effCallState;
              d.callActive = callActive;
@@ -6014,7 +7063,7 @@ index 70caf57..842736a 100644
              callHoldActive,
              smeAnswered: this.uds.smeAnswered,
              ipcActive: ipcFresh,
-@@ -3788,8 +4053,76 @@ class SignalHub {
+@@ -3788,8 +4053,72 @@ class SignalHub {
          };
      }
  
@@ -6080,10 +7129,6 @@ index 70caf57..842736a 100644
 +
      stop() {
          this.stopped = true;
-+        if (this._headingWatchdogTimer) {
-+            clearInterval(this._headingWatchdogTimer);
-+            this._headingWatchdogTimer = null;
-+        }
 +        if (this._headingSub) {
 +            closeSub(this._headingSub);
 +            this._headingSub = null;
@@ -6091,7 +7136,7 @@ index 70caf57..842736a 100644
          if (this.probe.timer) {
              clearInterval(this.probe.timer);
              this.probe.timer = null;
-@@ -3824,5 +4157,5 @@ module.exports = {
+@@ -3824,5 +4153,5 @@ module.exports = {
      calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
      computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
      decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100, bcEvToKmPerKwh, decodeResetOption, decodeResetLogicData,
@@ -6099,7 +7144,7 @@ index 70caf57..842736a 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, parseStreetName, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 070fcc0..2d2b703 100644
+index 070fcc0..e402a13 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -6121,7 +7166,7 @@ index 070fcc0..2d2b703 100644
 -      "mguHmi": ["ID7"],
 +      "title": "AlexCluster+",
 +      "description": "AlexCluster+ (private Cockpit+ fork) for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation Private Messages BC card.",
-+      "version": "0.9.83",
++      "version": "0.9.84",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -6145,14 +7190,14 @@ index 070fcc0..2d2b703 100644
        }
      }
 diff --git a/package.json b/package.json
-index 7586782..a5df22a 100644
+index 7586782..621af34 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,8 +1,8 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.9.29",
-+  "version": "0.9.83",
++  "version": "0.9.84",
    "private": true,
 -  "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
 +  "description": "AlexCluster+ (private Cockpit+ fork) overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav Private Messages BC card build.",
@@ -6175,7 +7220,7 @@ index 54a95d0..938d85d 100644
  
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..87741f6
+index 0000000..cc3bc04
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,1432 @@
@@ -6543,9 +7588,9 @@ index 0000000..87741f6
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
 +    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 +    const repo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.9.83');
-+    assert.strictEqual(pkg.version, '0.9.83');
-+    assert.strictEqual(repo.components[1].version, '0.9.83');
++    assert.strictEqual(app.version, '0.9.84');
++    assert.strictEqual(pkg.version, '0.9.84');
++    assert.strictEqual(repo.components[1].version, '0.9.84');
 +    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
 +    assert.ok(phoneSetting && phoneSetting.type === 'choice' && phoneSetting.default === 'hybrid',
 +        'phoneCallMode defaults to Hybrid');
@@ -7266,12 +8311,12 @@ index 0000000..87741f6
 +    //    after mph at ~74%, right segment ~25%, baseline-to-line ~25% digit h, ratios <=5% off,
 +    //    and locked SPEED_BASE against hostile saved custom layouts, speedScale, and nudges.
 +    const appJson78 = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
-+    assert.strictEqual(appJson78.version, '0.9.83', 'app.json version bumped to 0.9.83');
++    assert.strictEqual(appJson78.version, '0.9.84', 'app.json version bumped to 0.9.84');
 +    const pkgJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-+    assert.strictEqual(pkgJson81.version, '0.9.83', 'package.json version bumped to 0.9.83');
++    assert.strictEqual(pkgJson81.version, '0.9.84', 'package.json version bumped to 0.9.84');
 +    const repoJson81 = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
 +    const repoApp81 = repoJson81.components.filter((c) => c.id === 'id7_cockpit_plus')[0];
-+    assert.strictEqual(repoApp81.version, '0.9.83', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.83');
++    assert.strictEqual(repoApp81.version, '0.9.84', 'mgu-repo.json id7_cockpit_plus version bumped to 0.9.84');
 +    const spdStyleSetting = appJson78.settings.filter((x) => x.key === 'speedFontStyle')[0];
 +    assert.strictEqual(spdStyleSetting.default, 'stock', 'speedFontStyle defaults to stock');
 +    assert.ok(spdStyleSetting.options.some((o) => o[0] === 'stock') &&

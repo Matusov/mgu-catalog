@@ -210,7 +210,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 20 2026: AlexCluster+ 0.9.83. Alex-approved stock speed line preview v2: uniform 3px underline y411..413 x326..671, subtle diagonal left cut, flat right end, no needle taper, tiny parallel 4px diagonal gap after mph center 74.4% right segment 24.9%, mph regular label weight no bold halo unitY 89, digit baseline gap 19px. Preserves 0.9.82 widget number sanitization (raw handles to Unknown, Jakob to Jacob, first-name participants), compass, BC, ETA pill, Hybrid calls, Messages card/popup, radio, map, locked SPEED_BASE. Same app id id7_cockpit_plus, settings preserved. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
+      "note": "Dec 21 2026: AlexCluster+ 0.9.84. Performance cleanup 1-6 only (no visual change, no module split): changed-layer dirty-key gating & upload skipping for all cluster/HUD/map layers + 2s slot conf cache, timer consolidation (4 animation timers -> 1 shared 33ms loop, heading watchdog folded into slowTimer, nav idle timer stops when not routing, parked/locked/disabled polling paused + .unref()), LRU text-width & glyph caches (bmw_font.js), image/logo/radio/chunk cache byte+entry caps & LRU eviction (media_tracker.js, messages_tracker.js), dead code removal, and frame budget guard skipping stale intermediate frames. Preserves 0.9.83 stock speed line/gap, compass even labels + M line, BC one-press, ETA/street pill, Hybrid calls, Messages widget Jacob sanitized, radio, and map exactly. Same app id id7_cockpit_plus, settings preserved. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
     },
     {
       "id": "mgu_ai_terminal",
