@@ -1745,20 +1745,22 @@
       "id": "mgu_ai_terminal",
       "kind": "app",
       "title": "AI Terminal (prototype)",
-      "version": "0.3.0",
+      "description": "Ask questions, create files and run approved commands on the head unit with your own Claude or OpenAI API key",
+      "author": "Raslin777 (Matusov LAN advertise patch)",
+      "version": "0.3.1",
       "artifact": {
-        "name": "mgu_ai_terminal@0.3.0.tgz",
-        "size": 963909,
-        "sha256": "1ee8d38ebb1ce9c1ea7bc7f852f1c8e795729c89e3dc10ce28552db3ced7a8c4",
-        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/ai-terminal-v0.3.0/mgu_ai_terminal%400.3.0.tgz"
+        "name": "mgu_ai_terminal@0.3.1.tgz",
+        "size": 956926,
+        "sha256": "2a17dcdede316b795bfc3adb0988fb2433700dba4d1d1122e3fb7e2eebfd3412",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/mgu_ai_terminal@0.3.1.tgz"
       },
+      "mguHmi": [
+        "ID7"
+      ],
       "requires": {
         "mgu-uplink": "0.4.0"
       },
-      "uninstallable": true,
-      "mguHmi": [
-        "ID7"
-      ]
+      "uninstallable": true
     },
     {
       "id": "mlurker-hud-signals",
