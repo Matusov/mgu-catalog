@@ -211,6 +211,16 @@
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
       "note": "Dec 20 2026: AlexCluster+ 0.9.83. Alex-approved stock speed line preview v2: uniform 3px underline y411..413 x326..671, subtle diagonal left cut, flat right end, no needle taper, tiny parallel 4px diagonal gap after mph center 74.4% right segment 24.9%, mph regular label weight no bold halo unitY 89, digit baseline gap 19px. Preserves 0.9.82 widget number sanitization (raw handles to Unknown, Jakob to Jacob, first-name participants), compass, BC, ETA pill, Hybrid calls, Messages card/popup, radio, map, locked SPEED_BASE. Same app id id7_cockpit_plus, settings preserved. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
+    },
+    {
+      "id": "mgu_ai_terminal",
+      "repo": "Raslin777/mgu-private-apps",
+      "commit": "d0b3e855cc55a9da1fa2fffcb1a6b51526d176fa",
+      "patch": "patches/mgu-ai-terminal-lan.patch",
+      "builder": "raslin",
+      "title": "AI Terminal (prototype)",
+      "author": "Raslin777 (Matusov LAN advertise patch)",
+      "note": "Dec 21 2026: mgu_ai_terminal 0.3.1 patched to advertise home Wi-Fi / RFC1918 LAN IP first (Wi-Fi iface preferred) instead of always sorting car hotspot 172.16.222.x first, show up to 3 other addresses, keep bind 0.0.0.0:8377, and display the exact SSH config.json path while unconfigured. Built with --no-root-key (no bundled root SSH key). Pinned upstream commit d0b3e85."
     }
   ],
   "local_apps": [

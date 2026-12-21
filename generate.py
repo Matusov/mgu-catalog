@@ -592,10 +592,16 @@ def add_priority_overrides(sources, merged):
             if spec.get("id") != cid:
                 raise SystemExit(f"{cid}: app.json id mismatch in override")
             version = spec["version"]
+            if cfg.get("builder") == "raslin":
+                build_cmd = [sys.executable, "tools/build.py", "--no-root-key"]
+            else:
+                build_cmd = [
+                    sys.executable,
+                    "vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py",
+                    "--app-root", ".", "--language", "en", "--omit-sdk", cid,
+                ]
             subprocess.run(
-                [sys.executable,
-                 "vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py",
-                 "--app-root", ".", "--language", "en", "--omit-sdk", cid],
+                build_cmd,
                 cwd=clone, check=True, timeout=600,
                 capture_output=True, text=True)
             built = os.path.join(clone, "dist", f"{cid}@{version}.tgz")

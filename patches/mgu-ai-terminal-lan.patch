@@ -1,0 +1,199 @@
+diff --git a/apps/mgu_ai_terminal/app.json b/apps/mgu_ai_terminal/app.json
+index 83e7af4..587deb1 100644
+--- a/apps/mgu_ai_terminal/app.json
++++ b/apps/mgu_ai_terminal/app.json
+@@ -2,7 +2,7 @@
+   "id": "mgu_ai_terminal",
+   "title": "AI Terminal",
+   "description": "Ask questions, create files and run approved commands on the head unit with your own Claude or OpenAI API key",
+-  "version": "0.3.0",
++  "version": "0.3.1",
+   "vendor": "custom",
+   "loggingId": "AITM",
+   "iconGlyph": "AI",
+diff --git a/apps/mgu_ai_terminal/link.js b/apps/mgu_ai_terminal/link.js
+index 2560d25..abae7f3 100644
+--- a/apps/mgu_ai_terminal/link.js
++++ b/apps/mgu_ai_terminal/link.js
+@@ -17,19 +17,43 @@ const MAX_TRIES = 5;
+ const LOCK_MS = 30000;
+ const HOTSPOT = '172.16.222.';
+ 
++function isPrivateLan(ip) {
++    if (ip.indexOf(HOTSPOT) === 0) return false;
++    if (ip.indexOf('192.168.') === 0 || ip.indexOf('10.') === 0) return true;
++    const match = /^172\.(\d+)\./.exec(ip);
++    if (match) {
++        const second = parseInt(match[1], 10);
++        return second >= 16 && second <= 31;
++    }
++    return false;
++}
++function addressRank(ip, iface) {
++    const name = String(iface || '').toLowerCase();
++    const isWifi = /^(wlan|wlp|wifi|sta|ath|mlan)/.test(name);
++    if (isPrivateLan(ip)) return isWifi ? 0 : 1;
++    if (ip.indexOf(HOTSPOT) === 0) return 2;
++    if (ip.indexOf('160.48.') === 0 || ip.indexOf('169.254.') === 0) return 4;
++    return 3;
++}
++
+ function sameText(a, b) {
+     if (typeof a !== 'string' || typeof b !== 'string') return false;
+     const digest = v => crypto.createHash('sha256').update(v).digest();
+     return crypto.timingSafeEqual(digest(a), digest(b));
+ }
+-function addresses() {
+-    const found = [];
+-    const all = os.networkInterfaces();
++function addresses(interfaces) {
++    const best = {};
++    const all = interfaces || os.networkInterfaces();
+     Object.keys(all).forEach(name => (all[name] || []).forEach(entry => {
+-        if (entry.family === 'IPv4' && !entry.internal) found.push(entry.address);
++        if (!entry || (entry.family !== 'IPv4' && entry.family !== 4) || entry.internal) return;
++        const ip = entry.address;
++        const rank = addressRank(ip, name);
++        if (best[ip] === undefined || rank < best[ip].rank) best[ip] = { address: ip, rank: rank };
+     }));
+-    // The car's hotspot address first: that is the network a phone joins.
+-    return found.sort((a, b) => (a.indexOf(HOTSPOT) === 0 ? 0 : 1) - (b.indexOf(HOTSPOT) === 0 ? 0 : 1));
++    // Prefer home/client LAN IP (Wi-Fi first) over the car hotspot (172.16.222.x),
++    // and keep internal automotive/link-local addresses (160.48.x, 169.254.x) last.
++    return Object.keys(best)
++        .sort((a, b) => best[a].rank - best[b].rank || (a < b ? -1 : a > b ? 1 : 0));
+ }
+ 
+ class PhoneLink {
+@@ -59,7 +83,7 @@ class PhoneLink {
+             running: this.running, paired: this.paired, code: this.code,
+             url: list.length ? url(list[0]) + '#' + this.code : null,
+             shown: list.length ? url(list[0]) : null,
+-            others: list.slice(1, 3).map(url)
++            others: list.slice(1, 4).map(url)
+         };
+     }
+     start() {
+@@ -189,7 +213,7 @@ const PAGE = [
+     '<label for="omodel">OpenAI model id</label><input id="omodel" autocomplete="off" placeholder="leave empty to keep the saved model">',
+     '<label><input id="root" type="checkbox">Allow root commands (each one approved on the car screen)</label>',
+     '<button id="saveBtn">Save</button><button id="cancelBtn" class="alt hide">Back</button>',
+-    '<p><small>Keys are sent to the head unit over the car\'s Wi-Fi and stored there. They are never shown again.</small></p></section>',
++    '<p><small>Keys are sent to the head unit over your local Wi-Fi and stored there. They are never shown again.</small></p></section>',
+     '<section id="chat" class="hide"><div id="out"></div>',
+     '<div id="review"><b id="reviewTitle"></b><div id="reviewWhy"></div><pre id="reviewCmd" style="white-space:pre-wrap;word-break:break-word"></pre>',
+     '<small>Approve or deny on the car screen.</small></div>',
+diff --git a/apps/mgu_ai_terminal/main.js b/apps/mgu_ai_terminal/main.js
+index c53aa52..f8442c8 100644
+--- a/apps/mgu_ai_terminal/main.js
++++ b/apps/mgu_ai_terminal/main.js
+@@ -78,7 +78,7 @@ mgu.run({
+             }
+         });
+         const startLink = () => link.start().catch(e => { (agent || idle).status = e.message; });
+-        const pairing = () => (link.running && !link.paired ? link.info() : null);
++        const pairing = () => (link.running && !link.paired ? Object.assign(link.info(), { configPath: config.file(ctx.dataDir) }) : null);
+         // Reads config.json again. With no settings yet, the phone link opens by itself.
+         function setup() {
+             let settings;
+diff --git a/apps/mgu_ai_terminal/view.js b/apps/mgu_ai_terminal/view.js
+index 30d0427..cbdb3f5 100644
+--- a/apps/mgu_ai_terminal/view.js
++++ b/apps/mgu_ai_terminal/view.js
+@@ -47,8 +47,8 @@ let qrText = null, qr = null;
+ function drawLink(cv, link, configured) {
+     if (!link.url) {
+         cv.text('Phone link needs a network', 80, 150, 36, '#eef5ff', { font: 'bold' });
+-        cv.text('The head unit has no network address yet. Turn on the car\'s Wi-Fi hotspot,', 80, 215, 26, '#9aacc4');
+-        cv.text('then choose More > Phone link again.', 80, 252, 26, '#9aacc4');
++        cv.text('The head unit has no network address yet. Join home Wi-Fi or turn on', 80, 215, 26, '#9aacc4');
++        cv.text('the car\'s hotspot, then choose More > Phone link again.', 80, 252, 26, '#9aacc4');
+         return { total: 0, below: 0 };
+     }
+     if (qrText !== link.url) { qrText = link.url; qr = require('./qrcodegen').QrCode.encodeText(qrText, require('./qrcodegen').QrCode.Ecc.MEDIUM); }
+@@ -59,14 +59,15 @@ function drawLink(cv, link, configured) {
+         if (qr.getModule(x, y)) cv.fillRect(80 + (x + 4) * scale, 96 + (y + 4) * scale, scale, scale, '#000000');
+     }
+     cv.text(configured ? 'Link your phone' : 'Set up with your phone', 500, 140, 36, '#eef5ff', { font: 'bold' });
+-    cv.text('1. Join the car\'s Wi-Fi hotspot on your phone.', 500, 195, 25, '#9aacc4');
++    cv.text('1. Join the same Wi-Fi (home or car hotspot).', 500, 195, 25, '#9aacc4');
+     cv.text('2. Scan the code, or open:', 500, 232, 25, '#9aacc4');
+     cv.text(link.shown, 500, 276, 30, '#eef5ff', { font: 'bold' });
+     cv.text('3. If asked, enter this code:', 500, 326, 25, '#9aacc4');
+     cv.text(link.code, 500, 384, 46, '#6ddbd1', { font: 'bold' });
+     if (link.others.length) cv.text('Other addresses: ' + link.others.join('   '), 500, 430, 18, '#7e91aa');
+-    cv.text(configured ? 'Type requests on the phone. Commands are still approved here.' : 'Then add your Claude or OpenAI API key on the phone.',
+-        500, 470, 22, '#d1dbea');
++    cv.text(configured ? 'Type requests on the phone. Commands are still approved here.'
++        : (link.configPath ? 'Or SSH config: ' + link.configPath : 'Then add your Claude or OpenAI API key on the phone.'),
++        500, 470, link.configPath && !configured ? 20 : 22, '#d1dbea');
+     return { total: 0, below: 0 };
+ }
+ 
+diff --git a/tests/link.test.cjs b/tests/link.test.cjs
+index 9aa14a3..1823e3a 100644
+--- a/tests/link.test.cjs
++++ b/tests/link.test.cjs
+@@ -5,7 +5,7 @@ const fs = require('node:fs');
+ const os = require('node:os');
+ const path = require('node:path');
+ const http = require('node:http');
+-const { PhoneLink, PAGE } = require('../apps/mgu_ai_terminal/link');
++const { PhoneLink, PAGE, addresses } = require('../apps/mgu_ai_terminal/link');
+ const config = require('../apps/mgu_ai_terminal/config');
+ const { draw } = require('../apps/mgu_ai_terminal/view');
+ 
+@@ -165,3 +165,53 @@ test('the pairing screen shows the QR code, address and code; an approval still
+     draw(cv, { status: '', lines: [], approvals: [] }, 0, { url: null, shown: null, code: '1', others: [] });
+     assert.ok(texts.includes('Phone link needs a network'));
+ });
++test('addresses prefers home Wi-Fi LAN over hotspot and internal BMW subnets', () => {
++    const mock = {
++        lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
++        eth0: [
++            { family: 'IPv4', internal: false, address: '160.48.199.99' },
++            { family: 'IPv6', internal: false, address: 'fe80::1' }
++        ],
++        eth1: [{ family: 'IPv4', internal: false, address: '169.254.10.20' }],
++        uap0: [{ family: 'IPv4', internal: false, address: '172.16.222.97' }],
++        wlan0: [{ family: 'IPv4', internal: false, address: '192.168.1.42' }]
++    };
++    assert.deepEqual(addresses(mock), ['192.168.1.42', '172.16.222.97', '160.48.199.99', '169.254.10.20']);
++    // Wi-Fi RFC1918 beats non-Wi-Fi RFC1918; duplicates collapse; numeric family 4 works too.
++    assert.deepEqual(addresses({
++        en0: [{ family: 'IPv4', internal: false, address: '10.0.0.5' }],
++        wlan1: [{ family: 4, internal: false, address: '172.20.10.4' }, { family: 'IPv4', internal: false, address: '10.0.0.5' }],
++        ap0: [{ family: 'IPv4', internal: false, address: '172.16.222.97' }]
++    }), ['10.0.0.5', '172.20.10.4', '172.16.222.97']);
++    // Hotspot-only unit keeps 172.16.222.97 first.
++    assert.deepEqual(addresses({
++        eth0: [{ family: 'IPv4', internal: false, address: '160.48.199.99' }],
++        uap0: [{ family: 'IPv4', internal: false, address: '172.16.222.97' }]
++    }), ['172.16.222.97', '160.48.199.99']);
++    // PhoneLink info advertises LAN IP in QR/shown, up to 3 others, and allows LAN Host header.
++    const link = new PhoneLink({ port: 8377, addresses: () => addresses(mock), handlers: { state: () => ({}), setup() {}, ask() {}, stop() {}, reset() {} } });
++    const info = link.info();
++    assert.equal(info.shown, 'http://192.168.1.42:8377/');
++    assert.equal(info.url, 'http://192.168.1.42:8377/#' + link.code);
++    assert.deepEqual(info.others, [
++        'http://172.16.222.97:8377/',
++        'http://160.48.199.99:8377/',
++        'http://169.254.10.20:8377/'
++    ]);
++    assert.equal(link.hostAllowed('192.168.1.42:8377'), true);
++    assert.equal(link.hostAllowed('172.16.222.97:8377'), true);
++    assert.equal(link.hostAllowed('127.0.0.1:8377'), true);
++    assert.equal(link.hostAllowed('evil.example:8377'), false);
++});
++test('pairing screen shows SSH config path when unconfigured and configPath is provided', () => {
++    const texts = [];
++    const cv = { clear() {}, fillRect() {}, text(t) { texts.push(String(t)); } };
++    const link = {
++        url: 'http://192.168.1.42:8377/#123456', shown: 'http://192.168.1.42:8377/',
++        code: '123456', others: ['http://172.16.222.97:8377/'],
++        configPath: '/var/opt/oap/data/config.json'
++    };
++    draw(cv, { status: 'Not set up', lines: [], approvals: [], configured: false }, 0, link);
++    assert.ok(texts.includes('Or SSH config: /var/opt/oap/data/config.json'));
++    assert.ok(texts.some(t => /home or car hotspot/.test(t)));
++});
