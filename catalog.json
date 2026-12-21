@@ -960,12 +960,12 @@
       "title": "Cluster 3D",
       "description": "11 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default. Not tested on a car.",
       "author": "Raslin777",
-      "version": "0.13.14",
+      "version": "0.13.16",
       "artifact": {
-        "name": "cluster_3d@0.13.14.tgz",
-        "size": 5747862,
-        "sha256": "1340a593da438cb172c6b274bac90a9df6c68a6cc1532caff24ecf026f9d3f40",
-        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/cluster_3d%400.13.14.tgz"
+        "name": "cluster_3d@0.13.16.tgz",
+        "size": 5749929,
+        "sha256": "03e1f9ab55be7cc669e973eea5a7407429774444359cac99b14828439606806d",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.16/cluster_3d%400.13.16.tgz"
       },
       "requires": {
         "cluster-render": "0.8.19",
@@ -975,7 +975,7 @@
       "mguHmi": [
         "ID7"
       ],
-      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.14/cluster_3d_icon.png",
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.13.16/cluster_3d_icon.png",
       "iconSha256": "f895101479f2427f2435fe6990265df08e7994d7a331a26385e4f8110d6fc75b"
     },
     {
@@ -2382,12 +2382,12 @@
       "title": "Virtual View camera receiver",
       "description": "Local 3D video receiver with Intel hardware decoding and automatic OpenH264 fallback.",
       "author": "Raslin777",
-      "version": "0.5.10",
+      "version": "0.5.14",
       "artifact": {
-        "name": "virtual-view-feed@0.5.10.tgz",
-        "size": 256182,
-        "sha256": "b5eb862085d142b726976ecec7ca855e7fe485f6d5213498bd25ab24bf8c5d90",
-        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual-view-feed%400.5.10.tgz"
+        "name": "virtual-view-feed@0.5.14.tgz",
+        "size": 257543,
+        "sha256": "4a6aa72c6ad64a81051b601529aa2eb5225e40fab7633298ea3a8059075172bf",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.14/virtual-view-feed%400.5.14.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.11"
@@ -2404,21 +2404,21 @@
       "title": "Virtual View",
       "description": "Choose one of eight 3D Surround View angles. Stay on the selected view without a countdown. Requires iDrive 7 and compatible ICAM2 Surround View.",
       "author": "Raslin777",
-      "version": "0.5.10",
+      "version": "0.5.14",
       "artifact": {
-        "name": "virtual_view@0.5.10.tgz",
-        "size": 1284467,
-        "sha256": "b46754b2daa9eb5d06198114b77a1a58592090428b3f457d310f9a87f686682a",
-        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual_view%400.5.10.tgz"
+        "name": "virtual_view@0.5.14.tgz",
+        "size": 1285497,
+        "sha256": "c14f5575e85f2c3f9c1fc6e8751fc09538b9d412aadc2b2a1cf5b1000bf0e276",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.14/virtual_view%400.5.14.tgz"
       },
       "requires": {
-        "virtual-view-feed": "0.5.10"
+        "virtual-view-feed": "0.5.14"
       },
       "uninstallable": true,
       "mguHmi": [
         "ID7"
       ],
-      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.10/virtual_view.png",
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/virtual-view-v0.5.14/virtual_view.png",
       "iconSha256": "c35e54f398c084f6dc5a77580e88bc0db46ee6cb09e3259adcd9b66fbf2cc96e"
     },
     {
