@@ -1,5 +1,34 @@
 'use strict';
-/* BMW Messages 8.31.0 UI refinements (Alex Dec 21 2026, canvas rendering):
+/* BMW Messages 8.32.0 cleanup & performance (zero visual change from 8.31.0):
+   - Changed row/bubble rendering only: compact LRU-capped Recorder
+     sub-recordings for list rows (ROW_CACHE_MAX=24) and thread bubbles
+     (BUBBLE_CACHE_MAX=64) replayed via cv.append() using a single reused
+     scratch Recorder; per-message layout block cache (BLOCK_CACHE_MAX=64)
+     avoids recomputing wrap/bubbleSize/extractUrls during scroll.
+   - Consolidated timer scheduler (createScheduler): single deadline-driven
+     setTimeout covering poll/anim/note/settle/preload/fling. Stops polling,
+     animations, and pending timers while MAIN is hidden (onVisible false);
+     resumes cleanly when visible again.
+   - Text/width/font caches: LRU-capped clean/trunc/wrap/textWidth/fmtWhen
+     caches, preallocated TXT_OPTS descriptors, colorFor palette cache, and
+     ALPHA_HEX 256-entry lookup table.
+   - True LRU slot caches (createSlotLru) preserving exact slot ranges
+     (photos 9000..9023, avatars 9100..9111, hi-res media 9210..9217) with
+     capped negative/failed entries and record.dropImage() on explicit eviction.
+   - Frame budget guard + skip stale (createRenderQueue): skips hidden or
+     superseded frames and throttles trailing bursts when last frame exceeds
+     budgetMs while guaranteeing the final state renders.
+   - Dead code removed: unused bg.js load/decode (bgSlot 8000), unused
+     state.weather (and weather from _sig), state.threadOffset, state.error,
+     state.lastError, state.status, fmtClock, threadWindow, unused locals.
+   Preserves 8.31.0 UI verbatim (3-column luminance stepping #11141a/#191d26/
+   #1f2430, rgba(255,255,255,0.08) dividers, active pill rgba(255,255,255,0.12),
+   Live/Offline pill, quiet main UI errors, All/Groups segmented pill, empty
+   reaction fallback, 16px list bottom padding + fade mask, aligned chat header
+   hairline, Attachment bubble suppression, 18px chat bottom padding), 8.30.0
+   photo gzip speed, 8.29.0 flush-left nav rail + bold refresh icon, exact hit
+   targets, read-only behavior, no fake controls / top clock / unread dots.
+   Was 8.31.0 UI refinements (Alex Dec 21 2026, canvas rendering):
    - 3-column luminance stepping: #11141a rail, #191d26 list, #1f2430 chat.
    - Subtle dividers: rgba(255,255,255,0.08) -> #ffffff14 (rail edge,
      list/chat column divider, row hairlines, aligned header hairlines).
@@ -150,8 +179,290 @@ function hasGzip(z) {
 function gzParam(z) { return hasGzip(z) ? '&gz=1' : ''; }
 const PHOTO_SLOT_BASE = 9000;
 const PHOTO_RING_SIZE = 24;
+const AVATAR_SLOT_BASE = 9100;
+const AVATAR_RING_SIZE = 12;
+const MEDIA_SLOT_BASE = 9210;
+const MEDIA_RING_SIZE = 8;
+const PHOTO_NEG_CAP = 48;
+const AVATAR_NEG_CAP = 32;
+const MEDIA_NEG_CAP = 24;
+const CLEAN_CACHE_MAX = 256;
+const TEXT_WIDTH_CACHE_MAX = 512;
+const TRUNC_CACHE_MAX = 128;
+const WRAP_CACHE_MAX = 128;
+const FMT_WHEN_CACHE_MAX = 128;
+const ROW_CACHE_MAX = 24;
+const BUBBLE_CACHE_MAX = 64;
+const BLOCK_CACHE_MAX = 64;
+const FRAME_BUDGET_MS = 16;
+const POLL_INTERVAL_MS = 5000;
 const MEDIA_PRELOAD_LIMIT = 2;
 const MEDIA_PRELOAD_DELAY_MS = 2500;
+const ALPHA_HEX = (function () {
+    const t = new Array(256);
+    for (let i = 0; i < 256; i++) t[i] = ('0' + i.toString(16)).slice(-2);
+    return t;
+})();
+const TXT_OPTS = {
+    label: {
+        left: { font: 'label', literal: true, align: 'left' },
+        center: { font: 'label', literal: true, align: 'center' },
+        right: { font: 'label', literal: true, align: 'right' }
+    },
+    bold: {
+        left: { font: 'bold', literal: true, align: 'left' },
+        center: { font: 'bold', literal: true, align: 'center' },
+        right: { font: 'bold', literal: true, align: 'right' }
+    }
+};
+// Generic O(1) Map-backed LRU cache with hit/miss/eviction metrics.
+function createLruMap(maxSize, onEvict) {
+    const cap = Math.max(1, maxSize || 64);
+    const map = new Map();
+    let hits = 0, misses = 0, evictions = 0;
+    return {
+        get: function (key) {
+            if (!map.has(key)) { misses++; return undefined; }
+            const val = map.get(key);
+            map.delete(key);
+            map.set(key, val);
+            hits++;
+            return val;
+        },
+        peek: function (key) { return map.get(key); },
+        has: function (key) { return map.has(key); },
+        set: function (key, val) {
+            if (map.has(key)) {
+                map.delete(key);
+            } else if (map.size >= cap) {
+                const oldestKey = map.keys().next().value;
+                const oldestVal = map.get(oldestKey);
+                map.delete(oldestKey);
+                evictions++;
+                if (onEvict) onEvict(oldestKey, oldestVal);
+            }
+            map.set(key, val);
+            return val;
+        },
+        delete: function (key) {
+            if (!map.has(key)) return false;
+            const val = map.get(key);
+            map.delete(key);
+            if (onEvict) onEvict(key, val);
+            return true;
+        },
+        clear: function () {
+            if (onEvict) map.forEach(function (v, k) { onEvict(k, v); });
+            map.clear();
+        },
+        size: function () { return map.size; },
+        stats: function () { return { size: map.size, cap: cap, hits: hits, misses: misses, evictions: evictions }; }
+    };
+}
+// True LRU slot ring with separate capped negative/failed entry map.
+// Preserves fixed slot ranges (photos 9000..9023, avatars 9100..9111,
+// hi-res media 9210..9217) while preventing FIFO thrash & unbounded failures.
+function createSlotLru(slotBase, ringSize, maxNegEntries, onEvictSlot) {
+    const cap = Math.max(1, ringSize || 1);
+    const negCap = Math.max(1, maxNegEntries || 16);
+    const entries = new Map(); // id -> entry (LRU order)
+    const neg = new Map();     // id -> { none: true, at } (LRU order)
+    const slotOwners = Object.create(null); // slot -> id
+    const freeSlots = [];
+    for (let i = cap - 1; i >= 0; i--) freeSlots.push(slotBase + i);
+    let hits = 0, misses = 0, evictions = 0, negEvictions = 0;
+    function touch(id) {
+        if (!entries.has(id)) return undefined;
+        const val = entries.get(id);
+        entries.delete(id);
+        entries.set(id, val);
+        return val;
+    }
+    return {
+        get: function (id) {
+            const e = touch(id);
+            if (e) { hits++; return e; }
+            const n = neg.get(id);
+            if (n) {
+                neg.delete(id);
+                neg.set(id, n);
+                hits++;
+                return n;
+            }
+            misses++;
+            return undefined;
+        },
+        peek: function (id) { return entries.get(id) || neg.get(id); },
+        has: function (id) { return entries.has(id) || neg.has(id); },
+        allocate: function (id) {
+            neg.delete(id);
+            const cur = entries.get(id);
+            if (cur && cur.slot != null) {
+                entries.delete(id);
+                return { slot: cur.slot, evictedId: null };
+            }
+            if (freeSlots.length) {
+                const free = freeSlots.pop();
+                slotOwners[free] = id;
+                return { slot: free, evictedId: null };
+            }
+            const oldestId = entries.keys().next().value;
+            const oldest = entries.get(oldestId);
+            const slot = oldest ? oldest.slot : slotBase;
+            entries.delete(oldestId);
+            if (slotOwners[slot] === oldestId) delete slotOwners[slot];
+            slotOwners[slot] = id;
+            evictions++;
+            return { slot: slot, evictedId: oldestId };
+        },
+        put: function (id, slot, meta) {
+            neg.delete(id);
+            const entry = Object.assign({ slot: slot }, meta);
+            entries.delete(id);
+            entries.set(id, entry);
+            slotOwners[slot] = id;
+            return entry;
+        },
+        setNone: function (id, at) {
+            const cur = entries.get(id);
+            if (cur) {
+                const s = cur.slot;
+                entries.delete(id);
+                if (slotOwners[s] === id) {
+                    delete slotOwners[s];
+                    freeSlots.push(s);
+                    if (onEvictSlot) onEvictSlot(s, id);
+                }
+            }
+            if (neg.has(id)) {
+                neg.delete(id);
+            } else if (neg.size >= negCap) {
+                const oldestNeg = neg.keys().next().value;
+                neg.delete(oldestNeg);
+                negEvictions++;
+            }
+            const entry = { none: true, at: at == null ? Date.now() : at };
+            neg.set(id, entry);
+            return entry;
+        },
+        delete: function (id) {
+            neg.delete(id);
+            const cur = entries.get(id);
+            if (!cur) return false;
+            const s = cur.slot;
+            entries.delete(id);
+            if (slotOwners[s] === id) {
+                delete slotOwners[s];
+                freeSlots.push(s);
+                if (onEvictSlot) onEvictSlot(s, id);
+            }
+            return true;
+        },
+        clear: function () {
+            entries.forEach(function (cur, id) {
+                if (onEvictSlot && cur.slot != null) onEvictSlot(cur.slot, id);
+            });
+            entries.clear();
+            neg.clear();
+            Object.keys(slotOwners).forEach(function (k) { delete slotOwners[k]; });
+            freeSlots.length = 0;
+            for (let i = cap - 1; i >= 0; i--) freeSlots.push(slotBase + i);
+        },
+        slotRange: function () { return [slotBase, slotBase + cap - 1]; },
+        stats: function () {
+            return {
+                active: entries.size, cap: cap, neg: neg.size, negCap: negCap,
+                hits: hits, misses: misses, evictions: evictions, negEvictions: negEvictions
+            };
+        }
+    };
+}
+// Consolidated single-handle deadline scheduler: replaces separate
+// setInterval/setTimeout timers with ONE timer waking at the earliest task.
+function createScheduler(opts) {
+    const o = opts || {};
+    const nowFn = o.now || function () { return Date.now(); };
+    const setT = o.setTimeout || function (fn, ms) { return setTimeout(fn, ms); };
+    const clearT = o.clearTimeout || function (id) { clearTimeout(id); };
+    const tasks = new Map(); // name -> { at, fn, intervalMs, pauseWhenHidden }
+    let timer = null;
+    let paused = false;
+    function clearHandle() {
+        if (timer !== null) { clearT(timer); timer = null; }
+    }
+    function arm() {
+        clearHandle();
+        if (paused) return;
+        let nextAt = Infinity;
+        tasks.forEach(function (t) { if (t.at < nextAt) nextAt = t.at; });
+        if (nextAt === Infinity) return;
+        const wait = Math.max(0, nextAt - nowFn());
+        timer = setT(onTick, wait);
+    }
+    function onTick() {
+        timer = null;
+        if (paused) return;
+        const now = nowFn();
+        const due = [];
+        tasks.forEach(function (t, name) {
+            if (t.at <= now) due.push([name, t]);
+        });
+        due.forEach(function (pair) {
+            const name = pair[0], t = pair[1];
+            if (tasks.get(name) !== t) return;
+            if (t.intervalMs > 0) {
+                t.at = now + t.intervalMs;
+            } else {
+                tasks.delete(name);
+            }
+            try { t.fn(now); } catch (e) {}
+        });
+        arm();
+    }
+    return {
+        setTimeout: function (name, fn, ms, pauseWhenHidden) {
+            tasks.set(name, {
+                at: nowFn() + Math.max(0, ms || 0),
+                fn: fn,
+                intervalMs: 0,
+                pauseWhenHidden: pauseWhenHidden !== false
+            });
+            arm();
+        },
+        setInterval: function (name, fn, ms, delayFirstMs, pauseWhenHidden) {
+            const iv = Math.max(1, ms || 1);
+            tasks.set(name, {
+                at: nowFn() + Math.max(0, delayFirstMs == null ? iv : delayFirstMs),
+                fn: fn,
+                intervalMs: iv,
+                pauseWhenHidden: pauseWhenHidden !== false
+            });
+            arm();
+        },
+        cancel: function (name) {
+            if (tasks.delete(name)) arm();
+        },
+        has: function (name) { return tasks.has(name); },
+        pause: function () {
+            paused = true;
+            clearHandle();
+            tasks.forEach(function (t, name) {
+                if (t.pauseWhenHidden && t.intervalMs === 0) tasks.delete(name);
+            });
+        },
+        resume: function () {
+            paused = false;
+            arm();
+        },
+        stopAll: function () {
+            tasks.clear();
+            clearHandle();
+        },
+        activeTimers: function () { return timer === null ? 0 : 1; },
+        taskCount: function () { return tasks.size; },
+        taskNames: function () { return Array.from(tasks.keys()); }
+    };
+}
 const UI_THEME = {
     railBg: '#11141a',
     listBg: '#191d26',
@@ -311,27 +622,47 @@ function parseMediaBody(buf, headers) {
 /* ---- pure helpers (tested locally) ---- */
 // Car font: Latin-1 + a little punctuation. Emoji/symbols become nothing,
 // never a ? glyph. Accents kept (Latin-1 range).
+const cleanCache = createLruMap(CLEAN_CACHE_MAX);
 function clean(s) {
-    s = String(s == null ? '' : s);
+    const raw = String(s == null ? '' : s);
+    if (raw.length <= 240) {
+        const hit = cleanCache.get(raw);
+        if (hit !== undefined) return hit;
+    }
     let out = '';
-    for (let i = 0; i < s.length; i++) {
-        const c = s.charCodeAt(i);
+    for (let i = 0; i < raw.length; i++) {
+        const c = raw.charCodeAt(i);
         if (c === 9 || c === 10 || c === 13) out += ' ';
-        else if ((c >= 0x20 && c <= 0x7e) || (c >= 0xa1 && c <= 0xff)) out += s[i];
+        else if ((c >= 0x20 && c <= 0x7e) || (c >= 0xa1 && c <= 0xff)) out += raw[i];
         else if (c === 0x2019 || c === 0x2018) out += "'";
         else if (c === 0x201c || c === 0x201d) out += '"';
         else if (c === 0x2013 || c === 0x2014) out += '-';
         else if (c === 0x2026) out += '...';
         // surrogate pairs / emoji / other scripts: dropped
     }
-    return out.replace(/\s+/g, ' ').trim();
+    const res = out.replace(/\s+/g, ' ').trim();
+    if (raw.length <= 240) cleanCache.set(raw, res);
+    return res;
 }
+const truncCache = createLruMap(TRUNC_CACHE_MAX);
 function trunc(s, max) {
-    s = clean(s);
-    return s.length <= max ? s : s.slice(0, Math.max(0, max - 3)).trim() + '...';
+    const cs = clean(s);
+    if (cs.length <= max) return cs;
+    const key = max + '|' + cs;
+    const hit = truncCache.get(key);
+    if (hit !== undefined) return hit;
+    const res = cs.slice(0, Math.max(0, max - 3)).trim() + '...';
+    if (cs.length <= 240) truncCache.set(key, res);
+    return res;
 }
+const wrapCache = createLruMap(WRAP_CACHE_MAX);
 function wrap(s, width, maxLines) {
     const text = clean(s) || '[emoji or attachment]';
+    const key = width + '|' + (maxLines || 0) + '|' + text;
+    if (text.length <= 400) {
+        const hit = wrapCache.get(key);
+        if (hit !== undefined) return hit.slice();
+    }
     const words = text.split(' ').filter(Boolean);
     const lines = [];
     let cur = '';
@@ -346,12 +677,14 @@ function wrap(s, width, maxLines) {
         else { lines.push(cur); cur = w; }
     });
     if (cur) lines.push(cur);
-    if (maxLines && lines.length > maxLines) {
-        const cut = lines.slice(0, maxLines);
+    let out = lines.length ? lines : [''];
+    if (maxLines && out.length > maxLines) {
+        const cut = out.slice(0, maxLines);
         cut[maxLines - 1] = trunc(cut[maxLines - 1] + ' ...', width);
-        return cut;
+        out = cut;
     }
-    return lines.length ? lines : [''];
+    if (text.length <= 400) wrapCache.set(key, out);
+    return out.slice();
 }
 // Eastern Time 12h (Alex Dec 16: list showed 16:07, car 3:30 PM).
 // Car JS timezone is not Eastern, so convert from epoch with US DST rules:
@@ -366,19 +699,32 @@ function easternParts(epoch) {
     const dst = epoch * 1000 >= nthSun(2, 2, 7) && epoch * 1000 < nthSun(10, 1, 6);
     return new Date(epoch * 1000 - (dst ? 4 : 5) * 3600000);
 }
+const fmtWhenCache = createLruMap(FMT_WHEN_CACHE_MAX);
+function easternDayKey(d) {
+    return d.getUTCFullYear() + '-' + d.getUTCMonth() + '-' + d.getUTCDate();
+}
 function fmtWhen(epoch, nowMs) {
     if (!epoch) return '';
-    const d = easternParts(epoch);
     const now = easternParts(Math.floor((nowMs || Date.now()) / 1000));
+    const nowDay = easternDayKey(now);
+    const key = epoch + '|' + nowDay;
+    const hit = fmtWhenCache.get(key);
+    if (hit !== undefined) return hit;
+    const d = easternParts(epoch);
     let h = d.getUTCHours();
     const ap = h >= 12 ? 'PM' : 'AM';
     h = h % 12 || 12;
     const hm = h + ':' + ('0' + d.getUTCMinutes()).slice(-2) + ' ' + ap;
-    const day = function (x) { return x.getUTCFullYear() + '-' + x.getUTCMonth() + '-' + x.getUTCDate(); };
-    if (day(d) === day(now)) return hm;
-    const yest = new Date(now.getTime() - 86400000);
-    if (day(d) === day(yest)) return 'Yesterday ' + hm;
-    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm;
+    const dDay = easternDayKey(d);
+    let res;
+    if (dDay === nowDay) res = hm;
+    else {
+        const yest = new Date(now.getTime() - 86400000);
+        if (dDay === easternDayKey(yest)) res = 'Yesterday ' + hm;
+        else res = (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + hm;
+    }
+    fmtWhenCache.set(key, res);
+    return res;
 }
 // B design: centered timestamp separator at each Eastern day change
 // (and before the first message), iOS style. No in-bubble times, so a
@@ -386,16 +732,7 @@ function fmtWhen(epoch, nowMs) {
 function needsTimeSeparator(prevWhen, when) {
     if (!when) return false;
     if (!prevWhen) return true;
-    const day = function (e) { const d = easternParts(e);
-        return d.getUTCFullYear() + '-' + d.getUTCMonth() + '-' + d.getUTCDate(); };
-    return day(prevWhen) !== day(when);
-}
-function fmtClock(nowMs) {
-    const d = new Date(nowMs || Date.now());
-    let h = d.getHours();
-    const ap = h >= 12 ? 'PM' : 'AM';
-    h = h % 12 || 12;
-    return h + ':' + ('0' + d.getMinutes()).slice(-2) + ' ' + ap;
+    return easternDayKey(easternParts(prevWhen)) !== easternDayKey(easternParts(when));
 }
 // Empty reaction preview fallback (8.31.0): emoji-stripped or photo tapbacks
 // arrive from the relay as 'Liked ""', 'Loved ""', 'Reacted to ""', 'Reacted to',
@@ -483,24 +820,6 @@ function normalize(data) {
     });
     return convs;
 }
-// Thread window: offset 0 = newest visible (auto-scroll target on
-// open/select/poll). offset>0 = that many newest messages scrolled past,
-// older reachable. Returns [start, end) indices fitting availH.
-function threadWindow(heights, availH, offset, extraBottom) {
-    const n = heights.length;
-    if (!n) return { start: 0, end: 0, offset: 0, maxOffset: 0, total: 0 };
-    const maxOffset = n - 1;
-    offset = Math.min(Math.max(0, offset || 0), maxOffset);
-    const end = n - offset;
-    let total = offset === 0 ? (extraBottom || 0) : 0;
-    let start = end;
-    for (let i = end - 1; i >= 0; i--) {
-        if (total + heights[i] + 14 > availH && start < end) break;
-        total += heights[i] + 14;
-        start = i;
-    }
-    return { start: start, end: end, offset: offset, maxOffset: maxOffset, total: total };
-}
 // Selection survives polls by conversation id. If the selected chat
 // leaves the relay top-12 or is hidden, fall to the first VISIBLE chat
 // (newest), never to whatever now sits at the old index: index fallback
@@ -523,25 +842,107 @@ function indexOfId(convs, id) {
     return -1;
 }
 
-// Coalesced immediate render queue: tap renders now, frames arriving
-// while one is in flight collapse to exactly one trailing frame, so the
-// final state is never dropped and frames never stack.
-function createRenderQueue(render) {
-    let inFlight = false, pending = false, renders = 0;
-    function request() {
-        if (inFlight) { pending = true; return; }
-        inFlight = true; renders++;
-        let done = function () {
+function monotonicNowMs() {
+    if (typeof process !== 'undefined' && process.hrtime && typeof process.hrtime.bigint === 'function') {
+        return Number(process.hrtime.bigint()) / 1e6;
+    }
+    return Date.now();
+}
+// Coalesced immediate render queue with frame budget guard & stale skip:
+// tap renders now when under budget; frames arriving while one is in flight
+// or exceeding budgetMs collapse to one trailing frame, so the final state
+// is never dropped and stale/hidden frames are skipped.
+function createRenderQueue(render, opts) {
+    const o = opts || {};
+    const budgetMs = o.budgetMs || 0;
+    const isVisible = o.isVisible || function () { return true; };
+    const schedule = o.schedule || null;
+    const nowFn = o.now || monotonicNowMs;
+    let inFlight = false, pending = false, scheduled = false;
+    let renders = 0, skippedStale = 0, skippedBudget = 0, skippedHidden = 0;
+    let latestSeq = 0, lastFrameMs = 0, maxFrameMs = 0, totalFrameMs = 0, lastFinishAt = 0;
+    function scheduleTrailing(delayMs) {
+        if (scheduled) return;
+        scheduled = true;
+        const run = function () {
+            scheduled = false;
+            if (!pending) return;
+            pending = false;
+            dispatch();
+        };
+        if (schedule) schedule(delayMs, run);
+        else setTimeout(run, delayMs);
+    }
+    function dispatch() {
+        if (!isVisible()) { pending = false; skippedHidden++; return; }
+        const seq = latestSeq;
+        inFlight = true;
+        renders++;
+        const t0 = nowFn();
+        let finished = false;
+        const done = function () {
+            if (finished) return;
+            finished = true;
+            const dt = Math.max(0, nowFn() - t0);
+            lastFrameMs = dt;
+            totalFrameMs += dt;
+            if (dt > maxFrameMs) maxFrameMs = dt;
+            lastFinishAt = nowFn();
             inFlight = false;
-            if (pending) { pending = false; request(); }
+            if (pending) {
+                if (budgetMs > 0 && lastFrameMs > budgetMs) {
+                    skippedBudget++;
+                    scheduleTrailing(Math.min(33, Math.ceil(lastFrameMs)));
+                } else {
+                    pending = false;
+                    dispatch();
+                }
+            }
         };
         try {
-            const r = render();
+            const r = render(seq, function () { return seq !== latestSeq; });
             if (r && typeof r.then === 'function') r.then(done, done);
             else done();
         } catch (e) { done(); }
     }
-    return { request: request, stats: function () { return { inFlight: inFlight, pending: pending, renders: renders }; } };
+    function request() {
+        latestSeq++;
+        if (!isVisible()) { skippedHidden++; return; }
+        if (inFlight) {
+            if (pending) skippedStale++;
+            pending = true;
+            return;
+        }
+        if (scheduled) {
+            skippedStale++;
+            pending = true;
+            return;
+        }
+        if (budgetMs > 0 && lastFrameMs > budgetMs) {
+            const elapsed = nowFn() - lastFinishAt;
+            const wait = Math.min(33, Math.ceil(lastFrameMs - elapsed));
+            if (wait > 0) {
+                skippedBudget++;
+                pending = true;
+                scheduleTrailing(wait);
+                return;
+            }
+        }
+        dispatch();
+    }
+    return {
+        request: request,
+        latestSeq: function () { return latestSeq; },
+        stats: function () {
+            return {
+                inFlight: inFlight, pending: pending, scheduled: scheduled,
+                renders: renders, skippedStale: skippedStale,
+                skippedBudget: skippedBudget, skippedHidden: skippedHidden,
+                lastFrameMs: lastFrameMs, maxFrameMs: maxFrameMs, totalFrameMs: totalFrameMs,
+                avgFrameMs: renders ? totalFrameMs / renders : 0
+            };
+        }
+    };
 }
 // Continuous thread scroll: scrollY = px scrolled up from newest
 // (0 = newest pinned to availBottom, max = oldest at availTop).
@@ -565,8 +966,16 @@ function threadLayout(heights, availH, scrollY, extraBottom) {
 // Estimated rendered text width (kit font, no measure API). Calibrated
 // against Alex Dec 17 car photo: "Survivor" at 22px + "Yesterday 8:02 PM"
 // at 15px overlapped in a 206px bubble. Base widths are at 22px.
+const textWidthCache = createLruMap(TEXT_WIDTH_CACHE_MAX);
 function textWidth(s, size) {
+    const sz = size || 22;
     const t = clean(s);
+    if (!t.length) return 0;
+    const key = sz + '|' + t;
+    if (t.length <= 240) {
+        const hit = textWidthCache.get(key);
+        if (hit !== undefined) return hit;
+    }
     let w = 0;
     for (let i = 0; i < t.length; i++) {
         const c = t[i];
@@ -578,7 +987,9 @@ function textWidth(s, size) {
         else if ('ftr()[]-/'.indexOf(c) >= 0) w += 8;
         else w += 12;
     }
-    return w * (size || 22) / 22;
+    const res = w * sz / 22;
+    if (t.length <= 240) textWidthCache.set(key, res);
+    return res;
 }
 // Bubble sizing with the timestamp reserved: widen the bubble so the
 // time sits on the last text line with a clear gap; if the width cap
@@ -884,7 +1295,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.31.0 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.32.0 starting (gz=' + hasGzip() + ')');
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             // No red/orange anywhere (Alex Dec 19 car photo: white text
@@ -912,17 +1323,69 @@ if (mgu && Canvas) {
             } catch (e) { log.info('theme override failed ' + e); }
             const state = {
                 conversations: [], selectedId: null, selected: 0, listTop: 0,
-                threadOffset: 0, scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
-                expanded: false, relayOk: false, paired: false, error: null, lastError: null,
-                status: 'starting', lastOkAt: 0, note: null, filter: 'all', weather: null,
+                scrollY: 0, maxScrollY: 0, pendingFresh: 0, lastSeenWhen: 0, lastEndpoint: null,
+                expanded: false, relayOk: false, paired: false,
+                lastOkAt: 0, note: null, filter: 'all',
                 hiddenIds: [], swipeId: null, lastHidden: null, geom: null, _sig: null,
                 listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0,
                 downRowId: null, downRowAt: 0, viewer: null, speed: null, speedAt: 0, settings: false,
                 selectAnimAt: 0, threadAnimAt: 0, swipeAnimAt: 0, selPillY: null,
                 inertia: null, scrollVel: 0, scrollVelAt: 0
             };
-            let relayBusy = false, noteTimer = null, forceTimer = null;
+            let relayBusy = false, pageVisible = true;
+            const scheduler = createScheduler();
             const areaTracker = createAreaTracker();
+            const colorForCache = createLruMap(64);
+            const rowRenderCache = createLruMap(ROW_CACHE_MAX);
+            const bubbleRenderCache = createLruMap(BUBBLE_CACHE_MAX);
+            const bubbleBlockCache = createLruMap(BLOCK_CACHE_MAX);
+            let scratchRec = null;
+            function dropSlotImage(slot) {
+                if (record && typeof record.dropImage === 'function') {
+                    try { record.dropImage(slot); } catch (e) {}
+                }
+            }
+            function slotImageVer(slot) {
+                if (record && record.imageById && typeof record.imageById.get === 'function') {
+                    const im = record.imageById.get(slot);
+                    return im ? im.ver : 0;
+                }
+                return 0;
+            }
+            function getScratchRecorder(textScale) {
+                if (!record || typeof record.Recorder !== 'function') return null;
+                if (!scratchRec) scratchRec = new record.Recorder(1600, 520, { textScale: textScale || 1 });
+                scratchRec.textScale = textScale || 1;
+                scratchRec.reset();
+                return scratchRec;
+            }
+            function snapshotRecording(rec) {
+                const words = rec.words().slice();
+                const atlases = Array.from(rec.atlases);
+                const ramps = Array.from(rec.ramps);
+                const images = rec.images ? Array.from(rec.images) : null;
+                const layersUsed = rec.layersUsed ? Array.from(rec.layersUsed) : null;
+                return { words: function () { return words; }, atlases: atlases, ramps: ramps, images: images, layersUsed: layersUsed };
+            }
+            function recordOrReplay(targetCv, cache, key, drawFn) {
+                if (typeof targetCv.append === 'function' && record && typeof record.Recorder === 'function') {
+                    const cached = cache.get(key);
+                    if (cached) {
+                        targetCv.append(cached);
+                        return true;
+                    }
+                    const sub = getScratchRecorder(targetCv.textScale);
+                    if (sub) {
+                        drawFn(sub);
+                        const snap = snapshotRecording(sub);
+                        cache.set(key, snap);
+                        targetCv.append(snap);
+                        return false;
+                    }
+                }
+                drawFn(targetCv);
+                return false;
+            }
             try { state.lastEndpoint = ctx.settings.get('relayEndpoint'); } catch (e) {}
             try { state.hiddenIds = JSON.parse(ctx.settings.get('hiddenChats') || '[]'); } catch (e) { state.hiddenIds = []; }
             function saveHidden() { try { ctx.settings.set('hiddenChats', JSON.stringify(state.hiddenIds)); } catch (e) {} }
@@ -934,24 +1397,12 @@ if (mgu && Canvas) {
                 if (vis.length && c.id === state.selectedId) selectById(vis[0].id);
                 setNote('Hidden here only. Tap Undo to restore.');
             }
-            const photoSlots = {}, photoBusy = {}, slotOwners = {};
-            let photoSeq = 0;
-            // Avatar slots 9100..9111: separate ring from photos (9000..),
+            const photoLru = createSlotLru(PHOTO_SLOT_BASE, PHOTO_RING_SIZE, PHOTO_NEG_CAP, dropSlotImage);
+            const photoBusy = Object.create(null);
+            // Avatar slots 9100..9111: separate LRU ring from photos (9000..9023),
             // own eviction owners, so avatars never evict bubble photos.
-            const avatarSlots = {}, avatarBusy = {}, avatarSlotOwners = {};
-            let avatarSeq = 0;
-            let bgSlot = 0;
-            try {
-                const bg = require('./bg');
-                const idx = Buffer.from(bg.idx, 'base64');
-                const rgba = Buffer.alloc(bg.w * bg.h * 4);
-                for (let i = 0; i < bg.w * bg.h; i++) {
-                    const pi = idx[i] * 3;
-                    rgba[i*4] = bg.palette[pi]; rgba[i*4+1] = bg.palette[pi+1];
-                    rgba[i*4+2] = bg.palette[pi+2]; rgba[i*4+3] = 255;
-                }
-                if (record) { record.setImage(8000, bg.w, bg.h, rgba); bgSlot = 8000; }
-            } catch (e) { log.info('bg load failed ' + e); }
+            const avatarLru = createSlotLru(AVATAR_SLOT_BASE, AVATAR_RING_SIZE, AVATAR_NEG_CAP, dropSlotImage);
+            const avatarBusy = Object.create(null);
             function endpointBase(name) { return name === 'lan' ? RELAY_LAN : RELAY_FUNNEL; }
             function rememberEndpoint(name) {
                 state.lastEndpoint = name;
@@ -1004,7 +1455,11 @@ if (mgu && Canvas) {
             }
             async function ensurePhoto(id) {
                 if (!id || photoBusy[id] || !record) return;
-                if (photoSlots[id] && !(photoSlots[id].none && Date.now() - (photoSlots[id].at || 0) > 20000)) return;
+                const cur = photoLru.peek(id);
+                if (cur && !(cur.none && Date.now() - (cur.at || 0) > 20000)) {
+                    photoLru.get(id); // promote MRU
+                    return;
+                }
                 photoBusy[id] = true;
                 try {
                     let token = null;
@@ -1012,30 +1467,31 @@ if (mgu && Canvas) {
                     const got = await fetchPhotoBinaryOrJson(id, token);
                     if (got && got.rgba && got.rgba.length === got.w * got.h * 4) {
                         const cropped = cropPhotoRgba(got.w, got.h, got.rgba, photoAspect(got.w, got.h));
-                        const slot = PHOTO_SLOT_BASE + (photoSeq++ % PHOTO_RING_SIZE);
-                        const evicted = slotOwners[slot];
-                        if (evicted && evicted !== id && photoSlots[evicted] && photoSlots[evicted].slot === slot)
-                            delete photoSlots[evicted];
-                        slotOwners[slot] = id;
-                        record.setImage(slot, cropped.w, cropped.h, cropped.rgba);
-                        photoSlots[id] = { slot: slot, w: cropped.w, h: cropped.h, at: Date.now() }; startAnim(220);
+                        const alloc = photoLru.allocate(id);
+                        record.setImage(alloc.slot, cropped.w, cropped.h, cropped.rgba);
+                        photoLru.put(id, alloc.slot, { w: cropped.w, h: cropped.h, at: Date.now() });
+                        startAnim(220);
                         requestRender();
                     } else {
-                        photoSlots[id] = { none: true, at: Date.now() };
+                        photoLru.setNone(id, Date.now());
                         log.info('bmw messages photo empty id=' + id);
                     }
                 } catch (e) {
-                    photoSlots[id] = { none: true, at: Date.now() };
+                    photoLru.setNone(id, Date.now());
                     log.info('bmw messages photo failed id=' + id + ' ' + String(e && e.message || e));
                 }
                 photoBusy[id] = false;
             }
             function prefetchPhotos() {
+                if (!pageVisible) return;
                 const ids = photoPrefetchIds(visibleConvs(), state.selectedId, 6)
-                    .filter(function (id) { return (!photoSlots[id] || photoSlots[id].none) && !photoBusy[id]; });
+                    .filter(function (id) {
+                        const p = photoLru.peek(id);
+                        return (!p || p.none) && !photoBusy[id];
+                    });
                 let next = 0;
                 const worker = async function () {
-                    while (next < ids.length) { const id = ids[next++]; await ensurePhoto(id); }
+                    while (pageVisible && next < ids.length) { const id = ids[next++]; await ensurePhoto(id); }
                 };
                 // Background only: 3 workers, never awaited by fetch/tap path.
                 worker(); worker(); worker();
@@ -1053,60 +1509,61 @@ if (mgu && Canvas) {
             }
             async function ensureAvatar(id) {
                 if (!id || avatarBusy[id] || !record) return;
-                if (avatarSlots[id] && !(avatarSlots[id].none && Date.now() - (avatarSlots[id].at || 0) > 20000)) return;
+                const cur = avatarLru.peek(id);
+                if (cur && !(cur.none && Date.now() - (cur.at || 0) > 20000)) {
+                    avatarLru.get(id); // promote MRU
+                    return;
+                }
                 avatarBusy[id] = true;
                 try {
                     let token = null;
                     try { token = ctx.settings.get('relayToken'); } catch (e) {}
                     const got = await fetchAvatarBinaryOrJson(id, token);
                     if (got && got.rgba && got.rgba.length === got.w * got.h * 4) {
-                        const slot = 9100 + (avatarSeq++ % 12);
-                        const evicted = avatarSlotOwners[slot];
-                        if (evicted && evicted !== id && avatarSlots[evicted] && avatarSlots[evicted].slot === slot)
-                            delete avatarSlots[evicted];
-                        avatarSlotOwners[slot] = id;
-                        record.setImage(slot, got.w, got.h, got.rgba);
-                        avatarSlots[id] = { slot: slot, w: got.w, h: got.h, at: Date.now() };
+                        const alloc = avatarLru.allocate(id);
+                        record.setImage(alloc.slot, got.w, got.h, got.rgba);
+                        avatarLru.put(id, alloc.slot, { w: got.w, h: got.h, at: Date.now() });
                         requestRender(); // redraw only on arrival
                     } else {
-                        avatarSlots[id] = { none: true, at: Date.now() };
+                        avatarLru.setNone(id, Date.now());
                         log.info('bmw messages avatar empty id=' + id);
                     }
                 } catch (e) {
-                    avatarSlots[id] = { none: true, at: Date.now() };
+                    avatarLru.setNone(id, Date.now());
                     log.info('bmw messages avatar failed id=' + id + ' ' + String(e && e.message || e));
                 }
                 avatarBusy[id] = false;
             }
             function prefetchAvatars() {
+                if (!pageVisible) return;
                 const ids = avatarPrefetchIds(visibleConvs(), state.selectedId, 3)
-                    .filter(function (id) { return (!avatarSlots[id] || avatarSlots[id].none) && !avatarBusy[id]; });
+                    .filter(function (id) {
+                        const a = avatarLru.peek(id);
+                        return (!a || a.none) && !avatarBusy[id];
+                    });
                 let next = 0;
                 const worker = async function () {
-                    while (next < ids.length) { const id = ids[next++]; await ensureAvatar(id); }
+                    while (pageVisible && next < ids.length) { const id = ids[next++]; await ensureAvatar(id); }
                 };
                 // Background only, never awaited by fetch/tap path.
                 worker(); worker();
             }
 
-            // Hi-res media cache (8.28 / 8.30): slots 9210..9217 ring (8),
+            // Hi-res media cache (8.28 / 8.30 / 8.32 LRU): slots 9210..9217 (8),
             // newest 2 of selected thread preloaded at max=720+gz after
             // thumbs settle; tap upgrades to max=900 on zoom > 1.5x.
             // Photo thumbs 9000..9023, avatars 9100..9111, viewer/frame
             // 9200/9201 stay separate.
-            const mediaCache = {}, mediaBusy = {}, mediaSlotOwners = {};
-            let mediaSeq = 0, mediaPreloadTimer = null;
+            const mediaLru = createSlotLru(MEDIA_SLOT_BASE, MEDIA_RING_SIZE, MEDIA_NEG_CAP, dropSlotImage);
+            const mediaBusy = Object.create(null);
             function storeMedia(id, got, reqMax) {
-                const slot = 9210 + (mediaSeq++ % 8);
-                const evicted = mediaSlotOwners[slot];
-                if (evicted && evicted !== id && mediaCache[evicted] &&
-                    mediaCache[evicted].slot === slot) delete mediaCache[evicted];
-                mediaSlotOwners[slot] = id;
-                record.setImage(slot, got.w, got.h, got.rgba);
+                const alloc = mediaLru.allocate(id);
+                record.setImage(alloc.slot, got.w, got.h, got.rgba);
                 const effectiveMax = Math.max(reqMax || 900, got.w || 0, got.h || 0);
-                mediaCache[id] = { slot: slot, w: got.w, h: got.h, reqMax: effectiveMax,
-                    duration: got.duration || null, at: Date.now() };
-                return mediaCache[id];
+                return mediaLru.put(id, alloc.slot, {
+                    w: got.w, h: got.h, reqMax: effectiveMax,
+                    duration: got.duration || null, at: Date.now()
+                });
             }
             async function fetchMedia(id, max) {
                 const reqMax = max || 900;
@@ -1121,7 +1578,7 @@ if (mgu && Canvas) {
             async function ensureMedia(id, max) {
                 if (!id || !record) return null;
                 const reqMax = max || 900;
-                const hit = mediaCache[id];
+                const hit = mediaLru.get(id);
                 if (hit && hit.slot && (hit.reqMax || 900) >= reqMax) return hit;
                 if (hit && hit.slot && reqMax <= 720) return hit;
                 if (hit && hit.none && Date.now() - hit.at < 60000) return null;
@@ -1129,29 +1586,28 @@ if (mgu && Canvas) {
                 mediaBusy[id] = true;
                 try { return await fetchMedia(id, reqMax); }
                 catch (e) {
-                    if (!(hit && hit.slot)) mediaCache[id] = { none: true, at: Date.now() };
+                    if (!(hit && hit.slot)) mediaLru.setNone(id, Date.now());
                     log.info('bmw messages media preload failed id=' + id + ' ' + String(e && e.message || e));
                     return null;
                 }
                 finally { mediaBusy[id] = false; }
             }
             function prefetchMedia() {
-                if (mediaPreloadTimer || state.viewer) return;
+                if (!pageVisible || scheduler.has('preload') || state.viewer) return;
                 // Let thumbnails/avatars win the link first, then warm
                 // newest 2 hi-res (720px+gz) one at a time in background.
-                mediaPreloadTimer = setTimeout(async function () {
-                    mediaPreloadTimer = null;
-                    if (state.viewer) return;
+                scheduler.setTimeout('preload', async function () {
+                    if (!pageVisible || state.viewer) return;
                     const now = Date.now();
                     const ids = mediaPreloadIds(visibleConvs(), state.selectedId, MEDIA_PRELOAD_LIMIT)
                         .filter(function (id) {
-                            const c = mediaCache[id];
+                            const c = mediaLru.peek(id);
                             return !mediaBusy[id] && !(c && c.slot) &&
                                 !(c && c.none && now - c.at < 60000) &&
-                                !thumbFailedRecently(photoSlots[id], now, 20000);
+                                !thumbFailedRecently(photoLru.peek(id), now, 20000);
                         });
                     for (let i = 0; i < ids.length; i++) {
-                        if (state.viewer) return; // viewer fetch has priority
+                        if (!pageVisible || state.viewer) return; // viewer fetch / hidden state has priority
                         await ensureMedia(ids[i], 720);
                     }
                 }, MEDIA_PRELOAD_DELAY_MS);
@@ -1178,7 +1634,7 @@ if (mgu && Canvas) {
                 }
             }
             async function loadViewerMedia(v) {
-                const hit = mediaCache[v.id];
+                const hit = mediaLru.get(v.id);
                 if (hit && hit.slot) {
                     v.slot = hit.slot; v.w = hit.w; v.h = hit.h;
                     v.hiRes = true; v.loadedMax = hit.reqMax || Math.max(hit.w || 0, hit.h || 0) || 900;
@@ -1186,7 +1642,7 @@ if (mgu && Canvas) {
                     if (hit.duration) v.duration = hit.duration;
                     requestRender(); return;
                 }
-                if (hit && hit.none) delete mediaCache[v.id]; // explicit tap retries
+                if (hit && hit.none) mediaLru.delete(v.id); // explicit tap retries
                 v.loading = true; v.loadFailed = false; requestRender();
                 try {
                     const got = await fetchMedia(v.id, 900);
@@ -1196,7 +1652,7 @@ if (mgu && Canvas) {
                     if (got.duration) v.duration = got.duration;
                     v.loading = false; v.error = null; v.loadFailed = false;
                 } catch (e) {
-                    mediaCache[v.id] = { none: true, at: Date.now() };
+                    mediaLru.setNone(v.id, Date.now());
                     log.info('bmw messages viewer media failed id=' + v.id + ' ' + String(e && e.message || e));
                     if (state.viewer !== v) return;
                     v.loading = false;
@@ -1216,7 +1672,7 @@ if (mgu && Canvas) {
                     fromRect: thumb && thumb.rect ? thumb.rect : null,
                     url: kind === 'link' ? label : null };
                 if (thumb && thumb.slot) { v.slot = thumb.slot; v.w = thumb.w; v.h = thumb.h; }
-                const cached = kind !== 'link' ? mediaCache[id] : null;
+                const cached = kind !== 'link' ? mediaLru.get(id) : null;
                 if (cached && cached.slot) {
                     v.slot = cached.slot; v.w = cached.w; v.h = cached.h;
                     v.hiRes = true; v.loadedMax = cached.reqMax || Math.max(cached.w || 0, cached.h || 0) || 900;
@@ -1311,8 +1767,7 @@ if (mgu && Canvas) {
             } catch (e) {}
             function setNote(msg) {
                 state.note = msg;
-                if (noteTimer) clearTimeout(noteTimer);
-                noteTimer = setTimeout(function () { state.note = null; noteTimer = null; requestRender(); }, 2500);
+                scheduler.setTimeout('note', function () { state.note = null; requestRender(); }, 2500);
                 requestRender();
             }
             // Left nav rail actions (Home Back Settings Refresh), all real.
@@ -1338,24 +1793,28 @@ if (mgu && Canvas) {
             try { if (ctx.onBack) ctx.onBack(function () { return navBackAction(state) !== 'exit' ? navBack() : false; }); } catch (e) {}
             const ROWS = 4; // Alex Dec 17: 4 people, bigger scale
 
-            // One bounded animator: ~30fps timer ONLY while something is
-            // animating (viewer zoom, pill morph, fades, inertia). New
-            // input cancels/retargets; animations never queue.
-            let animTimer = null, animUntil = 0;
+            // One bounded animation task inside the consolidated scheduler:
+            // ~30fps tick ONLY while visible and animating (viewer zoom, pill
+            // morph, fades, inertia). New input cancels/retargets; never queues.
+            let animUntil = 0;
+            function animTick() {
+                if (!pageVisible) { animUntil = 0; state.inertia = null; return; }
+                const now = Date.now();
+                if (state.inertia) stepInertia(now);
+                if (state.viewer && state.viewer.closingAt &&
+                    now - state.viewer.closingAt > 170) state.viewer = null;
+                requestRender();
+                if (now >= animUntil && !state.inertia &&
+                    !(state.viewer && state.viewer.closingAt)) {
+                    animUntil = 0;
+                    scheduler.cancel('anim');
+                }
+            }
             function startAnim(durMs) {
+                if (!pageVisible) return;
                 animUntil = Math.max(animUntil, Date.now() + (durMs || 220));
-                if (animTimer) return;
-                animTimer = setInterval(function () {
-                    const now = Date.now();
-                    if (state.inertia) stepInertia(now);
-                    if (state.viewer && state.viewer.closingAt &&
-                        now - state.viewer.closingAt > 170) state.viewer = null;
-                    requestRender();
-                    if (now >= animUntil && !state.inertia &&
-                        !(state.viewer && state.viewer.closingAt)) {
-                        clearInterval(animTimer); animTimer = null; animUntil = 0;
-                    }
-                }, 33);
+                if (scheduler.has('anim')) return;
+                scheduler.setInterval('anim', animTick, 33, 33, true);
             }
             function stepInertia(now) {
                 const it = state.inertia; if (!it) return;
@@ -1392,7 +1851,7 @@ if (mgu && Canvas) {
             }
             let cvRef = null;
             async function fetchRelay() {
-                if (relayBusy) return;
+                if (!pageVisible || relayBusy) return;
                 relayBusy = true;
                 const prevRelayOk = state.relayOk;
                 try {
@@ -1406,13 +1865,16 @@ if (mgu && Canvas) {
                         try { state.paired = ctx.settings.get('relayToken') === token; } catch (e) { state.paired = false; }
                     }
                     const data = await relayTry('/messages', token);
-                    const sig = JSON.stringify(data.conversations||data.messages||[])+JSON.stringify(data.weather||null); const changed = sig !== state._sig; state._sig = sig;
+                    const sig = JSON.stringify(data.conversations || data.messages || []);
+                    const changed = sig !== state._sig;
+                    state._sig = sig;
                     // Anchor list scroll to first visible chat so a poll
                     // reorder cannot shift rows under finger/view.
                     const anchorVis = visibleConvs();
                     const anchorId = state.listScrollPx > 0 && anchorVis[state.listTop] ? anchorVis[state.listTop].id : null;
                     const anchorFrac = state.geom ? state.listScrollPx - state.listTop * state.geom.rowH : 0;
-                    state.conversations = normalize(data); state.weather = data.weather || null; state._changed = changed;
+                    state.conversations = normalize(data);
+                    state._changed = changed;
                     if (anchorId && state.geom) {
                         const newIds = visibleConvs().map(function (c) { return c.id; });
                         const maxPx = Math.max(0, newIds.length * state.geom.rowH - state.geom.rowsH);
@@ -1434,19 +1896,13 @@ if (mgu && Canvas) {
                         state.threadAnimAt = Date.now(); startAnim(240);
                     }
                     if (newestWhen) state.lastSeenWhen = newestWhen;
-                    state.relayOk = true; state.error = null; state.lastError = null; state.lastOkAt = Date.now();
-                    state.status = 'live';
+                    state.relayOk = true; state.lastOkAt = Date.now();
                     prefetchPhotos();
                     prefetchAvatars();
                     prefetchMedia();
                 } catch (e) {
                     const errMsg = String(e && e.message || e);
                     state.relayOk = false;
-                    state.error = null;
-                    state.lastError = state.paired
-                        ? 'Relay unreachable (' + trunc(errMsg, 30) + '). Retrying every 5s.'
-                        : 'Not paired yet. Park on home Wi-Fi, open once.';
-                    state.status = 'offline';
                     log.info('bmw messages relay failed ' + errMsg);
                 }
                 relayBusy = false;
@@ -1467,7 +1923,7 @@ if (mgu && Canvas) {
                 }
                 state.selected = idx;
                 state.selectedId = state.conversations[state.selected].id;
-                state.threadOffset = 0; state.scrollY = 0; state.pendingFresh = 0; // open at newest
+                state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
                 state.lastSeenWhen = sc && sc.messages.length ? sc.messages[sc.messages.length - 1].when : 0;
                 prefetchMedia();
@@ -1488,21 +1944,29 @@ if (mgu && Canvas) {
             function fadeHex(until) {
                 const leftMs = until - Date.now();
                 const a = Math.round(0x59 * Math.min(1, Math.max(0, leftMs / 450)));
-                return ('0' + a.toString(16)).slice(-2);
+                return ALPHA_HEX[a];
             }
             function draw() {
+                const nowMs = Date.now();
                 const cv = ctx.canvas(1600, 520); cvRef = cv;
                 const fullH = 520 + (cv.extra || 0);
+                const textScale = cv.textScale || 1;
                 const A = FS ? FS.area(cv) : { x: 96, y: 46, right: 1580, bottom: 512, w: 1484, h: 466, own: false };
                 // Geometry changed since last frame (resume, renderer
                 // placement, cv.extra): layout below already uses the
                 // current FS.area, and one trailing frame at settled
                 // geometry guarantees correct size with no touch.
                 if (areaTracker.changed(areaKey(A, cv.extra, cv.place))) scheduleRender(250);
-                const txt = function (s, x, y, size, color, bold, align) {
-                    cv.text(clean(s), x, y, size, color, { font: bold ? 'bold' : 'label', literal: true, align: align || 'left' });
+                const txtOn = function (target, s, x, y, size, color, bold, align) {
+                    const opts = (bold ? TXT_OPTS.bold : TXT_OPTS.label)[align || 'left'];
+                    target.text(clean(s), x, y, size, color, opts);
                 };
+                const txt = function (s, x, y, size, color, bold, align) {
+                    txtOn(cv, s, x, y, size, color, bold, align);
+                };
+                const rrOn = function (target, x, y, w, h, r, c) { target.roundRect(x, y, w, h, r, c); };
                 const rr = function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); };
+                const discOn = function (target, cx, cy, r, c) { target.circle(cx, cy, r, c); };
                 const disc = function (cx, cy, r, c) { cv.circle(cx, cy, r, c); };
                 // 3-column luminance stepping (8.31.0): rail #11141a,
                 // list #191d26, chat #1f2430. Base edge-to-edge fill matches rail.
@@ -1511,26 +1975,35 @@ if (mgu && Canvas) {
                 if (cv.bgEnd) cv.bgEnd('repeat');
 
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
-                const convs = visibleConvs();
+                const convs = state.filter === 'groups' ? all.filter(function (c) { return c.group; }) : all;
                 const RL = railLayout(A, 88);
                 const top = RL.top, bottom = RL.bottom, right = RL.right;
                 const railX = RL.railX, railW = RL.railW;
                 const left = RL.left; // content right of the nav rail
                 const palette = ['#3a4457', '#394c66', '#4a4463', '#33525c', '#544650', '#44524a'];
-                const colorFor = function (who) { let h = 7; for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0; return palette[h % palette.length]; };
-                const avatar = function (cx, cy, r, who, avatarId) {
-                    const av = avatarId ? avatarSlots[avatarId] : null;
-                    if (av && av.slot && cv.image) {
+                const colorFor = function (who) {
+                    const hit = colorForCache.get(who);
+                    if (hit !== undefined) return hit;
+                    let h = 7;
+                    for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0;
+                    const col = palette[h % palette.length];
+                    colorForCache.set(who, col);
+                    return col;
+                };
+                const avatarOn = function (target, cx, cy, r, who, avatarId) {
+                    const av = avatarId ? avatarLru.get(avatarId) : null;
+                    if (av && av.slot && target.image) {
                         // Dark backing disc: light contact photos washed out
                         // against stone bg in car photo. Circle-alpha on top.
-                        disc(cx, cy, r, '#232936');
-                        cv.image(av.slot, cx - r, cy - r, 2 * r, 2 * r);
+                        discOn(target, cx, cy, r, '#232936');
+                        target.image(av.slot, cx - r, cy - r, 2 * r, 2 * r);
                         return;
                     }
                     if (avatarId) ensureAvatar(avatarId); // nonblocking; initials until arrival
-                    disc(cx, cy, r, colorFor(who));
-                    txt(((who.match(/[A-Za-z]/) || ['?'])[0]).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center'); // letters only: unresolved number never shows as digit
+                    discOn(target, cx, cy, r, colorFor(who));
+                    txtOn(target, ((who.match(/[A-Za-z]/) || ['?'])[0]).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center'); // letters only: unresolved number never shows as digit
                 };
+                const avatar = function (cx, cy, r, who, avatarId) { avatarOn(cv, cx, cy, r, who, avatarId); };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 // Left nav rail flush to the screen edge under the BMW
                 // status strip, replacing the stock arrow column: icon +
@@ -1643,18 +2116,32 @@ if (mgu && Canvas) {
                                 state.selPillY += (y - state.selPillY) * 0.38;
                                 startAnim(120);
                             } else state.selPillY = y;
-                            rr(left + 10, state.selPillY + 5, listW - 20, rowH - 10, 18, UI_THEME.activePill);
-                        } else if (i < convs.length - 1 && !nextSel) {
-                            cv.fillRect(left + 106, y + rowH - 1, listW - 126, 1, UI_THEME.divider);
                         }
-                        avatar(left + 64, y + rowH / 2, 28, c.who, c.avatar_id);
-                        txt(trunc(c.who, 22), left + 106, y + Math.round(rowH * 0.43), 24, '#ffffff', true);
-                        txt(fmtWhen(c.when), left + listW - 22, y + Math.round(rowH * 0.43), 16, '#8e96a6', false, 'right');
-                        txt(trunc(c.preview, 36), left + 106, y + Math.round(rowH * 0.76), 19, '#9ba3b2', false);
-                        if (state.swipeId === c.id) {
-                            const sw = Math.round(104 * animProgress(state.swipeAnimAt, 180, Date.now()));
-                            rr(left + listW - 20 - sw, y + 8, sw, rowH - 16, 16, '#ff453a');
-                            if (sw > 70) txt('Delete', left + listW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
+                        const rowSwiped = state.swipeId === c.id;
+                        const rowSw = rowSwiped ? Math.round(104 * animProgress(state.swipeAnimAt, 180, nowMs)) : 0;
+                        const avEntry = c.avatar_id ? avatarLru.get(c.avatar_id) : null;
+                        const avKey = avEntry && avEntry.slot ? (avEntry.slot + ':' + slotImageVer(avEntry.slot) + ':' + (avEntry.at || 0)) : 'none';
+                        const rowTime = fmtWhen(c.when, nowMs);
+                        const rowHasDiv = !sel && i < convs.length - 1 && !nextSel;
+                        const rowPillY = sel ? state.selPillY : 0;
+                        const rowKey = [
+                            c.id, c.who, c.preview, rowTime, avKey,
+                            sel ? 1 : 0, rowHasDiv ? 1 : 0, rowPillY,
+                            rowSw, left, listW, y, rowH, textScale
+                        ].join('|');
+                        recordOrReplay(cv, rowRenderCache, rowKey, function (target) {
+                            if (sel) rrOn(target, left + 10, rowPillY + 5, listW - 20, rowH - 10, 18, UI_THEME.activePill);
+                            else if (rowHasDiv) target.fillRect(left + 106, y + rowH - 1, listW - 126, 1, UI_THEME.divider);
+                            avatarOn(target, left + 64, y + rowH / 2, 28, c.who, c.avatar_id);
+                            txtOn(target, trunc(c.who, 22), left + 106, y + Math.round(rowH * 0.43), 24, '#ffffff', true);
+                            txtOn(target, rowTime, left + listW - 22, y + Math.round(rowH * 0.43), 16, '#8e96a6', false, 'right');
+                            txtOn(target, trunc(c.preview, 36), left + 106, y + Math.round(rowH * 0.76), 19, '#9ba3b2', false);
+                            if (rowSwiped) {
+                                rrOn(target, left + listW - 20 - rowSw, y + 8, rowSw, rowH - 16, 16, '#ff453a');
+                                if (rowSw > 70) txtOn(target, 'Delete', left + listW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
+                            }
+                        });
+                        if (rowSwiped) {
                             btn('del' + c.id, left + listW - 124, Math.max(rowsTop, y + 8), 104, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 16, slop: 0 });
                         }
                         if (FS) {
@@ -1750,12 +2237,13 @@ if (mgu && Canvas) {
                     if (m.when) prevWhen = m.when;
                     const hasCaption = shouldShowCaptionBubble(m);
                     const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
+                    const thumbId = mediaThumbId(m);
                     if (m.photo_id || m.video_id) {
                         // Photo fills its width at cropped aspect (never
                         // stretched, never letterboxed in a wider bubble);
                         // caption is a separate bubble below (Alex Dec 17).
                         const pw = Math.min(340, maxBw);
-                        const slot = photoSlots[m.photo_id || m.video_id];
+                        const slot = photoLru.peek(thumbId);
                         const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
                         const ph = Math.round(pw / aspect);
                         blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
@@ -1763,12 +2251,24 @@ if (mgu && Canvas) {
                             photoOnly: !hasCaption });
                     }
                     if (hasCaption) {
-                        const lines = wrap(m.what, 44, 3);
-                        const size = bubbleSize(lines, '', maxBw); // B: separator carries time
-                        blocks.push({ m: m, kind: 'text', lines: lines,
-                            showName: (m.photo_id || m.video_id) ? false : showName,
-                            bw: size.bw, timeOwnLine: size.timeOwnLine,
-                            bh: size.bh + ((m.photo_id || m.video_id) || !showName ? 0 : 24) });
+                        const capShowName = (m.photo_id || m.video_id) ? false : showName;
+                        const bKey = maxBw + '|' + (capShowName ? 1 : 0) + '|' + m.what;
+                        let bm = bubbleBlockCache.get(bKey);
+                        if (!bm) {
+                            const lines = wrap(m.what, 44, 3);
+                            const size = bubbleSize(lines, '', maxBw); // B: separator carries time
+                            bm = {
+                                lines: lines,
+                                bw: size.bw,
+                                timeOwnLine: size.timeOwnLine,
+                                bh: size.bh + (capShowName ? 24 : 0),
+                                urls: extractUrls(m.what)
+                            };
+                            bubbleBlockCache.set(bKey, bm);
+                        }
+                        blocks.push({ m: m, kind: 'text', lines: bm.lines,
+                            showName: capShowName, bw: bm.bw, timeOwnLine: bm.timeOwnLine,
+                            bh: bm.bh, urls: bm.urls });
                     }
                 });
                 const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
@@ -1783,76 +2283,95 @@ if (mgu && Canvas) {
                 state.pendingFresh = 0;
                 const layout = threadLayout(blocks.map(function (b) { return b.bh; }), availH, state.scrollY, extraBottom);
                 state.scrollY = layout.scrollY; state.maxScrollY = layout.maxScrollY;
-                // True geometry clip (Alex Dec 16 car photo: mask strips did
-                // not hold, text showed above Dana header). A bubble that is
-                // not FULLY inside availTop..availBottom is not drawn at
-                // all; no overflow exists for a mask to cover.
-                // Partially visible bubbles draw too (8.25 fluidity: they
-                // used to vanish at the edges); header mask + bottom strip
-                // cover overflow, buttons use the clipped rect.
-                const threadShift = Math.round((1 - animProgress(state.threadAnimAt, 240, Date.now())) * 20);
+                // Partially visible bubbles draw too (8.25 fluidity);
+                // header mask + bottom strip cover overflow, buttons use
+                // the clipped rect.
+                const threadShift = Math.round((1 - animProgress(state.threadAnimAt, 240, nowMs)) * 20);
                 const show = layout.items.filter(function (it) {
                     return it.visible && it.y + blocks[it.index].bh > 0 && it.y < availH;
                 })
                     .map(function (it) { const b = blocks[it.index]; b._y = availTop + it.y + threadShift; b._idx = it.index; return b; });
-                let my = show.length ? show[0]._y : availTop;
-                show.forEach(function (b, bi) {
-                    my = b._y;
+                show.forEach(function (b) {
+                    const my = b._y;
                     const m = b.m;
-                    const timeTxt = fmtWhen(m.when);
+                    const timeTxt = fmtWhen(m.when, nowMs);
                     const isLast = b._idx === blocks.length - 1;
+                    const showDelivered = isLast && m.from_me && state.scrollY === 0 && m.delivered;
                     if (b.kind === 'sep') {
-                        txt(timeTxt, innerX + innerW / 2, my + 22, 15, '#8e96a6', true, 'center');
+                        const sepKey = 'sep|' + timeTxt + '|' + innerX + '|' + innerW + '|' + my + '|' + textScale;
+                        recordOrReplay(cv, bubbleRenderCache, sepKey, function (target) {
+                            txtOn(target, timeTxt, innerX + innerW / 2, my + 22, 15, '#8e96a6', true, 'center');
+                        });
                     } else if (b.kind === 'photo') {
                         const thumbId = mediaThumbId(m);
                         if (thumbId) ensurePhoto(thumbId); // video poster too (8.25)
-                        if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
                         const py = my + (b.showName ? 24 : 0);
                         const px = m.from_me ? innerX + innerW - b.pw : innerX;
-                        const ph = photoSlots[thumbId];
-                        if (ph && ph.slot && cv.image) {
-                            cv.image(ph.slot, px, py, b.pw, b.ph);
-                            const fade = 1 - animProgress(ph.at, 200, Date.now());
-                            if (fade > 0.02) cv.fillRect(px, py, b.pw, b.ph,
-                                UI_THEME.chatBg + ('0' + Math.round(200 * fade).toString(16)).slice(-2));
-                        }
-                        else { rr(px, py, b.pw, b.ph, 18, '#ffffff1f'); txt(m.video_id ? 'Video' : 'Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center'); }
-                        if (m.video_id) { disc(px + b.pw / 2, py + b.ph / 2, 34, '#0a6ee6'); txt('Play', px + b.pw / 2, py + b.ph / 2 + 7, 18, '#ffffff', true, 'center'); }
+                        const ph = thumbId ? photoLru.get(thumbId) : null;
+                        const fade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
+                        const fadeHexStr = fade > 0.02 ? ALPHA_HEX[Math.round(200 * fade)] : '';
+                        const phKey = ph && ph.slot ? (ph.slot + ':' + slotImageVer(ph.slot) + ':' + (ph.at || 0)) : 'none';
+                        const bubKey = [
+                            'photo', thumbId, m.video_id ? 1 : 0, m.from_me ? 1 : 0,
+                            b.showName ? m.who : '', b.photoOnly ? timeTxt : '',
+                            showDelivered ? 1 : 0, phKey, fadeHexStr,
+                            px, py, b.pw, b.ph, b.bh, innerX, innerW, my, textScale
+                        ].join('|');
+                        recordOrReplay(cv, bubbleRenderCache, bubKey, function (target) {
+                            if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
+                            if (ph && ph.slot && target.image) {
+                                target.image(ph.slot, px, py, b.pw, b.ph);
+                                if (fadeHexStr) target.fillRect(px, py, b.pw, b.ph, UI_THEME.chatBg + fadeHexStr);
+                            } else {
+                                rrOn(target, px, py, b.pw, b.ph, 18, '#ffffff1f');
+                                txtOn(target, m.video_id ? 'Video' : 'Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center');
+                            }
+                            if (m.video_id) {
+                                discOn(target, px + b.pw / 2, py + b.ph / 2, 34, '#0a6ee6');
+                                txtOn(target, 'Play', px + b.pw / 2, py + b.ph / 2 + 7, 18, '#ffffff', true, 'center');
+                            }
+                            if (b.photoOnly && timeTxt) {
+                                // Time pill only (no redundant Photo label);
+                                // caption bubbles carry their own timestamp.
+                                const tw = Math.round(textWidth(timeTxt, 15)) + 28;
+                                rrOn(target, px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
+                                txtOn(target, timeTxt, px + 22, py + b.ph - 19, 15, '#ffffff', false);
+                            }
+                            if (showDelivered)
+                                txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
+                        });
                         const clipY = Math.max(py, availTop), clipH = Math.min(py + b.ph, availBottom) - clipY;
                         btn('media' + thumbId, px, clipY, b.pw, clipH, function () {
-                            const cur = photoSlots[thumbId];
+                            const cur = photoLru.get(thumbId);
                             openViewer(m.video_id ? 'video' : 'photo', m.video_id || m.photo_id, m.who,
                                 cur && cur.slot ? { slot: cur.slot, w: cur.w, h: cur.h,
                                     rect: { x: px, y: py, w: b.pw, h: b.ph } } : null);
                         }, { r: 18, slop: 0 });
-                        if (b.photoOnly && timeTxt) {
-                            // Time pill only (no redundant Photo label);
-                            // caption bubbles carry their own timestamp.
-                            const tw = Math.round(textWidth(timeTxt, 15)) + 28;
-                            rr(px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
-                            txt(timeTxt, px + 22, py + b.ph - 19, 15, '#ffffff', false);
-                        }
-                        if (isLast && m.from_me && state.scrollY === 0 && m.delivered)
-                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     } else {
                         const bw = b.bw;
                         const nameH = b.showName ? 24 : 0;
-                        if (b.showName) txt(trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
                         const by = my + nameH;
                         const x = m.from_me ? innerX + innerW - bw : innerX;
-                        rr(x, by, bw, b.bh - nameH, 22, m.from_me ? UI_THEME.outgoingBubble : UI_THEME.incomingBubble);
-                        b.lines.forEach(function (l, i) { txt(l, x + 22, by + 38 + i * 30, 22, '#ffffff'); });
-                        const urls = extractUrls(m.what);
+                        const bubKey = [
+                            'txt', m.from_me ? 1 : 0, b.showName ? m.who : '',
+                            m.what, showDelivered ? 1 : 0,
+                            x, by, bw, b.bh, nameH, innerX, innerW, my, textScale
+                        ].join('|');
+                        recordOrReplay(cv, bubbleRenderCache, bubKey, function (target) {
+                            if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
+                            rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? UI_THEME.outgoingBubble : UI_THEME.incomingBubble);
+                            b.lines.forEach(function (l, i) { txtOn(target, l, x + 22, by + 38 + i * 30, 22, '#ffffff'); });
+                            // B: no in-bubble timestamp; separator above carries it.
+                            if (showDelivered)
+                                txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
+                        });
+                        const urls = b.urls || extractUrls(m.what);
                         const lClipY = Math.max(by, availTop);
                         if (urls.length) btn('link' + m.when + urls[0].length, x, lClipY, bw,
                             Math.min(by + b.bh - nameH, availBottom) - lClipY, function () {
                             openViewer('link', null, urls[0]);
                         }, { r: 22, slop: 0 });
-                        // B: no in-bubble timestamp; separator above carries it.
-                        if (isLast && m.from_me && state.scrollY === 0 && m.delivered)
-                            txt('Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                     }
-                    my += b.bh + 14;
                 });
                 // Clip mask: bubbles drawn continuous, then OPAQUE panel
                 // strips repainted over overflow above availTop / below
@@ -1883,7 +2402,7 @@ if (mgu && Canvas) {
                         ? 1 - animProgress(v.closingAt, 170, now)
                         : animProgress(v.openedAt, 240, now);
                     cv.fillRect(0, 0, 1600, fullH,
-                        '#000000' + ('0' + Math.round(255 * Math.min(1, p + 0.25)).toString(16)).slice(-2));
+                        '#000000' + ALPHA_HEX[Math.round(255 * Math.min(1, p + 0.25))]);
                     if (v.kind === 'link') {
                         txt('Open link', left + 40, panelY + 90, 34, '#ffffff', true);
                         wrap(v.url, 72, 3).forEach(function (l, i) { txt(l, left + 40, panelY + 150 + i * 34, 24, '#64d2ff'); });
@@ -1973,7 +2492,7 @@ if (mgu && Canvas) {
                         ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
                         ['Touch area', A.touchX === 0 ? 'Full width' :
                             A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
-                        ['Version', 'BMW Messages 8.31.0']
+                        ['Version', 'BMW Messages 8.32.0']
                     ];
                     rows.forEach(function (r, i) {
                         const y = panelY + 96 + i * 46;
@@ -2004,19 +2523,27 @@ if (mgu && Canvas) {
                 return cv;
             }
 
-            const renderQueue = createRenderQueue(function () {
-                return ctx.ui.image('MAIN_GFX', draw());
+            const renderQueue = createRenderQueue(function (seq, isStale) {
+                if (!pageVisible || isStale()) return;
+                const frame = draw();
+                if (!pageVisible || isStale()) return;
+                return ctx.ui.image('MAIN_GFX', frame);
+            }, {
+                budgetMs: FRAME_BUDGET_MS,
+                isVisible: function () { return pageVisible; },
+                schedule: function (ms, fn) { scheduler.setTimeout('render', fn, ms, true); }
             });
             function requestRender() { renderQueue.request(); }
             function scheduleRender(ms) {
-                if (forceTimer) return; // earliest settle frame wins
-                forceTimer = setTimeout(function () { forceTimer = null; requestRender(); }, ms);
+                if (!pageVisible || scheduler.has('settle')) return; // earliest settle frame wins
+                scheduler.setTimeout('settle', function () { requestRender(); }, ms, true);
             }
             // Full redraw on resume/focus/layout: invalidate the data
             // signature so the next poll cannot suppress the frame, draw
             // now at current FS.area/cv.extra, and once more after the
             // renderer placement settles. No touch needed to resize.
             function forceRender() {
+                if (!pageVisible) return;
                 state._sig = null;
                 areaTracker.reset();
                 requestRender();
@@ -2025,13 +2552,30 @@ if (mgu && Canvas) {
             requestRender();
             scheduleRender(700); // first frame may predate renderer placement
             if (typeof ctx.onLayout === 'function') ctx.onLayout(forceRender);
-            if (ctx.ui && typeof ctx.ui.onVisible === 'function')
-                ctx.ui.onVisible(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
+            if (ctx.ui && typeof ctx.ui.onVisible === 'function') {
+                ctx.ui.onVisible(function (name, on) {
+                    if (name !== 'MAIN') return;
+                    if (!on) {
+                        pageVisible = false;
+                        animUntil = 0;
+                        state.inertia = null;
+                        if (state.viewer && state.viewer.playing) {
+                            state.viewer.playing = false;
+                            stopViewerTimer();
+                        }
+                        scheduler.pause();
+                    } else {
+                        pageVisible = true;
+                        scheduler.resume();
+                        scheduler.setInterval('poll', fetchRelay, POLL_INTERVAL_MS, 250, true);
+                        forceRender();
+                    }
+                });
+            }
             if (ctx.ui && typeof ctx.ui.onFocus === 'function')
-                ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on) forceRender(); });
-            let scrollFlingTimer = null;
+                ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on && pageVisible) forceRender(); });
             if (typeof ctx.onScroll === 'function') ctx.onScroll(function (dy) {
-                // Continuous pixel scroll, coalesced by render queue inFlight.
+                // Continuous pixel scroll, coalesced by render queue inFlight + budget guard.
                 // dy negative = drag toward older (existing kit sign).
                 if (state.viewer) return true;
                 state.inertia = null;
@@ -2043,12 +2587,11 @@ if (mgu && Canvas) {
                 state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
                 state.scrollbarUntil = now + 900;
                 requestRender(); startAnim(500);
-                if (scrollFlingTimer) clearTimeout(scrollFlingTimer);
-                scrollFlingTimer = setTimeout(function () {
+                scheduler.setTimeout('fling', function () {
                     // Finger lifted (no scroll events for 90ms): fling.
                     if (Date.now() - state.scrollVelAt < 160) fling('thread', state.scrollVel);
                     state.scrollVel = 0;
-                }, 90);
+                }, 90, true);
                 return true;
             });
             if (typeof ctx.onTouch === 'function') {
@@ -2074,7 +2617,6 @@ if (mgu && Canvas) {
                                 vTouch = { pinch: true, startDist: dist, startZoom: clampZoom(v.zoom || 1),
                                     startPan: Object.assign({}, v.pan || { x: 0, y: 0 }), mid: mid };
                             } else if (phase === 2) {
-                                const old = clampZoom(v.zoom || 1);
                                 v.zoom = pinchZoom(vTouch.startZoom, vTouch.startDist, dist);
                                 v.pan = zoomPanAt(vTouch.startPan,
                                     { x: mid.x - (v._view ? (v._view.left + v._view.right) / 2 : mid.x),
@@ -2179,11 +2721,37 @@ if (mgu && Canvas) {
                     return gesture !== null;
                 });
             }
-            setTimeout(fetchRelay, 400);
-            setInterval(fetchRelay, 5000);
+            runtimePerfProvider = function () {
+                return {
+                    render: renderQueue.stats(),
+                    scheduler: { activeTimers: scheduler.activeTimers(), taskCount: scheduler.taskCount(), tasks: scheduler.taskNames() },
+                    rows: rowRenderCache.stats(),
+                    bubbles: bubbleRenderCache.stats(),
+                    blocks: bubbleBlockCache.stats(),
+                    photos: photoLru.stats(),
+                    avatars: avatarLru.stats(),
+                    media: mediaLru.stats(),
+                    clean: cleanCache.stats(),
+                    textWidth: textWidthCache.stats(),
+                    trunc: truncCache.stats(),
+                    wrap: wrapCache.stats(),
+                    fmtWhen: fmtWhenCache.stats()
+                };
+            };
+            scheduler.setInterval('poll', fetchRelay, POLL_INTERVAL_MS, 400, true);
         }
     });
 }
+let runtimePerfProvider = null;
+function getPerfStats() {
+    return runtimePerfProvider ? runtimePerfProvider() : {
+        clean: cleanCache.stats(),
+        textWidth: textWidthCache.stats(),
+        trunc: truncCache.stats(),
+        wrap: wrapCache.stats(),
+        fmtWhen: fmtWhenCache.stats()
+    };
+}
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, fmtClock, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, threadWindow, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, UI_THEME, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, UI_THEME, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText };
 }
