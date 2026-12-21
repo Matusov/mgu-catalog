@@ -1575,14 +1575,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.30.0",
+      "version": "8.31.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.30.0.tgz",
-        "size": 981316,
-        "sha256": "912bbf440e6655b35854e98e6e5064255b58511a7937ca0ba86536690688115d",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.30.0.tgz"
+        "name": "matusov_hello_probe@8.31.0.tgz",
+        "size": 985784,
+        "sha256": "570dfd0c49c2988da6de0de02c39fa02bf0a3d8935264a1f6de57e14da93838f",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.31.0.tgz"
       },
       "mguHmi": [
         "ID7"
