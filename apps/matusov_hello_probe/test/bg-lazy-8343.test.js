@@ -31,9 +31,9 @@ const bgThemeSrc = fs.readFileSync(path.resolve(__dirname, '../bg-theme.js'), 'u
 const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
 
 // === 1. VERSION 8.34.3 ===
-assert.strictEqual(appJson.version, '8.34.3');
-assert.ok(mainSrc.includes("log.info('bmw messages 8.34.3 starting (gz=' + hasGzip() + ')');"));
-assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.3'];"));
+assert.strictEqual(appJson.version, '8.34.4');
+assert.ok(mainSrc.includes("log.info('bmw messages 8.34.4 starting (gz=' + hasGzip() + ')');"));
+assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.4'];"));
 
 // === 2. TICK SPACING & PLANNED ORDER ===
 assert.strictEqual(typeof m.createBgJobQueue, 'function');

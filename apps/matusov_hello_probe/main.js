@@ -242,6 +242,8 @@ const https = require('https');
 const dns = require('dns');
 const net = require('net');
 const bgTheme = require('./bg-theme');
+let bgImages = {};
+try { bgImages = require('./bg-images') || {}; } catch (e) { bgImages = {}; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 function hasGzip(z) {
@@ -1532,7 +1534,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.3 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.4 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1609,6 +1611,25 @@ if (mgu && Canvas) {
                 const base = String(filename || '').replace(/\.png$/i, '');
                 const dims = bundledRawDims(base);
                 if (dims) {
+                    const embedded = bgImages && Object.prototype.hasOwnProperty.call(bgImages, base) ? bgImages[base] : null;
+                    if (typeof embedded === 'string' && embedded.length) {
+                        if (!hasGzip()) {
+                            log.info('bmw messages bg embedded skipped ' + base + ' zlib unavailable');
+                        } else {
+                            try {
+                                const dec = decodeRawRgbaGzB64(embedded, dims.w, dims.h);
+                                if (dec) {
+                                    log.info('bmw messages bg embedded ok ' + base + ' ' + dims.w + 'x' + dims.h);
+                                    return dec;
+                                }
+                                log.info('bmw messages bg embedded invalid ' + base + ' bad gzip or length != ' + (dims.w * dims.h * 4));
+                            } catch (e) {
+                                log.info('bmw messages bg embedded failed ' + base + ' ' + String(e && e.message || e));
+                            }
+                        }
+                    } else {
+                        log.info('bmw messages bg embedded missing ' + base);
+                    }
                     const rawName = base + '.rgba.gz.b64';
                     const rawFp = findBgAsset(rawName);
                     if (!rawFp) {
@@ -3251,7 +3272,7 @@ if (mgu && Canvas) {
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.3'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.4'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
