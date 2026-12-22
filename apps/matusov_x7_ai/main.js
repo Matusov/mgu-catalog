@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.1.1 — Phase 1 read-only terminal bridge for BMW iDrive 7.
+/* X7 AI 0.1.2 — Phase 1 read-only terminal bridge for BMW iDrive 7.
  *
  * Minimal proven SOME/IP manifest only (Vehicle2, VehicleInformation,
  * Positioning, GPSData); read-only probe reports which watched signals are
@@ -33,10 +33,16 @@ const dns = require('dns');
 const net = require('net');
 const bgTheme = require('./bg-theme');
 
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.2';
 const MAX_LINES = 50;
 const POLL_INTERVAL_MS = 3000;
-const DEFAULT_LAN_URL = 'http://192.168.1.177:8791';
+const DEFAULT_LAN_URL = 'http://192.168.1.58:8791';
+const LAN_URL_CANDIDATES = [
+    DEFAULT_LAN_URL,
+    'http://Alexs-Mac-mini.local:8791',
+    'http://192.168.1.177:8791'
+];
+const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
@@ -47,6 +53,7 @@ const SETTINGS_KEYS = {
     lastId: 'x7_last_id',
     token: 'x7_token',
     publicUrl: 'x7_public_url',
+    lanUrl: 'x7_lan_url',
     pairCode: 'pairCode',
     lastEndpoint: 'x7_last_endpoint',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
@@ -855,11 +862,45 @@ function buildWrappedRows(lines, maxChars) {
     return rows;
 }
 
+function normalizeLanUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    const s = raw.trim().replace(/\/+$/, '');
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/:\/\//.test(s)) return '';
+    if (/^[^\/\s:?#]+:\d+$/.test(s)) return 'http://' + s;
+    if (/^[^\/\s:?#]+$/.test(s)) return 'http://' + s + ':8791';
+    return '';
+}
+
+function lanCandidates(customUrl) {
+    const out = [];
+    const seen = Object.create(null);
+    const add = function (raw) {
+        const u = normalizeLanUrl(raw);
+        if (!u) return;
+        const key = u.toLowerCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push(u);
+    };
+    if (customUrl) add(customUrl);
+    for (let i = 0; i < LAN_URL_CANDIDATES.length; i++) {
+        add(LAN_URL_CANDIDATES[i]);
+    }
+    return out;
+}
+
+function lanHostLabel(url) {
+    const u = normalizeLanUrl(url) || DEFAULT_LAN_URL;
+    const m = /^https?:\/\/([^\/:?#]+)/i.exec(u);
+    return m ? m[1] : u;
+}
+
 function endpointOrder(publicUrl, lanUrl, lastEndpoint) {
     const pub = (typeof publicUrl === 'string' && publicUrl.indexOf('https://') === 0)
         ? publicUrl.replace(/\/+$/, '') : '';
-    const lan = (typeof lanUrl === 'string' && lanUrl.trim())
-        ? lanUrl.replace(/\/+$/, '') : DEFAULT_LAN_URL;
+    const lan = normalizeLanUrl(lanUrl) || DEFAULT_LAN_URL;
     if (!pub) return [{ name: 'lan', url: lan }];
     if (lastEndpoint === 'lan') {
         return [{ name: 'lan', url: lan }, { name: 'public', url: pub }];
@@ -891,6 +932,7 @@ function loadState(settings) {
     const lastId = isFinite(lastIdRaw) && lastIdRaw >= 0 ? Math.floor(lastIdRaw) : 0;
     const token = typeof get(SETTINGS_KEYS.token) === 'string' ? get(SETTINGS_KEYS.token).trim() : '';
     const publicUrl = typeof get(SETTINGS_KEYS.publicUrl) === 'string' ? get(SETTINGS_KEYS.publicUrl).trim() : '';
+    const lanUrl = normalizeLanUrl(get(SETTINGS_KEYS.lanUrl));
     const pairCode = typeof get(SETTINGS_KEYS.pairCode) === 'string' ? get(SETTINGS_KEYS.pairCode).trim() : '';
     const lastEndpoint = typeof get(SETTINGS_KEYS.lastEndpoint) === 'string' ? get(SETTINGS_KEYS.lastEndpoint).trim() : '';
     return {
@@ -898,6 +940,7 @@ function loadState(settings) {
         lastId: lastId,
         token: token,
         publicUrl: publicUrl,
+        lanUrl: lanUrl,
         pairCode: pairCode,
         lastEndpoint: lastEndpoint,
         bg: bgTheme.loadBgSettings(settings)
@@ -914,6 +957,10 @@ function saveState(settings, state) {
         set(SETTINGS_KEYS.lastId, String(state.lastId || 0));
         if (state.token) set(SETTINGS_KEYS.token, state.token);
         if (state.publicUrl) set(SETTINGS_KEYS.publicUrl, state.publicUrl);
+        if (state.lanUrl) {
+            const normLan = normalizeLanUrl(state.lanUrl);
+            if (normLan) set(SETTINGS_KEYS.lanUrl, normLan);
+        }
         if (state.lastEndpoint) set(SETTINGS_KEYS.lastEndpoint, state.lastEndpoint);
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
@@ -1047,6 +1094,7 @@ if (mgu && typeof mgu.run === 'function') {
                 lastId: saved.lastId,
                 token: saved.token,
                 publicUrl: saved.publicUrl,
+                lanUrl: saved.lanUrl || DEFAULT_LAN_URL,
                 pairCode: saved.pairCode,
                 lastEndpoint: saved.lastEndpoint,
                 bg: saved.bg || bgTheme.normalizeBgSettings(null),
@@ -1599,7 +1647,7 @@ if (mgu && typeof mgu.run === 'function') {
                     // Right pane: Connection, Pairing, Version, Read-Only
                     const rx = L.rightPaneX;
                     const rw = L.rightPaneW;
-                    txt('CONNECTION & APP', rx, L.cardY + 34, 13, '#6eb8ff', true, 'left');
+                    txt('CONNECTION & APP', rx, L.cardY + 30, 13, '#6eb8ff', true, 'left');
 
                     const connRows = [
                         ['Relay status', state.connected ? 'Live' : (state.disabled ? 'Disabled' : (state.pairNeeded ? 'Pair needed' : 'Offline')), pill.dot],
@@ -1608,31 +1656,57 @@ if (mgu && typeof mgu.run === 'function') {
                         ['Mode', 'Read only (no keyboard)', '#58a6ff'],
                         ['Version', 'X7 AI ' + APP_VERSION, '#e6edf3']
                     ];
-                    let cy = L.cardY + 50;
-                    const sRowH = 38;
+                    const btnH = 36;
+                    const btnY = L.cardY + L.cardH - 12 - btnH;
+                    const pfH = 52;
+                    const pfY = btnY - 10 - pfH;
+                    const totalRows = connRows.length + 1; // +1 for tappable LAN IP row
+                    let cy = L.cardY + 42;
+                    const sRowH = Math.max(28, Math.min(38, Math.floor((pfY - 10 - cy) / totalRows)));
+                    const rowTextYOff = Math.round(sRowH * 0.68);
+                    const rowDotYOff = Math.round(sRowH * 0.52);
+
                     for (let ri = 0; ri < connRows.length; ri++) {
                         const row = connRows[ri];
-                        txt(row[0], rx, cy + 24, 15, UI_THEME.dim, false, 'left');
-                        disc(rx + rw - measureW(row[1], 15, true) - 14, cy + 19, 4, row[2]);
-                        txt(row[1], rx + rw, cy + 24, 15, '#ffffff', true, 'right');
+                        txt(row[0], rx, cy + rowTextYOff, 14, UI_THEME.dim, false, 'left');
+                        disc(rx + rw - measureW(row[1], 14, true) - 14, cy + rowDotYOff, 4, row[2]);
+                        txt(row[1], rx + rw, cy + rowTextYOff, 14, '#ffffff', true, 'right');
                         cv.fillRect(rx, cy + sRowH, rw, 1, divCol);
                         cy += sRowH;
                     }
 
+                    // Tap-to-cycle LAN IP row (chosen over a full IP keypad for speed/reliability in car).
+                    const lanHost = lanHostLabel(state.lanUrl);
+                    txt('LAN IP', rx, cy + rowTextYOff, 14, UI_THEME.dim, false, 'left');
+                    txt(lanHost + '  \u00b7  tap to change', rx + rw, cy + rowTextYOff, 14, '#6eb8ff', true, 'right');
+                    cv.fillRect(rx, cy + sRowH, rw, 1, divCol);
+                    navBtn('setLanIp', rx, cy, rw, sRowH, function () {
+                        const list = LAN_URL_CANDIDATES;
+                        const curNorm = normalizeLanUrl(state.lanUrl) || DEFAULT_LAN_URL;
+                        let idx = -1;
+                        for (let i = 0; i < list.length; i++) {
+                            if (list[i].toLowerCase() === curNorm.toLowerCase()) { idx = i; break; }
+                        }
+                        const nextUrl = list[(idx + 1) % list.length];
+                        state.lanUrl = nextUrl;
+                        saveState(ctx.settings, state);
+                        setNote('LAN relay set to ' + lanHostLabel(nextUrl));
+                        sysLine('LAN relay URL set to ' + nextUrl);
+                        requestRender();
+                    }, 8);
+
                     // Interactive Pair Code field (opens glass numeric keypad overlay)
-                    const pfY = cy + 14;
-                    const pfH = 58;
                     rr(rx, pfY, rw, pfH, 12, '#101826d4');
                     cv.strokeRoundRect(rx, pfY, rw, pfH, 12, 1.2, state.token ? divCol : '#2ea8ff66');
-                    txt('PAIR CODE', rx + 16, pfY + 21, 11, '#6eb8ff', true, 'left');
+                    txt('PAIR CODE', rx + 16, pfY + 19, 11, '#6eb8ff', true, 'left');
                     const pairValText = state.pairCode
                         ? formatPairCode(state.pairCode)
                         : (state.token ? 'Paired \u2014 tap to re-pair' : 'Tap to enter 8-digit code');
                     const pairValColor = state.pairCode ? '#ffffff' : (state.token ? '#aeb6c4' : '#e6ecf8');
-                    txt(pairValText, rx + 16, pfY + 45, 16, pairValColor, !!state.pairCode, 'left');
+                    txt(pairValText, rx + 16, pfY + 41, 15, pairValColor, !!state.pairCode, 'left');
                     const pfBadge = state.token ? 'Change' : 'Enter';
-                    txt(pfBadge, rx + rw - 32, pfY + 35, 14, '#6eb8ff', true, 'right');
-                    cv.polyline([[rx + rw - 24, pfY + 25], [rx + rw - 18, pfY + 30], [rx + rw - 24, pfY + 35]], 2.0, '#6eb8ff');
+                    txt(pfBadge, rx + rw - 32, pfY + 32, 14, '#6eb8ff', true, 'right');
+                    cv.polyline([[rx + rw - 24, pfY + 22], [rx + rw - 18, pfY + 27], [rx + rw - 24, pfY + 32]], 2.0, '#6eb8ff');
                     navBtn('setPairField', rx, pfY, rw, pfH, function () {
                         bgControlDrag = null;
                         state.keypad = openKeypad(state.keypad, state.pairCode);
@@ -1640,12 +1714,11 @@ if (mgu && typeof mgu.run === 'function') {
                     }, 12);
 
                     // Real action buttons
-                    const btnY = L.cardY + L.cardH - 54;
                     const btnW = 166;
-                    rr(rx, btnY, btnW, 38, 19, '#123866');
-                    cv.strokeRoundRect(rx, btnY, btnW, 38, 19, 1.2, '#2ea8ff88');
-                    txt('Retry Pair', rx + btnW / 2, btnY + 25, 15, '#ffffff', true, 'center');
-                    navBtn('setRetryPair', rx, btnY, btnW, 38, function () {
+                    rr(rx, btnY, btnW, btnH, 18, '#123866');
+                    cv.strokeRoundRect(rx, btnY, btnW, btnH, 18, 1.2, '#2ea8ff88');
+                    txt('Retry Pair', rx + btnW / 2, btnY + 24, 15, '#ffffff', true, 'center');
+                    navBtn('setRetryPair', rx, btnY, btnW, btnH, function () {
                         if (!state.token && sanitizePairCode(state.pairCode).length !== PAIR_CODE_LEN) {
                             bgControlDrag = null;
                             state.keypad = openKeypad(state.keypad, state.pairCode);
@@ -1658,19 +1731,19 @@ if (mgu && typeof mgu.run === 'function') {
                         tryPair().then(function (r) {
                             if (r && r.ok) return pollOnce();
                         }).catch(function () {});
-                    }, 19);
+                    }, 18);
 
                     const clearX = rx + btnW + 14;
-                    rr(clearX, btnY, 136, 38, 19, '#1b2230d4');
-                    cv.strokeRoundRect(clearX, btnY, 136, 38, 19, 1, SOFT_THEME.cardEdge);
-                    txt('Clear Log', clearX + 68, btnY + 25, 15, '#d6dce8', true, 'center');
-                    navBtn('setClearLog', clearX, btnY, 136, 38, function () {
+                    rr(clearX, btnY, 136, btnH, 18, '#1b2230d4');
+                    cv.strokeRoundRect(clearX, btnY, 136, btnH, 18, 1, SOFT_THEME.cardEdge);
+                    txt('Clear Log', clearX + 68, btnY + 24, 15, '#d6dce8', true, 'center');
+                    navBtn('setClearLog', clearX, btnY, 136, btnH, function () {
                         state.lines = appendLines([], { id: null, role: 'sys', text: 'log cleared (read only)', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
                         state.scrollY = 0;
                         saveState(ctx.settings, state);
                         setNote('Terminal log cleared.');
                         requestRender();
-                    }, 19);
+                    }, 18);
 
                     // Footer status line matching BMW Messages
                     const showNote = state.note && Date.now() < state.noteUntil;
@@ -1706,7 +1779,15 @@ if (mgu && typeof mgu.run === 'function') {
                         subText = kp.error;
                         subColor = '#ff6961';
                     }
-                    txt(subText, K.cx, K.subY, 14, subColor, !!kp.error, 'center');
+                    if (kp.error && subText.length > 56) {
+                        const splitAt = subText.lastIndexOf(' ', Math.ceil(subText.length / 2));
+                        const line1 = splitAt > 0 ? subText.slice(0, splitAt) : subText.slice(0, 62);
+                        const line2 = splitAt > 0 ? subText.slice(splitAt + 1) : subText.slice(62);
+                        txt(line1, K.cx, K.subY - 5, 11, subColor, true, 'center');
+                        txt(line2, K.cx, K.subY + 8, 11, subColor, true, 'center');
+                    } else {
+                        txt(subText, K.cx, K.subY, 14, subColor, !!kp.error, 'center');
+                    }
 
                     // 8-digit code slots (4 + 4 group)
                     const activeIdx = kp.code.length < PAIR_CODE_LEN ? kp.code.length : -1;
@@ -1791,15 +1872,17 @@ if (mgu && typeof mgu.run === 'function') {
                             tryPair(entered).then(function (res) {
                                 const ok = !!(res && res.ok);
                                 const status = res ? res.status : 0;
-                                state.keypad = keypadApplyPairResult(state.keypad, ok, status);
+                                const errMsg = res && res.error ? res.error : '';
+                                state.keypad = keypadApplyPairResult(state.keypad, ok, status, errMsg);
                                 if (ok) {
                                     setNote('Paired with Mac mini relay.');
                                     requestRender();
                                     return pollOnce();
                                 }
                                 requestRender();
-                            }).catch(function () {
-                                state.keypad = keypadApplyPairResult(state.keypad, false, 0);
+                            }).catch(function (err) {
+                                const msg = err && err.message ? err.message : '';
+                                state.keypad = keypadApplyPairResult(state.keypad, false, 0, msg);
                                 requestRender();
                             });
                         }, Math.round(pb.h / 2));
@@ -1824,7 +1907,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             async function sendReport(commandId, snap) {
                 if (!state.token) return false;
-                const order = endpointOrder(state.publicUrl, DEFAULT_LAN_URL, state.lastEndpoint);
+                const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
                 for (let i = 0; i < order.length; i++) {
                     try {
                         await httpJson('POST', order[i].url, '/x7report', {
@@ -1849,49 +1932,69 @@ if (mgu && typeof mgu.run === 'function') {
                 } else {
                     const fresh = loadState(ctx.settings);
                     if (fresh.pairCode) state.pairCode = sanitizePairCode(fresh.pairCode);
+                    if (fresh.lanUrl && !state.lanUrl) state.lanUrl = fresh.lanUrl;
                     code = sanitizePairCode(state.pairCode);
                 }
                 const headers = code ? { 'X-Pair-Code': code } : {};
-                try {
-                    const res = await httpJson('GET', DEFAULT_LAN_URL, '/x7pair', {
-                        headers: headers,
-                        timeoutMs: 3500
-                    });
-                    const data = res && res.data;
-                    if (!data || !data.token) {
-                        state.statusText = 'pair bad reply';
+                const candidates = lanCandidates(state.lanUrl);
+                const tried = [];
+                let lastStatus = 0;
+                for (let i = 0; i < candidates.length; i++) {
+                    const base = candidates[i];
+                    tried.push(base);
+                    try {
+                        const res = await httpJson('GET', base, '/x7pair', {
+                            headers: headers,
+                            timeoutMs: PAIR_TIMEOUT_MS
+                        });
+                        const data = res && res.data;
+                        if (!data || !data.token) {
+                            state.statusText = 'pair bad reply';
+                            state.connected = false;
+                            return { ok: false, status: 502, error: 'Bad reply from ' + base };
+                        }
+                        state.token = String(data.token);
+                        if (typeof data.public_url === 'string' && data.public_url.indexOf('https://') === 0) {
+                            state.publicUrl = data.public_url.replace(/\/+$/, '');
+                        }
+                        state.lanUrl = base;
+                        state.pairCode = savePairCode(ctx.settings, '');
+                        state.pairNeeded = false;
+                        state.disabled = false;
+                        state.lastEndpoint = 'lan';
+                        saveState(ctx.settings, state);
+                        sysLine('paired with Mac mini relay (' + base + ')');
+                        return { ok: true, status: 200, url: base };
+                    } catch (e) {
                         state.connected = false;
-                        return { ok: false, status: 502 };
+                        const status = (e && e.status) ? e.status : 0;
+                        lastStatus = status;
+                        if (status === 403 || status === 503 || status === 429) {
+                            if (status === 403) {
+                                if (!state.pairNeeded) sysLine(code ? 'wrong pairing code' : 'pairing code needed (open Settings > Pair Code)');
+                                state.pairNeeded = true;
+                                state.statusText = code ? 'wrong code' : 'pairing code needed';
+                            } else if (status === 503) {
+                                if (!state.disabled) sysLine('x7 relay disabled (kill switch active)');
+                                state.disabled = true;
+                                state.statusText = 'disabled';
+                            } else {
+                                state.statusText = 'rate limited';
+                            }
+                            return { ok: false, status: status };
+                        }
                     }
-                    state.token = String(data.token);
-                    if (typeof data.public_url === 'string' && data.public_url.indexOf('https://') === 0) {
-                        state.publicUrl = data.public_url.replace(/\/+$/, '');
-                    }
-                    state.pairCode = savePairCode(ctx.settings, '');
-                    state.pairNeeded = false;
-                    state.disabled = false;
-                    state.lastEndpoint = 'lan';
-                    saveState(ctx.settings, state);
-                    sysLine('paired with Mac mini relay');
-                    return { ok: true, status: 200 };
-                } catch (e) {
-                    state.connected = false;
-                    const status = (e && e.status) ? e.status : 0;
-                    if (status === 403) {
-                        if (!state.pairNeeded) sysLine(code ? 'wrong pairing code' : 'pairing code needed (open Settings > Pair Code)');
-                        state.pairNeeded = true;
-                        state.statusText = code ? 'wrong code' : 'pairing code needed';
-                    } else if (status === 503) {
-                        if (!state.disabled) sysLine('x7 relay disabled (kill switch active)');
-                        state.disabled = true;
-                        state.statusText = 'disabled';
-                    } else if (status === 429) {
-                        state.statusText = 'rate limited';
-                    } else {
-                        state.statusText = 'offline (no LAN pair)';
-                    }
-                    return { ok: false, status: status };
                 }
+                const triedStr = tried.join(', ');
+                const errMsg = 'Cannot reach LAN relay: tried ' + triedStr;
+                state.connected = false;
+                state.statusText = 'offline (no LAN)';
+                const failLine = 'LAN pair failed; tried ' + triedStr;
+                const prevLine = state.lines.length ? state.lines[state.lines.length - 1] : null;
+                if (!prevLine || prevLine.role !== 'sys' || prevLine.text !== failLine) {
+                    sysLine(failLine);
+                }
+                return { ok: false, status: lastStatus, error: errMsg };
             }
 
             async function pollOnce() {
@@ -1902,7 +2005,7 @@ if (mgu && typeof mgu.run === 'function') {
                         const paired = await tryPair();
                         if (!paired || !paired.ok) { requestRender(); return; }
                     }
-                    const order = endpointOrder(state.publicUrl, DEFAULT_LAN_URL, state.lastEndpoint);
+                    const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
                     let got = null;
                     let lastErr = null;
                     for (let i = 0; i < order.length; i++) {
@@ -2123,6 +2226,8 @@ if (typeof module !== 'undefined') {
         MAX_LINES,
         POLL_INTERVAL_MS,
         DEFAULT_LAN_URL,
+        LAN_URL_CANDIDATES,
+        PAIR_TIMEOUT_MS,
         NAV_RAIL_W,
         HEADER_H,
         PAIR_CODE_LEN,
@@ -2174,6 +2279,9 @@ if (typeof module !== 'undefined') {
         applyQueueItems,
         wrapTerminalLine,
         buildWrappedRows,
+        normalizeLanUrl,
+        lanCandidates,
+        lanHostLabel,
         endpointOrder,
         loadState,
         saveState,

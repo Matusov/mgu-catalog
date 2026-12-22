@@ -17,7 +17,8 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.1.1');
+    assert.strictEqual(spec.version, '0.1.2');
+    assert.strictEqual(x7.APP_VERSION, '0.1.2');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -204,6 +205,10 @@ test('numeric keypad state handles digits, delete, cancel, 8-digit enable, and p
     assert.strictEqual(x7.keypadApplyPairResult(kp, false, 503).error, 'Relay disabled');
     assert.strictEqual(x7.keypadApplyPairResult(kp, false, 429).error, 'Too many tries \u2014 wait');
     assert.strictEqual(x7.keypadApplyPairResult(kp, false, 0).error, 'Cannot reach LAN relay');
+    assert.strictEqual(
+        x7.keypadApplyPairResult(kp, false, 0, 'Cannot reach LAN relay: tried http://192.168.1.58:8791').error,
+        'Cannot reach LAN relay: tried http://192.168.1.58:8791'
+    );
 
     // Success clears code and closes overlay
     kp = x7.keypadApplyPairResult(kp, true, 200);
@@ -311,7 +316,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.1.1');
+    assert.strictEqual(snap.version, '0.1.2');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -449,23 +454,84 @@ test('applyQueueItems sorts, dedupes, extracts probes, and caps lines at 50', fu
     assert.strictEqual(capped.state.lines[49].text, 'msg 79');
 });
 
-// 9. Endpoint order & settings persistence
+// 9. LAN candidates, endpoint order & settings persistence
+test('LAN URL defaults, normalizeLanUrl, and lanCandidates order/dedupe', function () {
+    assert.strictEqual(x7.DEFAULT_LAN_URL, 'http://192.168.1.58:8791');
+    assert.strictEqual(x7.SETTINGS_KEYS.lanUrl, 'x7_lan_url');
+    assert.deepStrictEqual(x7.LAN_URL_CANDIDATES, [
+        'http://192.168.1.58:8791',
+        'http://Alexs-Mac-mini.local:8791',
+        'http://192.168.1.177:8791'
+    ]);
+
+    assert.strictEqual(x7.normalizeLanUrl('http://192.168.1.58:8791/'), 'http://192.168.1.58:8791');
+    assert.strictEqual(x7.normalizeLanUrl(' 192.168.1.58 '), 'http://192.168.1.58:8791');
+    assert.strictEqual(x7.normalizeLanUrl('192.168.1.99:9000/'), 'http://192.168.1.99:9000');
+    assert.strictEqual(x7.normalizeLanUrl('https://relay.example.local:8443/'), 'https://relay.example.local:8443');
+    assert.strictEqual(x7.normalizeLanUrl('ftp://192.168.1.58:8791'), '');
+    assert.strictEqual(x7.normalizeLanUrl(''), '');
+    assert.strictEqual(x7.normalizeLanUrl(null), '');
+
+    // Default candidates when no custom URL given
+    assert.deepStrictEqual(x7.lanCandidates(''), [
+        'http://192.168.1.58:8791',
+        'http://Alexs-Mac-mini.local:8791',
+        'http://192.168.1.177:8791'
+    ]);
+
+    // Custom URL placed first
+    assert.deepStrictEqual(x7.lanCandidates('http://192.168.1.200:8791/'), [
+        'http://192.168.1.200:8791',
+        'http://192.168.1.58:8791',
+        'http://Alexs-Mac-mini.local:8791',
+        'http://192.168.1.177:8791'
+    ]);
+
+    // Dedupe when custom matches an existing candidate (including trailing slash / case)
+    assert.deepStrictEqual(x7.lanCandidates('http://192.168.1.177:8791/'), [
+        'http://192.168.1.177:8791',
+        'http://192.168.1.58:8791',
+        'http://Alexs-Mac-mini.local:8791'
+    ]);
+    assert.deepStrictEqual(x7.lanCandidates('http://alexs-mac-mini.local:8791'), [
+        'http://alexs-mac-mini.local:8791',
+        'http://192.168.1.58:8791',
+        'http://192.168.1.177:8791'
+    ]);
+    assert.deepStrictEqual(x7.lanCandidates('http://192.168.1.58:8791'), [
+        'http://192.168.1.58:8791',
+        'http://Alexs-Mac-mini.local:8791',
+        'http://192.168.1.177:8791'
+    ]);
+
+    assert.strictEqual(x7.lanHostLabel('http://192.168.1.58:8791'), '192.168.1.58');
+    assert.strictEqual(x7.lanHostLabel('http://Alexs-Mac-mini.local:8791'), 'Alexs-Mac-mini.local');
+    assert.strictEqual(x7.lanHostLabel(''), '192.168.1.58');
+});
+
 test('endpointOrder prefers HTTPS public URL with LAN fallback', function () {
-    const o1 = x7.endpointOrder('https://example.ts.net/x7/', 'http://192.168.1.177:8791/', '');
+    const o1 = x7.endpointOrder('https://example.ts.net/x7/', 'http://192.168.1.58:8791/', '');
     assert.strictEqual(o1[0].name, 'public');
     assert.strictEqual(o1[0].url, 'https://example.ts.net/x7');
     assert.strictEqual(o1[1].name, 'lan');
+    assert.strictEqual(o1[1].url, 'http://192.168.1.58:8791');
 
-    const o2 = x7.endpointOrder('https://example.ts.net/x7', 'http://192.168.1.177:8791', 'lan');
+    const o2 = x7.endpointOrder('https://example.ts.net/x7', 'http://192.168.1.58:8791', 'lan');
     assert.strictEqual(o2[0].name, 'lan');
+    assert.strictEqual(o2[0].url, 'http://192.168.1.58:8791');
     assert.strictEqual(o2[1].name, 'public');
 
-    const o3 = x7.endpointOrder('http://insecure.example', 'http://192.168.1.177:8791', '');
+    const o3 = x7.endpointOrder('http://insecure.example', 'http://192.168.1.58:8791', '');
     assert.strictEqual(o3.length, 1);
     assert.strictEqual(o3[0].name, 'lan');
+    assert.strictEqual(o3[0].url, 'http://192.168.1.58:8791');
+
+    const o4 = x7.endpointOrder('', '', '');
+    assert.strictEqual(o4.length, 1);
+    assert.strictEqual(o4[0].url, 'http://192.168.1.58:8791');
 });
 
-test('loadState/saveState round-trips lines, lastId, token, publicUrl, and bg', function () {
+test('loadState/saveState round-trips lines, lastId, token, publicUrl, lanUrl, and bg', function () {
     const store = {};
     const mockSettings = {
         get: function (k) { return store[k]; },
@@ -476,15 +542,18 @@ test('loadState/saveState round-trips lines, lastId, token, publicUrl, and bg', 
         lastId: 1,
         token: 'tok-placeholder-123',
         publicUrl: 'https://example.ts.net/relay',
+        lanUrl: 'http://192.168.1.58:8791/',
         lastEndpoint: 'public',
         bg: { mode: 'color', color: '#1c5fd4', darkness: 52, blur: 28 }
     };
     x7.saveState(mockSettings, st);
+    assert.strictEqual(store.x7_lan_url, 'http://192.168.1.58:8791');
     store.pairCode = '12345678';
     const loaded = x7.loadState(mockSettings);
     assert.strictEqual(loaded.lastId, 1);
     assert.strictEqual(loaded.token, 'tok-placeholder-123');
     assert.strictEqual(loaded.publicUrl, 'https://example.ts.net/relay');
+    assert.strictEqual(loaded.lanUrl, 'http://192.168.1.58:8791');
     assert.strictEqual(loaded.pairCode, '12345678');
     assert.strictEqual(loaded.lastEndpoint, 'public');
     assert.strictEqual(loaded.lines.length, 1);

@@ -1,4 +1,4 @@
-# X7 AI (`matusov_x7_ai`) v0.1.1
+# X7 AI (`matusov_x7_ai`) v0.1.2
 
 Phase 1 read-only terminal bridge for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
 
@@ -17,15 +17,16 @@ Phase 1 read-only terminal bridge for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0`
 3. Open **X7 AI** in the car on home Wi-Fi, tap **Settings** in the left nav rail, and tap the **Pair Code** field.
 4. Enter the 8 digits on the glass numeric keypad overlay and tap **Pair**:
    - **Pair** is enabled only once all 8 digits are entered.
-   - The app calls `GET http://192.168.1.177:8791/x7pair` with header `X-Pair-Code: <PAIR_CODE>`.
-   - On failure (`403`), the keypad stays open and shows `Wrong code`.
-   - On success, `pairCode` is cleared, the keypad closes, and `x7_token` + `public_url` are saved.
-5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.1.1`, falling back to LAN `http://192.168.1.177:8791`.
+   - The app tries LAN relay candidates in order (saved/custom `x7_lan_url` first if set, then `http://192.168.1.58:8791`, `http://Alexs-Mac-mini.local:8791`, and legacy `http://192.168.1.177:8791`) calling `GET <candidate>/x7pair` with header `X-Pair-Code: <PAIR_CODE>` (~2.5s timeout each).
+   - On failure (`403`), it stops iterating, the keypad stays open, and shows `Wrong code`. On unreachable relay, the error lists all tried URLs.
+   - On success, `pairCode` is cleared, the keypad closes, and `x7_token`, `x7_lan_url`, `x7_last_endpoint=lan`, and `public_url` are saved.
+   - In **Settings**, tap the **LAN IP** row to cycle through candidate relay hosts and save the selection.
+5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.1.2`, falling back to the saved/default LAN URL `http://192.168.1.58:8791`.
 
 ## Relay v22 Command Examples (Placeholders Only)
 Set shell variables locally before running:
 ```sh
-export X7_RELAY="http://192.168.1.177:8791"
+export X7_RELAY="http://192.168.1.58:8791"
 export X7_TOKEN="<X7_TOKEN_FROM_CFG_x7_token>"
 ```
 
@@ -53,7 +54,7 @@ curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
 Poll queue manually:
 ```sh
 curl -sS -H "Authorization: Bearer $X7_TOKEN" \
-  "$X7_RELAY/x7poll?since=0&v=0.1.1"
+  "$X7_RELAY/x7poll?since=0&v=0.1.2"
 ```
 
 Disable / re-enable kill switch on Mac mini:
