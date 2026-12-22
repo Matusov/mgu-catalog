@@ -1575,14 +1575,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. 8.32.0 cleanup & performance: changed row/bubble sub-recording cache, consolidated timer scheduler (stops polling while hidden), LRU-capped photo/avatar/media caches (incl. failed entries), text/width/wrap/font caches, frame budget guard with stale skip, dead code removal. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. 8.33.0: cluster-style stacked group avatar bubbles (participant photos/initials inside r28 slot), pane scroll/render isolation (onScroll gated by touch pane, threadPaneCache sub-recording), video playback fixes (480px frames, frame-driven progress clock, scheduler-managed videoFrame timer, /media poster race guard, 65535 speed sentinel filter), relay v20 avatar recovery (CoreData _EXTERNAL_DATA UUID pointers + iMessage NickNameCache fallback incl. Mike O'Brien), OFL Inter typography (msg_med/msg_bold via kit/fonts) aligned to exact iOS SF Pro Messages sizes/weights (UI_TYPE) with cv.textWidth bubble sizing. Preserves 8.32.0 cleanup & performance. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.32.0",
+      "version": "8.33.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.32.0.tgz",
-        "size": 993202,
-        "sha256": "d265fc213be2ca032d66f4fec2f2f6a09467e54bc0f4d8d1420bebb054ddc703",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.32.0.tgz"
+        "name": "matusov_hello_probe@8.33.0.tgz",
+        "size": 1206621,
+        "sha256": "1384db4035304bfc449d58fc4164a35ff8614703763cca42faddf4e132d2b562",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.33.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1874,12 +1874,12 @@
       "title": "Datalog",
       "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.222",
+      "version": "1.3.224",
       "artifact": {
-        "name": "p96_datalog@1.3.222.tgz",
-        "size": 1791504,
-        "sha256": "1543c51ad12031891078289bfec4169128f3ada23d798041791420073a8aea6f",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.222.tgz"
+        "name": "p96_datalog@1.3.224.tgz",
+        "size": 1796135,
+        "sha256": "deb3f47820171eceb01798bc92bbe32834fadf1366cc68fec62340a511f08784",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.224.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1897,7 +1897,7 @@
           "description": "Paget96 Garage: заезды на 402 м с отрезками и временем с поправкой на погоду, круговой таймер, который запоминает любую трассу, лист диностенда, наддув и вестгейт, воздух, шины, температуры, состав топлива и доля E85, журнал заездов и сравнение"
         }
       },
-      "highest": "1.3.222",
+      "highest": "1.3.224",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
     },
@@ -1907,12 +1907,12 @@
       "title": "Electric",
       "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.146",
+      "version": "0.1.148",
       "artifact": {
-        "name": "p96_electric@0.1.146.tgz",
-        "size": 1557291,
-        "sha256": "cf5322633bc44e9ef6b0320e52379b09d9411fb24d22b3cef8104faf8f842d1e",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.146.tgz"
+        "name": "p96_electric@0.1.148.tgz",
+        "size": 1562774,
+        "sha256": "d8d98129606ca1fa7044c851358fc304a9e18fc11c3c33ec5dbba05c30c52b00",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.148.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1930,7 +1930,7 @@
           "description": "Высоковольтная батарея подключаемого гибрида или электромобиля: запас хода на электричестве, который учится по вашей езде, км на электричестве и на двигателе за поездку, куда уходит энергия, рекуперация, ячейки, температура и состояние, зарядка со временем до вашей цели и каждая зарядка с её стоимостью; на мягком гибриде 48 В его батарея 48 В"
         }
       },
-      "highest": "0.1.146",
+      "highest": "0.1.148",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric.png",
       "iconSha256": "c0cfa5969b1c9495ed59b92b8f98a93f59ef6b81bcbd51f77446dcc8aeb8e3d2"
     },
@@ -1940,12 +1940,12 @@
       "title": "Exhaust",
       "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.178",
+      "version": "1.2.180",
       "artifact": {
-        "name": "p96_exhaust@1.2.178.tgz",
-        "size": 1599438,
-        "sha256": "412da5dbf7fb7888b580319bde26da18f3e7fb4a25a54675e55f06ed40c54949",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.178.tgz"
+        "name": "p96_exhaust@1.2.180.tgz",
+        "size": 1605343,
+        "sha256": "7008742d8d20ace9ef669fdbcb1fc94356ffdcc997d15ae5e26461d741b262b0",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.180.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1963,7 +1963,7 @@
           "description": "Paget96 Garage: выпуск от двигателя до выхлопной трубы. Заслонка выпуска по вашим правилам, сажевый фильтр и его регенерации, короткие поездки и зола, прогрев катализатора, как получается звук и как сделать его лучше, ничего не меняя"
         }
       },
-      "highest": "1.2.178",
+      "highest": "1.2.180",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
     },
@@ -1973,12 +1973,12 @@
       "title": "Health",
       "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.5.25",
+      "version": "1.5.29",
       "artifact": {
-        "name": "p96_health@1.5.25.tgz",
-        "size": 1724138,
-        "sha256": "7c22696bff59fb85feedc79bfa859011e97e112405db787efa67dbb7c02d631f",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.25.tgz"
+        "name": "p96_health@1.5.29.tgz",
+        "size": 1733128,
+        "sha256": "c75b346af3615d7b6bb19b9adc8a27a9e47c1cfc1800f54c5b087b0b1f17d988",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.29.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1996,7 +1996,7 @@
           "description": "Paget96 Garage: вся машина одним взглядом. Ошибки по блокам с их историей, готовность систем контроля выбросов и стирание ошибок, АКБ 12 В, сервисные пункты машины со сбросом, шины, жидкости, оценка от 0 до 100 и отчёт, которым можно поделиться QR-кодом"
         }
       },
-      "highest": "1.5.25",
+      "highest": "1.5.29",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
       "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
     },
@@ -2006,12 +2006,12 @@
       "title": "HUD",
       "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.215",
+      "version": "0.1.217",
       "artifact": {
-        "name": "p96_hud@0.1.215.tgz",
-        "size": 1627804,
-        "sha256": "21c3a2930355c8b6d0ed31992c0c002c66fe317d3300df648cb34967b87c7d63",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.215.tgz"
+        "name": "p96_hud@0.1.217.tgz",
+        "size": 1633141,
+        "sha256": "8ef85e22e6d3e64757e5eb04fa54ef299c7bd6c21367d454de0e862241386df3",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.217.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2031,7 +2031,7 @@
           "description": "Проекционный дисплей в стиле OS X: передача, ваши значения и обороты с точкой переключения, лампы переключения для трека, следующий поворот; здесь он показан так, как его видит водитель"
         }
       },
-      "highest": "0.1.215",
+      "highest": "0.1.217",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
@@ -2041,12 +2041,12 @@
       "title": "Road Conditions",
       "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.83",
+      "version": "1.0.85",
       "artifact": {
-        "name": "p96_roadconditions@1.0.83.tgz",
-        "size": 1512624,
-        "sha256": "b60245485c37e3ac6111bd8e7bf64897486e96ac28afd64a63455124b45c4fd0",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.83.tgz"
+        "name": "p96_roadconditions@1.0.85.tgz",
+        "size": 1518379,
+        "sha256": "1538032b12b2954ed0580dc9a8dc44cbb6f145a55a378fec8098cecc288ab894",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.85.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2065,7 +2065,7 @@
           "description": "Риск гололёда по наружной температуре и её последним 30 минутам и оценка бокового ветра по вашему рулению на прямой дороге. Только чтение"
         }
       },
-      "highest": "1.0.83",
+      "highest": "1.0.85",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions.png",
       "iconSha256": "7f8c1737b4666c568a64c17836c9fa911872bc219fd453f93bf6adefaca334b0"
     },
@@ -2075,12 +2075,12 @@
       "title": "Standby",
       "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.183",
+      "version": "1.1.185",
       "artifact": {
-        "name": "p96_standby@1.1.183.tgz",
-        "size": 1556394,
-        "sha256": "b639beb5221c6d362797255bf8f053ba03b4ad5c7c89863b2b7f76f6d2b48e41",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.183.tgz"
+        "name": "p96_standby@1.1.185.tgz",
+        "size": 1560742,
+        "sha256": "463a6d337951374f1a6c87219c8923f73f176605fca8a61ff4d25ac4c3e09364",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.185.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2099,7 +2099,7 @@
           "description": "Спокойные часы для ожидания и ночных поездок: неподвижные цифры, наружная температура с предупреждением о гололёде, АКБ 12 В, запас хода, двери, подогрев сидений и руля, климат, эта поездка и сегодняшний день, и журнал поездок: каждая поездка, месяцы и всё с последней заправки"
         }
       },
-      "highest": "1.1.183",
+      "highest": "1.1.185",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
@@ -2367,12 +2367,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.22.19",
+      "version": "0.23.2",
       "artifact": {
-        "name": "threeads_cluster@0.22.19.tgz",
-        "size": 4771143,
-        "sha256": "451f00a04e8190df9d1c5ed029dc78501b2d820c13f43be8b18385df63d5847c",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.22.19.tgz"
+        "name": "threeads_cluster@0.23.2.tgz",
+        "size": 4774729,
+        "sha256": "8e14556684371005166673603920a495891840637f4bfe2680aa3a04e80da714",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/threeads_cluster@0.23.2.tgz"
       },
       "mguHmi": [
         "ID7"
