@@ -1510,7 +1510,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.0 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.1 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -3132,7 +3132,7 @@ if (mgu && Canvas) {
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.0'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.1'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
