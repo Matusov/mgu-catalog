@@ -17,7 +17,7 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.1.0');
+    assert.strictEqual(spec.version, '0.1.1');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -25,18 +25,52 @@ test('app.json metadata and read-only _optional signals', function () {
     assert.strictEqual(spec.screens[0].backArrow, false);
     assert.ok(Array.isArray(spec.settings));
 
-    const ifaces = Object.keys(spec.signals);
-    assert.ok(ifaces.length >= 6);
+    const expectedManifest = {
+        'de.bmw.infotainment.vehicle.Vehicle2': { statusCarSpeed2: 'rs' },
+        'de.bmw.infrastructure.VehicleInformation': { statusGearboxDrive: 's', DataPowerTrain2: 's' },
+        'de.bmw.infotainment.navigation.positioning.Positioning': { _instances: 'Main_Instance', currentLocation: 'rs' },
+        'de.bmw.infotainment.GPSData': { GPSPositionCAN: 'rs' }
+    };
+    const ifaces = Object.keys(spec.signals).sort();
+    assert.deepStrictEqual(ifaces, Object.keys(expectedManifest).sort());
     ifaces.forEach(function (iface) {
         const entry = spec.signals[iface];
         assert.ok(typeof entry._optional === 'string' && entry._optional.length > 0, iface + ' must be _optional');
         assert.strictEqual(entry._methods, undefined, iface + ' must not declare write methods');
+        const actual = {};
         Object.keys(entry).forEach(function (k) {
+            if (k === '_optional') return;
+            actual[k] = entry[k];
             if (k[0] === '_') return;
             assert.ok(entry[k] === 'r' || entry[k] === 's' || entry[k] === 'rs',
                 iface + '.' + k + ' must be read-only, got ' + entry[k]);
         });
+        assert.deepStrictEqual(actual, expectedManifest[iface], iface + ' fields/modes mismatch');
     });
+
+    const appJsonSrc = fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8');
+    const removedTokens = [
+        'statusEngineSpeed2',
+        'statusEngineTemperature',
+        'statusBattery2',
+        'statusTyrePressure',
+        'statusRangeTankStatus',
+        'ExteriorTemperature',
+        'de.bmw.infotainment.vehicle.CDS',
+        'de.bmw.infotainment.kombi.KombiIF',
+        'de.bmw.infotainment.vehicle.EnvironmentalInformation'
+    ];
+    removedTokens.forEach(function (tok) {
+        assert.strictEqual(appJsonSrc.indexOf(tok), -1, 'app.json must not contain ' + tok);
+    });
+    const sigDefStr = JSON.stringify(x7.SIGNAL_DEFS);
+    removedTokens.forEach(function (tok) {
+        assert.strictEqual(sigDefStr.indexOf(tok), -1, 'SIGNAL_DEFS must not contain ' + tok);
+    });
+    assert.deepStrictEqual(
+        x7.SIGNAL_DEFS.map(function (d) { return d.key; }),
+        ['speed', 'gear', 'gps', 'gpsCan']
+    );
 
     const png = fs.readFileSync(path.join(__dirname, '..', 'icon.png'));
     const b64 = fs.readFileSync(path.join(__dirname, '..', 'icon.png.b64'), 'utf8');
@@ -211,40 +245,33 @@ test('numeric keypad state handles digits, delete, cancel, 8-digit enable, and p
     });
 });
 
-// 4. Sensor cards formatting (unknowns shown as —)
-test('buildSensorCards renders 8 cards with em-dash for unknown values', function () {
+// 4. Sensor cards formatting (3 proven cards, unknowns shown as —)
+test('buildSensorCards renders 3 proven cards with em-dash for unknown values', function () {
     const emptySnap = x7.buildSnapshot({}, 1700000000000);
     const emptyCards = x7.buildSensorCards(emptySnap);
-    assert.strictEqual(emptyCards.length, 8);
+    assert.strictEqual(emptyCards.length, 3);
     assert.deepStrictEqual(
         emptyCards.map(function (c) { return c.key; }),
-        ['speed', 'rpm', 'gear', 'temps', 'rangeOdo', 'battery', 'ambient', 'tpms']
+        ['speed', 'gear', 'gps']
     );
     emptyCards.forEach(function (c) {
         assert.strictEqual(c.value, '\u2014', c.key + ' unknown must show em-dash');
         assert.strictEqual(c.live, false);
     });
+    assert.strictEqual(emptyCards[2].sub, 'Positioning/GPSData');
 
     const fullSnap = x7.buildSnapshot({
         speed: { speedVehicleCentreOfGravity: 68 },
-        rpm: { engineSpeed: 1850 },
         gear: { statusActualStageDrive: 4 },
-        temps: { coolantTemp: 90, oilTemp: 98 },
-        rangeOdo: { fuelRange: 485, odometer: 24310, tankLevel: 68 },
-        battery: { batteryVoltage: 14.3, soc: 84 },
-        ambient: { exteriorTemperature: 11.5 },
-        tpms: { frontLeft: 35, frontRight: 35, rearLeft: 39, rearRight: 39 }
+        gps: { latitude: 398912345, longitude: -749212345, heading: 185.4, streetName: 'Main St' }
     }, 1700000000000);
     const liveCards = x7.buildSensorCards(fullSnap);
+    assert.strictEqual(liveCards.length, 3);
     assert.strictEqual(liveCards[0].value, '68');
     assert.strictEqual(liveCards[0].unit, 'km/h');
-    assert.strictEqual(liveCards[1].value, '1850');
-    assert.strictEqual(liveCards[2].value, 'D');
-    assert.strictEqual(liveCards[3].value, '90\u00b0 / 98\u00b0');
-    assert.strictEqual(liveCards[4].value, '485');
-    assert.strictEqual(liveCards[5].value, '14.3');
-    assert.strictEqual(liveCards[6].value, '11.5\u00b0');
-    assert.strictEqual(liveCards[7].value, '35/35  39/39');
+    assert.strictEqual(liveCards[1].value, 'D');
+    assert.strictEqual(liveCards[2].value, '39.891235,-74.921234');
+    assert.strictEqual(liveCards[2].sub, 'Positioning/GPSData');
     liveCards.forEach(function (c) { assert.strictEqual(c.live, true); });
 });
 
@@ -280,23 +307,24 @@ test('bgTheme supports Default/Color modes, wheel, sliders, and layout', functio
 });
 
 // 6. Snapshot decoding tests
-test('buildSnapshot empty keeps unknowns null and lists all missing', function () {
+test('buildSnapshot empty keeps unknowns null and lists all missing and available', function () {
     const snap = x7.buildSnapshot({}, 1700000000000);
+    assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.1.0');
+    assert.strictEqual(snap.version, '0.1.1');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
-    assert.strictEqual(snap.rpm, null);
-    assert.strictEqual(snap.temps, null);
-    assert.strictEqual(snap.rangeOdo, null);
-    assert.strictEqual(snap.ambientC, null);
-    assert.strictEqual(snap.battery, null);
-    assert.strictEqual(snap.tpms, null);
     assert.strictEqual(snap.gps, null);
     assert.deepStrictEqual(snap.present, []);
-    assert.strictEqual(snap.missing.length, x7.SNAPSHOT_KEYS.length);
-    assert.ok(snap.scales && snap.scales.speed && snap.scales.gps);
+    assert.deepStrictEqual(snap.missing, ['speed', 'gear', 'gps']);
+    assert.ok(snap.scales && snap.scales.speed && snap.scales.gear && snap.scales.gps);
+    assert.deepStrictEqual(snap.available, [
+        { key: 'speed', iface: 'de.bmw.infotainment.vehicle.Vehicle2', fields: ['statusCarSpeed2'], present: false },
+        { key: 'gear', iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'], present: false },
+        { key: 'gps', iface: 'de.bmw.infotainment.navigation.positioning.Positioning', fields: ['currentLocation'], present: false },
+        { key: 'gpsCan', iface: 'de.bmw.infotainment.GPSData', fields: ['GPSPositionCAN'], present: false }
+    ]);
 });
 
 test('buildSnapshot decodes verified BMW speed/gear/GPS signals', function () {
@@ -314,12 +342,17 @@ test('buildSnapshot decodes verified BMW speed/gear/GPS signals', function () {
     assert.strictEqual(snap.gps.headingDeg, 185.4);
     assert.strictEqual(snap.gps.street, 'Main St');
     assert.deepStrictEqual(snap.present, ['speed', 'gear', 'gps']);
-    assert.ok(snap.missing.indexOf('rpm') >= 0);
+    assert.deepStrictEqual(snap.missing, []);
+    assert.deepStrictEqual(
+        snap.available.map(function (a) { return [a.key, a.present]; }),
+        [['speed', true], ['gear', true], ['gps', true], ['gpsCan', false]]
+    );
     assert.ok(typeof snap.raw.speed === 'string');
     const summary = x7.formatSnapshotSummary(snap);
     assert.ok(summary.indexOf('spd=42km/h') >= 0);
     assert.ok(summary.indexOf('gear=D') >= 0);
-    assert.ok(summary.indexOf('3/9') >= 0);
+    assert.ok(summary.indexOf('gps=39.891235,-74.921234') >= 0);
+    assert.ok(summary.indexOf('3/3') >= 0);
 });
 
 test('decodeSpeed and decodeGear handle sentinels and DataPowerTrain2', function () {
@@ -348,33 +381,14 @@ test('GPSData CAN fallback formula matches alexcluster-plus.patch', function () 
     assert.strictEqual(snap.gps.source, 'gpsCan');
     assert.ok(Math.abs(snap.gps.lat - 39.89) < 0.0001);
     assert.ok(Math.abs(snap.gps.lon - (-74.92)) < 0.0001);
+    assert.deepStrictEqual(snap.present, ['gps']);
+    assert.deepStrictEqual(snap.missing, ['speed', 'gear']);
+    assert.deepStrictEqual(
+        snap.available.map(function (a) { return [a.key, a.present]; }),
+        [['speed', false], ['gear', false], ['gps', false], ['gpsCan', true]]
+    );
     assert.strictEqual(x7.parseGpsCanFix({ statusGPSLatitudeCAN: 4294967295, statusGPSLongitudeCAN: lonRaw }), null);
     assert.strictEqual(x7.parseGpsCanFix({ statusGPSLatitudeCAN: 2147483647, statusGPSLongitudeCAN: lonRaw }), null);
-});
-
-test('optional signal decoders guard sentinels and decode valid shapes', function () {
-    const snap = x7.buildSnapshot({
-        rpm: { engineSpeed: 720 },
-        temps: { coolantTemp: 88, oilTemp: 94 },
-        rangeOdo: { fuelRange: 480, odometer: 21345, tankLevel: 68 },
-        ambient: { exteriorTemperature: 14.5 },
-        battery: { batteryVoltage: 14.2, soc: 81 },
-        tpms: { frontLeft: 35, frontRight: 35, rearLeft: 38, rearRight: 38 }
-    }, 999);
-    assert.strictEqual(snap.rpm, 720);
-    assert.deepStrictEqual(snap.temps, { coolantC: 88, oilC: 94 });
-    assert.deepStrictEqual(snap.rangeOdo, { rangeKm: 480, odometerKm: 21345, fuelPct: 68 });
-    assert.strictEqual(snap.ambientC, 14.5);
-    assert.deepStrictEqual(snap.battery, { voltageV: 14.2, socPct: 81 });
-    assert.deepStrictEqual(snap.tpms, { fl: 35, fr: 35, rl: 38, rr: 38 });
-    assert.strictEqual(snap.present.length, 6);
-
-    assert.strictEqual(x7.decodeRpm({ engineSpeed: 65535 }), null);
-    assert.strictEqual(x7.decodeTemps({ coolantTemp: 255, oilTemp: 65535 }), null);
-    assert.strictEqual(x7.decodeRangeOdo({ fuelRange: 65535, odometer: 16777215 }), null);
-    assert.strictEqual(x7.decodeAmbient({ exteriorTemperature: 255 }), null);
-    assert.strictEqual(x7.decodeBattery({ batteryVoltage: 255, soc: 255 }), null);
-    assert.strictEqual(x7.decodeTpms({ frontLeft: 255, frontRight: 0 }), null);
 });
 
 // 7. Terminal wrapping tests

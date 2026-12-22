@@ -1,5 +1,9 @@
 'use strict';
-/* X7 AI 0.1.0 — Phase 1 read-only terminal bridge for BMW iDrive 7.
+/* X7 AI 0.1.1 — Phase 1 read-only terminal bridge for BMW iDrive 7.
+ *
+ * Minimal proven SOME/IP manifest only (Vehicle2, VehicleInformation,
+ * Positioning, GPSData); read-only probe reports which watched signals are
+ * available to the Mac.
  *
  * UI aligned to BMW Messages 8.34.7 standards:
  * - Flush-left 88px nav rail (railX=0) with X7 AI mark, Terminal / Sensors /
@@ -11,8 +15,8 @@
  *   with clean kit font fallback.
  * - Terminal view: session & quick telemetry sidebar + main glass terminal
  *   (you> blue, x7> green, sys> grey, auto-scroll, touch/knob scroll, read-only).
- * - Sensors view: 4x2 glass card grid (Speed, RPM, Gear, Temps, Range/Odo,
- *   Battery, Ambient, TPMS); unknowns always shown as '—'.
+ * - Sensors view (secondary): 3 proven glass cards (Speed, Gear, GPS);
+ *   unknowns always shown as '—'.
  * - Settings view: BMW Messages-style glass card with Default/Color background
  *   tiles, interactive HSV color wheel, Darkness/Blur sliders, connection &
  *   pairing status, tappable Pair Code field with glass iOS-style numeric
@@ -29,7 +33,7 @@ const dns = require('dns');
 const net = require('net');
 const bgTheme = require('./bg-theme');
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.1.1';
 const MAX_LINES = 50;
 const POLL_INTERVAL_MS = 3000;
 const DEFAULT_LAN_URL = 'http://192.168.1.177:8791';
@@ -370,54 +374,6 @@ const SIGNAL_DEFS = [
         scale: 'statusActualStageDrive: 1=P 2=R 3=N 4=D; statusGearSelectionDrive: 1=N 2=R 3=P 5..13=D'
     },
     {
-        key: 'rpm',
-        iface: 'de.bmw.infotainment.vehicle.CDS',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusEngineSpeed2'],
-        optional: true,
-        scale: '1 = 1 rpm (uint16; 65534/65535 invalid; verify on-car)'
-    },
-    {
-        key: 'temps',
-        iface: 'de.bmw.infotainment.vehicle.CDS',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusEngineTemperature'],
-        optional: true,
-        scale: 'deg C direct or offset-48 when raw byte; invalid 255/65535 (verify on-car)'
-    },
-    {
-        key: 'rangeOdo',
-        iface: 'de.bmw.infotainment.kombi.KombiIF',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusRangeTankStatus'],
-        optional: true,
-        scale: 'km / pct (invalid 65535/16777215; verify on-car)'
-    },
-    {
-        key: 'ambient',
-        iface: 'de.bmw.infotainment.vehicle.EnvironmentalInformation',
-        instances: ['1', 'Main_Instance'],
-        fields: ['ExteriorTemperature'],
-        optional: true,
-        scale: 'deg C (invalid 255/65535; verify raw scale on-car)'
-    },
-    {
-        key: 'battery',
-        iface: 'de.bmw.infotainment.vehicle.CDS',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusBattery2'],
-        optional: true,
-        scale: 'voltage V / soc % (invalid 255/65535; verify on-car)'
-    },
-    {
-        key: 'tpms',
-        iface: 'de.bmw.infotainment.vehicle.CDS',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusTyrePressure'],
-        optional: true,
-        scale: 'pressure units as reported (invalid 255/65535; verify bar vs psi vs kPa on-car)'
-    },
-    {
         key: 'gps',
         iface: 'de.bmw.infotainment.navigation.positioning.Positioning',
         instances: ['Main_Instance'],
@@ -546,90 +502,6 @@ function decodeGear(v, depth) {
     return null;
 }
 
-function decodeRpm(v) {
-    if (v == null) return null;
-    let n = null;
-    if (typeof v === 'number') n = isFinite(v) ? v : null;
-    else if (typeof v === 'object') n = findNumericByKeys(v, /(rpm|enginespeed)/i, 0);
-    if (n === null || n === 65535 || n === 65534 || n < 0 || n > 12000) return null;
-    return n;
-}
-
-function decodeTempValue(x) {
-    const n = toFiniteNumber(x);
-    if (n === null || n === 255 || n === 65535 || n === 65534 || n < -60 || n > 250) return null;
-    return n;
-}
-
-function decodeTemps(v) {
-    if (v == null || typeof v !== 'object') {
-        const single = decodeTempValue(v);
-        return single !== null ? { coolantC: single, oilC: null } : null;
-    }
-    const coolantRaw = findNumericByKeys(v, /(coolant|water|engine.*temp)/i, 0);
-    const oilRaw = findNumericByKeys(v, /(oil.*temp|temp.*oil)/i, 0);
-    const coolantC = coolantRaw !== null ? decodeTempValue(coolantRaw) : null;
-    const oilC = oilRaw !== null ? decodeTempValue(oilRaw) : null;
-    if (coolantC === null && oilC === null) return null;
-    return { coolantC: coolantC, oilC: oilC };
-}
-
-function decodeRangeOdo(v) {
-    if (v == null || typeof v !== 'object') return null;
-    const rangeRaw = findNumericByKeys(v, /(range|frange|erange)/i, 0);
-    const odoRaw = findNumericByKeys(v, /(odometer|totaldistance|mileage|\bodo\b)/i, 0);
-    const fuelRaw = findNumericByKeys(v, /(tank|fuel.*level|fuel.*pct|level)/i, 0);
-    const cleanDist = function (n) {
-        if (n === null || n < 0 || n === 65535 || n === 16777215 || n > 2000000) return null;
-        return n;
-    };
-    const rangeKm = cleanDist(rangeRaw);
-    const odometerKm = cleanDist(odoRaw);
-    const fuelPct = (fuelRaw !== null && fuelRaw >= 0 && fuelRaw <= 100) ? fuelRaw : null;
-    if (rangeKm === null && odometerKm === null && fuelPct === null) return null;
-    return { rangeKm: rangeKm, odometerKm: odometerKm, fuelPct: fuelPct };
-}
-
-function decodeAmbient(v) {
-    if (v == null) return null;
-    const n = typeof v === 'number'
-        ? (isFinite(v) ? v : null)
-        : findNumericByKeys(v, /(exterior|ambient|outside|temp)/i, 0);
-    if (n === null || n === 255 || n === 65535 || n === 65534 || n < -60 || n > 80) return null;
-    return n;
-}
-
-function decodeBattery(v) {
-    if (v == null) return null;
-    if (typeof v === 'number') {
-        if (!isFinite(v) || v < 0 || v === 255 || v === 65535) return null;
-        return (v <= 24) ? { voltageV: v, socPct: null } : null;
-    }
-    if (typeof v !== 'object') return null;
-    const voltRaw = findNumericByKeys(v, /(volt|ubatt|v12)/i, 0);
-    const socRaw = findNumericByKeys(v, /(soc|stateofcharge|charge)/i, 0);
-    const voltageV = (voltRaw !== null && voltRaw > 0 && voltRaw <= 30 && voltRaw !== 255 && voltRaw !== 65535)
-        ? voltRaw : null;
-    const socPct = (socRaw !== null && socRaw >= 0 && socRaw <= 100 && socRaw !== 255)
-        ? socRaw : null;
-    if (voltageV === null && socPct === null) return null;
-    return { voltageV: voltageV, socPct: socPct };
-}
-
-function decodeTpms(v) {
-    if (v == null || typeof v !== 'object') return null;
-    const valid = function (n) {
-        if (n === null || n <= 0 || n === 255 || n === 65535 || n > 1000) return null;
-        return n;
-    };
-    const fl = valid(findNumericByKeys(v, /^(fl|frontleft|pressurefl|tyrefl|tirefl)$/i, 0));
-    const fr = valid(findNumericByKeys(v, /^(fr|frontright|pressurefr|tyrefr|tirefr)$/i, 0));
-    const rl = valid(findNumericByKeys(v, /^(rl|rearleft|pressurerl|tyrerl|tirerl)$/i, 0));
-    const rr = valid(findNumericByKeys(v, /^(rr|rearright|pressurerr|tyrerr|tirerr)$/i, 0));
-    if (fl === null && fr === null && rl === null && rr === null) return null;
-    return { fl: fl, fr: fr, rl: rl, rr: rr };
-}
-
 function parseCoordinates(v) {
     const seen = [];
     const queue = [v];
@@ -744,7 +616,7 @@ function decodeGps(posRaw, canRaw) {
     return null;
 }
 
-const SNAPSHOT_KEYS = ['speed', 'gear', 'rpm', 'temps', 'rangeOdo', 'ambient', 'battery', 'tpms', 'gps'];
+const SNAPSHOT_KEYS = ['speed', 'gear', 'gps'];
 
 function buildSnapshot(rawSignals, nowMs) {
     const src = rawSignals && typeof rawSignals === 'object' ? rawSignals : {};
@@ -755,10 +627,17 @@ function buildSnapshot(rawSignals, nowMs) {
     const missing = [];
     const raw = {};
     const scales = {};
+    const available = [];
 
     for (let i = 0; i < SIGNAL_DEFS.length; i++) {
         const d = SIGNAL_DEFS[i];
         if (!d.snapshotGroup) scales[d.key] = d.scale;
+        available.push({
+            key: d.key,
+            iface: d.iface,
+            fields: d.fields.slice(),
+            present: has(d.key)
+        });
     }
 
     for (let i = 0; i < SNAPSHOT_KEYS.length; i++) {
@@ -780,17 +659,12 @@ function buildSnapshot(rawSignals, nowMs) {
         readOnly: true,
         speedKmh: has('speed') ? decodeSpeed(src.speed) : null,
         gear: has('gear') ? decodeGear(src.gear) : null,
-        rpm: has('rpm') ? decodeRpm(src.rpm) : null,
-        temps: has('temps') ? decodeTemps(src.temps) : null,
-        rangeOdo: has('rangeOdo') ? decodeRangeOdo(src.rangeOdo) : null,
-        ambientC: has('ambient') ? decodeAmbient(src.ambient) : null,
-        battery: has('battery') ? decodeBattery(src.battery) : null,
-        tpms: has('tpms') ? decodeTpms(src.tpms) : null,
         gps: (has('gps') || has('gpsCan')) ? decodeGps(src.gps, src.gpsCan) : null,
         present: present,
         missing: missing,
         raw: raw,
-        scales: scales
+        scales: scales,
+        available: available
     };
 }
 
@@ -799,9 +673,6 @@ function formatSnapshotSummary(snap) {
     const parts = [];
     if (snap.speedKmh !== null && snap.speedKmh !== undefined) parts.push('spd=' + snap.speedKmh + 'km/h');
     if (snap.gear) parts.push('gear=' + snap.gear);
-    if (snap.rpm !== null && snap.rpm !== undefined) parts.push('rpm=' + snap.rpm);
-    if (snap.ambientC !== null && snap.ambientC !== undefined) parts.push('amb=' + snap.ambientC + 'C');
-    if (snap.battery && snap.battery.voltageV !== null) parts.push('batt=' + snap.battery.voltageV + 'V');
     if (snap.gps && snap.gps.lat !== null && snap.gps.lon !== null) {
         parts.push('gps=' + snap.gps.lat + ',' + snap.gps.lon);
     }
@@ -821,29 +692,18 @@ function formatSensorValue(val, unit) {
 
 function buildSensorCards(snap) {
     const s = snap && typeof snap === 'object' ? snap : {};
-    const tempsOk = s.temps && (s.temps.coolantC !== null || s.temps.oilC !== null);
-    const rangeOk = s.rangeOdo && (s.rangeOdo.rangeKm !== null || s.rangeOdo.odometerKm !== null || s.rangeOdo.fuelPct !== null);
-    const battOk = s.battery && (s.battery.voltageV !== null || s.battery.socPct !== null);
-    const tpmsOk = s.tpms && (s.tpms.fl !== null || s.tpms.fr !== null || s.tpms.rl !== null || s.tpms.rr !== null);
+    const speedOk = s.speedKmh !== null && s.speedKmh !== undefined;
+    const gpsOk = !!(s.gps && s.gps.lat !== null && s.gps.lat !== undefined && s.gps.lon !== null && s.gps.lon !== undefined);
 
     return [
         {
             key: 'speed',
             label: 'SPEED',
-            value: s.speedKmh !== null && s.speedKmh !== undefined ? String(s.speedKmh) : DASH,
-            unit: s.speedKmh !== null && s.speedKmh !== undefined ? 'km/h' : '',
+            value: speedOk ? String(s.speedKmh) : DASH,
+            unit: speedOk ? 'km/h' : '',
             sub: 'Vehicle2 · statusCarSpeed2',
-            live: s.speedKmh !== null && s.speedKmh !== undefined,
+            live: speedOk,
             accent: '#2ea8ff'
-        },
-        {
-            key: 'rpm',
-            label: 'RPM',
-            value: s.rpm !== null && s.rpm !== undefined ? String(s.rpm) : DASH,
-            unit: s.rpm !== null && s.rpm !== undefined ? 'rpm' : '',
-            sub: 'CDS · statusEngineSpeed2',
-            live: s.rpm !== null && s.rpm !== undefined,
-            accent: '#58a6ff'
         },
         {
             key: 'gear',
@@ -855,60 +715,13 @@ function buildSensorCards(snap) {
             accent: '#30d158'
         },
         {
-            key: 'temps',
-            label: 'TEMPS',
-            value: tempsOk
-                ? ((s.temps.coolantC !== null ? s.temps.coolantC + '\u00b0' : DASH) + ' / ' +
-                   (s.temps.oilC !== null ? s.temps.oilC + '\u00b0' : DASH))
-                : DASH,
-            unit: tempsOk ? 'C' : '',
-            sub: tempsOk ? 'Coolant / Oil · CDS' : 'Coolant / Oil · awaiting signal',
-            live: !!tempsOk,
-            accent: '#ffd60a'
-        },
-        {
-            key: 'rangeOdo',
-            label: 'RANGE',
-            value: rangeOk && s.rangeOdo.rangeKm !== null ? String(s.rangeOdo.rangeKm) : DASH,
-            unit: rangeOk && s.rangeOdo.rangeKm !== null ? 'km' : '',
-            sub: rangeOk
-                ? ('Odo ' + (s.rangeOdo.odometerKm !== null ? s.rangeOdo.odometerKm + ' km' : DASH) +
-                   ' · Fuel ' + (s.rangeOdo.fuelPct !== null ? s.rangeOdo.fuelPct + '%' : DASH))
-                : 'KombiIF · statusRangeTankStatus',
-            live: !!rangeOk,
-            accent: '#30d158'
-        },
-        {
-            key: 'battery',
-            label: 'BATTERY',
-            value: battOk && s.battery.voltageV !== null ? String(s.battery.voltageV) : DASH,
-            unit: battOk && s.battery.voltageV !== null ? 'V' : '',
-            sub: battOk && s.battery.socPct !== null
-                ? ('SoC ' + s.battery.socPct + '% · CDS')
-                : 'CDS · statusBattery2',
-            live: !!battOk,
-            accent: '#64d2ff'
-        },
-        {
-            key: 'ambient',
-            label: 'AMBIENT',
-            value: s.ambientC !== null && s.ambientC !== undefined ? (String(s.ambientC) + '\u00b0') : DASH,
-            unit: s.ambientC !== null && s.ambientC !== undefined ? 'C' : '',
-            sub: 'EnvironmentalInfo · ExteriorTemp',
-            live: s.ambientC !== null && s.ambientC !== undefined,
-            accent: '#2ea8ff'
-        },
-        {
-            key: 'tpms',
-            label: 'TPMS',
-            value: tpmsOk
-                ? ((s.tpms.fl !== null ? s.tpms.fl : DASH) + '/' + (s.tpms.fr !== null ? s.tpms.fr : DASH) +
-                   '  ' + (s.tpms.rl !== null ? s.tpms.rl : DASH) + '/' + (s.tpms.rr !== null ? s.tpms.rr : DASH))
-                : DASH,
+            key: 'gps',
+            label: 'GPS',
+            value: gpsOk ? (s.gps.lat + ',' + s.gps.lon) : DASH,
             unit: '',
-            sub: tpmsOk ? 'FL/FR  RL/RR · CDS' : 'FL/FR  RL/RR · awaiting signal',
-            live: !!tpmsOk,
-            accent: '#aeb6c4'
+            sub: 'Positioning/GPSData',
+            live: gpsOk,
+            accent: '#64d2ff'
         }
     ];
 }
@@ -1570,11 +1383,8 @@ if (mgu && typeof mgu.run === 'function') {
                     ry += 12;
                     const quickKeys = [
                         { label: 'Speed', val: sensorCards[0].value, unit: sensorCards[0].unit },
-                        { label: 'Gear', val: sensorCards[2].value, unit: '' },
-                        { label: 'RPM', val: sensorCards[1].value, unit: '' },
-                        { label: 'Ambient', val: sensorCards[6].value, unit: sensorCards[6].unit },
-                        { label: 'Battery', val: sensorCards[5].value, unit: sensorCards[5].unit },
-                        { label: 'Range', val: sensorCards[4].value, unit: sensorCards[4].unit }
+                        { label: 'Gear', val: sensorCards[1].value, unit: '' },
+                        { label: 'GPS', val: sensorCards[2].value, unit: '' }
                     ];
                     const rowH = 44;
                     for (let qi = 0; qi < quickKeys.length; qi++) {
@@ -1653,14 +1463,14 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(rightFoot, tx + tw - 28, bodyBottom + 28, 14, UI_THEME.muted, false, 'right');
 
                 } else if (state.activeView === 'sensors') {
-                    // Sensors snapshot grid view (4 x 2 glass cards)
+                    // Secondary minimal Sensors view (3 proven cards: Speed, Gear, GPS)
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     const padX = 28;
                     const innerX = left + padX;
                     const innerW = right - left - padX * 2;
 
                     txt('S E N S O R S', innerX + 2, panelY + 26, 13, '#6eb8ff', true, 'left');
-                    txt('Vehicle Snapshot', innerX + 2, panelY + 62, 34, '#ffffff', true, 'left');
+                    txt('Available Signals', innerX + 2, panelY + 62, 34, '#ffffff', true, 'left');
                     for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
                         rr(innerX + 2 + bi * 50, panelY + 72, 44, 4, 2, M_BAR_COLORS[bi]);
                     }
@@ -1668,41 +1478,40 @@ if (mgu && typeof mgu.run === 'function') {
                         innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
                     drawPill(innerX + innerW, panelY + 48);
 
-                    const cols = 4, rowsN = 2, gapX = 18, gapY = 18;
-                    const gridTop = panelY + 96;
-                    const gridH = Math.min(panelH - 150, 384);
+                    const cols = 3, gapX = 20;
+                    const gridTop = panelY + 108;
+                    const gridH = Math.min(panelH - 180, 290);
                     const cardW = Math.floor((innerW - gapX * (cols - 1)) / cols);
-                    const cardH = Math.floor((gridH - gapY * (rowsN - 1)) / rowsN);
+                    const cardH = Math.max(180, gridH);
 
                     for (let i = 0; i < sensorCards.length; i++) {
                         const c = sensorCards[i];
-                        const col = i % cols;
-                        const row = Math.floor(i / cols);
-                        const cx = innerX + col * (cardW + gapX);
-                        const cy = gridTop + row * (cardH + gapY);
+                        const cx = innerX + i * (cardW + gapX);
+                        const cy = gridTop;
 
-                        rr(cx, cy, cardW, cardH, 20, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
-                        cv.strokeRoundRect(cx, cy, cardW, cardH, 20, 1, c.live ? '#2ea8ff44' : SOFT_THEME.cardEdge);
+                        rr(cx, cy, cardW, cardH, 22, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
+                        cv.strokeRoundRect(cx, cy, cardW, cardH, 22, 1, c.live ? '#2ea8ff44' : SOFT_THEME.cardEdge);
                         // Subtle colored top accent dot + label
-                        disc(cx + 24, cy + 28, 4.5, c.live ? c.accent : '#5a6270');
-                        txt(c.label, cx + 38, cy + 33, 13, UI_THEME.dim, true, 'left');
+                        disc(cx + 28, cy + 34, 5, c.live ? c.accent : '#5a6270');
+                        txt(c.label, cx + 44, cy + 40, 14, UI_THEME.dim, true, 'left');
                         // Big value
-                        const valSize = c.key === 'tpms' && c.live ? 26 : (c.value.length > 7 ? 32 : 44);
-                        txt(c.value, cx + 22, cy + Math.round(cardH * 0.62), valSize,
+                        const valSize = c.key === 'gps' && c.live
+                            ? (c.value.length > 18 ? 24 : 26)
+                            : (c.value.length > 7 ? 36 : 52);
+                        txt(c.value, cx + 28, cy + Math.round(cardH * 0.60), valSize,
                             c.live ? '#ffffff' : UI_THEME.muted, true, 'left');
                         if (c.unit && c.live) {
                             const vw = measureW(c.value, valSize, true);
-                            txt(c.unit, cx + 22 + vw + 10, cy + Math.round(cardH * 0.62), 18, UI_THEME.dim, false, 'left');
+                            txt(c.unit, cx + 28 + vw + 12, cy + Math.round(cardH * 0.60), 20, UI_THEME.dim, false, 'left');
                         }
-                        txt(c.sub, cx + 22, cy + cardH - 22, 13, UI_THEME.muted, false, 'left');
+                        txt(c.sub, cx + 28, cy + cardH - 28, 14, UI_THEME.muted, false, 'left');
                     }
 
-                    // Bottom GPS + read-only strip
-                    const footY = gridTop + cardH * 2 + gapY + 30;
-                    const gpsTxt = snap.gps && snap.gps.lat !== null && snap.gps.lon !== null
-                        ? ('GPS: ' + snap.gps.lat + ', ' + snap.gps.lon + (snap.gps.street ? '  ·  ' + snap.gps.street : ''))
-                        : ('GPS: ' + DASH + '  (Positioning / GPSData optional)');
-                    txt(gpsTxt, innerX + 4, footY, 14, UI_THEME.muted, false, 'left');
+                    // Bottom single-row footer strip
+                    const footY = Math.min(panelY + panelH - 24, gridTop + cardH + 38);
+                    const gpsStreet = snap.gps && snap.gps.street ? ('  ·  ' + snap.gps.street) : '';
+                    txt('Minimal proven manifest  ·  probe reports available signals to Mac' + gpsStreet,
+                        innerX + 4, footY, 14, UI_THEME.muted, false, 'left');
                     txt('READ ONLY  ·  unknown values shown as ' + DASH, innerX + innerW - 4, footY, 14, UI_THEME.muted, false, 'right');
 
                 } else {
@@ -1785,7 +1594,7 @@ if (mgu && typeof mgu.run === 'function') {
                     }
                     drawSlider(L.darknessSlider, 'DARKNESS', bg.darkness);
                     drawSlider(L.blurSlider, 'BLUR', bg.blur);
-                    txt('Live preview behind panel. Photos omitted in v0.1.0.', L.darknessSlider.x, L.captionY, 12, UI_THEME.muted, false, 'left');
+                    txt('Live preview behind panel. Photos omitted in v' + APP_VERSION + '.', L.darknessSlider.x, L.captionY, 12, UI_THEME.muted, false, 'left');
 
                     // Right pane: Connection, Pairing, Version, Read-Only
                     const rx = L.rightPaneX;
@@ -2354,12 +2163,6 @@ if (typeof module !== 'undefined') {
         cleanText,
         decodeSpeed,
         decodeGear,
-        decodeRpm,
-        decodeTemps,
-        decodeRangeOdo,
-        decodeAmbient,
-        decodeBattery,
-        decodeTpms,
         parseCoordinates,
         parseHeadingDeg,
         parseStreetName,

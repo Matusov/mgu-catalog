@@ -1,4 +1,4 @@
-# X7 AI (`matusov_x7_ai`) v0.1.0
+# X7 AI (`matusov_x7_ai`) v0.1.1
 
 Phase 1 read-only terminal bridge for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
 
@@ -20,7 +20,7 @@ Phase 1 read-only terminal bridge for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0`
    - The app calls `GET http://192.168.1.177:8791/x7pair` with header `X-Pair-Code: <PAIR_CODE>`.
    - On failure (`403`), the keypad stays open and shows `Wrong code`.
    - On success, `pairCode` is cleared, the keypad closes, and `x7_token` + `public_url` are saved.
-5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.1.0`, falling back to LAN `http://192.168.1.177:8791`.
+5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.1.1`, falling back to LAN `http://192.168.1.177:8791`.
 
 ## Relay v22 Command Examples (Placeholders Only)
 Set shell variables locally before running:
@@ -53,7 +53,7 @@ curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
 Poll queue manually:
 ```sh
 curl -sS -H "Authorization: Bearer $X7_TOKEN" \
-  "$X7_RELAY/x7poll?since=0&v=0.1.0"
+  "$X7_RELAY/x7poll?since=0&v=0.1.1"
 ```
 
 Disable / re-enable kill switch on Mac mini:
@@ -62,21 +62,17 @@ touch ~/.config/bmw-msg-relay/x7_disabled   # disable (/x7* -> 503)
 rm    ~/.config/bmw-msg-relay/x7_disabled   # re-enable
 ```
 
-## Signals (All `_optional`, Read-Only)
+## Signals (Minimal Proven Manifest, All `_optional`, Read-Only)
+After `0.1.0` failed install on the 2020 X7 iDrive 7 due to an unavailable `CDS` field, the unproven `CDS`, `KombiIF`, and `EnvironmentalInformation` watches were removed. Only the four car-verified interfaces remain:
+
 | Key | Interface | Field(s) | Status in catalog clone |
 |---|---|---|---|
-| `speed` | `de.bmw.infotainment.vehicle.Vehicle2` | `statusCarSpeed2` | Verified (`matusov_seats`, `matusov_hello_probe`) |
-| `gear` | `de.bmw.infrastructure.VehicleInformation` | `statusGearboxDrive`, `DataPowerTrain2` | Verified (`matusov_seats`) |
-| `gps` | `de.bmw.infotainment.navigation.positioning.Positioning` | `currentLocation` | Verified (`alexcluster-plus.patch`) |
-| `gpsCan` | `de.bmw.infotainment.GPSData` | `GPSPositionCAN` | Verified (`alexcluster-plus.patch`) |
-| `rpm` | `de.bmw.infotainment.vehicle.CDS` | `statusEngineSpeed2` | Optional (verify namespace/scale on-car) |
-| `temps` | `de.bmw.infotainment.vehicle.CDS` | `statusEngineTemperature` | Optional (verify namespace/scale on-car) |
-| `battery` | `de.bmw.infotainment.vehicle.CDS` | `statusBattery2` | Optional (verify namespace/scale on-car) |
-| `tpms` | `de.bmw.infotainment.vehicle.CDS` | `statusTyrePressure` | Optional (verify namespace/scale on-car) |
-| `rangeOdo` | `de.bmw.infotainment.kombi.KombiIF` | `statusRangeTankStatus` | Optional (verify namespace/scale on-car) |
-| `ambient` | `de.bmw.infotainment.vehicle.EnvironmentalInformation` | `ExteriorTemperature` | Optional (verify namespace/scale on-car) |
+| `speed` | `de.bmw.infotainment.vehicle.Vehicle2` | `statusCarSpeed2` (`rs`) | Verified (`matusov_seats`, `matusov_hello_probe`) |
+| `gear` | `de.bmw.infrastructure.VehicleInformation` | `statusGearboxDrive` (`s`), `DataPowerTrain2` (`s`) | Verified (`matusov_seats`) |
+| `gps` | `de.bmw.infotainment.navigation.positioning.Positioning` (`_instances: Main_Instance`) | `currentLocation` (`rs`) | Verified (`alexcluster-plus.patch`) |
+| `gpsCan` | `de.bmw.infotainment.GPSData` | `GPSPositionCAN` (`rs`) | Verified (`alexcluster-plus.patch`) |
 
-Unknown or invalid sentinel values stay `null` in snapshots and are listed under `missing`.
+Each read-only `probe` snapshot includes an `available` array (`{key, iface, fields, present}`) so the Mac relay sees which watched signals are actually available on this unit. Unknown or invalid sentinel values stay `null` in snapshots and are listed under `missing`.
 
 ## Local Tests
 ```sh
