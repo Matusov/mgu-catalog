@@ -18,8 +18,8 @@ function countNonzero(arr) {
 }
 
 // === 1. BUNDLED RAW DIMS ===
-assert.deepStrictEqual(m.bundledRawDims('bg_alpine'), { w: 480, h: 180 });
-assert.deepStrictEqual(m.bundledRawDims('tile_alpine'), { w: 156, h: 138 });
+assert.deepStrictEqual(m.bundledRawDims('bg_alpine'), { w: 1280, h: 480 });
+assert.deepStrictEqual(m.bundledRawDims('tile_alpine'), { w: 330, h: 264 });
 assert.strictEqual(m.bundledRawDims('other_file'), null);
 assert.strictEqual(m.bundledRawDims(null), null);
 
@@ -62,10 +62,10 @@ assert.strictEqual(m.bundledRawDims(null), null);
 // === 5. VERSION & DECODE PATH GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.34.4');
+    assert.strictEqual(appJson.version, '8.34.5');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
-    assert.ok(mainSrc.includes("log.info('bmw messages 8.34.4 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.4'];"));
+    assert.ok(mainSrc.includes("log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.5'];"));
     assert.ok(mainSrc.includes("base + '.rgba.gz.b64'"), 'decodeBundledPng checks .rgba.gz.b64 first');
     assert.ok(mainSrc.includes('decodeRawRgbaGzB64(text, dims.w, dims.h)'), 'decodeBundledPng delegates to decodeRawRgbaGzB64');
     assert.ok(mainSrc.includes("bmw messages bg raw missing "), 'logs missing raw file');

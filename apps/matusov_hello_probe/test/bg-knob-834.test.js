@@ -19,8 +19,8 @@ assert.deepStrictEqual(
     ['default', 'color', 'bamboo', 'interior', 'alpine', 'road', 'redforest', 'neonm']
 );
 assert.strictEqual(bg.BG_DEFAULTS.mode, 'default');
-assert.strictEqual(bg.BG_DEFAULTS.darkness, 78);
-assert.strictEqual(bg.BG_DEFAULTS.blur, 62);
+assert.strictEqual(bg.BG_DEFAULTS.darkness, 59);
+assert.strictEqual(bg.BG_DEFAULTS.blur, 30);
 assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay clear of photo/avatar/media/viewer ranges');
 
 // === 2. SETTINGS PERSISTENCE & VALIDATION ===
@@ -197,7 +197,7 @@ assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay cl
 // === 7. SOURCE & VERSION & KIT PATCH GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.34.4');
+    assert.strictEqual(appJson.version, '8.34.5');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
     assert.ok(mainSrc.includes("knobFocus: 'left'"), 'default knob focus is left list');
     assert.ok(mainSrc.includes('bgTheme.toggleKnobFocus(state.knobFocus)'), 'knob click toggles focus');
@@ -205,7 +205,7 @@ assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay cl
     assert.ok(mainSrc.includes("if (ev.tilt === 'W') { navBack(); return true; }"), 'tilt-W preserves Back');
     assert.ok(mainSrc.includes('bgTheme.M_EDGE_STOPS'), 'rail uses dark M vertical gradient');
     assert.ok(mainSrc.includes('ST.focusIndicator'), 'subtle BMW blue knob focus indicator rendered');
-    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.4']"));
+    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.5']"));
     // Glass mode header keeps full Messages title padding inside lpY = panelY + 8 without changing Default HEADER_H
     assert.strictEqual(m.HEADER_H, 100, 'Default mode HEADER_H unchanged');
     const titleMatch = mainSrc.match(/txt\('Messages',\s*lpX \+ 24,\s*panelY \+ \(hasBg \? (\d+) : 39\)/);

@@ -25,20 +25,21 @@ const BG_PHOTO_MODES = BG_MODES.filter(function (m) { return m.kind === 'photo';
 const BG_DEFAULTS = {
     mode: 'default',
     color: '#9b7b2f',
-    darkness: 78,
-    blur: 62
+    darkness: 59,
+    blur: 30
 };
 
 const BG_SETTING_KEYS = {
     mode: 'bgMode',
     color: 'bgColor',
     darkness: 'bgDarkness',
-    blur: 'bgBlur'
+    blur: 'bgBlur',
+    blurMigrated8345: 'bgBlurMigrated8345'
 };
 
-const BG_BLUR_MAX_RADIUS = 18;
-const BG_TILE_W = 156;
-const BG_TILE_H = 138;
+const BG_BLUR_MAX_RADIUS = 8;
+const BG_TILE_W = 330;
+const BG_TILE_H = 264;
 const BG_WHEEL_SIZE = 164;
 const BG_QUEUE_TICK_MS = 100;
 
@@ -121,17 +122,39 @@ function normalizeBgSettings(raw) {
 
 function loadBgSettings(store) {
     if (!store || typeof store.get !== 'function') return normalizeBgSettings(null);
-    let mode, color, darkness, blur;
+    let mode, color, darkness, blur, migrated;
     try { mode = store.get(BG_SETTING_KEYS.mode); } catch (e) {}
     try { color = store.get(BG_SETTING_KEYS.color); } catch (e) {}
     try { darkness = store.get(BG_SETTING_KEYS.darkness); } catch (e) {}
     try { blur = store.get(BG_SETTING_KEYS.blur); } catch (e) {}
-    return normalizeBgSettings({
+    try { migrated = store.get(BG_SETTING_KEYS.blurMigrated8345); } catch (e) {}
+    const res = normalizeBgSettings({
         mode: mode,
         color: color,
         darkness: darkness === undefined || darkness === null || darkness === '' ? BG_DEFAULTS.darkness : Number(darkness),
         blur: blur === undefined || blur === null || blur === '' ? BG_DEFAULTS.blur : Number(blur)
     });
+    const isMigrated = migrated === '1' || migrated === true;
+    if (!isMigrated) {
+        const hadBlur = blur !== undefined && blur !== null && blur !== '';
+        if (hadBlur && Math.round(Number(blur)) === 62) {
+            res.blur = BG_DEFAULTS.blur;
+            if (typeof store.set === 'function') {
+                try { store.set(BG_SETTING_KEYS.blur, String(res.blur)); } catch (e) {}
+            }
+        }
+        const hadDarkness = darkness !== undefined && darkness !== null && darkness !== '';
+        if (hadDarkness && Number(darkness) === 78) {
+            res.darkness = BG_DEFAULTS.darkness;
+            if (typeof store.set === 'function') {
+                try { store.set(BG_SETTING_KEYS.darkness, String(res.darkness)); } catch (e) {}
+            }
+        }
+        if (typeof store.set === 'function') {
+            try { store.set(BG_SETTING_KEYS.blurMigrated8345, '1'); } catch (e) {}
+        }
+    }
+    return res;
 }
 
 function saveBgSettings(store, bg) {
@@ -141,6 +164,7 @@ function saveBgSettings(store, bg) {
     try { store.set(BG_SETTING_KEYS.color, norm.color); } catch (e) {}
     try { store.set(BG_SETTING_KEYS.darkness, String(norm.darkness)); } catch (e) {}
     try { store.set(BG_SETTING_KEYS.blur, String(norm.blur)); } catch (e) {}
+    try { store.set(BG_SETTING_KEYS.blurMigrated8345, '1'); } catch (e) {}
 }
 
 function darknessAlpha(pct) {

@@ -143,9 +143,9 @@ const m = require('../main.js');
 // === 4. SOURCE WIRING & VERSION GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.34.4');
+    assert.strictEqual(appJson.version, '8.34.5');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
-    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.4']"));
+    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.5']"));
     assert.ok(mainSrc.includes('threadPaneCache'));
     assert.ok(mainSrc.includes('shouldRouteScrollToThread(activeTouchPane, state)'));
     assert.ok(mainSrc.includes('convAvatarOn(target, lpX + (hasBg ? 52 : 64)'));

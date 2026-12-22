@@ -71,12 +71,12 @@ try {
     const tmpBgImages = require(path.join(tmpDir, 'bg-images.js'));
     const tmpMain = require(path.join(tmpDir, 'main.js'));
 
-    // === 2. VERSION 8.34.4 ===
-    assert.strictEqual(tmpAppJson.version, '8.34.4');
-    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.4 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.4'];"));
+    // === 2. VERSION 8.34.5 ===
+    assert.strictEqual(tmpAppJson.version, '8.34.5');
+    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.5'];"));
 
-    // === 3. ALL 12 EMBEDDED ASSETS DECODE WITH main.decodeRawRgbaGzB64 ===
+    // === 3. ALL 12 EMBEDDED ASSETS DECODE WITH main.decodeEmbeddedJpeg ===
     const actualKeys = Object.keys(tmpBgImages).sort();
     assert.deepStrictEqual(actualKeys, EXPECTED_KEYS.slice().sort(), 'bg-images.js must export all 12 assets');
 
@@ -89,12 +89,12 @@ try {
         const dims = tmpMain.bundledRawDims(key);
         assert.ok(dims, 'bundledRawDims must recognize ' + key);
         if (key.indexOf('bg_') === 0) {
-            assert.deepStrictEqual(dims, { w: 480, h: 180 }, key + ' dims');
+            assert.deepStrictEqual(dims, { w: 1280, h: 480 }, key + ' dims');
         } else {
-            assert.deepStrictEqual(dims, { w: 156, h: 138 }, key + ' dims');
+            assert.deepStrictEqual(dims, { w: 330, h: 264 }, key + ' dims');
         }
 
-        const dec = tmpMain.decodeRawRgbaGzB64(b64, dims.w, dims.h);
+        const dec = tmpMain.decodeEmbeddedJpeg(b64, dims.w, dims.h);
         assert.ok(dec, key + ' should decode from bg-images.js without images/');
         assert.strictEqual(dec.w, dims.w, key + ' decoded width');
         assert.strictEqual(dec.h, dims.h, key + ' decoded height');
@@ -109,26 +109,29 @@ try {
         'main.js must safely require ./bg-images with {} fallback'
     );
     const decodeBody = sliceFunctionBody(tmpMainSrc, 'function decodeBundledPng(filename)');
-    const embeddedIdx = decodeBody.indexOf('decodeRawRgbaGzB64(embedded, dims.w, dims.h)');
+    const embeddedIdx = decodeBody.indexOf('decodeEmbeddedJpeg(embedded, dims.w, dims.h)');
     const fileLookupIdx = decodeBody.indexOf("const rawName = base + '.rgba.gz.b64'");
     const fileReadIdx = decodeBody.indexOf('fs.readFileSync(rawFp');
     assert.ok(embeddedIdx >= 0, 'decodeBundledPng must decode embedded map entry');
     assert.ok(fileLookupIdx >= 0, 'decodeBundledPng must keep raw file fallback');
     assert.ok(fileReadIdx > fileLookupIdx, 'file fallback must still read rawFp');
     assert.ok(embeddedIdx < fileLookupIdx, 'embedded lookup must run before file fallback');
-    assert.ok(decodeBody.includes('bmw messages bg embedded ok '), 'logs embedded decode success');
+    assert.ok(decodeBody.includes('bmw messages bg embedded jpeg ok '), 'logs embedded decode success');
     assert.ok(decodeBody.includes('bmw messages bg embedded missing '), 'logs missing embedded key');
-    assert.ok(decodeBody.includes('bmw messages bg embedded invalid '), 'logs invalid embedded payload');
-    assert.ok(decodeBody.includes('bmw messages bg embedded failed '), 'logs embedded decode failure');
+    assert.ok(decodeBody.includes('bmw messages bg embedded jpeg invalid '), 'logs invalid embedded payload');
+    assert.ok(decodeBody.includes('bmw messages bg embedded jpeg failed '), 'logs embedded decode failure');
 
     // === 5. EXERCISE decodeBundledPng WITHOUT images/ (findBgAsset always null) ===
+    const tmpBgJpeg = require(path.join(tmpDir, 'bg-jpeg.js'));
     const logs = [];
     const mockDecode = new Function(
-        'bgImages', 'bundledRawDims', 'hasGzip', 'decodeRawRgbaGzB64', 'findBgAsset', 'fs', 'pngMod', 'log',
+        'bgImages', 'bgJpeg', 'bundledRawDims', 'decodeEmbeddedJpeg', 'hasGzip', 'decodeRawRgbaGzB64', 'findBgAsset', 'fs', 'pngMod', 'log',
         'return function decodeBundledPng(filename) ' + decodeBody
     )(
         tmpBgImages,
+        tmpBgJpeg,
         tmpMain.bundledRawDims,
+        tmpMain.decodeEmbeddedJpeg,
         tmpMain.hasGzip,
         tmpMain.decodeRawRgbaGzB64,
         function () { throw new Error('images/ fallback must not be needed for embedded assets'); },
@@ -137,8 +140,8 @@ try {
         { info: function (msg) { logs.push(msg); } }
     );
     const sample = mockDecode('bg_alpine.png');
-    assert.ok(sample && sample.w === 480 && sample.h === 180, 'decodeBundledPng must succeed without images/');
-    assert.ok(logs.some(function (l) { return l.indexOf('bmw messages bg embedded ok bg_alpine ') === 0; }), 'must log embedded success');
+    assert.ok(sample && sample.w === 1280 && sample.h === 480, 'decodeBundledPng must succeed without images/');
+    assert.ok(logs.some(function (l) { return l.indexOf('bmw messages bg embedded jpeg ok bg_alpine ') === 0; }), 'must log embedded success');
 
     // Confirm Node-8 syntax compatibility in new snippet / main.js guard
     assert.ok(!decodeBody.includes('?.') && !decodeBody.includes('??'), 'decodeBundledPng stays Node-8 compatible');

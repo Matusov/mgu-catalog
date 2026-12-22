@@ -12,7 +12,7 @@
      running-sum box blur runs ONLY on mode/blur change (zero per-frame blur);
      Darkness overlays black at exact slider strength.
    - Persists bgMode, bgColor, bgDarkness, bgBlur in app settings; Default
-     mode preserves exact 8.33 look; photos dark (78%) & blurred (62%) by default.
+     mode preserves exact 8.33 look; photos dark (59%) & blurred (30%) by default.
    - Softer glass UI over backgrounds: floating rounded dark-tinted glass
      panels, no harsh white panel borders, low-contrast grey dividers, soft
      selected row fill without outlines, and 3px vertical dark M gradient line
@@ -244,6 +244,8 @@ const net = require('net');
 const bgTheme = require('./bg-theme');
 let bgImages = {};
 try { bgImages = require('./bg-images') || {}; } catch (e) { bgImages = {}; }
+let bgJpeg = null;
+try { bgJpeg = require('./bg-jpeg'); } catch (e) { bgJpeg = null; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 function hasGzip(z) {
@@ -1504,13 +1506,30 @@ function refreshIconGeometry(cx, cy) {
     return { cx, cy, r0, r1, rMid, stroke: r1 - r0, a0, a1, span: a1 - a0, head };
 }
 
-const BG_RAW_W = 480;
-const BG_RAW_H = 180;
+const BG_RAW_W = 1280;
+const BG_RAW_H = 480;
 function bundledRawDims(base) {
     if (typeof base !== 'string') return null;
     if (base.indexOf('bg_') === 0) return { w: BG_RAW_W, h: BG_RAW_H };
     if (base.indexOf('tile_') === 0) return { w: bgTheme.BG_TILE_W, h: bgTheme.BG_TILE_H };
     return null;
+}
+function decodeEmbeddedJpeg(text, w, h, decFn) {
+    if (typeof text !== 'string' || !text.length) return null;
+    if (!validDim(w) || !validDim(h)) return null;
+    const decodeFn = decFn === undefined ? bgJpeg : decFn;
+    if (typeof decodeFn !== 'function') return null;
+    const buf = Buffer.from(text, 'base64');
+    if (!buf || !buf.length) return null;
+    let img = null;
+    try { img = decodeFn(buf, { useTArray: true }); } catch (e) { return null; }
+    if (!img || img.width !== w || img.height !== h || !img.data) return null;
+    const expected = w * h * 4;
+    if (img.data.length !== expected) return null;
+    const data = img.data instanceof Uint8Array
+        ? img.data
+        : new Uint8Array(img.data.buffer, img.data.byteOffset || 0, img.data.byteLength || img.data.length);
+    return { w: w, h: h, data: data };
 }
 function decodeRawRgbaGzB64(text, w, h, z) {
     if (typeof text !== 'string' || !text.length) return null;
@@ -1534,7 +1553,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.4 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1613,18 +1632,18 @@ if (mgu && Canvas) {
                 if (dims) {
                     const embedded = bgImages && Object.prototype.hasOwnProperty.call(bgImages, base) ? bgImages[base] : null;
                     if (typeof embedded === 'string' && embedded.length) {
-                        if (!hasGzip()) {
-                            log.info('bmw messages bg embedded skipped ' + base + ' zlib unavailable');
+                        if (typeof bgJpeg !== 'function') {
+                            log.info('bmw messages bg embedded jpeg skipped ' + base + ' decoder unavailable');
                         } else {
                             try {
-                                const dec = decodeRawRgbaGzB64(embedded, dims.w, dims.h);
+                                const dec = decodeEmbeddedJpeg(embedded, dims.w, dims.h);
                                 if (dec) {
-                                    log.info('bmw messages bg embedded ok ' + base + ' ' + dims.w + 'x' + dims.h);
+                                    log.info('bmw messages bg embedded jpeg ok ' + base + ' ' + dims.w + 'x' + dims.h);
                                     return dec;
                                 }
-                                log.info('bmw messages bg embedded invalid ' + base + ' bad gzip or length != ' + (dims.w * dims.h * 4));
+                                log.info('bmw messages bg embedded jpeg invalid ' + base + ' dims or length != ' + dims.w + 'x' + dims.h);
                             } catch (e) {
-                                log.info('bmw messages bg embedded failed ' + base + ' ' + String(e && e.message || e));
+                                log.info('bmw messages bg embedded jpeg failed ' + base + ' ' + String(e && e.message || e));
                             }
                         }
                     } else {
@@ -1679,7 +1698,7 @@ if (mgu && Canvas) {
             function uploadColorTileAsset() {
                 if (!record) return false;
                 try {
-                    const colorTile = bgTheme.generateColorTileRgba(bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, 14);
+                    const colorTile = bgTheme.generateColorTileRgba(bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, 28);
                     record.setImage(bgTheme.BG_COLOR_TILE_SLOT, bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, colorTile);
                     return true;
                 } catch (e) {
@@ -1703,7 +1722,7 @@ if (mgu && Canvas) {
                 try {
                     const dec = decodeBundledPng('tile_' + pm.file + '.png');
                     if (!dec || !dec.data) return false;
-                    const rounded = bgTheme.applyRoundedAlpha(dec.data, dec.w, dec.h, 14);
+                    const rounded = bgTheme.applyRoundedAlpha(dec.data, dec.w, dec.h, 28);
                     record.setImage(bgTheme.BG_TILE_SLOT_BASE + idx, dec.w, dec.h, rounded);
                     return true;
                 } catch (e) {
@@ -3272,7 +3291,7 @@ if (mgu && Canvas) {
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.4'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.5'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
@@ -3621,5 +3640,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeEmbeddedJpeg, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
 }

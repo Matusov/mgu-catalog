@@ -78,7 +78,7 @@ assert.strictEqual(m.shouldShowCaptionBubble({ what: 'Attachment' }), true); // 
 
 // --- Source & metadata guards ---
 const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-assert.strictEqual(appJson.version, '8.34.4');
+assert.strictEqual(appJson.version, '8.34.5');
 assert.ok(appJson.description.includes('#11141a'));
 assert.ok(appJson.description.includes('#191d26'));
 assert.ok(appJson.description.includes('#1f2430'));
@@ -92,7 +92,7 @@ assert.ok(mainSrc.includes("cv.gradientRect(left, listMaskTop - LIST_FADE_H, lis
 assert.ok(mainSrc.includes("cv.fillRect(left, headerBottomY - 1, listW, 1, UI_THEME.divider)"));
 assert.ok(mainSrc.includes("cv.fillRect(threadX, headerBottomY - 1, 1600 - threadX, 1, UI_THEME.divider)"));
 assert.ok(mainSrc.includes("shouldShowCaptionBubble(m)"));
-assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.4']"));
+assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.5']"));
 assert.ok(mainSrc.includes("railX: 0"), 'flush-left rail preserved');
 assert.ok(!mainSrc.includes('Unread'), 'no Unread tab or count dot reintroduced');
 assert.ok(!mainSrc.includes('Tap to speak'), 'no fake controls reintroduced');
