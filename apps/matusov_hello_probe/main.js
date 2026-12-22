@@ -1,5 +1,49 @@
 'use strict';
-/* BMW Messages 8.32.0 cleanup & performance (zero visual change from 8.31.0):
+/* BMW Messages 8.33.0 (Alex voice Dec 22 2026):
+   1. Group avatar stack: normalize() now preserves c.participants aligned
+      with c.participant_avatars; group rows and headers render cluster-style
+      stacked mini sub-bubbles (photos when available, initials fallback,
+      halo ring) inside the exact r=28 avatar footprint instead of a single
+      letter. Fallback parses comma-separated titles if participants omitted.
+      avatarPrefetchIds() warms participant avatars; rowRenderCache keys
+      include all member avatar versions.
+   2. Pane scroll/render isolation: root cause was kit display.js calling
+      onScroll(dy) at 14px drag before main.js onTouch consumed list drags
+      at 26px, nudging the right pane and queuing a thread fling. Added
+      classifyPane() / shouldRouteScrollToThread() so onScroll only moves
+      the thread when touch started in 'thread' or pane is null (rotary
+      controller). Right pane now uses threadPaneCache sub-recording so
+      left-list scrolling replays the identical right-pane recording with
+      zero pixel movement and zero bubble/layout recompute.
+   3. Video playback fixes: live relay v19 serves distinct frames, but
+      main.js requested max=720 (~450KB gz, ~1.17MB raw) over car link,
+      let /media poster overwrite v.slot if Play tapped mid-load, marched
+      the progress bar on wall-clock even on stalled/null frames, ignored
+      parseMediaBody failures silently, used raw setTimeout instead of
+      scheduler, and didn't filter BMW invalid speed sentinel 65535. Now:
+      VIDEO_FRAME_MAX=480 (~211KB gz, 3.2x faster relay gen), frame-driven
+      v.frameT/v.frameCount clock (nextVideoFrameTime clamps slow steps),
+      quiet stop after 3 bad frames, scheduler 'videoFrame' timer cancelled
+      on pause/close/hide, /media race guard, 65535 invalid sentinel filter.
+      Parked gate remains strictly fail-closed (speed===0, fresh <6s).
+   4. Relay v20 avatar recovery (Mac mini ~/bmw-msg-relay/relay.py):
+      CoreData _EXTERNAL_DATA UUID pointers (0x02+UUID) resolved (+10
+      contacts) + read-only iMessage NickNameCache fallback (+6 contacts,
+      incl. Mike O'Brien); contacts_sync.json verified names-only.
+   5. Typography aligned to exact iOS SF Pro Messages scale (UI_TYPE,
+      17pt->22px ratio ~1.294x): registers OFL Inter atlases (msg_med /
+      msg_bold) via kit/fonts + kit/pack with Ubuntu kit fallback; rowName
+      22px (was 24), rowTime 18px (was 16), title 34px (was 32), seg 17px
+      (was 18), chatName 25px (was 26), chatSub 15px (was 16), sep 14px,
+      senderName 15px regular (was 16 bold), bubble 22/29px, delivered/
+      photoTime 14px semibold, uniform 15px rail labels (was 17/15 jump),
+      and cv.textWidth measurement in bubbleSize/photoTime pill.
+   Preserves 8.32.0 cleanup & performance (row/bubble caches, consolidated
+   scheduler, LRU slot rings, text/width/wrap caches, frame budget guard),
+   8.31.0 UI (3-column luminance stepping, quiet errors, All/Groups pill,
+   reaction fallback, Attachment suppression, padding/fade/hairline),
+   8.30.0 photo gzip speed, 8.29.0 flush-left nav rail + bold refresh icon.
+   Was BMW Messages 8.32.0 cleanup & performance (zero visual change from 8.31.0):
    - Changed row/bubble rendering only: compact LRU-capped Recorder
      sub-recordings for list rows (ROW_CACHE_MAX=24) and thread bubbles
      (BUBBLE_CACHE_MAX=64) replayed via cv.append() using a single reused
@@ -166,6 +210,7 @@
    OPEN expands/collapses the thread. Token paired on home LAN, stored in
    app settings, never in repo. Public HTTPS first, LAN fallback. */
 const fs = require('fs');
+const pathMod = require('path');
 const http = require('http');
 const https = require('https');
 const dns = require('dns');
@@ -194,27 +239,37 @@ const FMT_WHEN_CACHE_MAX = 128;
 const ROW_CACHE_MAX = 24;
 const BUBBLE_CACHE_MAX = 64;
 const BLOCK_CACHE_MAX = 64;
+const THREAD_PANE_CACHE_MAX = 12;
 const FRAME_BUDGET_MS = 16;
 const POLL_INTERVAL_MS = 5000;
 const MEDIA_PRELOAD_LIMIT = 2;
 const MEDIA_PRELOAD_DELAY_MS = 2500;
+const VIDEO_FRAME_MAX = 480;
+const VIDEO_MIN_STEP_SEC = 0.2;
+const VIDEO_MAX_STEP_SEC = 0.5;
+const VIDEO_MAX_CONSEC_FAILS = 3;
 const ALPHA_HEX = (function () {
     const t = new Array(256);
     for (let i = 0; i < 256; i++) t[i] = ('0' + i.toString(16)).slice(-2);
     return t;
 })();
-const TXT_OPTS = {
-    label: {
-        left: { font: 'label', literal: true, align: 'left' },
-        center: { font: 'label', literal: true, align: 'center' },
-        right: { font: 'label', literal: true, align: 'right' }
-    },
-    bold: {
-        left: { font: 'bold', literal: true, align: 'left' },
-        center: { font: 'bold', literal: true, align: 'center' },
-        right: { font: 'bold', literal: true, align: 'right' }
-    }
-};
+function makeTxtOpts(regName, boldName) {
+    const r = regName || 'label';
+    const b = boldName || 'bold';
+    return {
+        label: {
+            left: { font: r, literal: true, align: 'left' },
+            center: { font: r, literal: true, align: 'center' },
+            right: { font: r, literal: true, align: 'right' }
+        },
+        bold: {
+            left: { font: b, literal: true, align: 'left' },
+            center: { font: b, literal: true, align: 'center' },
+            right: { font: b, literal: true, align: 'right' }
+        }
+    };
+}
+const TXT_OPTS = makeTxtOpts('label', 'bold');
 // Generic O(1) Map-backed LRU cache with hit/miss/eviction metrics.
 function createLruMap(maxSize, onEvict) {
     const cap = Math.max(1, maxSize || 64);
@@ -475,6 +530,21 @@ const UI_THEME = {
     incomingBubble: '#2c3342',
     outgoingBubble: '#0a6ee6',
     controlFill: '#2c3342'
+};
+const UI_TYPE = {
+    title: { size: 34, bold: true },              // iOS Large Title 34pt Bold
+    seg: { size: 17, activeBold: true },          // iOS Segmented 13pt Semibold/Medium
+    rowName: { size: 22, bold: true },            // iOS Headline 17pt Semibold
+    rowTime: { size: 18, bold: false },           // iOS Subheadline 14-15pt Regular
+    rowPreview: { size: 19, bold: false },        // iOS Subheadline 15pt Regular
+    chatName: { size: 25, bold: true },           // iOS Split/CarPlay header ~19pt Semibold
+    chatSub: { size: 15, bold: false },           // iOS Caption 1 11.5pt Regular
+    sep: { size: 14, bold: true },                // iOS Caption 2 11pt Medium/Semibold
+    senderName: { size: 15, bold: false },        // iOS Caption 1 11.5pt Regular
+    bubble: { size: 22, lineH: 29, bold: false }, // iOS Body 17pt Regular (17*1.294=22)
+    delivered: { size: 14, bold: true },          // iOS Caption 2 11pt Semibold
+    photoTime: { size: 14, bold: true },          // iOS Caption 2 11pt Medium/Semibold
+    railLabel: { size: 15 }                       // Uniform tab/rail label
 };
 const HEADER_H = 100;
 const LIST_BOTTOM_PAD = 16;
@@ -804,6 +874,9 @@ function normalize(data) {
         // carry avatar_id null and draw initials. participant_avatars
         // stays aligned with participants; entries are ids or null.
         c.avatar_id = (typeof c.avatar_id === 'string' && c.avatar_id) ? c.avatar_id : null;
+        c.participants = Array.isArray(c.participants)
+            ? c.participants.map(function (p) { return clean(p); })
+            : [];
         c.participant_avatars = Array.isArray(c.participant_avatars)
             ? c.participant_avatars.map(function (a) { return (typeof a === 'string' && a) ? a : null; })
             : [];
@@ -995,10 +1068,11 @@ function textWidth(s, size) {
 // time sits on the last text line with a clear gap; if the width cap
 // prevents that, the time gets its own line below (bh grows). The time
 // can therefore never overlap the message text (Survivor bug).
-function bubbleSize(lines, timeTxt, maxBw) {
-    const textW = Math.max.apply(null, lines.map(function (l) { return textWidth(l, 22); }).concat([30]));
-    const lastW = lines.length ? textWidth(lines[lines.length - 1], 22) : 0;
-    const timeW = textWidth(timeTxt, 15);
+function bubbleSize(lines, timeTxt, maxBw, measureFn) {
+    const mw = typeof measureFn === 'function' ? measureFn : textWidth;
+    const textW = Math.max.apply(null, lines.map(function (l) { return mw(l, UI_TYPE.bubble.size, false); }).concat([30]));
+    const lastW = lines.length ? mw(lines[lines.length - 1], UI_TYPE.bubble.size, false) : 0;
+    const timeW = mw(timeTxt, UI_TYPE.photoTime.size, true);
     // padding: 22 left + 16 right; inline gap between text and time 16
     let bw = timeTxt ? Math.max(textW + 44, lastW + timeW + 22 + 16 + 16, 150)
                      : Math.max(textW + 44, 96);
@@ -1007,7 +1081,7 @@ function bubbleSize(lines, timeTxt, maxBw) {
         bw = maxBw;
         if (timeTxt && lastW + timeW + 54 > bw) timeOwnLine = true;
     }
-    const bh = 22 + lines.length * 30 + (timeOwnLine ? 26 : 0);
+    const bh = 22 + lines.length * UI_TYPE.bubble.lineH + (timeOwnLine ? 26 : 0);
     return { bw: Math.round(bw), bh: bh, timeOwnLine: timeOwnLine, timeW: Math.round(timeW) };
 }
 // Photo display aspect: clamp native aspect so a portrait photo does
@@ -1118,17 +1192,108 @@ function parkedOk(speed, speedAt, now) {
     return speed !== null && speed !== undefined && Number(speed) === 0 &&
         speedAt && (now - speedAt) < 6000;
 }
+// Group avatar stack helpers (8.33.0, modeled after AlexCluster+):
+// Returns up to 3 { name, avatarId } members for a group chat without a
+// dedicated group override photo; returns [] for 1-1 or single-member chats.
+function groupMembers(conv, maxCount) {
+    if (!conv || !conv.group) return [];
+    const cap = maxCount == null ? 3 : Math.max(0, maxCount);
+    const out = [];
+    const names = Array.isArray(conv.participants) ? conv.participants : [];
+    const avs = Array.isArray(conv.participant_avatars)
+        ? conv.participant_avatars
+        : (Array.isArray(conv.participant_avatar_ids) ? conv.participant_avatar_ids : []);
+    for (let i = 0; i < names.length && out.length < cap; i++) {
+        const n = clean(names[i]);
+        if (!n || n === 'Me') continue;
+        const aid = (typeof avs[i] === 'string' && avs[i]) ? avs[i] : null;
+        out.push({ name: n, avatarId: aid });
+    }
+    if (!out.length && conv.who) {
+        const parts = String(conv.who).split(',').map(clean).filter(function (p) { return p && p !== 'Me'; });
+        if (parts.length > 1) {
+            for (let i = 0; i < parts.length && out.length < cap; i++) {
+                out.push({ name: parts[i], avatarId: null });
+            }
+        }
+    }
+    return out.length > 1 ? out : [];
+}
+// Initials for avatar fallback: letters only (unresolved phone numbers show '?').
+// twoInitials=true gives first+last (e.g. 'DM') for the primary group bubble.
+function avatarInitials(name, twoInitials) {
+    const words = clean(name).split(/\s+/).filter(Boolean);
+    const letters = [];
+    for (let i = 0; i < words.length; i++) {
+        const m = words[i].match(/[A-Za-z]/);
+        if (m) letters.push(m[0].toUpperCase());
+    }
+    if (!letters.length) return '?';
+    if (twoInitials && letters.length >= 2) return letters[0] + letters[letters.length - 1];
+    return letters[0];
+}
+// Stacked cluster mini-bubble layout inside a single r=28 avatar footprint.
+// Every sub-bubble center sits outside the halo of the bubble in front of it,
+// keeping every photo/initial visible (similar to AlexCluster+).
+function groupAvatarSpots(cx, cy, r, count) {
+    const s = (r || 28) / 28;
+    const n = Math.min(3, Math.max(0, count || 0));
+    if (n === 2) {
+        return [
+            { x: cx - 10 * s, y: cy - 4 * s, r: 18 * s },
+            { x: cx + 13 * s, y: cy + 9 * s, r: 15 * s }
+        ];
+    }
+    if (n >= 3) {
+        return [
+            { x: cx - 12 * s, y: cy, r: 17 * s },
+            { x: cx + 13 * s, y: cy - 12 * s, r: 13.5 * s },
+            { x: cx + 14 * s, y: cy + 13 * s, r: 13.5 * s }
+        ];
+    }
+    return [{ x: cx, y: cy, r: r || 28 }];
+}
+// Pane classification & scroll routing (8.33.0): isolates left list and
+// right thread so kit display.js dragging >14px on the list never calls
+// onScroll to nudge the right pane.
+function classifyPane(x, y, layout) {
+    if (!layout) return null;
+    if (typeof layout.railW === 'number' && x < layout.railW) return 'rail';
+    if (typeof layout.right === 'number' && x >= layout.right) return null;
+    const headerBottom = layout.headerBottomY != null ? layout.headerBottomY : layout.rowsTop;
+    if (!layout.expanded && typeof layout.listW === 'number' && x >= layout.left && x < layout.left + layout.listW) {
+        if (headerBottom != null && y < headerBottom) return 'listHeader';
+        if (layout.rowsTop != null && layout.rowsH != null && y >= layout.rowsTop && y < layout.rowsTop + layout.rowsH) return 'list';
+        return 'listHeader';
+    }
+    const threadX = layout.threadX != null ? layout.threadX : ((layout.left || 0) + (layout.expanded ? 0 : (layout.listW || 0)));
+    if (x >= threadX) {
+        if (headerBottom != null && y < headerBottom) return 'threadHeader';
+        return 'thread';
+    }
+    return null;
+}
+function shouldRouteScrollToThread(pane, st) {
+    if (st && (st.viewer || st.settings)) return false;
+    return pane === null || pane === undefined || pane === 'thread';
+}
 // Speed signal shapes seen in Cockpit+: plain number, {value}, {speed},
 // and the real SOME/IP field speedVehicleCentreOfGravity (8.25 fix: the
 // old parser missed it, state.speed never updated, video always blocked
-// as speed unknown even parked).
+// as speed unknown even parked). 8.33: ignore BMW invalid sentinel 65535
+// (matches kit/runtime/parked.js).
 function extractSpeed(v) {
     if (typeof v === 'number' && isFinite(v)) return v;
     if (!v || typeof v !== 'object') return null;
     const keys = ['speedVehicleCentreOfGravity', 'value', 'speed',
         'speedVehicle', 'vehicleSpeed', 'currentSpeed'];
-    for (let i = 0; i < keys.length; i++)
-        if (typeof v[keys[i]] === 'number' && isFinite(v[keys[i]])) return v[keys[i]];
+    for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (typeof v[k] === 'number' && isFinite(v[k])) {
+            if (k === 'speedVehicleCentreOfGravity' && v[k] === 65535) return null;
+            return v[k];
+        }
+    }
     return null;
 }
 // Media id for thumbnail/prefetch: video poster rides the photo route.
@@ -1148,6 +1313,19 @@ function videoTimeAt(startT, startedAt, now, duration) {
     let t = startT + Math.max(0, now - startedAt) / 1000;
     if (duration && t > duration) t = duration;
     return t;
+}
+// Frame-driven video stepper (8.33.0): advances strictly between delivered
+// frames, clamped so slow cellular roundtrips never skip past a whole clip
+// in one jump, and fast links step smoothly at >= minStep.
+function nextVideoFrameTime(prevT, elapsedMs, duration, opts) {
+    const o = opts || {};
+    const minStep = o.minStep != null ? o.minStep : VIDEO_MIN_STEP_SEC;
+    const maxStep = o.maxStep != null ? o.maxStep : VIDEO_MAX_STEP_SEC;
+    const base = Math.max(0, Number(prevT) || 0);
+    const step = o.first ? 0 : Math.max(minStep, Math.min(maxStep, Math.max(0, Number(elapsedMs) || 0) / 1000));
+    let t = base + step;
+    if (duration && t >= duration) return { t: duration, ended: true };
+    return { t: t, ended: false };
 }
 function fmtDur(sec) {
     if (!sec && sec !== 0) return '';
@@ -1228,17 +1406,26 @@ function shouldUpgradeViewer(v, now) {
     return true;
 }
 // Conversation avatars to warm in background: selected first, then the
-// top two conversations. Group/no-photo rows (avatar_id null) skipped.
+// top two conversations. Includes group participant_avatars when a group
+// has no dedicated group override photo (8.33.0 stack).
 function avatarPrefetchIds(convs, selectedId, limit) {
+    const list = convs || [];
     const order = [];
-    const sel = convs[indexOfId(convs, selectedId)];
+    const sel = list[indexOfId(list, selectedId)];
     if (sel) order.push(sel);
-    convs.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
+    list.slice(0, 2).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
     const ids = [];
+    const add = function (id) {
+        if (typeof id === 'string' && id && ids.indexOf(id) < 0) ids.push(id);
+    };
     order.forEach(function (c) {
-        if (c.avatar_id && ids.indexOf(c.avatar_id) < 0) ids.push(c.avatar_id);
+        if (c.avatar_id) {
+            add(c.avatar_id);
+        } else if (c.group) {
+            groupMembers(c, 3).forEach(function (m) { add(m.avatarId); });
+        }
     });
-    return ids.slice(0, limit || 3);
+    return ids.slice(0, limit || 6);
 }
 
 // Resume/resize guard (8.17): the kit fires onLayout only when renderer
@@ -1295,7 +1482,22 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.32.0 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.33.0 starting (gz=' + hasGzip() + ')');
+            let F_REG = 'label', F_BOLD = 'bold';
+            let activeTxtOpts = TXT_OPTS;
+            try {
+                const fontsMod = require('./kit/fonts');
+                const packMod = require('./kit/pack');
+                if (fontsMod && packMod && typeof fontsMod.register === 'function' && typeof packMod.open === 'function') {
+                    const dirs = [pathMod.join(__dirname, 'fonts'), pathMod.join(__dirname, 'data', 'fonts')];
+                    const fdir = (fs.existsSync(dirs[0] + '.pack') || fs.existsSync(dirs[0])) ? dirs[0] : dirs[1];
+                    const fsrc = packMod.open(fdir);
+                    if (fontsMod.register('msg_bold', fsrc.json('msg_bold.json'))) F_BOLD = 'msg_bold';
+                    if (fontsMod.register('msg_med', fsrc.json('msg_med.json'))) F_REG = 'msg_med';
+                    activeTxtOpts = makeTxtOpts(F_REG, F_BOLD);
+                    log.info('bmw messages fonts loaded reg=' + F_REG + ' bold=' + F_BOLD);
+                }
+            } catch (e) { log.info('bmw messages fonts fallback ' + String(e && e.message || e)); }
             let FS = null;
             try { FS = require('./kit/fullscreen'); FS.setup(ctx, { hide: [] }); } catch (e) { log.info('fullscreen kit missing ' + e); }
             // No red/orange anywhere (Alex Dec 19 car photo: white text
@@ -1339,6 +1541,7 @@ if (mgu && Canvas) {
             const rowRenderCache = createLruMap(ROW_CACHE_MAX);
             const bubbleRenderCache = createLruMap(BUBBLE_CACHE_MAX);
             const bubbleBlockCache = createLruMap(BLOCK_CACHE_MAX);
+            const threadPaneCache = createLruMap(THREAD_PANE_CACHE_MAX);
             let scratchRec = null;
             function dropSlotImage(slot) {
                 if (record && typeof record.dropImage === 'function') {
@@ -1536,7 +1739,7 @@ if (mgu && Canvas) {
             }
             function prefetchAvatars() {
                 if (!pageVisible) return;
-                const ids = avatarPrefetchIds(visibleConvs(), state.selectedId, 3)
+                const ids = avatarPrefetchIds(visibleConvs(), state.selectedId, 6)
                     .filter(function (id) {
                         const a = avatarLru.peek(id);
                         return (!a || a.none) && !avatarBusy[id];
@@ -1615,7 +1818,16 @@ if (mgu && Canvas) {
             // Fullscreen viewer: instant enlarged thumbnail or cached
             // hi-res, hi-res swap, video frame-play parked, link sheet.
             let viewerSeq = 0;
-            function stopViewerTimer() { viewerSeq++; }
+            let videoStepCancel = null;
+            function stopViewerTimer() {
+                viewerSeq++;
+                scheduler.cancel('videoFrame');
+                if (videoStepCancel) {
+                    const cancel = videoStepCancel;
+                    videoStepCancel = null;
+                    cancel();
+                }
+            }
             async function maybeUpgradeViewer(v) {
                 if (!shouldUpgradeViewer(v, Date.now())) return;
                 const seq = viewerSeq;
@@ -1636,7 +1848,9 @@ if (mgu && Canvas) {
             async function loadViewerMedia(v) {
                 const hit = mediaLru.get(v.id);
                 if (hit && hit.slot) {
-                    v.slot = hit.slot; v.w = hit.w; v.h = hit.h;
+                    if (!v.playing && !(v.frameCount > 0)) {
+                        v.slot = hit.slot; v.w = hit.w; v.h = hit.h;
+                    }
                     v.hiRes = true; v.loadedMax = hit.reqMax || Math.max(hit.w || 0, hit.h || 0) || 900;
                     v.loading = false; v.error = null; v.loadFailed = false;
                     if (hit.duration) v.duration = hit.duration;
@@ -1647,7 +1861,12 @@ if (mgu && Canvas) {
                 try {
                     const got = await fetchMedia(v.id, 900);
                     if (state.viewer !== v || v.closingAt) return;
-                    v.slot = got.slot; v.w = got.w; v.h = got.h; v.hiRes = true;
+                    // Race guard (8.33): if user tapped Play before /media
+                    // landed, never overwrite live video frames with poster.
+                    if (!v.playing && !(v.frameCount > 0)) {
+                        v.slot = got.slot; v.w = got.w; v.h = got.h;
+                    }
+                    v.hiRes = true;
                     v.loadedMax = got.reqMax || 900;
                     if (got.duration) v.duration = got.duration;
                     v.loading = false; v.error = null; v.loadFailed = false;
@@ -1666,6 +1885,7 @@ if (mgu && Canvas) {
                 stopViewerTimer(); state.inertia = null;
                 const v = { kind: kind, id: id, label: label || '', slot: 0, w: 0, h: 0,
                     loading: kind !== 'link', error: null, loadFailed: false, playing: false, t: 0,
+                    frameT: 0, frameCount: 0, frameFailCount: 0, lastFrameAt: 0,
                     duration: null, ended: false, hiRes: false, loadedMax: 0,
                     upgrading: false, upgradeFailedAt: 0,
                     openedAt: Date.now(), closingAt: 0, zoom: 1, pan: { x: 0, y: 0 },
@@ -1688,57 +1908,85 @@ if (mgu && Canvas) {
                 v.playing = false; stopViewerTimer();
                 v.closingAt = Date.now(); startAnim(200); requestRender();
             }
+            function waitVideoStep(ms) {
+                return new Promise(function (res) {
+                    const done = function () {
+                        if (videoStepCancel === done) videoStepCancel = null;
+                        res();
+                    };
+                    videoStepCancel = done;
+                    scheduler.setTimeout('videoFrame', done, Math.max(30, ms || 30), true);
+                });
+            }
             async function playLoop(v, seq) {
                 // Sequential: one frame in flight, next fetch starts only
-                // after the current frame is on screen. Position is
-                // wall-clock, so a slow fetch skips ahead instead of
-                // slowing playback down.
-                while (state.viewer === v && v.playing && seq === viewerSeq && !v.closingAt) {
+                // after the current frame is decoded into slot 9200/9201.
+                // Frame timestamps advance strictly from delivered frames
+                // (clamped step), so the progress bar never falsely runs
+                // across a static poster on slow links or failed frames.
+                let isFirst = true;
+                while (state.viewer === v && v.playing && seq === viewerSeq && !v.closingAt && pageVisible) {
                     if (!parkedOk(state.speed, state.speedAt, Date.now())) {
                         v.playing = false;
                         v.error = (state.speed === null || !state.speedAt)
                             ? 'Parked only (speed unknown)' : 'Parked only';
                         requestRender(); return;
                     }
-                    v.t = videoTimeAt(v.startT, v.startedAt, Date.now(), v.duration);
-                    if (v.duration && v.t >= v.duration) {
-                        v.playing = false; v.ended = true; v.t = 0; v.error = null;
+                    const nowStart = Date.now();
+                    const elapsedMs = v.lastFrameAt ? (nowStart - v.lastFrameAt) : 0;
+                    const step = nextVideoFrameTime(v.frameT || v.t || 0, elapsedMs, v.duration, { first: isFirst });
+                    if (step.ended) {
+                        v.playing = false; v.ended = true; v.t = 0; v.frameT = 0; v.error = null;
                         requestRender(); return;
                     }
+                    const reqT = step.t;
                     const frameAt = Date.now();
                     try {
                         let token = null;
                         try { token = ctx.settings.get('relayToken'); } catch (e) {}
-                        const rb = await relayTryBinary('/frame?id=' + v.id + '&t=' + v.t.toFixed(2) + '&max=720&bin=1' + gzParam(),
+                        const rb = await relayTryBinary('/frame?id=' + v.id + '&t=' + reqT.toFixed(2) + '&max=' + VIDEO_FRAME_MAX + '&bin=1' + gzParam(),
                             token, 16777216, 15000, 8000);
                         const r = parseMediaBody(rb.buf, rb.headers);
-                        if (state.viewer !== v || seq !== viewerSeq) return;
-                        if (r) {
+                        if (state.viewer !== v || seq !== viewerSeq || !v.playing || v.closingAt) return;
+                        if (r && r.rgba && r.rgba.length === r.w * r.h * 4) {
                             v.frameFlip = !v.frameFlip;
                             const slot = v.frameFlip ? 9201 : 9200;
                             record.setImage(slot, r.w, r.h, r.rgba);
-                            v.slot = slot; v.w = r.w; v.h = r.h; v.error = null;
+                            v.slot = slot; v.w = r.w; v.h = r.h; v.error = null; v.loadFailed = false;
+                            v.t = reqT; v.frameT = reqT;
+                            v.frameCount = (v.frameCount || 0) + 1;
+                            v.frameFailCount = 0;
+                            v.lastFrameAt = Date.now();
                             if (r.duration) v.duration = r.duration;
+                            isFirst = false;
+                            if (v.frameCount === 1) log.info('bmw messages video started id=' + v.id + ' ' + r.w + 'x' + r.h + ' dur=' + (v.duration || 0));
+                        } else {
+                            v.frameFailCount = (v.frameFailCount || 0) + 1;
+                            log.info('bmw messages video frame parse failed id=' + v.id + ' t=' + reqT.toFixed(2) + ' n=' + v.frameFailCount);
+                            if (v.frameFailCount >= VIDEO_MAX_CONSEC_FAILS) {
+                                v.playing = false; v.error = null; v.loadFailed = true;
+                                requestRender(); return;
+                            }
                         }
                     } catch (e) {
-                        log.info('bmw messages video frame failed id=' + v.id + ' t=' + v.t.toFixed(2) + ' ' + String(e && e.message || e));
+                        log.info('bmw messages video frame failed id=' + v.id + ' t=' + reqT.toFixed(2) + ' ' + String(e && e.message || e));
                         if (state.viewer !== v || seq !== viewerSeq) return;
                         // Past the end the relay 404s: treat as ended when
                         // we have a duration, else stop quietly (log only).
-                        if (v.duration && v.t >= v.duration - 0.3) {
-                            v.playing = false; v.ended = true; v.t = 0;
+                        if (v.duration && reqT >= v.duration - 0.3) {
+                            v.playing = false; v.ended = true; v.t = 0; v.frameT = 0;
                         } else { v.playing = false; v.error = null; v.loadFailed = true; }
                         requestRender(); return;
                     }
                     requestRender();
                     const wait = Math.max(30, 200 - (Date.now() - frameAt));
-                    await new Promise(function (res) { setTimeout(res, wait); });
+                    await waitVideoStep(wait);
                 }
             }
             function toggleVideo() {
                 const v = state.viewer; if (!v || v.closingAt) return;
                 if (v.playing) {
-                    v.t = videoTimeAt(v.startT, v.startedAt, Date.now(), v.duration);
+                    v.t = v.frameT != null ? v.frameT : (v.t || 0);
                     v.playing = false; stopViewerTimer(); requestRender(); return;
                 }
                 if (!parkedOk(state.speed, state.speedAt, Date.now())) {
@@ -1746,9 +1994,11 @@ if (mgu && Canvas) {
                         ? 'Parked only (speed unknown)' : 'Parked only';
                     requestRender(); return;
                 }
-                if (v.ended) { v.t = 0; v.ended = false; }
-                v.playing = true; v.error = null;
-                v.startT = v.t || 0; v.startedAt = Date.now();
+                if (v.ended) { v.t = 0; v.frameT = 0; v.ended = false; }
+                v.playing = true; v.error = null; v.loadFailed = false;
+                v.frameFailCount = 0;
+                v.startT = v.frameT || v.t || 0; v.startedAt = Date.now();
+                v.lastFrameAt = Date.now();
                 playLoop(v, ++viewerSeq);
                 requestRender();
             }
@@ -1802,7 +2052,10 @@ if (mgu && Canvas) {
                 const now = Date.now();
                 if (state.inertia) stepInertia(now);
                 if (state.viewer && state.viewer.closingAt &&
-                    now - state.viewer.closingAt > 170) state.viewer = null;
+                    now - state.viewer.closingAt > 170) {
+                    state.viewer = null;
+                    dropSlotImage(9200); dropSlotImage(9201);
+                }
                 requestRender();
                 if (now >= animUntil && !state.inertia &&
                     !(state.viewer && state.viewer.closingAt)) {
@@ -1958,8 +2211,18 @@ if (mgu && Canvas) {
                 // geometry guarantees correct size with no touch.
                 if (areaTracker.changed(areaKey(A, cv.extra, cv.place))) scheduleRender(250);
                 const txtOn = function (target, s, x, y, size, color, bold, align) {
-                    const opts = (bold ? TXT_OPTS.bold : TXT_OPTS.label)[align || 'left'];
+                    const opts = (bold ? activeTxtOpts.bold : activeTxtOpts.label)[align || 'left'];
                     target.text(clean(s), x, y, size, color, opts);
+                };
+                const measureW = function (s, size, bold) {
+                    const t = clean(s);
+                    if (!t) return 0;
+                    if (cv && typeof cv.textWidth === 'function') {
+                        const opts = (bold ? activeTxtOpts.bold : activeTxtOpts.label).left;
+                        const w = cv.textWidth(t, size, opts);
+                        if (w > 0) return w;
+                    }
+                    return textWidth(t, size);
                 };
                 const txt = function (s, x, y, size, color, bold, align) {
                     txtOn(cv, s, x, y, size, color, bold, align);
@@ -1990,7 +2253,7 @@ if (mgu && Canvas) {
                     colorForCache.set(who, col);
                     return col;
                 };
-                const avatarOn = function (target, cx, cy, r, who, avatarId) {
+                const avatarOn = function (target, cx, cy, r, who, avatarId, twoInitials) {
                     const av = avatarId ? avatarLru.get(avatarId) : null;
                     if (av && av.slot && target.image) {
                         // Dark backing disc: light contact photos washed out
@@ -2001,9 +2264,44 @@ if (mgu && Canvas) {
                     }
                     if (avatarId) ensureAvatar(avatarId); // nonblocking; initials until arrival
                     discOn(target, cx, cy, r, colorFor(who));
-                    txtOn(target, ((who.match(/[A-Za-z]/) || ['?'])[0]).toUpperCase(), cx, cy + Math.round(r * 0.36), Math.round(r * 0.95), '#ffffff', false, 'center'); // letters only: unresolved number never shows as digit
+                    const init = avatarInitials(who, !!twoInitials);
+                    const fontSize = Math.round(r * (init.length > 1 ? 0.78 : 0.95));
+                    txtOn(target, init, cx, cy + Math.round(fontSize * 0.36), fontSize, '#ffffff', init.length > 1, 'center'); // letters only: unresolved number never shows as digit
                 };
-                const avatar = function (cx, cy, r, who, avatarId) { avatarOn(cv, cx, cy, r, who, avatarId); };
+                const avatar = function (cx, cy, r, who, avatarId) { avatarOn(cv, cx, cy, r, who, avatarId, false); };
+                const convAvatarOn = function (target, cx, cy, r, conv, haloBg) {
+                    if (conv && conv.avatar_id) {
+                        avatarOn(target, cx, cy, r, conv.who, conv.avatar_id, false);
+                        return;
+                    }
+                    const members = groupMembers(conv, 3);
+                    if (members.length > 1) {
+                        const spots = groupAvatarSpots(cx, cy, r, members.length);
+                        for (let mi = members.length - 1; mi >= 0; mi--) {
+                            const sp = spots[mi];
+                            const mInfo = members[mi];
+                            discOn(target, sp.x, sp.y, sp.r + 2, haloBg);
+                            avatarOn(target, sp.x, sp.y, sp.r, mInfo.name, mInfo.avatarId, mi === 0);
+                        }
+                        return;
+                    }
+                    avatarOn(target, cx, cy, r, conv ? conv.who : '?', conv ? conv.avatar_id : null, false);
+                };
+                const convAvatarKey = function (conv) {
+                    if (!conv) return 'none';
+                    if (conv.avatar_id) {
+                        const e = avatarLru.peek(conv.avatar_id);
+                        return e && e.slot ? ('s:' + e.slot + ':' + slotImageVer(e.slot) + ':' + (e.at || 0)) : 's:none';
+                    }
+                    const members = groupMembers(conv, 3);
+                    if (members.length > 1) {
+                        return 'g:' + members.map(function (mInfo) {
+                            const e = mInfo.avatarId ? avatarLru.peek(mInfo.avatarId) : null;
+                            return mInfo.name + '=' + (e && e.slot ? (e.slot + ':' + slotImageVer(e.slot)) : 'n');
+                        }).join(',');
+                    }
+                    return 's:none';
+                };
                 const panelY = top, panelH = bottom - panelY; // no app top row: BMW native bar has title/clock
                 // Left nav rail flush to the screen edge under the BMW
                 // status strip, replacing the stock arrow column: icon +
@@ -2050,7 +2348,7 @@ if (mgu && Canvas) {
                         const col = it[3] ? '#ffffff' : '#aeb6c4';
                         if (it[3]) rr(railX + 7, y, railW - 14, h, 18, UI_THEME.activePill);
                         drawNavIcon(it[1], railX + railW / 2, y + 32, col);
-                        txt(it[2], railX + railW / 2, y + 76, it[2].length > 6 ? 15 : 17,
+                        txt(it[2], railX + railW / 2, y + 76, UI_TYPE.railLabel.size,
                             col, it[3], 'center');
                         navBtn(it[0], railX, y, railW, h, it[4]);
                     });
@@ -2065,7 +2363,7 @@ if (mgu && Canvas) {
                     rr(pillX, pillY, pillW, pillH, 14, UI_THEME.livePillBg);
                     cv.strokeRoundRect(pillX, pillY, pillW, pillH, 14, 1, UI_THEME.divider);
                     const dotR = 4, gap = 6;
-                    const labelW = textWidth(liveLabel, liveSize);
+                    const labelW = measureW(liveLabel, liveSize, false);
                     const groupW = dotR * 2 + gap + labelW;
                     const dotX = Math.round(railX + railW / 2 - groupW / 2 + dotR);
                     disc(dotX, pillY + pillH / 2, dotR, pill.dot);
@@ -2099,7 +2397,9 @@ if (mgu && Canvas) {
                     state.listScrollPx = Math.min(Math.max(0, state.listScrollPx), state.listMaxPx);
                     state.listTop = Math.floor(state.listScrollPx / rowH);
                     const frac = state.listScrollPx - state.listTop * rowH;
-                    state.geom = { left: left, listW: listW, rowsTop: rowsTop, rowH: rowH, rowsH: rowsH,
+                    state.geom = { left: left, railW: railW, right: right, listW: listW,
+                        headerBottomY: headerBottomY, rowsTop: rowsTop, rowH: rowH, rowsH: rowsH,
+                        threadX: threadX, threadW: threadW, expanded: state.expanded,
                         ids: convs.slice(state.listTop, state.listTop + ROWS + 1).map(function (c) { return c.id; }) };
                     if (!convs.length) txt('No chats in this filter', left + 24, rowsTop + 48, 21, '#8e96a6', false);
                     for (let vi = 0; vi < ROWS + 1; vi++) {
@@ -2119,23 +2419,22 @@ if (mgu && Canvas) {
                         }
                         const rowSwiped = state.swipeId === c.id;
                         const rowSw = rowSwiped ? Math.round(104 * animProgress(state.swipeAnimAt, 180, nowMs)) : 0;
-                        const avEntry = c.avatar_id ? avatarLru.get(c.avatar_id) : null;
-                        const avKey = avEntry && avEntry.slot ? (avEntry.slot + ':' + slotImageVer(avEntry.slot) + ':' + (avEntry.at || 0)) : 'none';
+                        const avKey = convAvatarKey(c);
                         const rowTime = fmtWhen(c.when, nowMs);
                         const rowHasDiv = !sel && i < convs.length - 1 && !nextSel;
                         const rowPillY = sel ? state.selPillY : 0;
                         const rowKey = [
-                            c.id, c.who, c.preview, rowTime, avKey,
+                            c.id, c.who, c.group ? 1 : 0, c.preview, rowTime, avKey,
                             sel ? 1 : 0, rowHasDiv ? 1 : 0, rowPillY,
                             rowSw, left, listW, y, rowH, textScale
                         ].join('|');
                         recordOrReplay(cv, rowRenderCache, rowKey, function (target) {
                             if (sel) rrOn(target, left + 10, rowPillY + 5, listW - 20, rowH - 10, 18, UI_THEME.activePill);
                             else if (rowHasDiv) target.fillRect(left + 106, y + rowH - 1, listW - 126, 1, UI_THEME.divider);
-                            avatarOn(target, left + 64, y + rowH / 2, 28, c.who, c.avatar_id);
-                            txtOn(target, trunc(c.who, 22), left + 106, y + Math.round(rowH * 0.43), 24, '#ffffff', true);
-                            txtOn(target, rowTime, left + listW - 22, y + Math.round(rowH * 0.43), 16, '#8e96a6', false, 'right');
-                            txtOn(target, trunc(c.preview, 36), left + 106, y + Math.round(rowH * 0.76), 19, '#9ba3b2', false);
+                            convAvatarOn(target, left + 64, y + rowH / 2, 28, c, sel ? '#353840' : UI_THEME.listBg);
+                            txtOn(target, trunc(c.who, 20), left + 106, y + Math.round(rowH * 0.43), UI_TYPE.rowName.size, '#ffffff', UI_TYPE.rowName.bold);
+                            txtOn(target, rowTime, left + listW - 22, y + Math.round(rowH * 0.43), UI_TYPE.rowTime.size, '#8e96a6', UI_TYPE.rowTime.bold, 'right');
+                            txtOn(target, trunc(c.preview, 32), left + 106, y + Math.round(rowH * 0.76), UI_TYPE.rowPreview.size, '#9ba3b2', UI_TYPE.rowPreview.bold);
                             if (rowSwiped) {
                                 rrOn(target, left + listW - 20 - rowSw, y + 8, rowSw, rowH - 16, 16, '#ff453a');
                                 if (rowSw > 70) txtOn(target, 'Delete', left + listW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
@@ -2161,7 +2460,7 @@ if (mgu && Canvas) {
                     }
                     // Header mask bar over partial top row, then title + All/Groups segmented pill.
                     cv.fillRect(left, 0, listW, headerBottomY, UI_THEME.listBg);
-                    txt('Messages', left + 24, panelY + 38, 32, '#ffffff', true);
+                    txt('Messages', left + 24, panelY + 39, UI_TYPE.title.size, '#ffffff', UI_TYPE.title.bold);
                     const segX = left + 22, segY = panelY + 52, segH = 36, segPad = 3;
                     const segW = 202, halfW = Math.floor((segW - segPad * 2) / 2);
                     rr(segX, segY, segW, segH, 18, UI_THEME.railBg);
@@ -2171,7 +2470,7 @@ if (mgu && Canvas) {
                         const sx = segX + segPad + fi * halfW;
                         const on = state.filter === f[0];
                         if (on) rr(sx, segY + segPad, halfW, segH - segPad * 2, 15, UI_THEME.activePill);
-                        txt(f[1], sx + halfW / 2, segY + 24, 18, on ? '#ffffff' : '#8e96a6', on, 'center');
+                        txt(f[1], sx + halfW / 2, segY + 24, UI_TYPE.seg.size, on ? '#ffffff' : '#8e96a6', on ? UI_TYPE.seg.activeBold : false, 'center');
                         btn('filter' + f[0], sx, segY, halfW, segH, function () {
                             state.filter = f[0]; state.listScrollPx = 0; state.note = null;
                             requestRender();
@@ -2206,195 +2505,231 @@ if (mgu && Canvas) {
                     }
                 }
 
-                /* thread column (#1f2430) */
+                /* thread column (#1f2430) - isolated sub-recording cache (8.33.0) */
                 const c = selConv;
                 const sub = [c.service, c.group ? 'group' : ''].filter(Boolean).join('  ');
-                const drawThreadHeader = function () {
-                    // Opaque chat header mask: clipped bubbles never show above.
-                    cv.fillRect(threadX, 0, 1600 - threadX, headerBottomY, UI_THEME.chatBg);
-                    avatar(threadX + 52, panelY + Math.round(HEADER_H / 2), 28, c.who, c.avatar_id);
-                    if (sub) {
-                        txt(trunc(c.who, 26), threadX + 94, panelY + 46, 26, '#ffffff', true);
-                        txt(sub, threadX + 94, panelY + 71, 16, '#8e96a6', false);
-                    } else {
-                        txt(trunc(c.who, 26), threadX + 94, panelY + 58, 26, '#ffffff', true);
-                    }
-                    // Header bottom hairline aligned pixel-for-pixel with list header.
-                    cv.fillRect(threadX, headerBottomY - 1, 1600 - threadX, 1, UI_THEME.divider);
-                    if (!state.expanded) cv.fillRect(threadX, 0, 1, headerBottomY, UI_THEME.divider);
-                    // No Expand button (Alex Dec 17): split view only.
-                };
-                // Header drawn once, after bubbles + clip mask below.
-                // bubbles
                 const innerX = threadX + 26, innerW = threadW - 52;
                 const availTop = headerBottomY + 14, availBottom = panelY + panelH - CHAT_BOTTOM_PAD; // 18px chat bottom padding (8.31.0)
-                const blocks = [];
-                const maxBw = Math.round(innerW * 0.68);
-                let prevWhen = 0;
-                c.messages.forEach(function (m) {
-                    if (needsTimeSeparator(prevWhen, m.when))
-                        blocks.push({ m: m, kind: 'sep', lines: [], bh: 34 });
-                    if (m.when) prevWhen = m.when;
-                    const hasCaption = shouldShowCaptionBubble(m);
-                    const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
-                    const thumbId = mediaThumbId(m);
-                    if (m.photo_id || m.video_id) {
-                        // Photo fills its width at cropped aspect (never
-                        // stretched, never letterboxed in a wider bubble);
-                        // caption is a separate bubble below (Alex Dec 17).
-                        const pw = Math.min(340, maxBw);
-                        const slot = photoLru.peek(thumbId);
-                        const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
-                        const ph = Math.round(pw / aspect);
-                        blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
-                            pw: pw, ph: ph, bh: (showName ? 24 : 0) + ph,
-                            photoOnly: !hasCaption });
-                    }
-                    if (hasCaption) {
-                        const capShowName = (m.photo_id || m.video_id) ? false : showName;
-                        const bKey = maxBw + '|' + (capShowName ? 1 : 0) + '|' + m.what;
-                        let bm = bubbleBlockCache.get(bKey);
-                        if (!bm) {
-                            const lines = wrap(m.what, 44, 3);
-                            const size = bubbleSize(lines, '', maxBw); // B: separator carries time
-                            bm = {
-                                lines: lines,
-                                bw: size.bw,
-                                timeOwnLine: size.timeOwnLine,
-                                bh: size.bh + (capShowName ? 24 : 0),
-                                urls: extractUrls(m.what)
-                            };
-                            bubbleBlockCache.set(bKey, bm);
-                        }
-                        blocks.push({ m: m, kind: 'text', lines: bm.lines,
-                            showName: capShowName, bw: bm.bw, timeOwnLine: bm.timeOwnLine,
-                            bh: bm.bh, urls: bm.urls });
-                    }
-                });
-                const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
-                cv.scroll = true;
                 const availH = availBottom - availTop;
-                if (state.pendingFresh > 0 && state.scrollY > 0) {
-                    // Keep reading place: shift by fresh bubble heights.
-                    let add = 0;
-                    blocks.slice(-state.pendingFresh).forEach(function (b) { add += b.bh + 14; });
-                    state.scrollY += add;
-                }
-                state.pendingFresh = 0;
-                const layout = threadLayout(blocks.map(function (b) { return b.bh; }), availH, state.scrollY, extraBottom);
-                state.scrollY = layout.scrollY; state.maxScrollY = layout.maxScrollY;
-                // Partially visible bubbles draw too (8.25 fluidity);
-                // header mask + bottom strip cover overflow, buttons use
-                // the clipped rect.
                 const threadShift = Math.round((1 - animProgress(state.threadAnimAt, 240, nowMs)) * 20);
-                const show = layout.items.filter(function (it) {
-                    return it.visible && it.y + blocks[it.index].bh > 0 && it.y < availH;
-                })
-                    .map(function (it) { const b = blocks[it.index]; b._y = availTop + it.y + threadShift; b._idx = it.index; return b; });
-                show.forEach(function (b) {
-                    const my = b._y;
-                    const m = b.m;
-                    const timeTxt = fmtWhen(m.when, nowMs);
-                    const isLast = b._idx === blocks.length - 1;
-                    const showDelivered = isLast && m.from_me && state.scrollY === 0 && m.delivered;
-                    if (b.kind === 'sep') {
-                        const sepKey = 'sep|' + timeTxt + '|' + innerX + '|' + innerW + '|' + my + '|' + textScale;
-                        recordOrReplay(cv, bubbleRenderCache, sepKey, function (target) {
-                            txtOn(target, timeTxt, innerX + innerW / 2, my + 22, 15, '#8e96a6', true, 'center');
-                        });
-                    } else if (b.kind === 'photo') {
-                        const thumbId = mediaThumbId(m);
-                        if (thumbId) ensurePhoto(thumbId); // video poster too (8.25)
-                        const py = my + (b.showName ? 24 : 0);
-                        const px = m.from_me ? innerX + innerW - b.pw : innerX;
-                        const ph = thumbId ? photoLru.get(thumbId) : null;
-                        const fade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
-                        const fadeHexStr = fade > 0.02 ? ALPHA_HEX[Math.round(200 * fade)] : '';
-                        const phKey = ph && ph.slot ? (ph.slot + ':' + slotImageVer(ph.slot) + ':' + (ph.at || 0)) : 'none';
-                        const bubKey = [
-                            'photo', thumbId, m.video_id ? 1 : 0, m.from_me ? 1 : 0,
-                            b.showName ? m.who : '', b.photoOnly ? timeTxt : '',
-                            showDelivered ? 1 : 0, phKey, fadeHexStr,
-                            px, py, b.pw, b.ph, b.bh, innerX, innerW, my, textScale
-                        ].join('|');
-                        recordOrReplay(cv, bubbleRenderCache, bubKey, function (target) {
-                            if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
-                            if (ph && ph.slot && target.image) {
-                                target.image(ph.slot, px, py, b.pw, b.ph);
-                                if (fadeHexStr) target.fillRect(px, py, b.pw, b.ph, UI_THEME.chatBg + fadeHexStr);
+                const threadSbActive = Date.now() < state.scrollbarUntil;
+                const threadSbHex = threadSbActive ? fadeHex(state.scrollbarUntil) : '';
+                const headAvKey = convAvatarKey(c);
+                const msgSig = c.messages.map(function (m) {
+                    const tid = mediaThumbId(m);
+                    const ph = tid ? photoLru.peek(tid) : null;
+                    const phFade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
+                    const phKey = ph && ph.slot ? (ph.slot + ':' + slotImageVer(ph.slot) + ':' + (phFade > 0.02 ? ALPHA_HEX[Math.round(200 * phFade)] : '')) : (tid ? 'pnone' : '');
+                    return [m.when, m.from_me ? 1 : 0, m.delivered ? 1 : 0, m.photo_id || '', m.video_id || '', m.who, m.what, phKey].join('~');
+                }).join(';');
+                const paneKey = [
+                    c.id, c.who, c.group ? 1 : 0, sub, headAvKey,
+                    state.scrollY, state.pendingFresh, threadShift,
+                    threadSbHex, state.expanded ? (state.note || '') : '',
+                    state.expanded ? 1 : 0, threadX, threadW, panelY, panelH, fullH, textScale,
+                    easternDayKey(easternParts(Math.floor(nowMs / 1000))),
+                    msgSig
+                ].join('|');
+                cv.scroll = true;
+                let cachedPane = (typeof cv.append === 'function' && record && typeof record.Recorder === 'function' && state.pendingFresh === 0)
+                    ? threadPaneCache.get(paneKey) : null;
+                if (cachedPane) {
+                    cv.append(cachedPane.snap);
+                    state.maxScrollY = cachedPane.maxScrollY;
+                    state.scrollY = cachedPane.scrollY;
+                    cachedPane.btns.forEach(function (bDef) { btn(bDef.id, bDef.x, bDef.y, bDef.w, bDef.h, bDef.fn, bDef.opts); });
+                } else {
+                    const paneBtns = [];
+                    const paintThreadPane = function (tcv) {
+                        const drawThreadHeader = function () {
+                            // Opaque chat header mask: clipped bubbles never show above.
+                            tcv.fillRect(threadX, 0, 1600 - threadX, headerBottomY, UI_THEME.chatBg);
+                            convAvatarOn(tcv, threadX + 52, panelY + Math.round(HEADER_H / 2), 28, c, UI_THEME.chatBg);
+                            if (sub) {
+                                txtOn(tcv, trunc(c.who, 26), threadX + 94, panelY + 46, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
+                                txtOn(tcv, sub, threadX + 94, panelY + 70, UI_TYPE.chatSub.size, '#8e96a6', UI_TYPE.chatSub.bold);
                             } else {
-                                rrOn(target, px, py, b.pw, b.ph, 18, '#ffffff1f');
-                                txtOn(target, m.video_id ? 'Video' : 'Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center');
+                                txtOn(tcv, trunc(c.who, 26), threadX + 94, panelY + 58, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
                             }
-                            if (m.video_id) {
-                                discOn(target, px + b.pw / 2, py + b.ph / 2, 34, '#0a6ee6');
-                                txtOn(target, 'Play', px + b.pw / 2, py + b.ph / 2 + 7, 18, '#ffffff', true, 'center');
+                            // Header bottom hairline aligned pixel-for-pixel with list header.
+                            tcv.fillRect(threadX, headerBottomY - 1, 1600 - threadX, 1, UI_THEME.divider);
+                            if (!state.expanded) tcv.fillRect(threadX, 0, 1, headerBottomY, UI_THEME.divider);
+                            // No Expand button (Alex Dec 17): split view only.
+                        };
+                        const blocks = [];
+                        const maxBw = Math.round(innerW * 0.68);
+                        let prevWhen = 0;
+                        c.messages.forEach(function (m) {
+                            if (needsTimeSeparator(prevWhen, m.when))
+                                blocks.push({ m: m, kind: 'sep', lines: [], bh: 34 });
+                            if (m.when) prevWhen = m.when;
+                            const hasCaption = shouldShowCaptionBubble(m);
+                            const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
+                            const thumbId = mediaThumbId(m);
+                            if (m.photo_id || m.video_id) {
+                                // Photo fills its width at cropped aspect (never
+                                // stretched, never letterboxed in a wider bubble);
+                                // caption is a separate bubble below (Alex Dec 17).
+                                const pw = Math.min(340, maxBw);
+                                const slot = photoLru.peek(thumbId);
+                                const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
+                                const ph = Math.round(pw / aspect);
+                                blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
+                                    pw: pw, ph: ph, bh: (showName ? 24 : 0) + ph,
+                                    photoOnly: !hasCaption });
                             }
-                            if (b.photoOnly && timeTxt) {
-                                // Time pill only (no redundant Photo label);
-                                // caption bubbles carry their own timestamp.
-                                const tw = Math.round(textWidth(timeTxt, 15)) + 28;
-                                rrOn(target, px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
-                                txtOn(target, timeTxt, px + 22, py + b.ph - 19, 15, '#ffffff', false);
+                            if (hasCaption) {
+                                const capShowName = (m.photo_id || m.video_id) ? false : showName;
+                                const bKey = F_REG + '|' + maxBw + '|' + (capShowName ? 1 : 0) + '|' + m.what;
+                                let bm = bubbleBlockCache.get(bKey);
+                                if (!bm) {
+                                    const lines = wrap(m.what, 42, 3);
+                                    const size = bubbleSize(lines, '', maxBw, measureW); // B: separator carries time
+                                    bm = {
+                                        lines: lines,
+                                        bw: size.bw,
+                                        timeOwnLine: size.timeOwnLine,
+                                        bh: size.bh + (capShowName ? 24 : 0),
+                                        urls: extractUrls(m.what)
+                                    };
+                                    bubbleBlockCache.set(bKey, bm);
+                                }
+                                blocks.push({ m: m, kind: 'text', lines: bm.lines,
+                                    showName: capShowName, bw: bm.bw, timeOwnLine: bm.timeOwnLine,
+                                    bh: bm.bh, urls: bm.urls });
                             }
-                            if (showDelivered)
-                                txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
                         });
-                        const clipY = Math.max(py, availTop), clipH = Math.min(py + b.ph, availBottom) - clipY;
-                        btn('media' + thumbId, px, clipY, b.pw, clipH, function () {
-                            const cur = photoLru.get(thumbId);
-                            openViewer(m.video_id ? 'video' : 'photo', m.video_id || m.photo_id, m.who,
-                                cur && cur.slot ? { slot: cur.slot, w: cur.w, h: cur.h,
-                                    rect: { x: px, y: py, w: b.pw, h: b.ph } } : null);
-                        }, { r: 18, slop: 0 });
+                        const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
+                        if (state.pendingFresh > 0 && state.scrollY > 0) {
+                            // Keep reading place: shift by fresh bubble heights.
+                            let add = 0;
+                            blocks.slice(-state.pendingFresh).forEach(function (b) { add += b.bh + 14; });
+                            state.scrollY += add;
+                        }
+                        state.pendingFresh = 0;
+                        const layout = threadLayout(blocks.map(function (b) { return b.bh; }), availH, state.scrollY, extraBottom);
+                        state.scrollY = layout.scrollY; state.maxScrollY = layout.maxScrollY;
+                        // Partially visible bubbles draw too (8.25 fluidity);
+                        // header mask + bottom strip cover overflow, buttons use
+                        // the clipped rect.
+                        const show = layout.items.filter(function (it) {
+                            return it.visible && it.y + blocks[it.index].bh > 0 && it.y < availH;
+                        })
+                            .map(function (it) { const b = blocks[it.index]; b._y = availTop + it.y + threadShift; b._idx = it.index; return b; });
+                        show.forEach(function (b) {
+                            const my = b._y;
+                            const m = b.m;
+                            const timeTxt = fmtWhen(m.when, nowMs);
+                            const isLast = b._idx === blocks.length - 1;
+                            const showDelivered = isLast && m.from_me && state.scrollY === 0 && m.delivered;
+                            if (b.kind === 'sep') {
+                                const sepKey = 'sep|' + F_BOLD + '|' + timeTxt + '|' + innerX + '|' + innerW + '|' + my + '|' + textScale;
+                                recordOrReplay(tcv, bubbleRenderCache, sepKey, function (target) {
+                                    txtOn(target, timeTxt, innerX + innerW / 2, my + 22, UI_TYPE.sep.size, '#8e96a6', UI_TYPE.sep.bold, 'center');
+                                });
+                            } else if (b.kind === 'photo') {
+                                const thumbId = mediaThumbId(m);
+                                if (thumbId) ensurePhoto(thumbId); // video poster too (8.25)
+                                const py = my + (b.showName ? 24 : 0);
+                                const px = m.from_me ? innerX + innerW - b.pw : innerX;
+                                const ph = thumbId ? photoLru.get(thumbId) : null;
+                                const fade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
+                                const fadeHexStr = fade > 0.02 ? ALPHA_HEX[Math.round(200 * fade)] : '';
+                                const phKey = ph && ph.slot ? (ph.slot + ':' + slotImageVer(ph.slot) + ':' + (ph.at || 0)) : 'none';
+                                const bubKey = [
+                                    'photo', thumbId, m.video_id ? 1 : 0, m.from_me ? 1 : 0,
+                                    b.showName ? m.who : '', b.photoOnly ? timeTxt : '',
+                                    showDelivered ? 1 : 0, phKey, fadeHexStr,
+                                    px, py, b.pw, b.ph, b.bh, innerX, innerW, my, textScale
+                                ].join('|');
+                                recordOrReplay(tcv, bubbleRenderCache, bubKey, function (target) {
+                                    if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, UI_TYPE.senderName.size, '#64d2ff', UI_TYPE.senderName.bold);
+                                    if (ph && ph.slot && target.image) {
+                                        target.image(ph.slot, px, py, b.pw, b.ph);
+                                        if (fadeHexStr) target.fillRect(px, py, b.pw, b.ph, UI_THEME.chatBg + fadeHexStr);
+                                    } else {
+                                        rrOn(target, px, py, b.pw, b.ph, 18, '#ffffff1f');
+                                        txtOn(target, m.video_id ? 'Video' : 'Photo', px + b.pw / 2, py + b.ph / 2 + 9, 26, '#c9d1dd', false, 'center');
+                                    }
+                                    if (m.video_id) {
+                                        discOn(target, px + b.pw / 2, py + b.ph / 2, 34, '#0a6ee6');
+                                        txtOn(target, 'Play', px + b.pw / 2, py + b.ph / 2 + 7, 18, '#ffffff', true, 'center');
+                                    }
+                                    if (b.photoOnly && timeTxt) {
+                                        // Time pill only (no redundant Photo label);
+                                        // caption bubbles carry their own timestamp.
+                                        const tw = Math.round(measureW(timeTxt, UI_TYPE.photoTime.size, UI_TYPE.photoTime.bold)) + 28;
+                                        rrOn(target, px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
+                                        txtOn(target, timeTxt, px + 22, py + b.ph - 20, UI_TYPE.photoTime.size, '#ffffff', UI_TYPE.photoTime.bold);
+                                    }
+                                    if (showDelivered)
+                                        txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
+                                });
+                                const clipY = Math.max(py, availTop), clipH = Math.min(py + b.ph, availBottom) - clipY;
+                                paneBtns.push({
+                                    id: 'media' + thumbId, x: px, y: clipY, w: b.pw, h: clipH,
+                                    fn: function () {
+                                        const cur = photoLru.get(thumbId);
+                                        openViewer(m.video_id ? 'video' : 'photo', m.video_id || m.photo_id, m.who,
+                                            cur && cur.slot ? { slot: cur.slot, w: cur.w, h: cur.h,
+                                                rect: { x: px, y: py, w: b.pw, h: b.ph } } : null);
+                                    },
+                                    opts: { r: 18, slop: 0 }
+                                });
+                            } else {
+                                const bw = b.bw;
+                                const nameH = b.showName ? 24 : 0;
+                                const by = my + nameH;
+                                const x = m.from_me ? innerX + innerW - bw : innerX;
+                                const bubKey = [
+                                    'txt', m.from_me ? 1 : 0, b.showName ? m.who : '',
+                                    m.what, showDelivered ? 1 : 0,
+                                    x, by, bw, b.bh, nameH, innerX, innerW, my, textScale
+                                ].join('|');
+                                recordOrReplay(tcv, bubbleRenderCache, bubKey, function (target) {
+                                    if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, UI_TYPE.senderName.size, '#64d2ff', UI_TYPE.senderName.bold);
+                                    rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? UI_THEME.outgoingBubble : UI_THEME.incomingBubble);
+                                    b.lines.forEach(function (l, i) { txtOn(target, l, x + 22, by + 35 + i * UI_TYPE.bubble.lineH, UI_TYPE.bubble.size, '#ffffff', UI_TYPE.bubble.bold); });
+                                    // B: no in-bubble timestamp; separator above carries it.
+                                    if (showDelivered)
+                                        txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
+                                });
+                                const urls = b.urls || extractUrls(m.what);
+                                const lClipY = Math.max(by, availTop);
+                                if (urls.length) paneBtns.push({
+                                    id: 'link' + m.when + urls[0].length, x: x, y: lClipY, w: bw,
+                                    h: Math.min(by + b.bh - nameH, availBottom) - lClipY,
+                                    fn: function () { openViewer('link', null, urls[0]); },
+                                    opts: { r: 22, slop: 0 }
+                                });
+                            }
+                        });
+                        tcv.fillRect(threadX, availBottom, 1600 - threadX, Math.max(0, fullH - availBottom), UI_THEME.chatBg);
+                        if (!state.expanded) tcv.fillRect(threadX, 0, 1, fullH, UI_THEME.divider);
+                        drawThreadHeader();
+                        // Brief iOS-style scrollbar while scrolling, no Older/Newer
+                        // pills (Alex Dec 16). Thumb bottom = newest (scrollY 0).
+                        if (layout.maxScrollY > 0 && threadSbActive) {
+                            const trackH = availH - 16;
+                            const thumbH = Math.max(44, Math.round(trackH * availH / (availH + layout.maxScrollY)));
+                            const fracUp = state.scrollY / layout.maxScrollY; // 0 newest, 1 oldest
+                            const thumbY = availTop + 8 + Math.round((trackH - thumbH) * (1 - fracUp));
+                            rrOn(tcv, threadX + threadW - 12, thumbY, 5, thumbH, 2, '#ffffff' + threadSbHex);
+                        }
+                        if (state.expanded && state.note)
+                            txtOn(tcv, state.note, threadX + 26, panelY + panelH - 12, 16, '#9ba3b2', false);
+                    };
+                    if (typeof cv.append === 'function' && record && typeof record.Recorder === 'function') {
+                        const paneRec = new record.Recorder(1600, 520, { textScale: textScale });
+                        paintThreadPane(paneRec);
+                        const snap = snapshotRecording(paneRec);
+                        threadPaneCache.set(paneKey, { snap: snap, maxScrollY: state.maxScrollY, scrollY: state.scrollY, btns: paneBtns });
+                        cv.append(snap);
                     } else {
-                        const bw = b.bw;
-                        const nameH = b.showName ? 24 : 0;
-                        const by = my + nameH;
-                        const x = m.from_me ? innerX + innerW - bw : innerX;
-                        const bubKey = [
-                            'txt', m.from_me ? 1 : 0, b.showName ? m.who : '',
-                            m.what, showDelivered ? 1 : 0,
-                            x, by, bw, b.bh, nameH, innerX, innerW, my, textScale
-                        ].join('|');
-                        recordOrReplay(cv, bubbleRenderCache, bubKey, function (target) {
-                            if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, 16, '#64d2ff', true);
-                            rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? UI_THEME.outgoingBubble : UI_THEME.incomingBubble);
-                            b.lines.forEach(function (l, i) { txtOn(target, l, x + 22, by + 38 + i * 30, 22, '#ffffff'); });
-                            // B: no in-bubble timestamp; separator above carries it.
-                            if (showDelivered)
-                                txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, 15, '#8e96a6', false, 'right');
-                        });
-                        const urls = b.urls || extractUrls(m.what);
-                        const lClipY = Math.max(by, availTop);
-                        if (urls.length) btn('link' + m.when + urls[0].length, x, lClipY, bw,
-                            Math.min(by + b.bh - nameH, availBottom) - lClipY, function () {
-                            openViewer('link', null, urls[0]);
-                        }, { r: 22, slop: 0 });
+                        paintThreadPane(cv);
                     }
-                });
-                // Clip mask: bubbles drawn continuous, then OPAQUE panel
-                // strips repainted over overflow above availTop / below
-                // availBottom, always (kit canvas has no clip). Translucent
-                // mask let bubble text show through above the header in car
-                // (Alex Dec 16 photo). Rounded rect keeps panel corners.
-                // No mask strips: geometry clip above means nothing draws
-                // outside availTop..availBottom. Old bottom strip painted
-                // over the newest bubble, cutting it in half (Alex photo).
-                cv.fillRect(threadX, availBottom, 1600 - threadX, Math.max(0, fullH - availBottom), UI_THEME.chatBg);
-                if (!state.expanded) cv.fillRect(threadX, 0, 1, fullH, UI_THEME.divider);
-                drawThreadHeader();
-                // Brief iOS-style scrollbar while scrolling, no Older/Newer
-                // pills (Alex Dec 16). Thumb bottom = newest (scrollY 0).
-                if (layout.maxScrollY > 0 && Date.now() < state.scrollbarUntil) {
-                    const trackH = availH - 16;
-                    const thumbH = Math.max(44, Math.round(trackH * availH / (availH + layout.maxScrollY)));
-                    const fracUp = state.scrollY / layout.maxScrollY; // 0 newest, 1 oldest
-                    const thumbY = availTop + 8 + Math.round((trackH - thumbH) * (1 - fracUp));
-                    rr(threadX + threadW - 12, thumbY, 5, thumbH, 2, '#ffffff' + fadeHex(state.scrollbarUntil));
+                    paneBtns.forEach(function (bDef) { btn(bDef.id, bDef.x, bDef.y, bDef.w, bDef.h, bDef.fn, bDef.opts); });
                 }
-                if (state.expanded && state.note)
-                    txt(state.note, threadX + 26, panelY + panelH - 12, 16, '#9ba3b2', false);
                 if (state.viewer) {
                     const v = state.viewer;
                     const now = Date.now();
@@ -2428,7 +2763,7 @@ if (mgu && Canvas) {
                             dh = Math.round(fr.h + (dh - fr.h) * p);
                         }
                         cv.image(v.slot, dx, dy, dw, dh);
-                        if (v.loading && !v.hiRes)
+                        if (v.loading && !v.hiRes && !v.playing && !(v.frameCount > 0))
                             txt('Loading full size...', (left + right) / 2, bottom - 92, 19, '#c9d1dd', false, 'center');
                     } else {
                         txt(v.loading ? 'Loading...' : 'No media', (left + right) / 2, panelY + panelH / 2, 28, '#c9d1dd', false, 'center');
@@ -2440,8 +2775,10 @@ if (mgu && Canvas) {
                             txt(label, (left + right) / 2, bottom - 40, 24, '#ffffff', true, 'center');
                             if (FS) FS.button(cv, 'viewerPlay', (left + right) / 2 - 90, bottom - 76, 180, 56, toggleVideo, { r: 28, slop: 0 });
                             if (v.duration) {
-                                const tNow = v.playing
-                                    ? videoTimeAt(v.startT, v.startedAt, now, v.duration) : (v.t || 0);
+                                // Frame-driven progress (8.33): reflects the
+                                // actually delivered video frame timestamp so
+                                // the bar never falsely advances on a static image.
+                                const tNow = Math.min(v.duration, Math.max(0, v.frameT != null ? v.frameT : (v.t || 0)));
                                 const barW = Math.min(640, right - left - 320);
                                 const bx = (left + right) / 2 - barW / 2;
                                 rr(bx, bottom - 96, barW, 6, 3, '#ffffff33');
@@ -2492,7 +2829,7 @@ if (mgu && Canvas) {
                         ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
                         ['Touch area', A.touchX === 0 ? 'Full width' :
                             A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
-                        ['Version', 'BMW Messages 8.32.0']
+                        ['Version', 'BMW Messages 8.33.0']
                     ];
                     rows.forEach(function (r, i) {
                         const y = panelY + 96 + i * 46;
@@ -2574,11 +2911,14 @@ if (mgu && Canvas) {
             }
             if (ctx.ui && typeof ctx.ui.onFocus === 'function')
                 ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on && pageVisible) forceRender(); });
+            let activeTouchPane = null;
             if (typeof ctx.onScroll === 'function') ctx.onScroll(function (dy) {
-                // Continuous pixel scroll, coalesced by render queue inFlight + budget guard.
-                // dy negative = drag toward older (existing kit sign).
-                if (state.viewer) return true;
-                state.inertia = null;
+                // Pane scroll isolation (8.33.0): only move the right pane
+                // when touch started in 'thread' or pane is null (rotary knob).
+                // Left-list drags between kit's 14px and app's 26px thresholds
+                // previously nudged state.scrollY and queued a thread fling.
+                if (!shouldRouteScrollToThread(activeTouchPane, state)) return false;
+                if (state.inertia && state.inertia.kind === 'thread') state.inertia = null;
                 const now = Date.now();
                 const dt = Math.max(8, now - (state.scrollVelAt || now - 16));
                 const instVel = -dy / dt * 1000; // px/s in scrollY space
@@ -2604,7 +2944,7 @@ if (mgu && Canvas) {
                     // Renderer today sends one point only, verified in
                     // touch.c; pinch math above is ready for it.
                     const v = state.viewer;
-                    if (phase === 4) { vTouch = null; return true; } // finger cancel: drop pinch, no tap
+                    if (phase === 4) { vTouch = null; activeTouchPane = null; touchStart = null; gesture = null; return true; } // finger cancel: drop pinch, no tap
                     if (v && !v.closingAt && v.kind !== 'link') {
                         const pts = extra && extra.points && extra.points.length >= 2
                             ? extra.points
@@ -2672,17 +3012,23 @@ if (mgu && Canvas) {
                         return false;
                     }
                     if (phase === 1) {
-                        state.inertia = null; // touch cancels any fling
+                        activeTouchPane = classifyPane(x, y, g);
+                        if (activeTouchPane === 'list' && state.inertia && state.inertia.kind === 'list') state.inertia = null;
+                        else if (activeTouchPane === 'thread' && state.inertia && state.inertia.kind === 'thread') state.inertia = null;
+                        else if (!activeTouchPane) state.inertia = null;
                         touchStart = { x: x, y: y, at: Date.now(), lastY: y, lastAt: Date.now(), velY: 0 }; gesture = null;
                         startListPx = state.listScrollPx;
-                        state.downRowId = rowIdAtPoint(g, state.listScrollPx, state.listTop, x, y);
+                        state.downRowId = activeTouchPane === 'list'
+                            ? rowIdAtPoint(g, state.listScrollPx, state.listTop, x, y) : null;
                         state.downRowAt = Date.now();
                         return false;
                     }
-                    if (!touchStart || !g || state.expanded) return gesture !== null;
+                    if (!touchStart || !g || state.expanded) {
+                        if (phase === 3) { activeTouchPane = null; touchStart = null; }
+                        return gesture !== null;
+                    }
                     const dx = x - touchStart.x, dy = y - touchStart.y;
-                    const inList = touchStart.x >= g.left && touchStart.x < g.left + g.listW &&
-                        touchStart.y >= g.rowsTop && touchStart.y < g.rowsTop + g.rowsH;
+                    const inList = activeTouchPane === 'list';
                     if (phase === 2 && inList) {
                         // Decide once: horizontal = swipe-delete, vertical =
                         // list drag scroll. Small movement = tap select.
@@ -2715,7 +3061,7 @@ if (mgu && Canvas) {
                         if (gesture === 'list' && touchStart &&
                             Date.now() - touchStart.lastAt < 160)
                             fling('list', touchStart.velY);
-                        touchStart = null; gesture = null;
+                        touchStart = null; gesture = null; activeTouchPane = null;
                         return took; // consumed: no tap-select after drag/swipe
                     }
                     return gesture !== null;
@@ -2728,6 +3074,7 @@ if (mgu && Canvas) {
                     rows: rowRenderCache.stats(),
                     bubbles: bubbleRenderCache.stats(),
                     blocks: bubbleBlockCache.stats(),
+                    threadPane: threadPaneCache.stats(),
                     photos: photoLru.stats(),
                     avatars: avatarLru.stats(),
                     media: mediaLru.stats(),
@@ -2753,5 +3100,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, UI_THEME, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText };
 }
