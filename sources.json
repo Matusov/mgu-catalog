@@ -245,6 +245,17 @@
       "note": "v1.12.1 Dec 20 2026: global crash guards around every button handler, animation tick, tile upload, lifecycle hook, and draw() with safe state fallback; watcher false-positive fixes (1500ms baseline settling, initial snapshot absorption, EntryPoint/HMI exclusion, canonical value comparison, 0->0 ignored, dedupe); ONE-tap Record/Stop watcher redesign replacing 6-step wizard with auto-diff, ranking, and SEAT_WATCHER_SESSION log for Muse. Preserves v11 3D cabin scene (R3_OFF_X 1.29, 1400ms fold, 1200ms tilt, pure black bg, 2L independent, 2R+center together), flush-left full-width layout via patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 + mgu-render-id7-touch 1.4.0. Movement stays disabled (supported:false), no seat commands sent.",
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
+    },
+    {
+      "id": "matusov_x7_ai",
+      "path": "apps/matusov_x7_ai",
+      "title": "X7 AI",
+      "author": "Matusov",
+      "build": "kit",
+      "kit_repo": "clucraft/jellyfin-idrive",
+      "note": "v0.1.0 Dec 22 2026: X7 AI phase 1 read-only terminal bridge (dark terminal UI, you>/x7>/sys> colors, auto-scroll + touch scroll, last 50 lines + lastId + token + publicUrl persisted in ctx.settings, optional read-only signal snapshot probe, relay v22 pairing/poll/report, no keyboard or vehicle write commands). Flush-left full-width layout via patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 + mgu-render-id7-touch 1.4.0.",
+      "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
+      "kit_patch": "patches/bmw-messages-kit.patch"
     }
   ]
 }
