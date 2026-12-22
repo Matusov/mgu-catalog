@@ -62,10 +62,10 @@ assert.strictEqual(m.bundledRawDims(null), null);
 // === 5. VERSION & DECODE PATH GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.34.2');
+    assert.strictEqual(appJson.version, '8.34.3');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
-    assert.ok(mainSrc.includes("log.info('bmw messages 8.34.2 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.2'];"));
+    assert.ok(mainSrc.includes("log.info('bmw messages 8.34.3 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.3'];"));
     assert.ok(mainSrc.includes("base + '.rgba.gz.b64'"), 'decodeBundledPng checks .rgba.gz.b64 first');
     assert.ok(mainSrc.includes('decodeRawRgbaGzB64(text, dims.w, dims.h)'), 'decodeBundledPng delegates to decodeRawRgbaGzB64');
     assert.ok(mainSrc.includes("bmw messages bg raw missing "), 'logs missing raw file');

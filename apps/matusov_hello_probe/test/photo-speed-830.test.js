@@ -175,7 +175,7 @@ assert.ok(m.PHOTO_SLOT_BASE + m.PHOTO_RING_SIZE <= 9100, 'photo ring must not co
 
 // --- Metadata and source wiring guards ---
 const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-assert.strictEqual(appJson.version, '8.34.0');
+assert.strictEqual(appJson.version, '8.34.3');
 assert.ok(appJson.description.includes('24-slot'), 'app.json description should note speed fix');
 
 const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
@@ -186,7 +186,7 @@ assert.ok(mainSrc.includes("fetchJsonImageFallback('/avatar?id=' + encId, token,
 assert.ok(mainSrc.includes("'/media?id=' + id + '&max=' + reqMax + '&bin=1' + gzParam()"));
 assert.ok(mainSrc.includes("'/frame?id=' + v.id + '&t=' + reqT.toFixed(2) + '&max=' + VIDEO_FRAME_MAX + '&bin=1' + gzParam()"));
 assert.ok(mainSrc.includes('worker(); worker(); worker();'), 'thumbs prefetch should run 3 workers');
-assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.0']"));
+assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.3']"));
 assert.ok(mainSrc.includes('railX: 0'), 'nav railX=0 preserved');
 
 console.log('photo-speed-830 tests pass');

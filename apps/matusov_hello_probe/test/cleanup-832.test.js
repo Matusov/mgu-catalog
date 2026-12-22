@@ -171,9 +171,9 @@ assert.notStrictEqual(m.wrap('Hello world from BMW Messages performance cleanup'
 
 // --- Version & dead-code wiring guards ---
 const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-assert.strictEqual(appJson.version, '8.34.0');
+assert.strictEqual(appJson.version, '8.34.3');
 const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
-assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.0']"));
+assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.3']"));
 assert.ok(mainSrc.includes('recordOrReplay(cv, rowRenderCache'));
 assert.ok(mainSrc.includes('recordOrReplay(tcv, bubbleRenderCache'));
 assert.ok(mainSrc.includes('bubbleBlockCache'));

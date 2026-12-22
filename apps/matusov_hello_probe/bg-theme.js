@@ -40,6 +40,7 @@ const BG_BLUR_MAX_RADIUS = 18;
 const BG_TILE_W = 156;
 const BG_TILE_H = 138;
 const BG_WHEEL_SIZE = 164;
+const BG_QUEUE_TICK_MS = 100;
 
 // Subtle dark M vertical gradient for left nav rail right edge (~3px wide).
 const M_EDGE_STOPS = [
@@ -515,6 +516,141 @@ function scrollThreadForKnob(scrollY, maxScrollY, delta, stepPx) {
     return Math.min(maxS, Math.max(0, next));
 }
 
+function bgSettingsJobKeys() {
+    const keys = ['colorTile', 'wheel'];
+    for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+        keys.push('tile:' + BG_PHOTO_MODES[i].id);
+    }
+    return keys;
+}
+
+function bgActiveKey(bg) {
+    const cur = normalizeBgSettings(bg);
+    if (cur.mode === 'default') return null;
+    if (cur.mode === 'color') return 'color|' + cur.color;
+    const meta = bgModeMeta(cur.mode);
+    if (!meta || meta.kind !== 'photo' || !meta.file) return null;
+    return 'photo|' + meta.id + '|' + blurRadiusForPercent(cur.blur);
+}
+
+// One-at-a-time lazy background asset queue (8.34.3).
+// Settings tile/color/wheel jobs run FIFO and pause while Settings is closed.
+// Active main background uses a single coalesced priority slot so rapid
+// blur/color/mode changes only compute and upload the latest requested key.
+function createBgJobQueue() {
+    const pending = [];
+    const pendingKeys = Object.create(null);
+    const readyKeys = Object.create(null);
+    const failedKeys = Object.create(null);
+    let activeJob = null;
+    let activeUploadedKey = null;
+    const failedActiveKeys = Object.create(null);
+    let settingsPaused = true;
+
+    function enqueue(key, fn) {
+        if (!key || typeof fn !== 'function') return false;
+        if (readyKeys[key] || failedKeys[key] || pendingKeys[key]) return false;
+        pendingKeys[key] = true;
+        pending.push({ key: key, fn: fn });
+        return true;
+    }
+
+    function requestActiveBg(key, fn) {
+        if (!key || typeof fn !== 'function') return false;
+        if (activeUploadedKey === key) return false;
+        if (failedActiveKeys[key]) return false;
+        if (activeJob && activeJob.key === key) return false;
+        activeJob = { key: key, fn: fn };
+        return true;
+    }
+
+    function hasActiveBgUploaded(key) {
+        return !!key && activeUploadedKey === key;
+    }
+
+    function cancelActiveBg() {
+        activeJob = null;
+    }
+
+    function isReady(key) {
+        return !!readyKeys[key];
+    }
+
+    function isFailed(key) {
+        return !!failedKeys[key];
+    }
+
+    function isActiveFailed(key) {
+        return !!failedActiveKeys[key];
+    }
+
+    function hasPending(key) {
+        if (key !== undefined) return !!pendingKeys[key] || !!(activeJob && activeJob.key === key);
+        return pending.length > 0 || !!activeJob;
+    }
+
+    function hasRunnable() {
+        if (activeJob) return true;
+        return !settingsPaused && pending.length > 0;
+    }
+
+    function pauseSettings() {
+        settingsPaused = true;
+    }
+
+    function resumeSettings() {
+        settingsPaused = false;
+    }
+
+    function isSettingsPaused() {
+        return settingsPaused;
+    }
+
+    function step() {
+        if (activeJob) {
+            const job = activeJob;
+            activeJob = null;
+            let ok = false;
+            try { ok = job.fn() !== false; } catch (e) { ok = false; }
+            if (ok) {
+                activeUploadedKey = job.key;
+                delete failedActiveKeys[job.key];
+            } else {
+                failedActiveKeys[job.key] = true;
+            }
+            return { kind: 'activeBg', key: job.key, ok: ok };
+        }
+        if (settingsPaused || !pending.length) return null;
+        const job = pending.shift();
+        delete pendingKeys[job.key];
+        let ok = false;
+        try { ok = job.fn() !== false; } catch (e) { ok = false; }
+        if (ok) readyKeys[job.key] = true;
+        else failedKeys[job.key] = true;
+        return { kind: 'asset', key: job.key, ok: ok };
+    }
+
+    return {
+        enqueue: enqueue,
+        requestActiveBg: requestActiveBg,
+        hasActiveBgUploaded: hasActiveBgUploaded,
+        cancelActiveBg: cancelActiveBg,
+        isReady: isReady,
+        isFailed: isFailed,
+        isActiveFailed: isActiveFailed,
+        hasPending: hasPending,
+        hasRunnable: hasRunnable,
+        pauseSettings: pauseSettings,
+        resumeSettings: resumeSettings,
+        isSettingsPaused: isSettingsPaused,
+        step: step,
+        pendingCount: function () { return pending.length; },
+        pendingOrder: function () { return pending.map(function (j) { return j.key; }); },
+        activePendingKey: function () { return activeJob ? activeJob.key : null; },
+        activeUploadedKey: function () { return activeUploadedKey; }
+    };
+}
+
 module.exports = {
     BG_SLOT: BG_SLOT,
     BG_TILE_SLOT_BASE: BG_TILE_SLOT_BASE,
@@ -529,6 +665,7 @@ module.exports = {
     BG_TILE_W: BG_TILE_W,
     BG_TILE_H: BG_TILE_H,
     BG_WHEEL_SIZE: BG_WHEEL_SIZE,
+    BG_QUEUE_TICK_MS: BG_QUEUE_TICK_MS,
     M_EDGE_STOPS: M_EDGE_STOPS,
     M_BAR_COLORS: M_BAR_COLORS,
     SOFT_THEME: SOFT_THEME,
@@ -556,5 +693,8 @@ module.exports = {
     toggleKnobFocus: toggleKnobFocus,
     decodeCcuEvent: decodeCcuEvent,
     stepListIndexForKnob: stepListIndexForKnob,
-    scrollThreadForKnob: scrollThreadForKnob
+    scrollThreadForKnob: scrollThreadForKnob,
+    bgSettingsJobKeys: bgSettingsJobKeys,
+    bgActiveKey: bgActiveKey,
+    createBgJobQueue: createBgJobQueue
 };

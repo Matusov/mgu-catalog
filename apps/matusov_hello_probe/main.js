@@ -1532,7 +1532,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.2 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.3 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1586,8 +1586,7 @@ if (mgu && Canvas) {
                 bg: bgTheme.loadBgSettings(ctx.settings),
                 knobFocus: 'left'
             };
-            let bgAssetsReady = false;
-            let activeBgKey = null;
+            const bgQueue = bgTheme.createBgJobQueue();
             let activeBgRaw = null;
             let activeBgRawId = null;
             let bgBlurOutBuf = null;
@@ -1645,64 +1644,136 @@ if (mgu && Canvas) {
                     return null;
                 }
             }
-            function ensureBgAssets() {
-                if (bgAssetsReady || !record) return;
-                bgAssetsReady = true;
+            function scheduleBgQueueTick() {
+                if (!pageVisible || !record) return;
+                if (!bgQueue.hasRunnable() || scheduler.has('bgQueue')) return;
+                scheduler.setTimeout('bgQueue', runBgQueueTick, bgTheme.BG_QUEUE_TICK_MS, true);
+            }
+            function runBgQueueTick() {
+                if (!pageVisible || !record) return;
+                const res = bgQueue.step();
+                if (res && res.ok) requestRender();
+                scheduleBgQueueTick();
+            }
+            function uploadColorTileAsset() {
+                if (!record) return false;
                 try {
                     const colorTile = bgTheme.generateColorTileRgba(bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, 14);
                     record.setImage(bgTheme.BG_COLOR_TILE_SLOT, bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, colorTile);
-                    const wheel = bgTheme.generateColorWheelRgba(bgTheme.BG_WHEEL_SIZE);
-                    record.setImage(bgTheme.BG_WHEEL_SLOT, bgTheme.BG_WHEEL_SIZE, bgTheme.BG_WHEEL_SIZE, wheel);
-                    bgTheme.BG_PHOTO_MODES.forEach(function (pm, idx) {
-                        const dec = decodeBundledPng('tile_' + pm.file + '.png');
-                        if (dec && dec.data) {
-                            const rounded = bgTheme.applyRoundedAlpha(dec.data, dec.w, dec.h, 14);
-                            record.setImage(bgTheme.BG_TILE_SLOT_BASE + idx, dec.w, dec.h, rounded);
-                        }
-                    });
+                    return true;
                 } catch (e) {
-                    log.info('bmw messages bg assets init failed ' + String(e && e.message || e));
+                    log.info('bmw messages bg color tile failed ' + String(e && e.message || e));
+                    return false;
                 }
             }
+            function uploadWheelAsset() {
+                if (!record) return false;
+                try {
+                    const wheel = bgTheme.generateColorWheelRgba(bgTheme.BG_WHEEL_SIZE);
+                    record.setImage(bgTheme.BG_WHEEL_SLOT, bgTheme.BG_WHEEL_SIZE, bgTheme.BG_WHEEL_SIZE, wheel);
+                    return true;
+                } catch (e) {
+                    log.info('bmw messages bg wheel failed ' + String(e && e.message || e));
+                    return false;
+                }
+            }
+            function uploadPhotoTileAsset(pm, idx) {
+                if (!record || !pm || !pm.file) return false;
+                try {
+                    const dec = decodeBundledPng('tile_' + pm.file + '.png');
+                    if (!dec || !dec.data) return false;
+                    const rounded = bgTheme.applyRoundedAlpha(dec.data, dec.w, dec.h, 14);
+                    record.setImage(bgTheme.BG_TILE_SLOT_BASE + idx, dec.w, dec.h, rounded);
+                    return true;
+                } catch (e) {
+                    log.info('bmw messages bg tile failed ' + pm.file + ' ' + String(e && e.message || e));
+                    return false;
+                }
+            }
+            function uploadActiveColorBg(hex) {
+                if (!record) return false;
+                try {
+                    const rgba = bgTheme.generateColorModeBgRgba(240, 90, hex);
+                    record.setImage(bgTheme.BG_SLOT, 240, 90, rgba);
+                    return true;
+                } catch (e) {
+                    log.info('bmw messages bg color mode failed ' + String(e && e.message || e));
+                    return false;
+                }
+            }
+            function uploadActivePhotoBg(meta, radius) {
+                if (!record || !meta || !meta.file) return false;
+                try {
+                    if (activeBgRawId !== meta.id || !activeBgRaw) {
+                        if (!bgPhotoRawCache[meta.id]) {
+                            const dec = decodeBundledPng('bg_' + meta.file + '.png');
+                            if (dec && dec.data) bgPhotoRawCache[meta.id] = dec;
+                        }
+                        activeBgRaw = bgPhotoRawCache[meta.id] || null;
+                        activeBgRawId = meta.id;
+                    }
+                    if (!activeBgRaw) return false;
+                    const len = activeBgRaw.w * activeBgRaw.h * 4;
+                    if (!bgBlurOutBuf || bgBlurOutBuf.length !== len) bgBlurOutBuf = new Uint8Array(len);
+                    if (!bgBlurTmpBuf || bgBlurTmpBuf.length !== len) bgBlurTmpBuf = new Uint8Array(len);
+                    const blurred = bgTheme.boxBlurRgba(activeBgRaw.data, activeBgRaw.w, activeBgRaw.h, radius, bgBlurOutBuf, bgBlurTmpBuf);
+                    record.setImage(bgTheme.BG_SLOT, activeBgRaw.w, activeBgRaw.h, blurred);
+                    return true;
+                } catch (e) {
+                    log.info('bmw messages bg photo failed ' + meta.file + ' ' + String(e && e.message || e));
+                    return false;
+                }
+            }
+            // Enqueue-only: never decodes, generates, blurs, or uploads during draw().
+            function ensureBgAssets() {
+                if (!record) return;
+                bgQueue.enqueue('colorTile', uploadColorTileAsset);
+                bgQueue.enqueue('wheel', uploadWheelAsset);
+                for (let i = 0; i < bgTheme.BG_PHOTO_MODES.length; i++) {
+                    (function (pm, idx) {
+                        bgQueue.enqueue('tile:' + pm.id, function () { return uploadPhotoTileAsset(pm, idx); });
+                    })(bgTheme.BG_PHOTO_MODES[i], i);
+                }
+                scheduleBgQueueTick();
+            }
+            // Cheap check-only: returns true only when BG_SLOT already holds the
+            // uploaded image for current key; otherwise enqueues a coalesced priority job.
             function syncActiveBackground() {
                 const bg = state.bg || bgTheme.BG_DEFAULTS;
                 if (!record || bg.mode === 'default') return false;
+                const key = bgTheme.bgActiveKey(bg);
+                if (!key) return false;
+                if (bgQueue.hasActiveBgUploaded(key)) return true;
                 if (bg.mode === 'color') {
-                    const key = 'color|' + bg.color;
-                    if (activeBgKey !== key) {
-                        const rgba = bgTheme.generateColorModeBgRgba(240, 90, bg.color);
-                        record.setImage(bgTheme.BG_SLOT, 240, 90, rgba);
-                        activeBgKey = key;
-                    }
-                    return true;
+                    const hex = bg.color;
+                    bgQueue.requestActiveBg(key, function () { return uploadActiveColorBg(hex); });
+                } else {
+                    const meta = bgTheme.bgModeMeta(bg.mode);
+                    const radius = bgTheme.blurRadiusForPercent(bg.blur);
+                    bgQueue.requestActiveBg(key, function () { return uploadActivePhotoBg(meta, radius); });
                 }
-                const meta = bgTheme.bgModeMeta(bg.mode);
-                if (!meta || meta.kind !== 'photo' || !meta.file) return false;
-                const radius = bgTheme.blurRadiusForPercent(bg.blur);
-                const key = 'photo|' + meta.id + '|' + radius;
-                if (activeBgKey === key) return true;
-                if (activeBgRawId !== meta.id || !activeBgRaw) {
-                    if (!bgPhotoRawCache[meta.id]) {
-                        const dec = decodeBundledPng('bg_' + meta.file + '.png');
-                        if (dec && dec.data) bgPhotoRawCache[meta.id] = dec;
-                    }
-                    activeBgRaw = bgPhotoRawCache[meta.id] || null;
-                    activeBgRawId = meta.id;
+                scheduleBgQueueTick();
+                return false;
+            }
+            function setSettingsOpen(open) {
+                const next = !!open;
+                if (state.settings === next) return;
+                state.settings = next;
+                if (next) {
+                    bgQueue.resumeSettings();
+                    ensureBgAssets();
+                } else {
+                    bgQueue.pauseSettings();
+                    if (!bgQueue.hasRunnable()) scheduler.cancel('bgQueue');
                 }
-                if (!activeBgRaw) return false;
-                const len = activeBgRaw.w * activeBgRaw.h * 4;
-                if (!bgBlurOutBuf || bgBlurOutBuf.length !== len) bgBlurOutBuf = new Uint8Array(len);
-                if (!bgBlurTmpBuf || bgBlurTmpBuf.length !== len) bgBlurTmpBuf = new Uint8Array(len);
-                const blurred = bgTheme.boxBlurRgba(activeBgRaw.data, activeBgRaw.w, activeBgRaw.h, radius, bgBlurOutBuf, bgBlurTmpBuf);
-                record.setImage(bgTheme.BG_SLOT, activeBgRaw.w, activeBgRaw.h, blurred);
-                activeBgKey = key;
-                return true;
             }
             function persistBg() {
                 bgTheme.saveBgSettings(ctx.settings, state.bg);
             }
             function setBgSettings(patch, saveNow) {
                 state.bg = bgTheme.normalizeBgSettings(Object.assign({}, state.bg, patch || {}));
+                if (state.bg.mode === 'default') bgQueue.cancelActiveBg();
+                else syncActiveBackground();
                 if (saveNow) persistBg();
                 requestRender();
             }
@@ -2223,7 +2294,7 @@ if (mgu && Canvas) {
             // Left nav rail actions (Home Back Settings Refresh), all real.
             function navHome() {
                 if (state.viewer) closeViewer();
-                state.settings = false; state.filter = 'all';
+                setSettingsOpen(false); state.filter = 'all';
                 state.knobFocus = 'left';
                 state.listScrollPx = 0; state.scrollY = 0; state.swipeId = null;
                 const vis = visibleConvs();
@@ -2233,13 +2304,13 @@ if (mgu && Canvas) {
             function navBack() {
                 const act = navBackAction(state);
                 if (act === 'closeViewer') { closeViewer(); return true; }
-                if (act === 'closeSettings') { state.settings = false; requestRender(); return true; }
+                if (act === 'closeSettings') { setSettingsOpen(false); requestRender(); return true; }
                 try { ctx.ui.close('MAIN'); } catch (e) {}
                 return false;
             }
             function navSettings() {
                 if (state.viewer) closeViewer();
-                state.settings = !state.settings; requestRender();
+                setSettingsOpen(!state.settings); requestRender();
             }
             try { if (ctx.onBack) ctx.onBack(function () { return navBackAction(state) !== 'exit' ? navBack() : false; }); } catch (e) {}
             const ROWS = 4; // Alex Dec 17: 4 people, bigger scale
@@ -3130,14 +3201,14 @@ if (mgu && Canvas) {
                             rr(tile.x, tile.y, tile.w, tile.h, 14, '#1a1f29');
                             cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1.5, selected ? '#3ea6ff' : '#ffffff26');
                         } else if (tile.kind === 'color') {
-                            if (cv.image) cv.image(bgTheme.BG_COLOR_TILE_SLOT, tile.x, tile.y, tile.w, tile.h);
-                            else rr(tile.x, tile.y, tile.w, tile.h, 14, '#3448e8');
+                            if (bgQueue.isReady('colorTile') && cv.image) cv.image(bgTheme.BG_COLOR_TILE_SLOT, tile.x, tile.y, tile.w, tile.h);
+                            else rr(tile.x, tile.y, tile.w, tile.h, 14, '#242b38');
                             if (selected) cv.strokeRoundRect(tile.x - 1, tile.y - 1, tile.w + 2, tile.h + 2, 15, 3, '#3ea6ff');
                             else cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1, '#ffffff20');
                         } else {
                             const slot = bgTheme.BG_TILE_SLOT_BASE + photoSlotIdx;
                             photoSlotIdx++;
-                            if (cv.image) cv.image(slot, tile.x, tile.y, tile.w, tile.h);
+                            if (bgQueue.isReady('tile:' + tile.id) && cv.image) cv.image(slot, tile.x, tile.y, tile.w, tile.h);
                             else rr(tile.x, tile.y, tile.w, tile.h, 14, '#242b38');
                             if (selected) cv.strokeRoundRect(tile.x - 1, tile.y - 1, tile.w + 2, tile.h + 2, 15, 3, '#3ea6ff');
                             else cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1, '#ffffff20');
@@ -3157,8 +3228,8 @@ if (mgu && Canvas) {
                     cv.fillRect(L.cardX + 24, L.dividerY, L.cardW - 48, 1, '#ffffff1f');
                     // Color wheel (left, tap/drag)
                     const W = L.wheel;
-                    if (cv.image) cv.image(bgTheme.BG_WHEEL_SLOT, W.x, W.y, W.size, W.size);
-                    else disc(W.cx, W.cy, W.r, curBg.color);
+                    if (bgQueue.isReady('wheel') && cv.image) cv.image(bgTheme.BG_WHEEL_SLOT, W.x, W.y, W.size, W.size);
+                    else rr(W.x, W.y, W.size, W.size, Math.round(W.size / 2), '#242b38');
                     const wPt = bgTheme.wheelPointForColor(curBg.color, W.r - 6);
                     const cxDot = W.cx + wPt.x, cyDot = W.cy + wPt.y;
                     disc(cxDot, cyDot, 11, '#ffffff');
@@ -3180,7 +3251,7 @@ if (mgu && Canvas) {
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.2'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.3'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
@@ -3258,6 +3329,7 @@ if (mgu && Canvas) {
                         pageVisible = true;
                         scheduler.resume();
                         scheduler.setInterval('poll', fetchRelay, POLL_INTERVAL_MS, 250, true);
+                        scheduleBgQueueTick();
                         forceRender();
                     }
                 });
@@ -3528,5 +3600,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeRawRgbaGzB64 };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
 }
