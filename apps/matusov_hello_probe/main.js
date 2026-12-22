@@ -1553,7 +1553,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.7 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1614,6 +1614,7 @@ if (mgu && Canvas) {
             let bgBlurTmpBuf = null;
             let bgSettingsLayout = null;
             let bgControlDrag = null;
+            let lastAlignTapAt = 0;
             let lastCcuState = null;
             const bgPhotoRawCache = Object.create(null);
             function findBgAsset(name) {
@@ -1820,7 +1821,7 @@ if (mgu && Canvas) {
                 bgTheme.saveBgSettings(ctx.settings, state.bg);
             }
             function setBgSettings(patch, saveNow) {
-                state.bg = bgTheme.normalizeBgSettings(Object.assign({}, state.bg, patch || {}));
+                state.bg = bgTheme.mergeBgSettingsPatch(state.bg, patch);
                 if (state.bg.mode === 'default') bgQueue.cancelActiveBg();
                 else syncActiveBackground();
                 if (saveNow) persistBg();
@@ -2555,12 +2556,18 @@ if (mgu && Canvas) {
                 // 3-column luminance stepping (8.31.0) in Default mode;
                 // edge-to-edge blurred/darkened photo or tinted color in 8.34.0 modes.
                 const bg = state.bg || bgTheme.BG_DEFAULTS;
-                const hasBg = bg.mode !== 'default' && syncActiveBackground();
+                const exactBgReady = bg.mode !== 'default' && syncActiveBackground();
+                const hasBg = bg.mode !== 'default' && (exactBgReady || bgQueue.hasAnyActiveBgUploaded());
                 const ST = bgTheme.SOFT_THEME;
                 if (cv.bgStart) cv.bgStart();
                 if (hasBg && cv.image) {
                     cv.fillRect(0, 0, 1600, fullH, '#000000');
-                    cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                    if (bgTheme.alignEnabledForMode(bg.mode)) {
+                        const bgR = bgTheme.photoBgDrawRect(fullH, bg, bg.mode);
+                        cv.image(bgTheme.BG_SLOT, bgR.x, bgR.y, bgR.w, bgR.h);
+                    } else {
+                        cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                    }
                     const darkA = bgTheme.darknessAlphaByte(bg.darkness);
                     if (darkA > 0) cv.fillRect(0, 0, 1600, fullH, '#000000' + ALPHA_HEX[darkA]);
                 } else {
@@ -3225,7 +3232,12 @@ if (mgu && Canvas) {
                     // Repaint live background preview across right area (no opaque cover in photo/color modes!)
                     if (hasBg && cv.image) {
                         cv.fillRect(left, 0, 1600 - left, fullH, '#000000');
-                        cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                        if (bgTheme.alignEnabledForMode(curBg.mode)) {
+                            const previewR = bgTheme.photoBgDrawRect(fullH, curBg, curBg.mode);
+                            cv.image(bgTheme.BG_SLOT, previewR.x, previewR.y, previewR.w, previewR.h);
+                        } else {
+                            cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                        }
                         const dA = bgTheme.darknessAlphaByte(curBg.darkness);
                         if (dA > 0) cv.fillRect(left, 0, 1600 - left, fullH, '#000000' + ALPHA_HEX[dA]);
                     } else {
@@ -3298,9 +3310,24 @@ if (mgu && Canvas) {
                     };
                     drawSlider(L.darknessSlider, 'DARKNESS', curBg.darkness);
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
+                    // Vertical Align slider straight on glass (no panel/box). Photo mode only; dimmed ~30% in default/color.
+                    const alignEnabled = bgTheme.alignEnabledForMode(curBg.mode);
+                    const alignVal = alignEnabled ? bgTheme.alignValueForPhoto(curBg, curBg.mode) : 0;
+                    const AL = L.alignSlider;
+                    const alignKnobY = AL.cy + (alignVal / bgTheme.BG_ALIGN_MAX) * (AL.h / 2);
+                    txt('Align', AL.cx, AL.labelY, 14, alignEnabled ? '#d6dce8' : '#d6dce84d', true, 'center');
+                    rr(AL.cx - 2, AL.top, 4, AL.h, 2, alignEnabled ? '#ffffff38' : '#ffffff14');
+                    if (alignEnabled && alignVal !== 0) {
+                        const afy = Math.min(AL.cy, alignKnobY);
+                        const afh = Math.abs(alignKnobY - AL.cy);
+                        if (afh > 0) rr(AL.cx - 2, afy, 4, afh, 2, ST.bmwBlueTrack);
+                    }
+                    cv.fillRect(AL.cx - 7, Math.round(AL.cy), 14, 1, alignEnabled ? '#ffffff66' : '#ffffff24');
+                    disc(AL.cx, alignKnobY + 1, 10, alignEnabled ? '#00000055' : '#0000001a');
+                    disc(AL.cx, alignKnobY, 9, alignEnabled ? '#ffffff' : '#ffffff4d');
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.6'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.7'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
@@ -3449,7 +3476,7 @@ if (mgu && Canvas) {
                     // touch.c; pinch math above is ready for it.
                     const v = state.viewer;
                     if (phase === 4) { vTouch = null; bgControlDrag = null; activeTouchPane = null; touchStart = null; gesture = null; return true; } // finger cancel: drop pinch/drag, no tap
-                    // Settings > Background interactive wheel + Darkness/Blur sliders (tap & drag).
+                    // Settings > Background interactive wheel + Darkness/Blur/Align sliders (tap & drag).
                     if (state.settings && !v && bgSettingsLayout) {
                         const L = bgSettingsLayout;
                         const applyBgDrag = function (kind, px, py, saveNow) {
@@ -3460,9 +3487,32 @@ if (mgu && Canvas) {
                                 setBgSettings({ darkness: bgTheme.sliderPercentAtX(px, L.darknessSlider) }, saveNow);
                             } else if (kind === 'blur') {
                                 setBgSettings({ blur: bgTheme.sliderPercentAtX(px, L.blurSlider) }, saveNow);
+                            } else if (kind === 'align') {
+                                const modeId = state.bg && state.bg.mode;
+                                if (!bgTheme.alignEnabledForMode(modeId)) return;
+                                const alignPatch = {};
+                                alignPatch[modeId] = bgTheme.alignValueAtY(py, L.alignSlider);
+                                setBgSettings({ alignByPhoto: alignPatch }, saveNow);
                             }
                         };
                         if (phase === 1) {
+                            const AL = L.alignSlider;
+                            if (AL && x >= AL.hitLeft && x <= AL.hitRight && y >= AL.hitTop && y <= AL.hitBottom) {
+                                if (!bgTheme.alignEnabledForMode(state.bg && state.bg.mode)) return false;
+                                const now = Date.now();
+                                if (lastAlignTapAt && (now - lastAlignTapAt) <= bgTheme.BG_ALIGN_DOUBLE_TAP_MS) {
+                                    lastAlignTapAt = 0;
+                                    bgControlDrag = null;
+                                    const resetPatch = {};
+                                    resetPatch[state.bg.mode] = 0;
+                                    setBgSettings({ alignByPhoto: resetPatch }, true);
+                                    return true;
+                                }
+                                lastAlignTapAt = now;
+                                bgControlDrag = 'align';
+                                applyBgDrag('align', x, y, false);
+                                return true;
+                            }
                             if (Math.hypot(x - L.wheel.cx, y - L.wheel.cy) <= L.wheel.r + 12) {
                                 bgControlDrag = 'wheel';
                                 applyBgDrag('wheel', x, y, false);

@@ -43,10 +43,10 @@ function sliceFunctionBody(src, signature) {
     throw new Error('unterminated function body: ' + signature);
 }
 
-// === 1. VERSION 8.34.6, DIMS <= 1024, DEFAULTS UNCHANGED ===
-assert.strictEqual(appJson.version, '8.34.6');
-assert.ok(mainSrc.includes("log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');"));
-assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.6'];"));
+// === 1. VERSION 8.34.7, DIMS <= 1024, DEFAULTS UNCHANGED ===
+assert.strictEqual(appJson.version, '8.34.7');
+assert.ok(mainSrc.includes("log.info('bmw messages 8.34.7 starting (gz=' + hasGzip() + ')');"));
+assert.ok(mainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.7'];"));
 assert.strictEqual(m.BG_RAW_W, 960);
 assert.strictEqual(m.BG_RAW_H, 360);
 assert.ok(m.BG_RAW_W >= 1 && m.BG_RAW_W <= 1024, 'BG_RAW_W must be in 1..1024');

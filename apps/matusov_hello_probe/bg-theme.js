@@ -22,11 +22,32 @@ const BG_MODES = [
 const BG_MODE_IDS = BG_MODES.map(function (m) { return m.id; });
 const BG_PHOTO_MODES = BG_MODES.filter(function (m) { return m.kind === 'photo'; });
 
+const BG_ALIGN_MIN = -50;
+const BG_ALIGN_MAX = 50;
+const BG_ALIGN_DEFAULT = 0;
+const BG_ALIGN_MAX_OFFSET_PX = 32;
+const BG_ALIGN_DETENT = 4;
+const BG_ALIGN_DOUBLE_TAP_MS = 380;
+const BG_ALIGN_RESERVE_W = 114;
+
+function defaultAlignByPhoto() {
+    const out = {};
+    for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+        out[BG_PHOTO_MODES[i].id] = BG_ALIGN_DEFAULT;
+    }
+    return out;
+}
+
+function alignSettingKey(photoId) {
+    return 'bgAlign_' + photoId;
+}
+
 const BG_DEFAULTS = {
     mode: 'default',
     color: '#9b7b2f',
     darkness: 59,
-    blur: 30
+    blur: 30,
+    alignByPhoto: defaultAlignByPhoto()
 };
 
 const BG_SETTING_KEYS = {
@@ -109,6 +130,55 @@ function bgModeMeta(modeId) {
     return BG_MODES[0];
 }
 
+function normalizeAlignValue(v) {
+    if (v === undefined || v === null || v === '') return BG_ALIGN_DEFAULT;
+    const n = Number(v);
+    if (!isFinite(n)) return BG_ALIGN_DEFAULT;
+    const r = Math.round(Math.min(BG_ALIGN_MAX, Math.max(BG_ALIGN_MIN, n)));
+    return r === 0 ? 0 : r;
+}
+
+function normalizeAlignByPhoto(raw) {
+    const out = defaultAlignByPhoto();
+    if (!raw || typeof raw !== 'object') return out;
+    for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+        const id = BG_PHOTO_MODES[i].id;
+        if (Object.prototype.hasOwnProperty.call(raw, id)) {
+            out[id] = normalizeAlignValue(raw[id]);
+        }
+    }
+    return out;
+}
+
+function alignEnabledForMode(modeId) {
+    return bgModeMeta(modeId).kind === 'photo';
+}
+
+function alignValueForPhoto(bg, modeId) {
+    const m = modeId !== undefined ? modeId : (bg && bg.mode);
+    if (!alignEnabledForMode(m)) return BG_ALIGN_DEFAULT;
+    const map = bg && bg.alignByPhoto;
+    if (!map || typeof map !== 'object') return BG_ALIGN_DEFAULT;
+    if (!Object.prototype.hasOwnProperty.call(map, m)) return BG_ALIGN_DEFAULT;
+    return normalizeAlignValue(map[m]);
+}
+
+function alignOffsetPx(value, maxPx) {
+    const max = (maxPx !== undefined && isFinite(Number(maxPx))) ? Number(maxPx) : BG_ALIGN_MAX_OFFSET_PX;
+    const v = normalizeAlignValue(value);
+    const px = Math.round(v / BG_ALIGN_MAX * max);
+    return px === 0 ? 0 : px;
+}
+
+function photoBgDrawRect(fullH, bg, modeId, maxPx) {
+    const max = (maxPx !== undefined && isFinite(Number(maxPx))) ? Number(maxPx) : BG_ALIGN_MAX_OFFSET_PX;
+    const m = modeId !== undefined ? modeId : (bg && bg.mode);
+    const val = alignValueForPhoto(bg, m);
+    const off = alignOffsetPx(val, max);
+    const y = -max + off;
+    return { x: 0, y: y === 0 ? 0 : y, w: 1600, h: fullH + max * 2, offsetPx: off };
+}
+
 function normalizeBgSettings(raw) {
     const o = raw && typeof raw === 'object' ? raw : {};
     const mode = BG_MODE_IDS.indexOf(o.mode) >= 0 ? o.mode : BG_DEFAULTS.mode;
@@ -116,23 +186,55 @@ function normalizeBgSettings(raw) {
         mode: mode,
         color: normalizeHexColor(o.color, BG_DEFAULTS.color),
         darkness: Math.round(clampNum(o.darkness, 0, 100, BG_DEFAULTS.darkness)),
-        blur: Math.round(clampNum(o.blur, 0, 100, BG_DEFAULTS.blur))
+        blur: Math.round(clampNum(o.blur, 0, 100, BG_DEFAULTS.blur)),
+        alignByPhoto: normalizeAlignByPhoto(o.alignByPhoto)
     };
+}
+
+function mergeBgSettingsPatch(curBg, patch) {
+    const base = normalizeBgSettings(curBg);
+    const p = patch && typeof patch === 'object' ? patch : {};
+    const next = {
+        mode: Object.prototype.hasOwnProperty.call(p, 'mode') ? p.mode : base.mode,
+        color: Object.prototype.hasOwnProperty.call(p, 'color') ? p.color : base.color,
+        darkness: Object.prototype.hasOwnProperty.call(p, 'darkness') ? p.darkness : base.darkness,
+        blur: Object.prototype.hasOwnProperty.call(p, 'blur') ? p.blur : base.blur,
+        alignByPhoto: base.alignByPhoto
+    };
+    if (p.alignByPhoto && typeof p.alignByPhoto === 'object') {
+        const mergedAlign = Object.assign({}, base.alignByPhoto);
+        for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+            const id = BG_PHOTO_MODES[i].id;
+            if (Object.prototype.hasOwnProperty.call(p.alignByPhoto, id)) {
+                mergedAlign[id] = p.alignByPhoto[id];
+            }
+        }
+        next.alignByPhoto = mergedAlign;
+    }
+    return normalizeBgSettings(next);
 }
 
 function loadBgSettings(store) {
     if (!store || typeof store.get !== 'function') return normalizeBgSettings(null);
     let mode, color, darkness, blur, migrated;
+    const alignByPhoto = defaultAlignByPhoto();
     try { mode = store.get(BG_SETTING_KEYS.mode); } catch (e) {}
     try { color = store.get(BG_SETTING_KEYS.color); } catch (e) {}
     try { darkness = store.get(BG_SETTING_KEYS.darkness); } catch (e) {}
     try { blur = store.get(BG_SETTING_KEYS.blur); } catch (e) {}
     try { migrated = store.get(BG_SETTING_KEYS.blurMigrated8345); } catch (e) {}
+    for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+        const id = BG_PHOTO_MODES[i].id;
+        let av;
+        try { av = store.get(alignSettingKey(id)); } catch (e) {}
+        alignByPhoto[id] = normalizeAlignValue(av);
+    }
     const res = normalizeBgSettings({
         mode: mode,
         color: color,
         darkness: darkness === undefined || darkness === null || darkness === '' ? BG_DEFAULTS.darkness : Number(darkness),
-        blur: blur === undefined || blur === null || blur === '' ? BG_DEFAULTS.blur : Number(blur)
+        blur: blur === undefined || blur === null || blur === '' ? BG_DEFAULTS.blur : Number(blur),
+        alignByPhoto: alignByPhoto
     });
     const isMigrated = migrated === '1' || migrated === true;
     if (!isMigrated) {
@@ -165,6 +267,10 @@ function saveBgSettings(store, bg) {
     try { store.set(BG_SETTING_KEYS.darkness, String(norm.darkness)); } catch (e) {}
     try { store.set(BG_SETTING_KEYS.blur, String(norm.blur)); } catch (e) {}
     try { store.set(BG_SETTING_KEYS.blurMigrated8345, '1'); } catch (e) {}
+    for (let i = 0; i < BG_PHOTO_MODES.length; i++) {
+        const id = BG_PHOTO_MODES[i].id;
+        try { store.set(alignSettingKey(id), String(norm.alignByPhoto[id])); } catch (e) {}
+    }
 }
 
 function darknessAlpha(pct) {
@@ -481,10 +587,16 @@ function computeBgSettingsLayout(left, right, panelY, panelH) {
     const wheelCx = wheelX + wheelR;
     const wheelCy = wheelY + wheelR;
 
+    const tilesEndX = tileStartX + totalTilesW;
     const sliderX = wheelX + wheelSize + 92;
-    const sliderW = (tileStartX + totalTilesW) - sliderX;
+    const sliderW = Math.max(120, tilesEndX - sliderX - BG_ALIGN_RESERVE_W);
     const darkTrackY = dividerY + Math.round(wheelAreaH * 0.30);
     const blurTrackY = dividerY + Math.round(wheelAreaH * 0.65);
+
+    const alignCx = tilesEndX - Math.round(BG_ALIGN_RESERVE_W / 2);
+    const alignH = 114;
+    const alignTop = darkTrackY + 4;
+    const alignBottom = alignTop + alignH;
 
     return {
         cardX: cardX, cardY: cardY, cardW: cardW, cardH: cardH,
@@ -492,6 +604,20 @@ function computeBgSettingsLayout(left, right, panelY, panelH) {
         wheel: { x: wheelX, y: wheelY, size: wheelSize, cx: wheelCx, cy: wheelCy, r: wheelR },
         darknessSlider: { x: sliderX, y: darkTrackY, w: sliderW, hitTop: darkTrackY - 30, hitH: 52 },
         blurSlider: { x: sliderX, y: blurTrackY, w: sliderW, hitTop: blurTrackY - 30, hitH: 52 },
+        alignSlider: {
+            cx: alignCx,
+            top: alignTop,
+            bottom: alignBottom,
+            cy: alignTop + alignH / 2,
+            h: alignH,
+            hitLeft: alignCx - 30,
+            hitRight: alignCx + 30,
+            hitTop: alignTop - 24,
+            hitBottom: alignBottom + 16,
+            hitW: 60,
+            hitH: alignH + 40,
+            labelY: alignTop - 14
+        },
         captionY: cardY + cardH - 18,
         footerY: cardY + cardH + 22
     };
@@ -500,6 +626,15 @@ function computeBgSettingsLayout(left, right, panelY, panelH) {
 function sliderPercentAtX(x, slider) {
     if (!slider || slider.w <= 0) return 0;
     return Math.round(clampNum((x - slider.x) / slider.w, 0, 1, 0) * 100);
+}
+
+function alignValueAtY(y, alignLayout) {
+    if (!alignLayout || !(alignLayout.h > 0)) return BG_ALIGN_DEFAULT;
+    const t = clampNum((y - alignLayout.top) / alignLayout.h, 0, 1, 0.5);
+    const v = Math.round((t * 2 - 1) * BG_ALIGN_MAX);
+    if (Math.abs(v) <= BG_ALIGN_DETENT) return 0;
+    const clamped = Math.min(BG_ALIGN_MAX, Math.max(BG_ALIGN_MIN, v));
+    return clamped === 0 ? 0 : clamped;
 }
 
 // Knob focus helpers (8.34.0)
@@ -605,6 +740,10 @@ function createBgJobQueue() {
         return !!key && activeUploadedKey === key;
     }
 
+    function hasAnyActiveBgUploaded() {
+        return activeUploadedKey !== null;
+    }
+
     function cancelActiveBg() {
         activeJob = null;
     }
@@ -673,6 +812,7 @@ function createBgJobQueue() {
         enqueue: enqueue,
         requestActiveBg: requestActiveBg,
         hasActiveBgUploaded: hasActiveBgUploaded,
+        hasAnyActiveBgUploaded: hasAnyActiveBgUploaded,
         cancelActiveBg: cancelActiveBg,
         isReady: isReady,
         isFailed: isFailed,
@@ -700,6 +840,13 @@ module.exports = {
     BG_PHOTO_MODES: BG_PHOTO_MODES,
     BG_DEFAULTS: BG_DEFAULTS,
     BG_SETTING_KEYS: BG_SETTING_KEYS,
+    BG_ALIGN_MIN: BG_ALIGN_MIN,
+    BG_ALIGN_MAX: BG_ALIGN_MAX,
+    BG_ALIGN_DEFAULT: BG_ALIGN_DEFAULT,
+    BG_ALIGN_MAX_OFFSET_PX: BG_ALIGN_MAX_OFFSET_PX,
+    BG_ALIGN_DETENT: BG_ALIGN_DETENT,
+    BG_ALIGN_DOUBLE_TAP_MS: BG_ALIGN_DOUBLE_TAP_MS,
+    BG_ALIGN_RESERVE_W: BG_ALIGN_RESERVE_W,
     BG_BLUR_MAX_RADIUS: BG_BLUR_MAX_RADIUS,
     BG_TILE_W: BG_TILE_W,
     BG_TILE_H: BG_TILE_H,
@@ -710,7 +857,16 @@ module.exports = {
     SOFT_THEME: SOFT_THEME,
     bgModeMeta: bgModeMeta,
     normalizeHexColor: normalizeHexColor,
+    defaultAlignByPhoto: defaultAlignByPhoto,
+    alignSettingKey: alignSettingKey,
+    normalizeAlignValue: normalizeAlignValue,
+    normalizeAlignByPhoto: normalizeAlignByPhoto,
+    alignEnabledForMode: alignEnabledForMode,
+    alignValueForPhoto: alignValueForPhoto,
+    alignOffsetPx: alignOffsetPx,
+    photoBgDrawRect: photoBgDrawRect,
     normalizeBgSettings: normalizeBgSettings,
+    mergeBgSettingsPatch: mergeBgSettingsPatch,
     loadBgSettings: loadBgSettings,
     saveBgSettings: saveBgSettings,
     darknessAlpha: darknessAlpha,
@@ -729,6 +885,7 @@ module.exports = {
     wheelPointForColor: wheelPointForColor,
     computeBgSettingsLayout: computeBgSettingsLayout,
     sliderPercentAtX: sliderPercentAtX,
+    alignValueAtY: alignValueAtY,
     toggleKnobFocus: toggleKnobFocus,
     decodeCcuEvent: decodeCcuEvent,
     stepListIndexForKnob: stepListIndexForKnob,

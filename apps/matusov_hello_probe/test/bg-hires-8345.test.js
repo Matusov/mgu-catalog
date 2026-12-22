@@ -93,10 +93,10 @@ try {
     const tmpMain = require(path.join(tmpDir, 'main.js'));
     const tmpBg = tmpMain.bgTheme;
 
-    // === 2. VERSION 8.34.6 & DIMS ===
-    assert.strictEqual(tmpAppJson.version, '8.34.6');
-    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.6'];"));
+    // === 2. VERSION 8.34.7 & DIMS ===
+    assert.strictEqual(tmpAppJson.version, '8.34.7');
+    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.7 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.7'];"));
     assert.strictEqual(tmpMain.BG_RAW_W, 960);
     assert.strictEqual(tmpMain.BG_RAW_H, 360);
     assert.strictEqual(tmpBg.BG_TILE_W, 330);

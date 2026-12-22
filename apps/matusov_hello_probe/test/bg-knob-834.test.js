@@ -41,13 +41,13 @@ assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay cl
     assert.strictEqual(mem.get('bgDarkness'), '64');
     assert.strictEqual(mem.get('bgBlur'), '40');
     assert.deepStrictEqual(bg.loadBgSettings(store), {
-        mode: 'bamboo', color: '#2288cc', darkness: 64, blur: 40
+        mode: 'bamboo', color: '#2288cc', darkness: 64, blur: 40, alignByPhoto: bg.defaultAlignByPhoto()
     });
 
     // Invalid / out-of-range values clamped or defaulted cleanly
     assert.deepStrictEqual(
         bg.normalizeBgSettings({ mode: 'invalid', color: 'nope', darkness: 150, blur: -20 }),
-        { mode: 'default', color: bg.BG_DEFAULTS.color, darkness: 100, blur: 0 }
+        { mode: 'default', color: bg.BG_DEFAULTS.color, darkness: 100, blur: 0, alignByPhoto: bg.defaultAlignByPhoto() }
     );
     assert.strictEqual(bg.normalizeHexColor('#f0a'), '#ff00aa');
 
@@ -197,7 +197,7 @@ assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay cl
 // === 7. SOURCE & VERSION & KIT PATCH GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.34.6');
+    assert.strictEqual(appJson.version, '8.34.7');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
     assert.ok(mainSrc.includes("knobFocus: 'left'"), 'default knob focus is left list');
     assert.ok(mainSrc.includes('bgTheme.toggleKnobFocus(state.knobFocus)'), 'knob click toggles focus');
@@ -205,7 +205,7 @@ assert.ok(bg.BG_SLOT >= 9300 && bg.BG_WHEEL_SLOT < 9400, 'bg image slots stay cl
     assert.ok(mainSrc.includes("if (ev.tilt === 'W') { navBack(); return true; }"), 'tilt-W preserves Back');
     assert.ok(mainSrc.includes('bgTheme.M_EDGE_STOPS'), 'rail uses dark M vertical gradient');
     assert.ok(mainSrc.includes('ST.focusIndicator'), 'subtle BMW blue knob focus indicator rendered');
-    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.6']"));
+    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.7']"));
     // Glass mode header keeps full Messages title padding inside lpY = panelY + 8 without changing Default HEADER_H
     assert.strictEqual(m.HEADER_H, 100, 'Default mode HEADER_H unchanged');
     const titleMatch = mainSrc.match(/txt\('Messages',\s*lpX \+ 24,\s*panelY \+ \(hasBg \? (\d+) : 39\)/);

@@ -71,10 +71,10 @@ try {
     const tmpBgImages = require(path.join(tmpDir, 'bg-images.js'));
     const tmpMain = require(path.join(tmpDir, 'main.js'));
 
-    // === 2. VERSION 8.34.6 ===
-    assert.strictEqual(tmpAppJson.version, '8.34.6');
-    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.6'];"));
+    // === 2. VERSION 8.34.7 ===
+    assert.strictEqual(tmpAppJson.version, '8.34.7');
+    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.7 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.7'];"));
 
     // === 3. ALL 12 EMBEDDED ASSETS DECODE WITH main.decodeEmbeddedJpeg ===
     const actualKeys = Object.keys(tmpBgImages).sort();
