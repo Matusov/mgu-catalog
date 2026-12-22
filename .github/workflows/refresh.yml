@@ -33,6 +33,25 @@ jobs:
             echo
             echo "Session notes and open questions: [HANDOFF.md](./HANDOFF.md)"
           } > STATUS.md
+      # Private-repo safe publish, two phase:
+      # 1. Upload artifacts/icons first.
+      # 2. Rewrite self-hosted URLs to release-asset API URLs (the Store only
+      #    sends its GitHub token to api.github.com), commit, then upload
+      #    catalog.json last so it never points at missing assets.
+      - name: Publish artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view catalog >/dev/null 2>&1; then
+            gh release create catalog --title "Catalog" --notes "Aggregated MGU Store catalog. In MGU Store, add Matusov/mgu-catalog as a source and pick Releases."
+          fi
+          gh release upload catalog dist/*.tgz dist/*.png --clobber
+      - name: Rewrite self-hosted URLs to asset API URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/tags/catalog" --jq '.assets' > /tmp/assets.json
+          python3 rewrite_catalog_urls.py catalog.json /tmp/assets.json "${{ github.repository }}"
       - name: Commit catalog and status
         run: |
           git config user.name "github-actions[bot]"
@@ -47,8 +66,4 @@ jobs:
       - name: Publish catalog release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view catalog >/dev/null 2>&1; then
-            gh release create catalog --title "Catalog" --notes "Aggregated MGU Store catalog. In MGU Store, add Matusov/mgu-catalog as a source and pick Releases."
-          fi
-          gh release upload catalog catalog.json dist/*.tgz dist/*.png --clobber
+        run: gh release upload catalog catalog.json --clobber
