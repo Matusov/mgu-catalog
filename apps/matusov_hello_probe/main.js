@@ -1,5 +1,31 @@
 'use strict';
-/* BMW Messages 8.33.0 (Alex voice Dec 22 2026):
+/* BMW Messages 8.34.0 (Alex Dec 22 2026):
+   - Modern BMW glass Background settings (compact card matching approved
+     preview): exact order Default, Color, Bamboo X7, Interior, Alpine Mist,
+     Open Road, Red Forest, Neon M; smooth artistic M-inspired Color tile
+     (light blue -> royal -> magenta/red, more red, no black, no M letter);
+     interactive HSV color wheel (tap/drag) left + thin BMW blue Darkness
+     and Blur sliders right with live percentage values & live preview.
+   - Bundled 6 optimized wallpaper PNGs (480x180 Q256, 8:3 aspect, ~319KB)
+     + 6 Settings tile PNGs (156x138 Q256, ~99KB), watermark cropped from
+     Interior, decoded via kit/runtime/png.js. Fast cached 3-pass separable
+     running-sum box blur runs ONLY on mode/blur change (zero per-frame blur);
+     Darkness overlays black at exact slider strength.
+   - Persists bgMode, bgColor, bgDarkness, bgBlur in app settings; Default
+     mode preserves exact 8.33 look; photos dark (78%) & blurred (62%) by default.
+   - Softer glass UI over backgrounds: floating rounded dark-tinted glass
+     panels, no harsh white panel borders, low-contrast grey dividers, soft
+     selected row fill without outlines, and 3px vertical dark M gradient line
+     on the left nav rail right edge.
+   - iDrive knob focus toggle: default on open is LEFT list; knob click
+     toggles LEFT <-> RIGHT; rotate left moves/anchors list selection without
+     breaking touch selection; rotate right scrolls thread; subtle BMW blue
+     short underline indicator under Messages title (left) or chat name
+     (right), no harsh borders; Back/Home/Settings/Refresh preserved.
+   Preserves 8.33.0 group avatars, pane scroll isolation, video fixes, relay
+   v20 avatar recovery, Inter fonts, quiet errors, read-only, flush-left nav,
+   bold refresh, and 8.30/8.32 photo speed & performance.
+   Was BMW Messages 8.33.0 (Alex voice Dec 22 2026):
    1. Group avatar stack: normalize() now preserves c.participants aligned
       with c.participant_avatars; group rows and headers render cluster-style
       stacked mini sub-bubbles (photos when available, initials fallback,
@@ -215,6 +241,7 @@ const http = require('http');
 const https = require('https');
 const dns = require('dns');
 const net = require('net');
+const bgTheme = require('./bg-theme');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 function hasGzip(z) {
@@ -1475,14 +1502,15 @@ function refreshIconGeometry(cx, cy) {
     return { cx, cy, r0, r1, rMid, stroke: r1 - r0, a0, a1, span: a1 - a0, head };
 }
 
-let mgu = null, Canvas = null, record = null;
+let mgu = null, Canvas = null, record = null, pngMod = null;
 try { mgu = require('./kit/mgu'); Canvas = require('./kit/canvas').Canvas; record = require('./kit/record'); } catch (e) { /* local test */ }
+try { pngMod = require('./kit/png'); } catch (e) { pngMod = null; }
 
 if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.33.0 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.0 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1532,8 +1560,132 @@ if (mgu && Canvas) {
                 listScrollPx: 0, listMaxPx: 0, scrollbarUntil: 0, listScrollbarUntil: 0, suppressRowTapUntil: 0,
                 downRowId: null, downRowAt: 0, viewer: null, speed: null, speedAt: 0, settings: false,
                 selectAnimAt: 0, threadAnimAt: 0, swipeAnimAt: 0, selPillY: null,
-                inertia: null, scrollVel: 0, scrollVelAt: 0
+                inertia: null, scrollVel: 0, scrollVelAt: 0,
+                bg: bgTheme.loadBgSettings(ctx.settings),
+                knobFocus: 'left'
             };
+            let bgAssetsReady = false;
+            let activeBgKey = null;
+            let activeBgRaw = null;
+            let activeBgRawId = null;
+            let bgBlurOutBuf = null;
+            let bgBlurTmpBuf = null;
+            let bgSettingsLayout = null;
+            let bgControlDrag = null;
+            let lastCcuState = null;
+            const bgPhotoRawCache = Object.create(null);
+            function findBgAsset(name) {
+                const candidates = [
+                    pathMod.join(__dirname, name),
+                    pathMod.join(__dirname, 'images', name)
+                ];
+                for (let i = 0; i < candidates.length; i++) {
+                    if (fs.existsSync(candidates[i])) return candidates[i];
+                }
+                return null;
+            }
+            function decodeBundledPng(filename) {
+                if (!pngMod || typeof pngMod.decode !== 'function') return null;
+                const fp = findBgAsset(filename) || findBgAsset(filename + '.b64');
+                if (!fp) return null;
+                try {
+                    const raw = fs.readFileSync(fp);
+                    const buf = fp.slice(-4) === '.b64' ? Buffer.from(raw.toString('utf8'), 'base64') : raw;
+                    return pngMod.decode(buf);
+                } catch (e) {
+                    log.info('bmw messages bg decode failed ' + filename + ' ' + String(e && e.message || e));
+                    return null;
+                }
+            }
+            function ensureBgAssets() {
+                if (bgAssetsReady || !record) return;
+                bgAssetsReady = true;
+                try {
+                    const colorTile = bgTheme.generateColorTileRgba(bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, 14);
+                    record.setImage(bgTheme.BG_COLOR_TILE_SLOT, bgTheme.BG_TILE_W, bgTheme.BG_TILE_H, colorTile);
+                    const wheel = bgTheme.generateColorWheelRgba(bgTheme.BG_WHEEL_SIZE);
+                    record.setImage(bgTheme.BG_WHEEL_SLOT, bgTheme.BG_WHEEL_SIZE, bgTheme.BG_WHEEL_SIZE, wheel);
+                    bgTheme.BG_PHOTO_MODES.forEach(function (pm, idx) {
+                        const dec = decodeBundledPng('tile_' + pm.file + '.png');
+                        if (dec && dec.data) {
+                            const rounded = bgTheme.applyRoundedAlpha(dec.data, dec.w, dec.h, 14);
+                            record.setImage(bgTheme.BG_TILE_SLOT_BASE + idx, dec.w, dec.h, rounded);
+                        }
+                    });
+                } catch (e) {
+                    log.info('bmw messages bg assets init failed ' + String(e && e.message || e));
+                }
+            }
+            function syncActiveBackground() {
+                const bg = state.bg || bgTheme.BG_DEFAULTS;
+                if (!record || bg.mode === 'default') return false;
+                if (bg.mode === 'color') {
+                    const key = 'color|' + bg.color;
+                    if (activeBgKey !== key) {
+                        const rgba = bgTheme.generateColorModeBgRgba(240, 90, bg.color);
+                        record.setImage(bgTheme.BG_SLOT, 240, 90, rgba);
+                        activeBgKey = key;
+                    }
+                    return true;
+                }
+                const meta = bgTheme.bgModeMeta(bg.mode);
+                if (!meta || meta.kind !== 'photo' || !meta.file) return false;
+                const radius = bgTheme.blurRadiusForPercent(bg.blur);
+                const key = 'photo|' + meta.id + '|' + radius;
+                if (activeBgKey === key) return true;
+                if (activeBgRawId !== meta.id || !activeBgRaw) {
+                    if (!bgPhotoRawCache[meta.id]) {
+                        const dec = decodeBundledPng('bg_' + meta.file + '.png');
+                        if (dec && dec.data) bgPhotoRawCache[meta.id] = dec;
+                    }
+                    activeBgRaw = bgPhotoRawCache[meta.id] || null;
+                    activeBgRawId = meta.id;
+                }
+                if (!activeBgRaw) return false;
+                const len = activeBgRaw.w * activeBgRaw.h * 4;
+                if (!bgBlurOutBuf || bgBlurOutBuf.length !== len) bgBlurOutBuf = new Uint8Array(len);
+                if (!bgBlurTmpBuf || bgBlurTmpBuf.length !== len) bgBlurTmpBuf = new Uint8Array(len);
+                const blurred = bgTheme.boxBlurRgba(activeBgRaw.data, activeBgRaw.w, activeBgRaw.h, radius, bgBlurOutBuf, bgBlurTmpBuf);
+                record.setImage(bgTheme.BG_SLOT, activeBgRaw.w, activeBgRaw.h, blurred);
+                activeBgKey = key;
+                return true;
+            }
+            function persistBg() {
+                bgTheme.saveBgSettings(ctx.settings, state.bg);
+            }
+            function setBgSettings(patch, saveNow) {
+                state.bg = bgTheme.normalizeBgSettings(Object.assign({}, state.bg, patch || {}));
+                if (saveNow) persistBg();
+                requestRender();
+            }
+            function handleKnobRotate(delta, paneOverride) {
+                if (!delta) return false;
+                if (state.viewer || state.settings) return false;
+                const pane = paneOverride || state.knobFocus || 'left';
+                if (pane === 'left') {
+                    const vis = visibleConvs();
+                    if (!vis.length) return false;
+                    const curIdx = indexOfId(vis, state.selectedId);
+                    const nextIdx = bgTheme.stepListIndexForKnob(curIdx < 0 ? 0 : curIdx, vis.length, delta);
+                    const changed = nextIdx !== curIdx;
+                    if (changed && vis[nextIdx]) {
+                        selectById(vis[nextIdx].id, true);
+                    } else {
+                        const rowH = state.geom ? state.geom.rowH : 87;
+                        const rowsH = state.geom ? state.geom.rowsH : ROWS * rowH;
+                        state.listScrollPx = anchorScrollPx(nextIdx, rowH, rowsH, state.listScrollPx);
+                    }
+                    state.listScrollbarUntil = Date.now() + 900;
+                    requestRender();
+                    return true;
+                }
+                const nextY = bgTheme.scrollThreadForKnob(state.scrollY, state.maxScrollY, delta, 72);
+                const moved = nextY !== state.scrollY;
+                state.scrollY = nextY;
+                state.scrollbarUntil = Date.now() + 900;
+                requestRender();
+                return moved;
+            }
             let relayBusy = false, pageVisible = true;
             const scheduler = createScheduler();
             const areaTracker = createAreaTracker();
@@ -2024,6 +2176,7 @@ if (mgu && Canvas) {
             function navHome() {
                 if (state.viewer) closeViewer();
                 state.settings = false; state.filter = 'all';
+                state.knobFocus = 'left';
                 state.listScrollPx = 0; state.scrollY = 0; state.swipeId = null;
                 const vis = visibleConvs();
                 if (vis.length) selectById(vis[0].id, false);
@@ -2231,10 +2384,20 @@ if (mgu && Canvas) {
                 const rr = function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); };
                 const discOn = function (target, cx, cy, r, c) { target.circle(cx, cy, r, c); };
                 const disc = function (cx, cy, r, c) { cv.circle(cx, cy, r, c); };
-                // 3-column luminance stepping (8.31.0): rail #11141a,
-                // list #191d26, chat #1f2430. Base edge-to-edge fill matches rail.
+                // 3-column luminance stepping (8.31.0) in Default mode;
+                // edge-to-edge blurred/darkened photo or tinted color in 8.34.0 modes.
+                const bg = state.bg || bgTheme.BG_DEFAULTS;
+                const hasBg = bg.mode !== 'default' && syncActiveBackground();
+                const ST = bgTheme.SOFT_THEME;
                 if (cv.bgStart) cv.bgStart();
-                cv.fillRect(0, 0, 1600, fullH, UI_THEME.railBg);
+                if (hasBg && cv.image) {
+                    cv.fillRect(0, 0, 1600, fullH, '#000000');
+                    cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                    const darkA = bgTheme.darknessAlphaByte(bg.darkness);
+                    if (darkA > 0) cv.fillRect(0, 0, 1600, fullH, '#000000' + ALPHA_HEX[darkA]);
+                } else {
+                    cv.fillRect(0, 0, 1600, fullH, UI_THEME.railBg);
+                }
                 if (cv.bgEnd) cv.bgEnd('repeat');
 
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
@@ -2335,8 +2498,14 @@ if (mgu && Canvas) {
                     }
                 };
                 const drawRail = function () {
-                    cv.fillRect(railX, 0, railW, fullH, UI_THEME.railBg);
-                    cv.fillRect(railX + railW - 1, 0, 1, fullH, UI_THEME.divider);
+                    cv.fillRect(railX, 0, railW, fullH, hasBg ? ST.railGlass : UI_THEME.railBg);
+                    // Vertical dark M gradient edge (~3px) on right edge of left nav rail (8.34.0).
+                    const edgeX = railX + railW - 3;
+                    if (typeof cv.gradientRect === 'function') {
+                        cv.gradientRect(edgeX, 0, 3, fullH, bgTheme.M_EDGE_STOPS);
+                    } else {
+                        cv.fillRect(railX + railW - 1, 0, 1, fullH, UI_THEME.divider);
+                    }
                     const items = [
                         ['navHome', 'home', 'Home', !state.settings && !state.viewer, navHome],
                         ['navBack', 'back', 'Back', false, navBack],
@@ -2345,11 +2514,21 @@ if (mgu && Canvas) {
                     ];
                     items.forEach(function (it, i) {
                         const y = panelY + 18 + i * 104, h = 92;
-                        const col = it[3] ? '#ffffff' : '#aeb6c4';
-                        if (it[3]) rr(railX + 7, y, railW - 14, h, 18, UI_THEME.activePill);
+                        const active = it[3];
+                        const col = active ? '#ffffff' : '#aeb6c4';
+                        if (active) {
+                            if (state.settings && it[0] === 'navSettings') {
+                                rr(railX + 7, y, railW - 14, h, 18, ST.settingsActiveFill);
+                                cv.strokeRoundRect(railX + 7, y, railW - 14, h, 18, 1.5, ST.settingsActiveEdge);
+                            } else if (hasBg && it[0] === 'navHome') {
+                                rr(railX + 10, y + 6, railW - 20, h - 12, 18, ST.navHomeActiveFill);
+                            } else {
+                                rr(railX + 7, y, railW - 14, h, 18, UI_THEME.activePill);
+                            }
+                        }
                         drawNavIcon(it[1], railX + railW / 2, y + 32, col);
                         txt(it[2], railX + railW / 2, y + 76, UI_TYPE.railLabel.size,
-                            col, it[3], 'center');
+                            col, active, 'center');
                         navBtn(it[0], railX, y, railW, h, it[4]);
                     });
                     // Live/Offline dark rounded pill with status dot (8.31.0).
@@ -2360,7 +2539,7 @@ if (mgu && Canvas) {
                     const pillH = 28;
                     const pillX = railX + Math.round((railW - pillW) / 2);
                     const pillY = panelY + panelH - 8 - pillH;
-                    rr(pillX, pillY, pillW, pillH, 14, UI_THEME.livePillBg);
+                    rr(pillX, pillY, pillW, pillH, 14, hasBg ? '#070a10d4' : UI_THEME.livePillBg);
                     cv.strokeRoundRect(pillX, pillY, pillW, pillH, 14, 1, UI_THEME.divider);
                     const dotR = 4, gap = 6;
                     const labelW = measureW(liveLabel, liveSize, false);
@@ -2369,8 +2548,8 @@ if (mgu && Canvas) {
                     disc(dotX, pillY + pillH / 2, dotR, pill.dot);
                     txt(liveLabel, dotX + dotR + gap, pillY + 19, liveSize, '#e6ecf8', false, 'left');
                 };
-                if (!all.length) {
-                    cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                if (!all.length && !state.settings) {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     drawRail();
                     const empty = emptyStateText();
                     wrap(empty.text, 64, 2).forEach(function (l, i) {
@@ -2378,15 +2557,38 @@ if (mgu && Canvas) {
                     });
                     return cv;
                 }
+                if (all.length && !state.settings) {
                 const listW = state.expanded ? 0 : Math.round((right - left) * 0.36);
                 const threadX = state.expanded ? left : left + listW;
                 const threadW = right - threadX;
-                const headerBottomY = panelY + HEADER_H;
+                const headerH = hasBg ? HEADER_H + 18 : HEADER_H;
+                const headerBottomY = panelY + headerH;
                 const selConv = convById(all, state.selectedId); // by id: selected indexes unfiltered list
+                const softGap = hasBg ? 14 : 0;
+                const softPad = hasBg ? 12 : 0;
+                const lpX = hasBg ? left + softPad : left;
+                const lpW = hasBg ? listW - softPad - Math.round(softGap / 2) : listW;
+                const lpY = hasBg ? panelY + 8 : 0;
+                const lpH = hasBg ? panelH - 12 : fullH;
+                const cpX = hasBg ? (state.expanded ? left + softPad : threadX + Math.round(softGap / 2)) : threadX;
+                const cpW = hasBg ? (right - cpX - 8) : (1600 - threadX);
+                const cpY = hasBg ? panelY + 8 : 0;
+                const cpH = hasBg ? panelH - 12 : fullH;
+                const divCol = hasBg ? ST.divider : UI_THEME.divider;
+                const selFillCol = hasBg ? ST.selectedFill : UI_THEME.activePill;
+                const panelBgCol = hasBg ? ST.panelGlass : UI_THEME.listBg;
+                const chatBgCol = hasBg ? ST.panelGlass : UI_THEME.chatBg;
+                const listMaskCol = hasBg ? ST.panelGlass : UI_THEME.listBg;
+                const chatMaskCol = hasBg ? ST.panelGlass : UI_THEME.chatBg;
 
-                // Paint 3-column luminance stepping backgrounds edge-to-edge.
-                if (!state.expanded) cv.fillRect(left, 0, listW, fullH, UI_THEME.listBg);
-                cv.fillRect(threadX, 0, 1600 - threadX, fullH, UI_THEME.chatBg);
+                // Paint 3-column luminance stepping (Default) or soft floating glass panels (8.34.0).
+                if (!hasBg) {
+                    if (!state.expanded) cv.fillRect(left, 0, listW, fullH, UI_THEME.listBg);
+                    cv.fillRect(threadX, 0, 1600 - threadX, fullH, UI_THEME.chatBg);
+                } else {
+                    if (!state.expanded) rr(lpX, lpY, lpW, lpH, 22, panelBgCol);
+                    rr(cpX, cpY, cpW, cpH, 22, chatBgCol);
+                }
 
                 /* list column (#191d26); fractional drag scroll */
                 if (!state.expanded) {
@@ -2402,6 +2604,7 @@ if (mgu && Canvas) {
                         threadX: threadX, threadW: threadW, expanded: state.expanded,
                         ids: convs.slice(state.listTop, state.listTop + ROWS + 1).map(function (c) { return c.id; }) };
                     if (!convs.length) txt('No chats in this filter', left + 24, rowsTop + 48, 21, '#8e96a6', false);
+                    if (hasBg && typeof cv.clip === 'function') cv.clip(lpX, rowsTop, lpW, rowsH);
                     for (let vi = 0; vi < ROWS + 1; vi++) {
                         const i = state.listTop + vi;
                         if (i >= convs.length) break;
@@ -2426,27 +2629,27 @@ if (mgu && Canvas) {
                         const rowKey = [
                             c.id, c.who, c.group ? 1 : 0, c.preview, rowTime, avKey,
                             sel ? 1 : 0, rowHasDiv ? 1 : 0, rowPillY,
-                            rowSw, left, listW, y, rowH, textScale
+                            rowSw, lpX, lpW, y, rowH, textScale, hasBg ? 1 : 0
                         ].join('|');
                         recordOrReplay(cv, rowRenderCache, rowKey, function (target) {
-                            if (sel) rrOn(target, left + 10, rowPillY + 5, listW - 20, rowH - 10, 18, UI_THEME.activePill);
-                            else if (rowHasDiv) target.fillRect(left + 106, y + rowH - 1, listW - 126, 1, UI_THEME.divider);
-                            convAvatarOn(target, left + 64, y + rowH / 2, 28, c, sel ? '#353840' : UI_THEME.listBg);
-                            txtOn(target, trunc(c.who, 20), left + 106, y + Math.round(rowH * 0.43), UI_TYPE.rowName.size, '#ffffff', UI_TYPE.rowName.bold);
-                            txtOn(target, rowTime, left + listW - 22, y + Math.round(rowH * 0.43), UI_TYPE.rowTime.size, '#8e96a6', UI_TYPE.rowTime.bold, 'right');
-                            txtOn(target, trunc(c.preview, 32), left + 106, y + Math.round(rowH * 0.76), UI_TYPE.rowPreview.size, '#9ba3b2', UI_TYPE.rowPreview.bold);
+                            if (sel) rrOn(target, lpX + 10, rowPillY + 5, lpW - 20, rowH - 10, 18, selFillCol);
+                            else if (rowHasDiv) target.fillRect(lpX + (hasBg ? 94 : 106), y + rowH - 1, lpW - (hasBg ? 114 : 126), 1, divCol);
+                            convAvatarOn(target, lpX + (hasBg ? 52 : 64), y + rowH / 2, 28, c, sel ? '#2a303c' : (hasBg ? '#0a0f18' : UI_THEME.listBg));
+                            txtOn(target, trunc(c.who, 20), lpX + (hasBg ? 94 : 106), y + Math.round(rowH * 0.43), UI_TYPE.rowName.size, '#ffffff', UI_TYPE.rowName.bold);
+                            txtOn(target, rowTime, lpX + lpW - (hasBg ? 20 : 22), y + Math.round(rowH * 0.43), UI_TYPE.rowTime.size, '#8e96a6', UI_TYPE.rowTime.bold, 'right');
+                            txtOn(target, trunc(c.preview, 32), lpX + (hasBg ? 94 : 106), y + Math.round(rowH * 0.76), UI_TYPE.rowPreview.size, '#9ba3b2', UI_TYPE.rowPreview.bold);
                             if (rowSwiped) {
-                                rrOn(target, left + listW - 20 - rowSw, y + 8, rowSw, rowH - 16, 16, '#ff453a');
-                                if (rowSw > 70) txtOn(target, 'Delete', left + listW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
+                                rrOn(target, lpX + lpW - 20 - rowSw, y + 8, rowSw, rowH - 16, 16, '#ff453a');
+                                if (rowSw > 70) txtOn(target, 'Delete', lpX + lpW - 72, y + rowH / 2 + 7, 19, '#ffffff', true, 'center');
                             }
                         });
                         if (rowSwiped) {
-                            btn('del' + c.id, left + listW - 124, Math.max(rowsTop, y + 8), 104, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 16, slop: 0 });
+                            btn('del' + c.id, lpX + lpW - 124, Math.max(rowsTop, y + 8), 104, Math.min(rowH - 16, rowsTop + rowsH - Math.max(rowsTop, y + 8)), function () { hideChat(c); }, { r: 16, slop: 0 });
                         }
                         if (FS) {
                             const by = Math.max(rowsTop, y + 2);
                             const bh = Math.min(y + rowH - 2, rowsTop + rowsH) - by;
-                            if (bh > 12) btn('row' + c.id, left + 10, by, listW - 20 - (state.swipeId === c.id ? 116 : 0), bh, function () {
+                            if (bh > 12) btn('row' + c.id, lpX + 10, by, lpW - 20 - (state.swipeId === c.id ? 116 : 0), bh, function () {
                                 // Release after a list drag lands on a
                                 // different row than touch-down: ignore.
                                 if (Date.now() < state.suppressRowTapUntil) return;
@@ -2459,17 +2662,24 @@ if (mgu && Canvas) {
                         }
                     }
                     // Header mask bar over partial top row, then title + All/Groups segmented pill.
-                    cv.fillRect(left, 0, listW, headerBottomY, UI_THEME.listBg);
-                    txt('Messages', left + 24, panelY + 39, UI_TYPE.title.size, '#ffffff', UI_TYPE.title.bold);
-                    const segX = left + 22, segY = panelY + 52, segH = 36, segPad = 3;
-                    const segW = 202, halfW = Math.floor((segW - segPad * 2) / 2);
-                    rr(segX, segY, segW, segH, 18, UI_THEME.railBg);
-                    cv.strokeRoundRect(segX, segY, segW, segH, 18, 1, UI_THEME.divider);
+                    if (hasBg && typeof cv.noclip === 'function') cv.noclip();
+                    if (!hasBg) {
+                        cv.fillRect(left, 0, listW, headerBottomY, UI_THEME.listBg);
+                    }
+                    txt('Messages', lpX + 24, panelY + (hasBg ? 52 : 39), UI_TYPE.title.size, '#ffffff', UI_TYPE.title.bold);
+                    // Subtle knob focus indicator (left list): short BMW blue underline below Messages title.
+                    if (!state.viewer && !state.settings && state.knobFocus === 'left') {
+                        rr(lpX + 24, panelY + (hasBg ? 62 : 46), 40, 3, 1.5, ST.focusIndicator);
+                    }
+                    const segX = lpX + 22, segY = panelY + (hasBg ? 72 : 52), segH = 36, segPad = 3;
+                    const segW = hasBg ? Math.max(202, lpW - 44) : 202, halfW = Math.floor((segW - segPad * 2) / 2);
+                    rr(segX, segY, segW, segH, 18, hasBg ? ST.segTrack : UI_THEME.railBg);
+                    if (!hasBg) cv.strokeRoundRect(segX, segY, segW, segH, 18, 1, UI_THEME.divider);
                     const filters = [['all', 'All'], ['groups', 'Groups']];
                     filters.forEach(function (f, fi) {
                         const sx = segX + segPad + fi * halfW;
                         const on = state.filter === f[0];
-                        if (on) rr(sx, segY + segPad, halfW, segH - segPad * 2, 15, UI_THEME.activePill);
+                        if (on) rr(sx, segY + segPad, halfW, segH - segPad * 2, 15, hasBg ? ST.segActive : UI_THEME.activePill);
                         txt(f[1], sx + halfW / 2, segY + 24, UI_TYPE.seg.size, on ? '#ffffff' : '#8e96a6', on ? UI_TYPE.seg.activeBold : false, 'center');
                         btn('filter' + f[0], sx, segY, halfW, segH, function () {
                             state.filter = f[0]; state.listScrollPx = 0; state.note = null;
@@ -2477,44 +2687,50 @@ if (mgu && Canvas) {
                         }, { r: 15, slop: 0 });
                     });
                     // List header bottom hairline aligned with chat header hairline.
-                    cv.fillRect(left, headerBottomY - 1, listW, 1, UI_THEME.divider);
+                    if (hasBg) cv.fillRect(lpX + 18, headerBottomY - 1, lpW - 36, 1, divCol);
+                    else cv.fillRect(left, headerBottomY - 1, listW, 1, UI_THEME.divider);
                     // Bottom fade mask dissolving scrolling rows into 16px list bottom padding (8.31.0).
                     const listMaskTop = rowsTop + rowsH;
-                    if (typeof cv.gradientRect === 'function') {
-                        cv.gradientRect(left, listMaskTop - LIST_FADE_H, listW, LIST_FADE_H, [
-                            [0, UI_THEME.listBg + '00'],
-                            [1, UI_THEME.listBg + 'ff']
-                        ]);
+                    if (!hasBg) {
+                        if (typeof cv.gradientRect === 'function') {
+                            cv.gradientRect(left, listMaskTop - LIST_FADE_H, listW, LIST_FADE_H, [
+                                [0, UI_THEME.listBg + '00'],
+                                [1, UI_THEME.listBg + 'ff']
+                            ]);
+                        }
+                        cv.fillRect(left, listMaskTop, listW, Math.max(0, fullH - listMaskTop), UI_THEME.listBg);
+                    } else {
+                        // In glass mode, keep the floating panel surface uniform and seamless (no dark corner band).
                     }
-                    cv.fillRect(left, listMaskTop, listW, Math.max(0, fullH - listMaskTop), UI_THEME.listBg);
                     // Brief iOS-style list scrollbar while scrolling.
                     if (state.listMaxPx > 0 && Date.now() < state.listScrollbarUntil) {
                         const thumbH = Math.max(44, Math.round(rowsH * rowsH / (convs.length * rowH)));
                         const thumbY = rowsTop + Math.round((rowsH - thumbH) * state.listScrollPx / state.listMaxPx);
-                        rr(left + listW - 10, thumbY, 5, thumbH, 2, '#ffffff' + fadeHex(state.listScrollbarUntil));
+                        rr(lpX + lpW - 10, thumbY, 5, thumbH, 2, '#ffffff' + fadeHex(state.listScrollbarUntil));
                     }
                     if (state.note) txt(state.note,
-                        left + 24, panelY + panelH - 12, 16, '#9ba3b2', false);
+                        lpX + 24, panelY + panelH - 12, 16, '#9ba3b2', false);
                     if (state.lastHidden && state.note) {
-                        rr(left + listW - 104, panelY + panelH - 44, 84, 34, 17, UI_THEME.controlFill);
-                        txt('Undo', left + listW - 62, panelY + panelH - 21, 17, '#ffffff', true, 'center');
-                        btn('undoHide', left + listW - 104, panelY + panelH - 44, 84, 34, function () {
+                        rr(lpX + lpW - 104, panelY + panelH - 44, 84, 34, 17, UI_THEME.controlFill);
+                        txt('Undo', lpX + lpW - 62, panelY + panelH - 21, 17, '#ffffff', true, 'center');
+                        btn('undoHide', lpX + lpW - 104, panelY + panelH - 44, 84, 34, function () {
                             state.hiddenIds = state.hiddenIds.filter(function (id) { return id !== state.lastHidden.id; });
                             saveHidden(); state.lastHidden = null; state.note = null; requestRender();
                         }, { r: 17, slop: 0 });
                     }
                 }
 
-                /* thread column (#1f2430) - isolated sub-recording cache (8.33.0) */
+                /* thread column (#1f2430 Default, floating glass panel 8.34.0) - isolated sub-recording cache */
                 const c = selConv;
                 const sub = [c.service, c.group ? 'group' : ''].filter(Boolean).join('  ');
-                const innerX = threadX + 26, innerW = threadW - 52;
+                const innerX = cpX + 26, innerW = cpW - 52;
                 const availTop = headerBottomY + 14, availBottom = panelY + panelH - CHAT_BOTTOM_PAD; // 18px chat bottom padding (8.31.0)
                 const availH = availBottom - availTop;
                 const threadShift = Math.round((1 - animProgress(state.threadAnimAt, 240, nowMs)) * 20);
                 const threadSbActive = Date.now() < state.scrollbarUntil;
                 const threadSbHex = threadSbActive ? fadeHex(state.scrollbarUntil) : '';
                 const headAvKey = convAvatarKey(c);
+                const knobRight = !state.viewer && !state.settings && state.knobFocus === 'right' ? 1 : 0;
                 const msgSig = c.messages.map(function (m) {
                     const tid = mediaThumbId(m);
                     const ph = tid ? photoLru.peek(tid) : null;
@@ -2526,7 +2742,8 @@ if (mgu && Canvas) {
                     c.id, c.who, c.group ? 1 : 0, sub, headAvKey,
                     state.scrollY, state.pendingFresh, threadShift,
                     threadSbHex, state.expanded ? (state.note || '') : '',
-                    state.expanded ? 1 : 0, threadX, threadW, panelY, panelH, fullH, textScale,
+                    state.expanded ? 1 : 0, cpX, cpW, panelY, panelH, fullH, textScale,
+                    hasBg ? 1 : 0, knobRight,
                     easternDayKey(easternParts(Math.floor(nowMs / 1000))),
                     msgSig
                 ].join('|');
@@ -2542,18 +2759,24 @@ if (mgu && Canvas) {
                     const paneBtns = [];
                     const paintThreadPane = function (tcv) {
                         const drawThreadHeader = function () {
-                            // Opaque chat header mask: clipped bubbles never show above.
-                            tcv.fillRect(threadX, 0, 1600 - threadX, headerBottomY, UI_THEME.chatBg);
-                            convAvatarOn(tcv, threadX + 52, panelY + Math.round(HEADER_H / 2), 28, c, UI_THEME.chatBg);
+                            // Opaque chat header mask in Default mode; seamless uniform glass in 8.34.0 modes.
+                            if (!hasBg) {
+                                tcv.fillRect(threadX, 0, 1600 - threadX, headerBottomY, UI_THEME.chatBg);
+                            }
+                            const hdrShift = hasBg ? 13 : 0;
+                            convAvatarOn(tcv, cpX + 52, panelY + Math.round(HEADER_H / 2) + hdrShift, 28, c, hasBg ? '#0e1420' : UI_THEME.chatBg);
                             if (sub) {
-                                txtOn(tcv, trunc(c.who, 26), threadX + 94, panelY + 46, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
-                                txtOn(tcv, sub, threadX + 94, panelY + 70, UI_TYPE.chatSub.size, '#8e96a6', UI_TYPE.chatSub.bold);
+                                txtOn(tcv, trunc(c.who, 26), cpX + 94, panelY + 46 + hdrShift, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
+                                if (knobRight) rrOn(tcv, cpX + 94, panelY + 53 + hdrShift, 40, 3, 1.5, ST.focusIndicator);
+                                txtOn(tcv, sub, cpX + 94, panelY + (knobRight ? 74 : 70) + hdrShift, UI_TYPE.chatSub.size, '#8e96a6', UI_TYPE.chatSub.bold);
                             } else {
-                                txtOn(tcv, trunc(c.who, 26), threadX + 94, panelY + 58, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
+                                txtOn(tcv, trunc(c.who, 26), cpX + 94, panelY + 58 + hdrShift, UI_TYPE.chatName.size, '#ffffff', UI_TYPE.chatName.bold);
+                                if (knobRight) rrOn(tcv, cpX + 94, panelY + 66 + hdrShift, 40, 3, 1.5, ST.focusIndicator);
                             }
                             // Header bottom hairline aligned pixel-for-pixel with list header.
-                            tcv.fillRect(threadX, headerBottomY - 1, 1600 - threadX, 1, UI_THEME.divider);
-                            if (!state.expanded) tcv.fillRect(threadX, 0, 1, headerBottomY, UI_THEME.divider);
+                            if (hasBg) tcv.fillRect(cpX + 20, headerBottomY - 1, cpW - 40, 1, divCol);
+                            else tcv.fillRect(threadX, headerBottomY - 1, 1600 - threadX, 1, UI_THEME.divider);
+                            if (!hasBg && !state.expanded) tcv.fillRect(threadX, 0, 1, headerBottomY, UI_THEME.divider);
                             // No Expand button (Alex Dec 17): split view only.
                         };
                         const blocks = [];
@@ -2616,6 +2839,7 @@ if (mgu && Canvas) {
                             return it.visible && it.y + blocks[it.index].bh > 0 && it.y < availH;
                         })
                             .map(function (it) { const b = blocks[it.index]; b._y = availTop + it.y + threadShift; b._idx = it.index; return b; });
+                        if (hasBg && typeof tcv.clip === 'function') tcv.clip(cpX, availTop - 4, cpW, availH + 12);
                         show.forEach(function (b) {
                             const my = b._y;
                             const m = b.m;
@@ -2684,11 +2908,13 @@ if (mgu && Canvas) {
                                 const bubKey = [
                                     'txt', m.from_me ? 1 : 0, b.showName ? m.who : '',
                                     m.what, showDelivered ? 1 : 0,
-                                    x, by, bw, b.bh, nameH, innerX, innerW, my, textScale
+                                    x, by, bw, b.bh, nameH, innerX, innerW, my, textScale, hasBg ? 1 : 0
                                 ].join('|');
                                 recordOrReplay(tcv, bubbleRenderCache, bubKey, function (target) {
                                     if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, UI_TYPE.senderName.size, '#64d2ff', UI_TYPE.senderName.bold);
-                                    rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? UI_THEME.outgoingBubble : UI_THEME.incomingBubble);
+                                    const inCol = hasBg ? ST.incomingBubble : UI_THEME.incomingBubble;
+                                    const outCol = hasBg ? ST.outgoingBubble : UI_THEME.outgoingBubble;
+                                    rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? outCol : inCol);
                                     b.lines.forEach(function (l, i) { txtOn(target, l, x + 22, by + 35 + i * UI_TYPE.bubble.lineH, UI_TYPE.bubble.size, '#ffffff', UI_TYPE.bubble.bold); });
                                     // B: no in-bubble timestamp; separator above carries it.
                                     if (showDelivered)
@@ -2704,8 +2930,11 @@ if (mgu && Canvas) {
                                 });
                             }
                         });
-                        tcv.fillRect(threadX, availBottom, 1600 - threadX, Math.max(0, fullH - availBottom), UI_THEME.chatBg);
-                        if (!state.expanded) tcv.fillRect(threadX, 0, 1, fullH, UI_THEME.divider);
+                        if (hasBg && typeof tcv.noclip === 'function') tcv.noclip();
+                        if (!hasBg) {
+                            tcv.fillRect(threadX, availBottom, 1600 - threadX, Math.max(0, fullH - availBottom), UI_THEME.chatBg);
+                            if (!state.expanded) tcv.fillRect(threadX, 0, 1, fullH, UI_THEME.divider);
+                        }
                         drawThreadHeader();
                         // Brief iOS-style scrollbar while scrolling, no Older/Newer
                         // pills (Alex Dec 16). Thumb bottom = newest (scrollY 0).
@@ -2714,10 +2943,10 @@ if (mgu && Canvas) {
                             const thumbH = Math.max(44, Math.round(trackH * availH / (availH + layout.maxScrollY)));
                             const fracUp = state.scrollY / layout.maxScrollY; // 0 newest, 1 oldest
                             const thumbY = availTop + 8 + Math.round((trackH - thumbH) * (1 - fracUp));
-                            rrOn(tcv, threadX + threadW - 12, thumbY, 5, thumbH, 2, '#ffffff' + threadSbHex);
+                            rrOn(tcv, cpX + cpW - 12, thumbY, 5, thumbH, 2, '#ffffff' + threadSbHex);
                         }
                         if (state.expanded && state.note)
-                            txtOn(tcv, state.note, threadX + 26, panelY + panelH - 12, 16, '#9ba3b2', false);
+                            txtOn(tcv, state.note, cpX + 26, panelY + panelH - 12, 16, '#9ba3b2', false);
                     };
                     if (typeof cv.append === 'function' && record && typeof record.Recorder === 'function') {
                         const paneRec = new record.Recorder(1600, 520, { textScale: textScale });
@@ -2729,6 +2958,7 @@ if (mgu && Canvas) {
                         paintThreadPane(cv);
                     }
                     paneBtns.forEach(function (bDef) { btn(bDef.id, bDef.x, bDef.y, bDef.w, bDef.h, bDef.fn, bDef.opts); });
+                }
                 }
                 if (state.viewer) {
                     const v = state.viewer;
@@ -2819,27 +3049,98 @@ if (mgu && Canvas) {
                     }
                 }
                 if (state.settings && !state.viewer) {
-                    cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    txt('Settings', left + 36, panelY + 52, 36, '#ffffff', true);
-                    const rows = [
-                        ['Relay', state.relayOk ? 'Live' : 'Offline'],
-                        ['Endpoint', state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet'],
-                        ['Paired', state.paired ? 'Yes' : 'No, open once on home Wi-Fi'],
-                        ['Hidden chats', String(state.hiddenIds.length)],
-                        ['Filter', state.filter === 'groups' ? 'Groups' : 'All'],
-                        ['Touch area', A.touchX === 0 ? 'Full width' :
-                            A.touchX != null ? 'Clipped at x' + A.touchX + ' (rail taps need Full-width touch)' : 'Standard'],
-                        ['Version', 'BMW Messages 8.33.0']
-                    ];
-                    rows.forEach(function (r, i) {
-                        const y = panelY + 96 + i * 46;
-                        txt(r[0], left + 36, y, 22, '#8e96a6', false);
-                        txt(trunc(r[1], 52), left + 300, y, 22, '#ffffff', false);
-                        cv.fillRect(left + 36, y + 13, right - left - 72, 1, UI_THEME.divider);
+                    ensureBgAssets();
+                    const curBg = state.bg || bgTheme.BG_DEFAULTS;
+                    const curMeta = bgTheme.bgModeMeta(curBg.mode);
+                    const L = bgTheme.computeBgSettingsLayout(left, right, panelY, panelH);
+                    bgSettingsLayout = L;
+                    // Repaint live background preview across right area (no opaque cover in photo/color modes!)
+                    if (hasBg && cv.image) {
+                        cv.fillRect(left, 0, 1600 - left, fullH, '#000000');
+                        cv.image(bgTheme.BG_SLOT, 0, 0, 1600, fullH);
+                        const dA = bgTheme.darknessAlphaByte(curBg.darkness);
+                        if (dA > 0) cv.fillRect(left, 0, 1600 - left, fullH, '#000000' + ALPHA_HEX[dA]);
+                    } else {
+                        cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    }
+                    // Header: SETTINGS eyebrow, Background title, active mode label, M tri-color underline.
+                    txt('S E T T I N G S', L.cardX + 4, panelY + 26, 13, '#6eb8ff', true);
+                    txt('Background', L.cardX + 4, panelY + 62, 36, '#ffffff', true);
+                    txt(curMeta.label, L.cardX + L.cardW - 8, panelY + 60, 19, '#d6dce8', false, 'right');
+                    const barColors = bgTheme.M_BAR_COLORS;
+                    for (let bi = 0; bi < barColors.length; bi++) {
+                        rr(L.cardX + 4 + bi * 50, panelY + 72, 44, 4, 2, barColors[bi]);
+                    }
+                    // Compact modern BMW glass card (low-contrast subtle border, no harsh white outline).
+                    rr(L.cardX, L.cardY, L.cardW, L.cardH, 24, hasBg ? ST.settingsGlass : '#141922e6');
+                    cv.strokeRoundRect(L.cardX, L.cardY, L.cardW, L.cardH, 24, 1, '#ffffff1c');
+                    // 8 wallpaper tiles in exact order: Default, Color, Bamboo X7, Interior, Alpine Mist, Open Road, Red Forest, Neon M
+                    let photoSlotIdx = 0;
+                    L.tiles.forEach(function (tile) {
+                        const selected = curBg.mode === tile.id;
+                        if (tile.kind === 'default') {
+                            rr(tile.x, tile.y, tile.w, tile.h, 14, '#1a1f29');
+                            cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1.5, selected ? '#3ea6ff' : '#ffffff26');
+                        } else if (tile.kind === 'color') {
+                            if (cv.image) cv.image(bgTheme.BG_COLOR_TILE_SLOT, tile.x, tile.y, tile.w, tile.h);
+                            else rr(tile.x, tile.y, tile.w, tile.h, 14, '#3448e8');
+                            if (selected) cv.strokeRoundRect(tile.x - 1, tile.y - 1, tile.w + 2, tile.h + 2, 15, 3, '#3ea6ff');
+                            else cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1, '#ffffff20');
+                        } else {
+                            const slot = bgTheme.BG_TILE_SLOT_BASE + photoSlotIdx;
+                            photoSlotIdx++;
+                            if (cv.image) cv.image(slot, tile.x, tile.y, tile.w, tile.h);
+                            else rr(tile.x, tile.y, tile.w, tile.h, 14, '#242b38');
+                            if (selected) cv.strokeRoundRect(tile.x - 1, tile.y - 1, tile.w + 2, tile.h + 2, 15, 3, '#3ea6ff');
+                            else cv.strokeRoundRect(tile.x, tile.y, tile.w, tile.h, 14, 1, '#ffffff20');
+                        }
+                        if (selected) {
+                            const bx = tile.x + tile.w - 18, by = tile.y + 18;
+                            disc(bx, by, 12, '#1c8fff');
+                            cv.polyline([[bx - 5, by + 0.5], [bx - 1.5, by + 4], [bx + 5.5, by - 4]], 2.4, '#ffffff');
+                        }
+                        txt(tile.label, tile.x + tile.w / 2, tile.y + tile.h + 24, 15,
+                            selected ? '#ffffff' : '#c9d1df', selected, 'center');
+                        navBtn('bgTile_' + tile.id, tile.x, tile.y, tile.w, tile.h + 28, function () {
+                            setBgSettings({ mode: tile.id }, true);
+                        });
                     });
+                    // Subtle divider between tiles and controls
+                    cv.fillRect(L.cardX + 24, L.dividerY, L.cardW - 48, 1, '#ffffff1f');
+                    // Color wheel (left, tap/drag)
+                    const W = L.wheel;
+                    if (cv.image) cv.image(bgTheme.BG_WHEEL_SLOT, W.x, W.y, W.size, W.size);
+                    else disc(W.cx, W.cy, W.r, curBg.color);
+                    const wPt = bgTheme.wheelPointForColor(curBg.color, W.r - 6);
+                    const cxDot = W.cx + wPt.x, cyDot = W.cy + wPt.y;
+                    disc(cxDot, cyDot, 11, '#ffffff');
+                    disc(cxDot, cyDot, 7.5, curBg.color);
+                    txt('Custom color', W.cx, W.y + W.size + 22, 16, '#ffffff', true, 'center');
+                    // Thin BMW blue sliders (right, tap/drag): Darkness and Blur with percent values
+                    const drawSlider = function (sl, label, pct) {
+                        txt(label, sl.x, sl.y - 18, 15, '#c9d1df', true, 'left');
+                        txt(pct + '%', sl.x + sl.w, sl.y - 18, 16, '#ffffff', true, 'right');
+                        const trackH = 6;
+                        const fillW = Math.round(sl.w * Math.max(0, Math.min(100, pct)) / 100);
+                        rr(sl.x, sl.y - trackH / 2, sl.w, trackH, 3, ST.sliderTrackBg);
+                        if (fillW > 0) rr(sl.x, sl.y - trackH / 2, Math.max(6, fillW), trackH, 3, ST.bmwBlueTrack);
+                        const tx = sl.x + fillW;
+                        rr(tx - 8, sl.y - 14, 16, 28, 5, '#ffffff');
+                        cv.strokeRoundRect(tx - 8, sl.y - 14, 16, 28, 5, 1.5, '#1b6fc2');
+                    };
+                    drawSlider(L.darknessSlider, 'DARKNESS', curBg.darkness);
+                    drawSlider(L.blurSlider, 'BLUR', curBg.blur);
+                    txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
+                    // Quiet compact status & existing utility actions below card
+                    const statusVer = ['Version', 'BMW Messages 8.34.0'];
+                    const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
+                    const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
+                    const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
+                    const statusLine = relayLbl[0] + ': ' + relayLbl[1] + '  |  ' + endpointLbl + '  |  ' + touchLbl + '  |  ' + statusVer[1];
+                    txt(state.note || statusLine, L.cardX + 4, L.footerY + 6, 14, state.note ? '#e6ecf8' : '#b8c2d2', false, 'left');
                     const acts = [
-                        ['setRefresh', 'Refresh now', function () { fetchRelay(); setNote('Refreshing...'); }],
-                        ['setRestore', 'Restore hidden', function () {
+                        ['setRefresh', 'Refresh', function () { fetchRelay(); setNote('Refreshing...'); }],
+                        ['setRestore', 'Restore hidden (' + state.hiddenIds.length + ')', function () {
                             state.hiddenIds = []; saveHidden(); state.lastHidden = null;
                             setNote('Hidden chats restored.'); requestRender();
                         }],
@@ -2848,13 +3149,17 @@ if (mgu && Canvas) {
                             state.listScrollPx = 0; requestRender();
                         }]
                     ];
+                    const actWidths = [104, 174, 128];
+                    let ax = L.cardX + L.cardW - (actWidths[0] + actWidths[1] + actWidths[2] + 16);
                     acts.forEach(function (a, i) {
-                        const x = left + 36 + i * 252, y = panelY + panelH - 84;
-                        rr(x, y, 232, 58, 29, UI_THEME.controlFill);
-                        txt(a[1], x + 116, y + 37, 21, '#ffffff', true, 'center');
-                        navBtn(a[0], x, y, 232, 58, a[2]);
+                        const aw = actWidths[i];
+                        const ay = L.footerY - 14;
+                        rr(ax, ay, aw, 28, 14, '#1b2230d4');
+                        cv.strokeRoundRect(ax, ay, aw, 28, 14, 1, '#ffffff1c');
+                        txt(a[1], ax + aw / 2, ay + 19, 13, '#d6dce8', true, 'center');
+                        navBtn(a[0], ax, ay, aw, 28, a[2]);
+                        ax += aw + 8;
                     });
-                    if (state.note) txt(state.note, left + 36, panelY + panelH - 104, 17, '#9ba3b2', false);
                 }
                 drawRail();
                 return cv;
@@ -2911,6 +3216,32 @@ if (mgu && Canvas) {
             }
             if (ctx.ui && typeof ctx.ui.onFocus === 'function')
                 ctx.ui.onFocus(function (name, on) { if (name === 'MAIN' && on && pageVisible) forceRender(); });
+            // iDrive controller knob routing (8.34.0):
+            // - Default on open: knob rotates LEFT list selection/scroll.
+            // - Knob click toggles focus LEFT <-> RIGHT.
+            // - Rotating RIGHT scrolls thread.
+            // - Pushing left (tilt W) preserves Back.
+            try {
+                if (ctx.controller && typeof ctx.controller.onInput === 'function') {
+                    ctx.controller.onInput(function (v) {
+                        const ev = bgTheme.decodeCcuEvent(v, lastCcuState);
+                        lastCcuState = ev.next;
+                        if (ev.tilt === 'W') { navBack(); return true; }
+                        if (state.viewer || state.settings) return false;
+                        if (ev.press) {
+                            state.knobFocus = bgTheme.toggleKnobFocus(state.knobFocus);
+                            state.inertia = null;
+                            requestRender();
+                            return true;
+                        }
+                        if (ev.delta) {
+                            handleKnobRotate(ev.delta);
+                            return true;
+                        }
+                        return true;
+                    });
+                }
+            } catch (e) { log.info('controller onInput failed ' + e); }
             let activeTouchPane = null;
             if (typeof ctx.onScroll === 'function') ctx.onScroll(function (dy) {
                 // Pane scroll isolation (8.33.0): only move the right pane
@@ -2918,6 +3249,10 @@ if (mgu && Canvas) {
                 // Left-list drags between kit's 14px and app's 26px thresholds
                 // previously nudged state.scrollY and queued a thread fling.
                 if (!shouldRouteScrollToThread(activeTouchPane, state)) return false;
+                if (activeTouchPane === null && state.knobFocus === 'left') {
+                    const step = dy > 0 ? 1 : (dy < 0 ? -1 : 0);
+                    return step ? handleKnobRotate(step, 'left') : false;
+                }
                 if (state.inertia && state.inertia.kind === 'thread') state.inertia = null;
                 const now = Date.now();
                 const dt = Math.max(8, now - (state.scrollVelAt || now - 16));
@@ -2944,7 +3279,52 @@ if (mgu && Canvas) {
                     // Renderer today sends one point only, verified in
                     // touch.c; pinch math above is ready for it.
                     const v = state.viewer;
-                    if (phase === 4) { vTouch = null; activeTouchPane = null; touchStart = null; gesture = null; return true; } // finger cancel: drop pinch, no tap
+                    if (phase === 4) { vTouch = null; bgControlDrag = null; activeTouchPane = null; touchStart = null; gesture = null; return true; } // finger cancel: drop pinch/drag, no tap
+                    // Settings > Background interactive wheel + Darkness/Blur sliders (tap & drag).
+                    if (state.settings && !v && bgSettingsLayout) {
+                        const L = bgSettingsLayout;
+                        const applyBgDrag = function (kind, px, py, saveNow) {
+                            if (kind === 'wheel') {
+                                const hex = bgTheme.wheelColorAtPoint(px - L.wheel.cx, py - L.wheel.cy, L.wheel.r - 4);
+                                setBgSettings({ mode: 'color', color: hex }, saveNow);
+                            } else if (kind === 'darkness') {
+                                setBgSettings({ darkness: bgTheme.sliderPercentAtX(px, L.darknessSlider) }, saveNow);
+                            } else if (kind === 'blur') {
+                                setBgSettings({ blur: bgTheme.sliderPercentAtX(px, L.blurSlider) }, saveNow);
+                            }
+                        };
+                        if (phase === 1) {
+                            if (Math.hypot(x - L.wheel.cx, y - L.wheel.cy) <= L.wheel.r + 12) {
+                                bgControlDrag = 'wheel';
+                                applyBgDrag('wheel', x, y, false);
+                                return true;
+                            }
+                            if (x >= L.darknessSlider.x - 16 && x <= L.darknessSlider.x + L.darknessSlider.w + 16 &&
+                                y >= L.darknessSlider.hitTop && y <= L.darknessSlider.hitTop + L.darknessSlider.hitH) {
+                                bgControlDrag = 'darkness';
+                                applyBgDrag('darkness', x, y, false);
+                                return true;
+                            }
+                            if (x >= L.blurSlider.x - 16 && x <= L.blurSlider.x + L.blurSlider.w + 16 &&
+                                y >= L.blurSlider.hitTop && y <= L.blurSlider.hitTop + L.blurSlider.hitH) {
+                                bgControlDrag = 'blur';
+                                applyBgDrag('blur', x, y, false);
+                                return true;
+                            }
+                            return false;
+                        }
+                        if (phase === 2 && bgControlDrag) {
+                            applyBgDrag(bgControlDrag, x, y, false);
+                            return true;
+                        }
+                        if (phase === 3 && bgControlDrag) {
+                            const kind = bgControlDrag;
+                            bgControlDrag = null;
+                            applyBgDrag(kind, x, y, true);
+                            return true;
+                        }
+                        return false;
+                    }
                     if (v && !v.closingAt && v.kind !== 'link') {
                         const pts = extra && extra.points && extra.points.length >= 2
                             ? extra.points
@@ -3100,5 +3480,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme };
 }

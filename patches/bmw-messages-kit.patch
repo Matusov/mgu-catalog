@@ -21,7 +21,8 @@ index 6a4577a..5d1fec4 100644
          gpu.on('close', () => { if (this.gpu === gpu) { this.blocked = false; this._lost(); } });
 @@ -192,6 +193,7 @@ class Display {
          });
-         gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; if (this.onCcu && !this.own()) this.onCcu(v); else this._ccu(v); });
+-        gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; if (this.onCcu && !this.own()) this.onCcu(v); else this._ccu(v); });
++        gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; if (this.onCcu) { if (!this.own()) { this.onCcu(v); return; } if (this.onCcu(v) === true) return; } this._ccu(v); });
          gpu.on('touch', (phase, x, y) => { if (this.gpu === gpu) this._touch(phase, x, y); });
 +        gpu.on('finger', (phase, id, x, y) => { if (this.gpu === gpu) this._finger(phase, id, x, y); });
          // the HMI was touched outside the tabs: shown again unless that left the screen

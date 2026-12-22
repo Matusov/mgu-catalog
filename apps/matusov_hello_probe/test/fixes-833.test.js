@@ -143,13 +143,13 @@ const m = require('../main.js');
 // === 4. SOURCE WIRING & VERSION GUARDS ===
 {
     const appJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.json'), 'utf8'));
-    assert.strictEqual(appJson.version, '8.33.0');
+    assert.strictEqual(appJson.version, '8.34.0');
     const mainSrc = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
-    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.33.0']"));
+    assert.ok(mainSrc.includes("['Version', 'BMW Messages 8.34.0']"));
     assert.ok(mainSrc.includes('threadPaneCache'));
     assert.ok(mainSrc.includes('shouldRouteScrollToThread(activeTouchPane, state)'));
-    assert.ok(mainSrc.includes('convAvatarOn(target, left + 64'));
-    assert.ok(mainSrc.includes('convAvatarOn(tcv, threadX + 52'));
+    assert.ok(mainSrc.includes('convAvatarOn(target, lpX + (hasBg ? 52 : 64)'));
+    assert.ok(mainSrc.includes('convAvatarOn(tcv, cpX + 52'));
     assert.ok(mainSrc.includes('if (!v.playing && !(v.frameCount > 0))'));
     assert.ok(mainSrc.includes("scheduler.setTimeout('videoFrame'"));
     assert.ok(mainSrc.includes("scheduler.cancel('videoFrame')"));
