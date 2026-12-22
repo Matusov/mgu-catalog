@@ -71,10 +71,10 @@ try {
     const tmpBgImages = require(path.join(tmpDir, 'bg-images.js'));
     const tmpMain = require(path.join(tmpDir, 'main.js'));
 
-    // === 2. VERSION 8.34.5 ===
-    assert.strictEqual(tmpAppJson.version, '8.34.5');
-    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.5'];"));
+    // === 2. VERSION 8.34.6 ===
+    assert.strictEqual(tmpAppJson.version, '8.34.6');
+    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.6'];"));
 
     // === 3. ALL 12 EMBEDDED ASSETS DECODE WITH main.decodeEmbeddedJpeg ===
     const actualKeys = Object.keys(tmpBgImages).sort();
@@ -89,7 +89,7 @@ try {
         const dims = tmpMain.bundledRawDims(key);
         assert.ok(dims, 'bundledRawDims must recognize ' + key);
         if (key.indexOf('bg_') === 0) {
-            assert.deepStrictEqual(dims, { w: 1280, h: 480 }, key + ' dims');
+            assert.deepStrictEqual(dims, { w: 960, h: 360 }, key + ' dims');
         } else {
             assert.deepStrictEqual(dims, { w: 330, h: 264 }, key + ' dims');
         }
@@ -140,7 +140,7 @@ try {
         { info: function (msg) { logs.push(msg); } }
     );
     const sample = mockDecode('bg_alpine.png');
-    assert.ok(sample && sample.w === 1280 && sample.h === 480, 'decodeBundledPng must succeed without images/');
+    assert.ok(sample && sample.w === 960 && sample.h === 360, 'decodeBundledPng must succeed without images/');
     assert.ok(logs.some(function (l) { return l.indexOf('bmw messages bg embedded jpeg ok bg_alpine ') === 0; }), 'must log embedded success');
 
     // Confirm Node-8 syntax compatibility in new snippet / main.js guard

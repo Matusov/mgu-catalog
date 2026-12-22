@@ -93,12 +93,12 @@ try {
     const tmpMain = require(path.join(tmpDir, 'main.js'));
     const tmpBg = tmpMain.bgTheme;
 
-    // === 2. VERSION 8.34.5 & DIMS ===
-    assert.strictEqual(tmpAppJson.version, '8.34.5');
-    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');"));
-    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.5'];"));
-    assert.strictEqual(tmpMain.BG_RAW_W, 1280);
-    assert.strictEqual(tmpMain.BG_RAW_H, 480);
+    // === 2. VERSION 8.34.6 & DIMS ===
+    assert.strictEqual(tmpAppJson.version, '8.34.6');
+    assert.ok(tmpMainSrc.includes("log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');"));
+    assert.ok(tmpMainSrc.includes("const statusVer = ['Version', 'BMW Messages 8.34.6'];"));
+    assert.strictEqual(tmpMain.BG_RAW_W, 960);
+    assert.strictEqual(tmpMain.BG_RAW_H, 360);
     assert.strictEqual(tmpBg.BG_TILE_W, 330);
     assert.strictEqual(tmpBg.BG_TILE_H, 264);
     assert.strictEqual(typeof tmpBgJpeg, 'function', 'bg-jpeg exports decode function');
@@ -132,8 +132,8 @@ try {
         assert.ok(b64.length > 0, key + ' must be non-empty');
 
         const isBg = key.indexOf('bg_') === 0;
-        const expW = isBg ? 1280 : 330;
-        const expH = isBg ? 480 : 264;
+        const expW = isBg ? 960 : 330;
+        const expH = isBg ? 360 : 264;
         const dims = tmpMain.bundledRawDims(key);
         assert.deepStrictEqual(dims, { w: expW, h: expH }, key + ' bundledRawDims');
 
@@ -169,7 +169,7 @@ try {
     }
 
     // Wrong dims rejected cleanly
-    assert.strictEqual(tmpMain.decodeEmbeddedJpeg(tmpBgImages.tile_alpine, 1280, 480), null);
+    assert.strictEqual(tmpMain.decodeEmbeddedJpeg(tmpBgImages.tile_alpine, 960, 360), null);
     assert.strictEqual(tmpMain.decodeEmbeddedJpeg('not-jpeg', 330, 264), null);
     assert.strictEqual(tmpMain.decodeEmbeddedJpeg(tmpBgImages.tile_alpine, 330, 264, null), null);
 
@@ -191,7 +191,7 @@ try {
         { info: function (msg) { logs.push(msg); } }
     );
     const loaded = mockDecode('bg_alpine.png');
-    assert.ok(loaded && loaded.w === 1280 && loaded.h === 480);
+    assert.ok(loaded && loaded.w === 960 && loaded.h === 360);
     assert.ok(logs.some(function (l) { return l.indexOf('bmw messages bg embedded jpeg ok bg_alpine ') === 0; }));
 
     // === 5. BLUR DEFAULT 30, DARKNESS DEFAULT 59, MAX RADIUS 8, ONE-TIME MIGRATION 62->30 / 78->59 ===
@@ -254,7 +254,7 @@ try {
     assert.strictEqual(cTile.length, 330 * 264 * 4);
     assert.strictEqual(tmpBg.BG_WHEEL_SIZE, 164);
 
-    // === 6. BLUR TIMING AT 1280x480 RADIUS 2 (30%) AND 8 (100%) ===
+    // === 6. BLUR TIMING AT 960x360 RADIUS 2 (30%) AND 8 (100%) ===
     const len = sampleBg.w * sampleBg.h * 4;
     const outBuf = new Uint8Array(len);
     const tmpBuf = new Uint8Array(len);
@@ -266,7 +266,7 @@ try {
     const t1 = process.hrtime.bigint();
     tmpBg.boxBlurRgba(sampleBg.data, sampleBg.w, sampleBg.h, 8, outBuf, tmpBuf);
     const ms8 = Number(process.hrtime.bigint() - t1) / 1e6;
-    console.log('blur timing 1280x480: r=2 (30%) ' + ms2.toFixed(1) + 'ms, r=8 (100%) ' + ms8.toFixed(1) + 'ms');
+    console.log('blur timing 960x360: r=2 (30%) ' + ms2.toFixed(1) + 'ms, r=8 (100%) ' + ms8.toFixed(1) + 'ms');
     assert.ok(ms2 < 500, 'r=2 blur reasonable: ' + ms2.toFixed(1) + 'ms');
     assert.ok(ms8 < 500, 'r=8 blur reasonable: ' + ms8.toFixed(1) + 'ms');
 } finally {

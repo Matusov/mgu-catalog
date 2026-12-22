@@ -561,6 +561,11 @@ function bgActiveKey(bg) {
 // Settings tile/color/wheel jobs run FIFO and pause while Settings is closed.
 // Active main background uses a single coalesced priority slot so rapid
 // blur/color/mode changes only compute and upload the latest requested key.
+// Active background retries (8.34.6): failed keys may be retried up to
+// MAX_ACTIVE_BG_ATTEMPTS times per key; attempts reset when a different key
+// is requested or succeeds so a transient failure never permanently blocks it
+// while preventing per-frame re-enqueue loops.
+const MAX_ACTIVE_BG_ATTEMPTS = 3;
 function createBgJobQueue() {
     const pending = [];
     const pendingKeys = Object.create(null);
@@ -568,7 +573,9 @@ function createBgJobQueue() {
     const failedKeys = Object.create(null);
     let activeJob = null;
     let activeUploadedKey = null;
-    const failedActiveKeys = Object.create(null);
+    let failedActiveKeys = Object.create(null);
+    let activeAttempts = Object.create(null);
+    let lastRequestedActiveKey = null;
     let settingsPaused = true;
 
     function enqueue(key, fn) {
@@ -582,8 +589,14 @@ function createBgJobQueue() {
     function requestActiveBg(key, fn) {
         if (!key || typeof fn !== 'function') return false;
         if (activeUploadedKey === key) return false;
-        if (failedActiveKeys[key]) return false;
         if (activeJob && activeJob.key === key) return false;
+        if (lastRequestedActiveKey !== null && lastRequestedActiveKey !== key) {
+            activeAttempts = Object.create(null);
+            failedActiveKeys = Object.create(null);
+        }
+        if ((activeAttempts[key] || 0) >= MAX_ACTIVE_BG_ATTEMPTS) return false;
+        delete failedActiveKeys[key];
+        lastRequestedActiveKey = key;
         activeJob = { key: key, fn: fn };
         return true;
     }
@@ -638,8 +651,10 @@ function createBgJobQueue() {
             try { ok = job.fn() !== false; } catch (e) { ok = false; }
             if (ok) {
                 activeUploadedKey = job.key;
-                delete failedActiveKeys[job.key];
+                activeAttempts = Object.create(null);
+                failedActiveKeys = Object.create(null);
             } else {
+                activeAttempts[job.key] = (activeAttempts[job.key] || 0) + 1;
                 failedActiveKeys[job.key] = true;
             }
             return { kind: 'activeBg', key: job.key, ok: ok };

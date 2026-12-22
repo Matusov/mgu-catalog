@@ -1506,8 +1506,8 @@ function refreshIconGeometry(cx, cy) {
     return { cx, cy, r0, r1, rMid, stroke: r1 - r0, a0, a1, span: a1 - a0, head };
 }
 
-const BG_RAW_W = 1280;
-const BG_RAW_H = 480;
+const BG_RAW_W = 960;
+const BG_RAW_H = 360;
 function bundledRawDims(base) {
     if (typeof base !== 'string') return null;
     if (base.indexOf('bg_') === 0) return { w: BG_RAW_W, h: BG_RAW_H };
@@ -1553,7 +1553,7 @@ if (mgu && Canvas) {
     mgu.run({
         async start(ctx) {
             const log = ctx.log;
-            log.info('bmw messages 8.34.5 starting (gz=' + hasGzip() + ')');
+            log.info('bmw messages 8.34.6 starting (gz=' + hasGzip() + ')');
             let F_REG = 'label', F_BOLD = 'bold';
             let activeTxtOpts = TXT_OPTS;
             try {
@@ -1752,7 +1752,16 @@ if (mgu && Canvas) {
                         activeBgRaw = bgPhotoRawCache[meta.id] || null;
                         activeBgRawId = meta.id;
                     }
-                    if (!activeBgRaw) return false;
+                    if (!activeBgRaw) {
+                        const tileDec = decodeBundledPng('tile_' + meta.file + '.png');
+                        if (tileDec && tileDec.data) {
+                            record.setImage(bgTheme.BG_SLOT, tileDec.w, tileDec.h, tileDec.data);
+                            log.info('bmw messages bg photo fallback tile ' + meta.file + ' ' + tileDec.w + 'x' + tileDec.h);
+                            return true;
+                        }
+                        log.info('bmw messages bg photo fallback tile failed ' + meta.file);
+                        return false;
+                    }
                     const len = activeBgRaw.w * activeBgRaw.h * 4;
                     if (!bgBlurOutBuf || bgBlurOutBuf.length !== len) bgBlurOutBuf = new Uint8Array(len);
                     if (!bgBlurTmpBuf || bgBlurTmpBuf.length !== len) bgBlurTmpBuf = new Uint8Array(len);
@@ -3291,7 +3300,7 @@ if (mgu && Canvas) {
                     drawSlider(L.blurSlider, 'BLUR', curBg.blur);
                     txt('Live preview behind this panel. Dark & blurred by default.', L.darknessSlider.x, L.captionY, 15, '#9ba3b2', false, 'left');
                     // Quiet compact status & existing utility actions below card
-                    const statusVer = ['Version', 'BMW Messages 8.34.5'];
+                    const statusVer = ['Version', 'BMW Messages 8.34.6'];
                     const relayLbl = ['Relay', state.relayOk ? 'Live' : 'Offline'];
                     const endpointLbl = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : 'Internet';
                     const touchLbl = A.touchX === 0 ? 'Full width' : (A.touchX != null ? 'Clipped x' + A.touchX : 'Standard');
