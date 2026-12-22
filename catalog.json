@@ -12,7 +12,7 @@
         "name": "adam-carlogs-d@0.2.0.tgz",
         "size": 51893,
         "sha256": "a972b4fce8ec29855ceb7324a6f81bc6f720b8970de2e9935aa822cb91fce8a1",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447552"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481229"
       },
       "mguHmi": [
         "ID7"
@@ -33,7 +33,7 @@
         "name": "adam_carlogs@0.2.0.tgz",
         "size": 843215,
         "sha256": "5d0ea66f0867c4e3d1b32559fdedc68ce9dee8c7854b0ccf1db70dae383210e0",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447550"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481231"
       },
       "mguHmi": [
         "ID7"
@@ -53,7 +53,7 @@
         "name": "adam_mtrack@0.1.8.tgz",
         "size": 940937,
         "sha256": "83dad289dd4b075eb151d1f732d381c4b4072030d7b859c174192f3830cb0bcb",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447551"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481224"
       },
       "mguHmi": [
         "ID7"
@@ -86,7 +86,7 @@
         "name": "apex_dash@1.2.0.tgz",
         "size": 1110611,
         "sha256": "ae8911afa8267baa0f26168b9e8bad46421144175537fc31a059aefbf1138b4a",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447556"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481227"
       },
       "mguHmi": [
         "ID7"
@@ -746,7 +746,7 @@
         "name": "clucraft-jellyfin@0.1.0.tgz",
         "size": 1165234,
         "sha256": "5577cf72b314cdd64d76bf8c56d2575d9903b853e49cf22a8cf6a8afd2f58975",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447553"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481223"
       },
       "mguHmi": [
         "ID7"
@@ -768,7 +768,7 @@
         "name": "clucraft_jellyfin@0.1.0.tgz",
         "size": 1052292,
         "sha256": "1605cf691361d0493201c0ef02500cedeffeaf725a08af9f5f0231ef009f0063",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447657"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481313"
       },
       "mguHmi": [
         "ID7"
@@ -989,7 +989,7 @@
         "name": "cluster_info@1.9.1.tgz",
         "size": 839982,
         "sha256": "4a019ad23a78ab77d234036b26e38f2215f6209a0d8dbd1da04e0c9f7b7678fe",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447670"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481320"
       },
       "mguHmi": [
         "ID7"
@@ -1061,7 +1061,7 @@
         "name": "daniel_lanehop@0.2.0.tgz",
         "size": 58798,
         "sha256": "647aca6e93d62fd9eba9ab39db61a27c094af51476fa7e15f7b86ceabc16d82c",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447671"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481325"
       },
       "mguHmi": [
         "ID7"
@@ -1082,7 +1082,7 @@
         "name": "daniel_themes@0.2.7.tgz",
         "size": 15476493,
         "sha256": "92810f8335eaf1b2e412fba73c0409f69125efbc32c51effc4d80bdc9518a4eb",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447674"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481332"
       },
       "mguHmi": [
         "ID7"
@@ -1263,7 +1263,7 @@
         "name": "id7_cockpit_plus@0.9.84.tgz",
         "size": 5165795,
         "sha256": "51fa1dc01887c64196335c6e992af0d7da1ed843378132e8539368f24ce308ab",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447678"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481341"
       },
       "mguHmi": [
         "ID7"
@@ -1561,7 +1561,7 @@
         "name": "light_show@0.5.3.tgz",
         "size": 833814,
         "sha256": "9975e2bfc339f7d873bb62b067d66647fec2021e4e61aa717e1d0f03588f632f",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447780"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481427"
       },
       "mguHmi": [
         "ID7"
@@ -1577,12 +1577,12 @@
       "title": "BMW Messages",
       "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. 8.34.0: modern BMW glass Background settings (Default, Color, Bamboo X7, Interior, Alpine Mist, Open Road, Red Forest, Neon M) with smooth M-inspired color tile, interactive color wheel, live Darkness and Blur sliders with cached 3-pass separable box blur, persisted background settings, softer glass panels over backgrounds with 3px vertical dark M gradient rail edge, and iDrive knob focus toggle (default left list, click toggles left/right pane, subtle blue underline indicator, rotary routing preserving Back/Home/Settings/Refresh and isolated touch scrolling). Preserves 8.33.0 group avatars, pane scroll isolation, video fixes, relay v20 avatar recovery, Inter fonts, and 8.32.0 performance. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.34.2",
+      "version": "8.34.3",
       "artifact": {
-        "name": "matusov_hello_probe@8.34.2.tgz",
-        "size": 1221419,
-        "sha256": "4cd809608dead328f2a023f45e7487c4c99669c40a2af534600a7d6b1897d996",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447964"
+        "name": "matusov_hello_probe@8.34.3.tgz",
+        "size": 1225926,
+        "sha256": "a943662d113aeb7891eedf024680fbc40de876ed21fdf039bdf2f6a20500ca66",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481510"
       },
       "mguHmi": [
         "ID7"
@@ -1604,7 +1604,7 @@
         "name": "matusov_seats@1.12.1.tgz",
         "size": 3272588,
         "sha256": "29e7a7c67cab24ad5dca32a2d03a94d84a155724addb1eb773c4604015110fb4",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923448006"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481569"
       },
       "mguHmi": [
         "ID7"
@@ -1626,7 +1626,7 @@
         "name": "mdev_homeassistant@0.1.0.tgz",
         "size": 973226,
         "sha256": "8ac342b31c939b03c729fb14f9599a0f881110e73cbc615db55b73efd773178c",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447997"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481591"
       },
       "mguHmi": [
         "ID7"
@@ -1687,7 +1687,7 @@
         "name": "mgu-fscpatch@1.0.0.tgz",
         "size": 2972631,
         "sha256": "3e41c277163870763145db98778826489d098e4ec6db70128077fd506ba301d9",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923447999"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481598"
       },
       "mguHmi": [
         "ID7"
@@ -1709,7 +1709,7 @@
         "name": "mgu-obd-adapter@1.0.0.tgz",
         "size": 3053739,
         "sha256": "9ad6e8eeb79494e00e0576b4b2c8e271021d3f894dfb3c3db54a2ddb44664cbf",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923448028"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481619"
       },
       "mguHmi": [
         "ID7"
@@ -1752,7 +1752,7 @@
         "name": "mgu_ai_terminal@0.3.1.tgz",
         "size": 956926,
         "sha256": "2a17dcdede316b795bfc3adb0988fb2433700dba4d1d1122e3fb7e2eebfd3412",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923448080"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481634"
       },
       "mguHmi": [
         "ID7"
@@ -2372,7 +2372,7 @@
         "name": "threeads_cluster@0.23.2.tgz",
         "size": 4774729,
         "sha256": "8e14556684371005166673603920a495891840637f4bfe2680aa3a04e80da714",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923448110"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/923481728"
       },
       "mguHmi": [
         "ID7"
