@@ -1575,14 +1575,14 @@
       "id": "matusov_hello_probe",
       "kind": "app",
       "title": "BMW Messages",
-      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. 8.33.0: cluster-style stacked group avatar bubbles (participant photos/initials inside r28 slot), pane scroll/render isolation (onScroll gated by touch pane, threadPaneCache sub-recording), video playback fixes (480px frames, frame-driven progress clock, scheduler-managed videoFrame timer, /media poster race guard, 65535 speed sentinel filter), relay v20 avatar recovery (CoreData _EXTERNAL_DATA UUID pointers + iMessage NickNameCache fallback incl. Mike O'Brien), OFL Inter typography (msg_med/msg_bold via kit/fonts) aligned to exact iOS SF Pro Messages sizes/weights (UI_TYPE) with cv.textWidth bubble sizing. Preserves 8.32.0 cleanup & performance. Needs Store internet uplink; first open on home Wi-Fi pairs.",
+      "description": "Read only messages from the Mac mini relay. App sits under the BMW status bar, flush left (first-placement fill fix + railX=0 defense in depth), Home Back Settings Refresh icon rail with bold circular-arrow refresh glyph replacing the stock back arrow (full width touch tool for rail taps), 3-column luminance stepping (#11141a rail, #191d26 list, #1f2430 chat), subtle rgba(255,255,255,0.08) dividers, active Home pill rgba(255,255,255,0.12), dark rounded Live/Offline pill with status dot, quiet main UI (relay/fetch/photo errors logged only, no error banners or text overlays), All/Groups segmented pill, empty reaction preview fallback, 16px list bottom padding with fade mask, aligned chat header hairline, Attachment bubble suppression on rendered media, 18px chat bottom padding, settings page, photo and video viewer with pinch zoom where the renderer delivers two fingers plus double tap, drag pan and zoom buttons, faster photo loading (binary gzip RGB/RGBA thumbs/avatars/media with JSON/raw fallback, newest-first prefetch with 3 thumb workers, 2 delayed 720px hi-res preloads upgrading to 900px on zoom past 1.5x, 24-slot photo cache ring), neutral grey knob focus, no red orange. 8.34.0: modern BMW glass Background settings (Default, Color, Bamboo X7, Interior, Alpine Mist, Open Road, Red Forest, Neon M) with smooth M-inspired color tile, interactive color wheel, live Darkness and Blur sliders with cached 3-pass separable box blur, persisted background settings, softer glass panels over backgrounds with 3px vertical dark M gradient rail edge, and iDrive knob focus toggle (default left list, click toggles left/right pane, subtle blue underline indicator, rotary routing preserving Back/Home/Settings/Refresh and isolated touch scrolling). Preserves 8.33.0 group avatars, pane scroll isolation, video fixes, relay v20 avatar recovery, Inter fonts, and 8.32.0 performance. Needs Store internet uplink; first open on home Wi-Fi pairs.",
       "author": "Matusov",
-      "version": "8.33.0",
+      "version": "8.34.0",
       "artifact": {
-        "name": "matusov_hello_probe@8.33.0.tgz",
-        "size": 1206621,
-        "sha256": "1384db4035304bfc449d58fc4164a35ff8614703763cca42faddf4e132d2b562",
-        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.33.0.tgz"
+        "name": "matusov_hello_probe@8.34.0.tgz",
+        "size": 1220450,
+        "sha256": "4e80c4f1338fbd371a0fa610b3b15809c5574c83049bcd94356701c2d0b1474e",
+        "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_hello_probe@8.34.0.tgz"
       },
       "mguHmi": [
         "ID7"
@@ -1602,8 +1602,8 @@
       "version": "1.12.1",
       "artifact": {
         "name": "matusov_seats@1.12.1.tgz",
-        "size": 3272526,
-        "sha256": "e78e69cf57353230a1ebdae06c1c9f0a8fd819a6193273f848a2baf74e2c9423",
+        "size": 3272588,
+        "sha256": "29e7a7c67cab24ad5dca32a2d03a94d84a155724addb1eb773c4604015110fb4",
         "url": "https://github.com/Matusov/mgu-catalog/releases/download/catalog/matusov_seats@1.12.1.tgz"
       },
       "mguHmi": [
