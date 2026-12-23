@@ -1,5 +1,5 @@
 'use strict';
-/* panels-ui.js - X7 AI 0.4.2 BMW Messages-style dark glass panel renderers:
+/* panels-ui.js - X7 AI 0.4.3 BMW Messages-style dark glass panel renderers:
  *   - renderSignalsPanel (grouped live telemetry, stale age, missing = em-dash, scrollable)
  *   - renderCapturePanel (presets, running state, event count, last events, spool below)
  *   - renderFaultsPanel  (manual Scan Faults 19 02 0C, cached DTC list, NO clear button, health summary)

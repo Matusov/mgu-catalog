@@ -147,7 +147,7 @@ def patch_catalog(live, entries):
             "components": [comps[k] for k in sorted(comps)]}
 
 
-def rewrite_entry_urls(entry, assets, repo):
+def rewrite_entry_urls(entry, assets, repo, allow_missing_names=()):
     """Point self artifact/icon at release-asset API URL / bare filename."""
     by_name = assets_by_name(assets)
     prefix = f"https://github.com/{repo}/releases/download/catalog/"
@@ -157,11 +157,15 @@ def rewrite_entry_urls(entry, assets, repo):
         art["url"] = (f"https://api.github.com/repos/{repo}"
                       f"/releases/assets/{by_name[name]['id']}")
     elif str(art.get("url", "")).startswith(prefix):
-        raise SystemExit(f"{entry['id']}: artifact {name} not in catalog release")
+        if name not in set(allow_missing_names):
+            raise SystemExit(f"{entry['id']}: artifact {name} not in catalog release")
+        # Provisional dry-run/no-op catalog only; final rewrite after upload
+        # is strict and replaces this placeholder with the real asset id.
+        art["url"] = f"https://api.github.com/repos/{repo}/releases/assets/0"
     icon = entry.get("icon")
     if isinstance(icon, str) and icon.startswith(prefix):
         iname = icon[len(prefix):]
-        if iname not in by_name:
+        if iname not in by_name and iname not in set(allow_missing_names):
             raise SystemExit(f"{entry['id']}: icon {iname} not in catalog release")
         entry["icon"] = iname
     return entry
@@ -417,7 +421,9 @@ def publish(args):
                         raise SystemExit(f"{e['id']}: icon {iname} not local, not live")
 
             # Provisional catalog (URLs rewritten after upload for new ids).
-            provisional = [rewrite_entry_urls(copy.deepcopy(e), assets, args.repo)
+            provisional = [rewrite_entry_urls(
+                               copy.deepcopy(e), assets, args.repo,
+                               allow_missing_names={os.path.basename(p) for p in changed})
                            for e in entries]
             new_catalog = patch_catalog(live, provisional)
             # Validate whole catalog guards via generate.py when available.

@@ -377,11 +377,15 @@ test('root-client works with Unix socket server, errors cleanly, and integrates 
             }).then(function (d1) {
                 assert.strictEqual(d1.ok, true);
                 assert.ok(x7.formatDiscoverSummary(d1).indexOf('uid=0') >= 0);
-                return x7.runDiscover({ op: 'root_scan', params: { sections: ['identity', 'bogus'] }, rootSocketPath: sockPath, rootTimeoutMs: 2000 });
+                return x7.runDiscover({ op: 'root_scan', params: { sections: ['identity', 'diagnosticMeta'] }, rootSocketPath: sockPath, rootTimeoutMs: 2000 });
             }).then(function (d2) {
                 assert.strictEqual(d2.ok, true);
-                assert.deepStrictEqual(d2.params.sections, ['identity']);
+                assert.deepStrictEqual(d2.params.sections, ['identity', 'diagnosticMeta']);
                 assert.ok(x7.formatDiscoverSummary(d2).indexOf('1 sections') >= 0);
+                return x7.runDiscover({ op: 'root_scan', params: { sections: ['bogus'] }, rootSocketPath: sockPath, rootTimeoutMs: 2000 });
+            }).then(function (dBogus) {
+                assert.strictEqual(dBogus.ok, false);
+                assert.ok(dBogus.error.indexOf('invalid root_scan section') >= 0);
                 return rootClient.probeRootHelper({ socketPath: path.join(tmp, 'missing.sock'), timeoutMs: 500 });
             }).then(function (rMiss) {
                 assert.strictEqual(rMiss.ok, false);

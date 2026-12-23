@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.4.2 — Low-power read-only terminal bridge, telemetry signals, discovery,
+/* X7 AI 0.4.3 — Low-power read-only terminal bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -9,7 +9,7 @@
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
  * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
- * - Root helper (matusov_x7_ai_root 0.1.0) strictly on-demand via discover root_probe/root_scan.
+ * - Root helper (matusov_x7_ai_root 0.1.0) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -42,7 +42,7 @@ const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 
-const APP_VERSION = '0.4.2';
+const APP_VERSION = '0.4.3';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -144,8 +144,23 @@ const DISCOVER_OPS = [
     'capture_stop',
     'capture_status',
     'root_probe',
-    'root_scan'
+    'root_scan',
+    'root_fs_list',
+    'root_fs_read',
+    'root_fs_search',
+    'root_log_tail'
 ];
+const ROOT_SCAN_SECTIONS = [
+    'identity', 'processes', 'oapMapping', 'storeInstalled',
+    'services', 'ports', 'fsRoots', 'logs', 'vsomeip',
+    'discoveryMeta', 'diagnosticMeta'
+];
+const ROOT_DISCOVER_HELPER_OPS = {
+    root_fs_list: 'fs_list',
+    root_fs_read: 'fs_read',
+    root_fs_search: 'fs_search',
+    root_log_tail: 'log_tail'
+};
 const DISCOVER_PRESETS = ['comfort', 'seat', 'coding', 'wifi', 'carplay', 'store', 'system'];
 const CAPTURE_PRESETS = ['seat', 'wifi', 'wifi474', 'faults', 'battery', 'trip', 'all', 'custom'];
 const DISCOVER_TIMEOUT_MS = 20000;
@@ -2862,6 +2877,34 @@ function sanitizePathList(rawArr, maxCount) {
     return { ok: true, paths: out };
 }
 
+
+function rejectUnknownParams(op, params, allowed) {
+    const keys = Object.keys(params || {});
+    for (let i = 0; i < keys.length; i++) {
+        if (allowed.indexOf(keys[i]) < 0) {
+            return { ok: false, op: op, params: {}, error: 'unknown param for ' + op + ': ' + keys[i] };
+        }
+    }
+    return null;
+}
+
+function validateRootKeywords(raw) {
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > 8) {
+        return { ok: false, error: 'keywords must be an array of 1-8 strings' };
+    }
+    const out = [];
+    const seen = Object.create(null);
+    for (let i = 0; i < raw.length; i++) {
+        if (typeof raw[i] !== 'string') return { ok: false, error: 'keyword must be a string' };
+        const kw = raw[i].trim().toLowerCase();
+        if (kw.length < 2 || kw.length > 48 || !/^[A-Za-z0-9 _.\-\/]+$/.test(kw)) {
+            return { ok: false, error: 'keyword length/characters invalid (2-48)' };
+        }
+        if (!seen[kw]) { seen[kw] = true; out.push(kw); }
+    }
+    return { ok: true, keywords: out };
+}
+
 function validateDiscoverParams(opRaw, rawParams) {
     const op = typeof opRaw === 'string' ? opRaw.trim().toLowerCase() : '';
     if (DISCOVER_OPS.indexOf(op) < 0) {
@@ -3016,30 +3059,99 @@ function validateDiscoverParams(opRaw, rawParams) {
         return { ok: true, op: op, params: { keyword: keyword } };
     }
 
-    if (op === 'signals' || op === 'activity' || op === 'capture_stop' || op === 'capture_status' || op === 'root_probe') {
+    if (op === 'signals' || op === 'activity' || op === 'capture_stop' || op === 'capture_status') {
+        return { ok: true, op: op, params: {} };
+    }
+
+    if (op === 'root_probe') {
+        const badProbe = rejectUnknownParams(op, p, []);
+        if (badProbe) return badProbe;
         return { ok: true, op: op, params: {} };
     }
 
     if (op === 'root_scan') {
+        const badScan = rejectUnknownParams(op, p, ['sections', 'cpuSampleMs']);
+        if (badScan) return badScan;
         const out = {};
-        if (Array.isArray(p.sections) && p.sections.length > 0) {
-            const allowedSections = [
-                'identity', 'processes', 'oapMapping', 'storeInstalled',
-                'services', 'ports', 'fsRoots', 'logs', 'vsomeip', 'discoveryMeta'
-            ];
-            const cleanSecs = [];
-            for (let si = 0; si < p.sections.length && cleanSecs.length < allowedSections.length; si++) {
-                const sName = typeof p.sections[si] === 'string' ? p.sections[si].trim() : '';
-                if (allowedSections.indexOf(sName) >= 0 && cleanSecs.indexOf(sName) < 0) {
-                    cleanSecs.push(sName);
-                }
+        if (p.sections !== undefined) {
+            if (!Array.isArray(p.sections) || p.sections.length < 1 || p.sections.length > ROOT_SCAN_SECTIONS.length) {
+                return { ok: false, op: op, params: {}, error: 'sections must be a non-empty array' };
             }
-            if (cleanSecs.length > 0) out.sections = cleanSecs;
+            const cleanSecs = [];
+            for (let si = 0; si < p.sections.length; si++) {
+                const sName = typeof p.sections[si] === 'string' ? p.sections[si].trim() : '';
+                if (ROOT_SCAN_SECTIONS.indexOf(sName) < 0) {
+                    return { ok: false, op: op, params: {}, error: 'invalid root_scan section: ' + (sName || '(empty)') };
+                }
+                if (cleanSecs.indexOf(sName) < 0) cleanSecs.push(sName);
+            }
+            out.sections = cleanSecs;
         }
         if (p.cpuSampleMs !== undefined) {
-            out.cpuSampleMs = clampInt(p.cpuSampleMs, 50, 500, 250);
+            out.cpuSampleMs = clampInt(p.cpuSampleMs, 0, 500, 250);
         }
         return { ok: true, op: op, params: out };
+    }
+
+    if (op === 'root_fs_list') {
+        const badList = rejectUnknownParams(op, p, ['path', 'depth', 'limit']);
+        if (badList) return badList;
+        const vpList = validateDiscoverPath(p.path !== undefined ? p.path : '/');
+        if (!vpList.ok) return { ok: false, op: op, params: {}, error: vpList.error };
+        return { ok: true, op: op, params: {
+            path: vpList.path,
+            depth: clampInt(p.depth, 0, 4, 1),
+            limit: clampInt(p.limit, 1, 300, 300)
+        } };
+    }
+
+    if (op === 'root_fs_read') {
+        const badRead = rejectUnknownParams(op, p, ['path', 'offset', 'maxBytes']);
+        if (badRead) return badRead;
+        const vpRead = validateDiscoverPath(p.path);
+        if (!vpRead.ok) return { ok: false, op: op, params: {}, error: vpRead.error };
+        return { ok: true, op: op, params: {
+            path: vpRead.path,
+            offset: clampInt(p.offset, 0, 100000000, 0),
+            maxBytes: clampInt(p.maxBytes, 1, 32768, 32768)
+        } };
+    }
+
+    if (op === 'root_fs_search') {
+        const badSearch = rejectUnknownParams(op, p, ['path', 'keywords', 'mode', 'depth', 'visitedCap', 'limit', 'maxFileBytes']);
+        if (badSearch) return badSearch;
+        const vpSearch = validateDiscoverPath(p.path !== undefined ? p.path : '/var/opt');
+        if (!vpSearch.ok) return { ok: false, op: op, params: {}, error: vpSearch.error };
+        const kwRoot = validateRootKeywords(p.keywords);
+        if (!kwRoot.ok) return { ok: false, op: op, params: {}, error: kwRoot.error };
+        const mode = p.mode === undefined ? 'name' : p.mode;
+        if (mode !== 'name' && mode !== 'content') {
+            return { ok: false, op: op, params: {}, error: 'mode must be name or content' };
+        }
+        return { ok: true, op: op, params: {
+            path: vpSearch.path,
+            keywords: kwRoot.keywords,
+            mode: mode,
+            depth: clampInt(p.depth, 1, 6, 4),
+            visitedCap: clampInt(p.visitedCap, 1, 8000, 8000),
+            limit: clampInt(p.limit, 1, 100, 100),
+            maxFileBytes: clampInt(p.maxFileBytes, 1, 65536, 65536)
+        } };
+    }
+
+    if (op === 'root_log_tail') {
+        const badLog = rejectUnknownParams(op, p, ['path', 'maxBytes', 'lines']);
+        if (badLog) return badLog;
+        const vpLog = validateDiscoverPath(p.path);
+        if (!vpLog.ok) return { ok: false, op: op, params: {}, error: vpLog.error };
+        if (!isLogTailAllowedPath(vpLog.path)) {
+            return { ok: false, op: op, params: {}, error: 'root_log_tail path must be log-like or under /var/log, /run, /tmp, /var/opt' };
+        }
+        return { ok: true, op: op, params: {
+            path: vpLog.path,
+            maxBytes: clampInt(p.maxBytes, 1, 32768, 32768),
+            lines: clampInt(p.lines, 1, 500, 200)
+        } };
     }
 
     if (op === 'preset') {
@@ -5280,6 +5392,18 @@ async function runDiscover(options) {
                 truncated: !!rs.truncated,
                 data: rs.ok ? rs.data : null
             };
+        } else if (ROOT_DISCOVER_HELPER_OPS[op]) {
+            const rcRoot = opts.rootClient || rootClient;
+            const rr = await rcRoot.requestRootHelper(ROOT_DISCOVER_HELPER_OPS[op], params, {
+                socketPath: opts.rootSocketPath,
+                timeoutMs: opts.rootTimeoutMs
+            });
+            res = {
+                ok: !!rr.ok,
+                error: rr.ok ? null : (rr.error || (op + ' failed')),
+                truncated: !!rr.truncated,
+                data: rr.ok ? rr.data : null
+            };
         }
     } catch (e) {
         res = { ok: false, error: redactSecrets(String(e && e.message || e)).slice(0, 160) };
@@ -5330,6 +5454,10 @@ function formatDiscoverSummary(report) {
             const secCount = (d.sections && typeof d.sections === 'object') ? Object.keys(d.sections).length : 0;
             detail = secCount + ' sections';
         }
+        else if (op === 'root_fs_list' && Array.isArray(d.entries)) detail = d.entries.length + ' entries';
+        else if (op === 'root_fs_read') detail = d.binary ? 'binary' : ((d.bytesReturned || 0) + 'B');
+        else if (op === 'root_fs_search' && Array.isArray(d.matches)) detail = d.matches.length + ' matches';
+        else if (op === 'root_log_tail') detail = (d.linesReturned || 0) + ' lines';
     }
     return 'discover ' + op + ' ok' + (detail ? (': ' + detail) : '') +
         (kb ? (' ' + kb + 'KB') : '') +
@@ -8197,6 +8325,8 @@ if (typeof module !== 'undefined') {
         formatScanSummary,
         formatScanLines,
         DISCOVER_OPS,
+        ROOT_SCAN_SECTIONS,
+        ROOT_DISCOVER_HELPER_OPS,
         DISCOVER_PRESETS,
         CAPTURE_PRESETS,
         DISCOVER_TIMEOUT_MS,

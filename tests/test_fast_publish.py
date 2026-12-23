@@ -39,6 +39,12 @@ class TestFastPublish(unittest.TestCase):
         with self.assertRaises(SystemExit):
             fp.rewrite_entry_urls(entry(), [], "Matusov/mgu-catalog")
 
+    def test_rewrite_provisional_new_version_allows_changed_asset(self):
+        e = entry(version="2.0.0")
+        fp.rewrite_entry_urls(e, [], "Matusov/mgu-catalog",
+                              allow_missing_names={"foo@2.0.0.tgz"})
+        self.assertTrue(e["artifact"]["url"].endswith("/releases/assets/0"))
+
     def test_validate_rejects_bad_name_and_hmi(self):
         e = entry(); e["artifact"]["name"] = "evil.tgz"
         with self.assertRaises(SystemExit):
