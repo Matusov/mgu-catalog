@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const x7 = require('../main.js');
@@ -16,8 +17,8 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.2.1');
-    assert.strictEqual(x7.APP_VERSION, '0.2.1');
+    assert.strictEqual(spec.version, '0.3.0');
+    assert.strictEqual(x7.APP_VERSION, '0.3.0');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -295,7 +296,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.2.1');
+    assert.strictEqual(byKey.version, 'X7 AI 0.3.0');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
     assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
 
@@ -343,7 +344,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.2.1');
+    assert.strictEqual(snap.version, '0.3.0');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -683,7 +684,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.2.1');
+        assert.strictEqual(report.version, '0.3.0');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -794,7 +795,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.2.1');
+        assert.strictEqual(full.version, '0.3.0');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -829,7 +830,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.2.1');
+        assert.strictEqual(basic.version, '0.3.0');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -920,7 +921,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.2.1',
+        version: '0.3.0',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1088,6 +1089,775 @@ test('loadState/saveState round-trips lines, lastId, token, publicUrl, lanUrl, a
     store.x7_lines = '{bad json';
     const broken = x7.loadState(mockSettings);
     assert.deepStrictEqual(broken.lines, []);
+});
+
+// Helper: Node 8 safe recursive delete for temp test fixtures
+function rmTree(p) {
+    if (!fs.existsSync(p)) return;
+    const st = fs.lstatSync(p);
+    if (st.isDirectory() && !st.isSymbolicLink()) {
+        fs.readdirSync(p).forEach(function (name) {
+            rmTree(path.join(p, name));
+        });
+        fs.rmdirSync(p);
+    } else {
+        fs.unlinkSync(p);
+    }
+}
+
+function makeTempDir(prefix) {
+    return fs.mkdtempSync(path.join(os.tmpdir(), prefix || 'x7ai030_'));
+}
+
+// 10. 0.3.0 discover queue passthrough & validation
+test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
+    assert.strictEqual(x7.APP_VERSION, '0.3.0');
+    assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('capture_status') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('activity') >= 0);
+
+    const applied = x7.applyQueueItems({ lines: [], lastId: 20 }, [
+        { id: 21, type: 'say', role: 'x7', text: 'hi', ts: 100 },
+        { id: 22, type: 'discover', op: 'list', params: { path: '/etc' }, ts: 101 },
+        { id: 23, type: 'discover', op: 'exec_shell', params: { cmd: 'id' }, ts: 102 }
+    ], 50);
+    assert.strictEqual(applied.state.lastId, 23);
+    assert.strictEqual(applied.says.length, 1);
+    assert.strictEqual(applied.discovers.length, 2);
+    assert.strictEqual(applied.discovers[0].op, 'list');
+    assert.strictEqual(applied.discovers[1].op, 'exec_shell');
+    assert.ok(applied.state.lines[1].text.indexOf('discover #22 list requested') >= 0);
+
+    // Denylist & path traversal checks
+    assert.strictEqual(x7.isDeniedPath('/etc/shadow'), true);
+    assert.strictEqual(x7.isDeniedPath('/etc/passwd'), false);
+    assert.strictEqual(x7.isDeniedPath('/var/sys/sf'), true);
+    assert.strictEqual(x7.isDeniedPath('/var/sys/sf/something'), true);
+    assert.strictEqual(x7.isDeniedPath('/home/u/.ssh/id_rsa'), true);
+    assert.strictEqual(x7.isDeniedPath('/home/u/.gnupg/pubring'), true);
+    assert.strictEqual(x7.isDeniedPath('/etc/CodingHMAC.bin'), true);
+    assert.strictEqual(x7.isDeniedPath('/etc/CodingHWPKey'), true);
+    assert.strictEqual(x7.isDeniedPath('/opt/private_key.pem'), true);
+    assert.strictEqual(x7.isDeniedPath('/opt/x7_token'), true);
+    assert.strictEqual(x7.isDeniedPath('/opt/pair_code'), true);
+    assert.strictEqual(x7.isDeniedPath('/var/opt/../etc/shadow'), true);
+    assert.strictEqual(x7.isDeniedPath('relative/path'), true);
+    assert.strictEqual(x7.isDeniedPath('/bad\0path'), true);
+    assert.strictEqual(x7.isDeniedPath('/var/opt/iteriodev-comfort'), false);
+
+    // Keyword validation rejects regex / shell chars
+    assert.strictEqual(x7.validateDiscoverKeyword('seat').ok, true);
+    assert.strictEqual(x7.validateDiscoverKeyword('de.bmw/comfort-1').ok, true);
+    assert.strictEqual(x7.validateDiscoverKeyword('a').ok, false);
+    assert.strictEqual(x7.validateDiscoverKeyword('seat.*').ok, false);
+    assert.strictEqual(x7.validateDiscoverKeyword('seat;id').ok, false);
+
+    // Basic static guard against post-Node-8 APIs/syntax in main.js
+    const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ['withFileTypes', 'rmSync', '.replaceAll(', '.flatMap(', 'Object.fromEntries(', 'Promise.allSettled('].forEach(function (tok) {
+        assert.strictEqual(src.indexOf(tok), -1, 'main.js must stay Node 8 compatible; found ' + tok);
+    });
+    assert.strictEqual(/catch\s*\{/.test(src), false, 'optional catch binding not allowed in Node 8');
+
+    return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
+        assert.strictEqual(rep.kind, 'discover');
+        assert.strictEqual(rep.version, '0.3.0');
+        assert.strictEqual(rep.ok, false);
+        assert.ok(rep.error.indexOf('invalid') >= 0);
+        assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
+    });
+});
+
+// 11. list paging, depth, sensitive skipped, symlink not traversed
+test('discover list paging, depth, sensitive skip, and symlink non-traversal', function () {
+    const tmp = makeTempDir('x7_list_');
+    const outside = makeTempDir('x7_out_');
+    try {
+        fs.writeFileSync(path.join(tmp, 'a.txt'), 'alpha');
+        fs.writeFileSync(path.join(tmp, 'b.txt'), 'beta');
+        fs.writeFileSync(path.join(tmp, 'c.txt'), 'gamma');
+        fs.writeFileSync(path.join(tmp, 'x7_token'), 'SECRET_SHOULD_SKIP');
+        fs.mkdirSync(path.join(tmp, 'sub'));
+        fs.writeFileSync(path.join(tmp, 'sub', 'deep.txt'), 'deep');
+        fs.writeFileSync(path.join(outside, 'hidden.txt'), 'outside');
+        fs.symlinkSync(outside, path.join(tmp, 'symdir'));
+
+        return Promise.all([
+            x7.runDiscover({ op: 'list', params: { path: tmp, depth: 1, limit: 2, offset: 0 } }),
+            x7.runDiscover({ op: 'list', params: { path: tmp, depth: 1, limit: 2, offset: 2 } }),
+            x7.runDiscover({ op: 'list', params: { path: tmp, depth: 3, limit: 50, offset: 0 } }),
+            x7.runDiscover({ op: 'list', params: { path: tmp, depth: 0 } })
+        ]).then(function (res) {
+            const p1 = res[0], p2 = res[1], deep = res[2], d0 = res[3];
+            assert.strictEqual(p1.ok, true);
+            assert.strictEqual(p1.data.entries.length, 2);
+            assert.strictEqual(p1.data.total, 5); // a, b, c, sub, symdir (x7_token skipped)
+            assert.ok(p1.data.skippedSensitive >= 1);
+            assert.strictEqual(p1.truncated, true);
+
+            assert.strictEqual(p2.data.entries.length, 2);
+            assert.strictEqual(p2.data.entries[0].name, 'c.txt');
+
+            const deepJson = JSON.stringify(deep.data.entries);
+            assert.ok(deepJson.indexOf('deep.txt') >= 0);
+            assert.strictEqual(deepJson.indexOf('hidden.txt'), -1, 'symlink dir must not be traversed');
+            assert.strictEqual(deepJson.indexOf('x7_token'), -1, 'sensitive name must be skipped');
+
+            assert.strictEqual(d0.ok, true);
+            assert.strictEqual(d0.data.entries.length, 1);
+            assert.strictEqual(d0.data.entries[0].type, 'dir');
+        });
+    } finally {
+        rmTree(tmp);
+        rmTree(outside);
+    }
+});
+
+// 12. read paging, binary detection, denylist, traversal, symlink to sensitive
+test('discover read paging, binary metadata only, denylist, traversal, symlink target check', function () {
+    const tmp = makeTempDir('x7_read_');
+    try {
+        const textPath = path.join(tmp, 'sample.txt');
+        const secretTok = 'tok998877secret';
+        fs.writeFileSync(textPath, '0123456789ABCDEF token=' + secretTok);
+
+        const binPath = path.join(tmp, 'data.bin');
+        fs.writeFileSync(binPath, Buffer.from([0x41, 0x00, 0x42, 0x43]));
+
+        const sensPath = path.join(tmp, 'x7_token');
+        fs.writeFileSync(sensPath, 'TOPSECRET');
+
+        const linkToSens = path.join(tmp, 'innocent.txt');
+        fs.symlinkSync(sensPath, linkToSens);
+
+        return Promise.all([
+            x7.runDiscover({ op: 'read', params: { path: textPath, offset: 0, maxBytes: 10 } }),
+            x7.runDiscover({ op: 'read', params: { path: textPath, offset: 10, maxBytes: 64 } }),
+            x7.runDiscover({ op: 'read', params: { path: binPath } }),
+            x7.runDiscover({ op: 'read', params: { path: '/etc/shadow' } }),
+            x7.runDiscover({ op: 'read', params: { path: sensPath } }),
+            x7.runDiscover({ op: 'read', params: { path: '/var/sys/sf/file' } }),
+            x7.runDiscover({ op: 'read', params: { path: tmp + '/../etc/passwd' } }),
+            x7.runDiscover({ op: 'read', params: { path: linkToSens } })
+        ]).then(function (res) {
+            const c1 = res[0], c2 = res[1], bin = res[2];
+            assert.strictEqual(c1.ok, true);
+            assert.strictEqual(c1.data.binary, false);
+            assert.strictEqual(c1.data.content, '0123456789');
+            assert.strictEqual(c1.data.bytesReturned, 10);
+            assert.strictEqual(c1.data.nextOffset, 10);
+            assert.strictEqual(c1.data.eof, false);
+
+            assert.strictEqual(c2.ok, true);
+            assert.strictEqual(c2.data.eof, true);
+            assert.strictEqual(c2.data.content.indexOf(secretTok), -1, 'token must be redacted in read output');
+            assert.ok(c2.data.resolvedPath);
+
+            assert.strictEqual(bin.ok, true);
+            assert.strictEqual(bin.data.binary, true);
+            assert.strictEqual(bin.data.content, undefined, 'binary read must omit content');
+
+            assert.strictEqual(res[3].ok, false);
+            assert.strictEqual(res[4].ok, false);
+            assert.strictEqual(res[5].ok, false);
+            assert.strictEqual(res[6].ok, false);
+            assert.strictEqual(res[7].ok, false);
+            assert.ok(res[7].error.indexOf('symlink') >= 0);
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 13. search_name + search_content
+test('discover search_name and search_content find seat/comfort, redact snippets, skip binary and large', function () {
+    const tmp = makeTempDir('x7_srch_');
+    try {
+        fs.mkdirSync(path.join(tmp, 'iteriodev-comfort'));
+        fs.writeFileSync(
+            path.join(tmp, 'iteriodev-comfort', 'seat_cfg.conf'),
+            'mode=normal\nSeatFoldThird=enabled token=leak_me_123\n'
+        );
+        fs.writeFileSync(path.join(tmp, 'iteriodev-comfort', 'blob.bin'), Buffer.from([0x73, 0x65, 0x61, 0x74, 0x00, 0x01]));
+        fs.writeFileSync(path.join(tmp, 'iteriodev-comfort', 'huge.txt'), new Array(1000).join('seat fold '));
+
+        return Promise.all([
+            x7.runDiscover({ op: 'search_name', params: { path: tmp, keywords: ['seat', 'comfort'], depth: 5, limit: 50 } }),
+            x7.runDiscover({ op: 'search_content', params: { path: tmp, keywords: ['seatfold', 'third'], depth: 5, limit: 20, maxFileBytes: 4096 } })
+        ]).then(function (res) {
+            const sn = res[0], sc = res[1];
+            assert.strictEqual(sn.ok, true);
+            assert.ok(sn.data.countsByKeyword.seat >= 1);
+            assert.ok(sn.data.countsByKeyword.comfort >= 1);
+            assert.ok(JSON.stringify(sn.data.entries).indexOf('seat_cfg.conf') >= 0);
+
+            assert.strictEqual(sc.ok, true);
+            assert.strictEqual(sc.data.skippedBinary, 1);
+            assert.strictEqual(sc.data.skippedLarge, 1);
+            assert.strictEqual(sc.data.matches.length, 1);
+            assert.strictEqual(sc.data.matches[0].line, 2);
+            assert.strictEqual(sc.data.matches[0].snippet.indexOf('leak_me_123'), -1, 'snippet must redact secrets');
+            assert.ok(sc.data.matches[0].snippet.length <= x7.DISCOVER_MAX_SNIPPET_LEN);
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 14. log_tail caps & non-log path rejected
+test('discover log_tail honors line/byte caps, redacts, and rejects non-log paths', function () {
+    const tmp = makeTempDir('x7_log_');
+    try {
+        const logPath = path.join(tmp, 'comfort.log');
+        const lines = [];
+        for (let i = 1; i <= 20; i++) lines.push('line ' + i + ' token=secret' + i);
+        fs.writeFileSync(logPath, lines.join('\n'));
+
+        return Promise.all([
+            x7.runDiscover({ op: 'log_tail', params: { path: logPath, lines: 5, maxBytes: 4096 } }),
+            x7.runDiscover({ op: 'log_tail', params: { path: '/etc/hosts' } })
+        ]).then(function (res) {
+            const okRes = res[0], badRes = res[1];
+            assert.strictEqual(okRes.ok, true);
+            assert.strictEqual(okRes.data.linesReturned, 5);
+            assert.strictEqual(okRes.truncated, true);
+            assert.strictEqual(okRes.data.tail.indexOf('secret20'), -1);
+            assert.ok(okRes.data.tail.indexOf('line 20') >= 0);
+            assert.strictEqual(okRes.data.tail.indexOf('line 1\n'), -1);
+
+            assert.strictEqual(badRes.ok, false);
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 15. proc_detail + ports (tcp/udp)
+test('discover proc_detail and ports parse fixture proc root including udp', function () {
+    const files = {
+        '/proc/42/status': 'Name:\tcomfortd\nState:\tS (sleeping)\nPid:\t42\nPPid:\t1\nUid:\t12274\t12274\nVmRSS:\t1024 kB\n',
+        '/proc/42/cmdline': '/usr/bin/comfortd\0--token=cmdTok\0',
+        '/proc/42/stat': '42 (comfortd) S 1 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 2 0 0 1000 256',
+        '/proc/42/cgroup': '1:name=systemd:/system.slice/comfort.service',
+        '/proc/42/wchan': 'ep_poll',
+        '/proc/42/maps': [
+            '00400000-00401000 r-xp 00000000 08:01 1 /usr/bin/comfortd',
+            '00401000-00402000 r--p 00001000 08:01 1 /usr/bin/comfortd',
+            '7f000000-7f001000 r-xp 00000000 08:01 2 /lib/libc.so.6'
+        ].join('\n'),
+        '/proc/net/tcp': [
+            '  sl  local_address rem_address   st',
+            '   0: 0100007F:2116 00000000:0000 0A'
+        ].join('\n'),
+        '/proc/net/udp': [
+            '  sl  local_address rem_address   st',
+            '   0: 00000000:0044 00000000:0000 07'
+        ].join('\n')
+    };
+    const mockFs = {
+        statSync: function (p) {
+            if (p === '/proc/42') return { isDirectory: function () { return true; }, size: 0 };
+            if (p in files) return { isFile: function () { return true; }, isDirectory: function () { return false; }, size: files[p].length };
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        },
+        readdirSync: function (p) {
+            if (p === '/proc/42/fd') return ['0', '3'];
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        },
+        readlinkSync: function (p) {
+            if (p === '/proc/42/fd/0') return '/dev/null';
+            if (p === '/proc/42/fd/3') return 'socket:[12345]';
+            throw new Error('ENOENT');
+        },
+        readFileSync: function (p) {
+            if (p in files) return files[p];
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+    };
+    return Promise.all([
+        x7.runDiscover({ op: 'proc_detail', params: { pid: 42 }, deps: { fs: mockFs } }),
+        x7.runDiscover({ op: 'proc_detail', params: { pid: 99999 }, deps: { fs: mockFs } }),
+        x7.runDiscover({ op: 'ports', params: {}, deps: { fs: mockFs } })
+    ]).then(function (res) {
+        const d = res[0], miss = res[1], ports = res[2];
+        assert.strictEqual(d.ok, true);
+        assert.strictEqual(d.data.status.Name, 'comfortd');
+        assert.strictEqual(d.data.cmdline.indexOf('cmdTok'), -1);
+        assert.strictEqual(d.data.stat.comm, 'comfortd');
+        assert.strictEqual(d.data.stat.ppid, 1);
+        assert.strictEqual(d.data.fd.length, 2);
+        assert.deepStrictEqual(d.data.maps, ['/usr/bin/comfortd', '/lib/libc.so.6']);
+
+        assert.strictEqual(miss.ok, false);
+        assert.ok(miss.error.indexOf('not found') >= 0);
+
+        assert.strictEqual(ports.ok, true);
+        assert.ok(ports.data.entries.some(function (e) { return e.proto === 'tcp' && e.port === 8470 && e.stateName === 'LISTEN'; }));
+        assert.ok(ports.data.entries.some(function (e) { return e.proto === 'udp' && e.port === 68 && e.stateName === 'CLOSE'; }));
+    });
+});
+
+// 16. preset seat fixture degrades gracefully + finds comfort log; invalid preset rejected
+test('discover preset seat degrades gracefully and finds comfort log; invalid preset rejected', function () {
+    const tmp = makeTempDir('x7_preset_');
+    try {
+        const cDir = path.join(tmp, 'iteriodev-comfort');
+        fs.mkdirSync(cDir);
+        fs.writeFileSync(path.join(cDir, 'comfort.log'), 'seat moved token=secretSeat1\n');
+        fs.writeFileSync(path.join(cDir, 'seat.conf'), 'third_row_fold=1\n');
+
+        return Promise.all([
+            x7.runDiscover({
+                op: 'preset',
+                params: { name: 'seat' },
+                procRoot: path.join(tmp, 'missing_proc'),
+                serviceRoots: [path.join(tmp, 'missing_svc')],
+                presetRoots: {
+                    seatSearchRoots: [cDir],
+                    comfortRoots: [cDir],
+                    seatLogRoots: [cDir]
+                },
+                rawSignals: { speed: { speedVehicleCentreOfGravity: 0 } }
+            }),
+            x7.runDiscover({ op: 'preset', params: { name: 'nope' } })
+        ]).then(function (res) {
+            const seat = res[0], bad = res[1];
+            assert.strictEqual(seat.ok, true);
+            assert.strictEqual(seat.data.preset, 'seat');
+            assert.strictEqual(seat.data.proc.available, false);
+            assert.strictEqual(seat.data.services.available, false);
+            assert.strictEqual(seat.data.logs.available, true);
+            assert.strictEqual(seat.data.logs.files.length, 1);
+            assert.strictEqual(seat.data.logs.files[0].tail.indexOf('secretSeat1'), -1);
+            assert.ok(seat.data.searchContent.matches.length >= 1);
+            assert.strictEqual(seat.data.signals.speedKmh, 0);
+
+            assert.strictEqual(bad.ok, false);
+            assert.ok(bad.error.indexOf('invalid preset') >= 0);
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 17. Capture engine: start/status/stop, diffs, log_append + rotation, ring cap, timeout, double-start error
+test('capture engine diffs signals/proc/file_change/log_append, caps ring, handles timeout and double start', function () {
+    const tmp = makeTempDir('x7_cap_');
+    try {
+        const watchDir = path.join(tmp, 'comfort');
+        fs.mkdirSync(watchDir);
+        const logPath = path.join(watchDir, 'comfort.log');
+        fs.writeFileSync(logPath, 'initial line\n');
+
+        let sig = { speed: { speedVehicleCentreOfGravity: 0 }, gear: { statusActualStageDrive: 1 } };
+        let procPids = ['10'];
+        const mockProcFs = {
+            readdirSync: function (p) {
+                if (p === '/proc') return procPids.slice();
+                return fs.readdirSync(p);
+            },
+            statSync: function (p) { return fs.statSync(p); },
+            lstatSync: function (p) { return fs.lstatSync(p); },
+            openSync: function (p, f) { return fs.openSync(p, f); },
+            readSync: function (fd, b, o, l, pos) { return fs.readSync(fd, b, o, l, pos); },
+            closeSync: function (fd) { return fs.closeSync(fd); },
+            readFileSync: function (p, enc) {
+                if (p === '/proc/10/cmdline') return 'init';
+                if (p === '/proc/10/status') return 'Name:\tinit\n';
+                if (p === '/proc/20/cmdline') return 'seatcmd';
+                if (p === '/proc/20/status') return 'Name:\tseatcmd\n';
+                if (p.indexOf('/proc/net/') === 0) return 'sl local rem st\n';
+                return fs.readFileSync(p, enc);
+            }
+        };
+        const deps = { fs: mockProcFs, os: { networkInterfaces: function () { return {}; } } };
+        const config = x7.resolveCaptureConfig({
+            preset: 'seat',
+            durationSec: 10,
+            intervalMs: 1000,
+            keywords: [],
+            logPaths: [logPath],
+            watchPaths: [watchDir]
+        }, deps, { presetRoots: { comfortDir: watchDir, logRoots: [watchDir] } });
+
+        const base = x7.collectCaptureSnapshot(config, deps, { nowMs: 1000, rawSignals: sig });
+        const cap = x7.createCaptureState(config, base, 1000, 77, mockProcFs);
+
+        // Mutate state: signal, proc, watched dir, appended log
+        sig = { speed: { speedVehicleCentreOfGravity: 15 }, gear: { statusActualStageDrive: 4 } };
+        procPids = ['10', '20'];
+        fs.writeFileSync(path.join(watchDir, 'moved.flag'), '1');
+        fs.appendFileSync(logPath, 'seat moved token=secretCap9\n');
+
+        const t1 = x7.tickCapture(cap, deps, { nowMs: 2000, rawSignals: sig });
+        assert.strictEqual(t1.ticked, true);
+        assert.strictEqual(t1.shouldStop, false);
+        assert.ok(t1.addedEvents >= 4);
+
+        const types = cap.events.map(function (e) { return e.type; });
+        assert.ok(types.indexOf('capture_start') >= 0);
+        assert.ok(types.indexOf('signal_change') >= 0);
+        assert.ok(types.indexOf('proc_start') >= 0);
+        assert.ok(types.indexOf('file_change') >= 0);
+        assert.ok(types.indexOf('log_append') >= 0);
+        assert.strictEqual(JSON.stringify(cap.events).indexOf('secretCap9'), -1, 'log_append must redact secrets');
+
+        // Rotate/truncate log file -> should detect rotation cleanly
+        fs.writeFileSync(logPath, 'rot\n');
+        x7.tickCapture(cap, deps, { nowMs: 3000, rawSignals: sig });
+        assert.ok(cap.events.some(function (e) { return e.type === 'log_append' && e.detail && e.detail.rotated === true; }));
+
+        // Status reflects running capture
+        const st = x7.getCaptureStatus(cap, 3000);
+        assert.strictEqual(st.running, true);
+        assert.strictEqual(st.preset, 'seat');
+        assert.strictEqual(st.elapsedMs, 2000);
+
+        // Auto-stop timeout at durationSec=10 (11000ms)
+        const tEnd = x7.tickCapture(cap, deps, { nowMs: 11000, rawSignals: sig });
+        assert.strictEqual(tEnd.shouldStop, true);
+        assert.strictEqual(tEnd.reason, 'timeout');
+
+        // Ring cap drops oldest
+        for (let i = 0; i < x7.CAPTURE_MAX_EVENTS + 25; i++) {
+            x7.appendCaptureEvent(cap, { ts: 12000 + i, type: 'signal_change', detail: { i: i } });
+        }
+        assert.ok(cap.events.length <= x7.CAPTURE_MAX_EVENTS);
+        assert.ok(cap.dropped >= 25);
+
+        const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
+        assert.strictEqual(rep.kind, 'capture');
+        assert.strictEqual(rep.version, '0.3.0');
+        assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
+        assert.strictEqual(cap.running, false);
+
+        // Double-start rejected through captureCtx
+        const fakeCtx = {
+            active: true,
+            getState: function () { return this.active ? cap : null; },
+            start: function () { return this.active ? { ok: false, error: 'capture already running' } : { ok: true, data: { started: true } }; }
+        };
+        return x7.runDiscover({ op: 'capture_start', params: { preset: 'seat' }, captureCtx: fakeCtx }).then(function (r2) {
+            assert.strictEqual(r2.ok, false);
+            assert.ok(r2.error.indexOf('already running') >= 0);
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 18. activity action log & truncateDiscoverReport preserves data over params echo
+test('activity action log ring caps at 100 and truncateDiscoverReport enforces 240KB', function () {
+    const logArr = [];
+    for (let i = 0; i < 120; i++) {
+        x7.recordAction(logArr, { ts: 1000 + i, id: i, type: 'discover', op: 'list', result: 'ok token=sec' + i, durationMs: 5 });
+    }
+    assert.strictEqual(logArr.length, 100);
+    assert.strictEqual(logArr[0].id, 20);
+    assert.strictEqual(JSON.stringify(logArr).indexOf('sec99'), -1);
+
+    const bigParams = { path: '/var/opt', keywords: [new Array(60).join('k')] };
+    const entries = [];
+    for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
+    const huge = {
+        kind: 'discover',
+        version: '0.3.0',
+        op: 'list',
+        params: bigParams,
+        ok: true,
+        truncated: false,
+        data: { entries: entries }
+    };
+    const trimmed = x7.truncateDiscoverReport(huge, 240 * 1024);
+    assert.strictEqual(trimmed.truncated, true);
+    assert.strictEqual(trimmed.params.truncated, true, 'params echo should be trimmed first');
+    assert.ok(Buffer.byteLength(JSON.stringify(trimmed), 'utf8') <= 240 * 1024);
+
+    return x7.runDiscover({ op: 'activity', actionLog: logArr, lastCommand: 'discover #119 list', lastResult: 'ok' }).then(function (act) {
+        assert.strictEqual(act.ok, true);
+        assert.strictEqual(act.data.actionLog.length, 100);
+        assert.strictEqual(act.data.lastCommand, 'discover #119 list');
+        assert.ok(act.data.capture && act.data.capture.running === false);
+    });
+});
+
+// 19. Live Computer Stats Panel helpers (0.3.0 addendum)
+test('stats parsers: parseProcStatCpu, cpuUsagePercent, parseMeminfo, parseNetDev, parseDfOutput', function () {
+    const stat1 = [
+        'cpu  100 10 50 800 40 0 0 0 0 0',
+        'cpu0 50 5 25 400 20 0 0 0 0 0',
+        'cpu1 50 5 25 400 20 0 0 0 0 0',
+        'intr 12345',
+        'ctxt 67890'
+    ].join('\n');
+    const stat2 = [
+        'cpu  160 10 90 880 60 0 0 0 0 0',
+        'cpu0 90 5 45 430 30 0 0 0 0 0',
+        'cpu1 70 5 45 450 30 0 0 0 0 0'
+    ].join('\n');
+    const p1 = x7.parseProcStatCpu(stat1);
+    const p2 = x7.parseProcStatCpu(stat2);
+    assert.ok(p1.overall && p2.overall);
+    assert.strictEqual(p1.cores.length, 2);
+    assert.strictEqual(p1.overall.total, 1000);
+    assert.strictEqual(p1.overall.idleAll, 840);
+    // overall delta: total=200, idleAll=100 -> 50%
+    assert.strictEqual(x7.cpuUsagePercent(p1.overall, p2.overall), 50);
+    // cpu0 delta: total=100, idleAll=40 -> 60%
+    assert.strictEqual(x7.cpuUsagePercent(p1.cores[0], p2.cores[0]), 60);
+    // cpu1 delta: total=100, idleAll=60 -> 40%
+    assert.strictEqual(x7.cpuUsagePercent(p1.cores[1], p2.cores[1]), 40);
+    // Edge cases: null prev, zero delta, negative delta
+    assert.strictEqual(x7.cpuUsagePercent(null, p2.overall), null);
+    assert.strictEqual(x7.cpuUsagePercent(p1.overall, p1.overall), null);
+    assert.strictEqual(x7.cpuUsagePercent(p2.overall, p1.overall), null);
+
+    // Meminfo with MemAvailable preferred
+    const memText = [
+        'MemTotal:        4000000 kB',
+        'MemFree:          500000 kB',
+        'MemAvailable:    1500000 kB',
+        'Buffers:          100000 kB',
+        'Cached:           900000 kB',
+        'SwapTotal:       1000000 kB',
+        'SwapFree:         800000 kB'
+    ].join('\n');
+    const mi = x7.parseMeminfo(memText);
+    assert.strictEqual(mi.totalBytes, 4000000 * 1024);
+    assert.strictEqual(mi.availableBytes, 1500000 * 1024);
+    assert.strictEqual(mi.usedBytes, 2500000 * 1024);
+    assert.strictEqual(mi.usedPct, 62.5);
+    assert.strictEqual(mi.swapTotalBytes, 1000000 * 1024);
+
+    // Meminfo fallback to MemFree when MemAvailable absent
+    const miNoAvail = x7.parseMeminfo('MemTotal: 1000 kB\nMemFree: 250 kB\n');
+    assert.strictEqual(miNoAvail.availableBytes, null);
+    assert.strictEqual(miNoAvail.usedBytes, 750 * 1024);
+    assert.strictEqual(miNoAvail.usedPct, 75);
+
+    // /proc/net/dev parser
+    const ndText = [
+        'Inter-|   Receive                                                |  Transmit',
+        ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+        '    lo:    1000      10    0    0    0     0          0         0     1000      10    0    0    0     0       0          0',
+        ' wlan0:  204800     200    1    0    0     0          0         0   102400     150    2    0    0     0       0          0',
+        'wlan_bridge: 5000 50 0 0 0 0 0 0 2500 25 0 0 0 0 0 0',
+        'badline'
+    ].join('\n');
+    const nd = x7.parseNetDev(ndText);
+    assert.strictEqual(nd.wlan0.rxBytes, 204800);
+    assert.strictEqual(nd.wlan0.txBytes, 102400);
+    assert.strictEqual(nd.wlan0.rxErrs, 1);
+    assert.strictEqual(nd.wlan_bridge.rxBytes, 5000);
+    assert.strictEqual(nd.wlan_bridge.txBytes, 2500);
+    assert.strictEqual(nd.lo.rxBytes, 1000);
+
+    // df -h parser including wrapped line
+    const dfText = [
+        'Filesystem      Size  Used Avail Use% Mounted on',
+        '/dev/root        12G  6.0G  5.5G  52% /',
+        '/dev/mapper/very-long-var-opt-volume',
+        '                8.0G  2.0G  5.6G  26% /var/opt',
+        'tmpfs           512M   12M  500M   3% /run'
+    ].join('\n');
+    const df = x7.parseDfOutput(dfText);
+    assert.strictEqual(df.entries.length, 3);
+    assert.strictEqual(x7.resolveDiskMount(df.byMount, '/').usePct, 52);
+    assert.strictEqual(x7.resolveDiskMount(df.byMount, '/var/opt').usePct, 26);
+    assert.strictEqual(x7.resolveDiskMount(df.byMount, '/var/opt').sameAs, null);
+    // Fallback longest prefix when /var/opt not separately mounted
+    const dfOnlyRoot = x7.parseDfOutput('Filesystem Size Used Avail Use% Mounted on\n/dev/root 10G 7G 3G 70% /\n');
+    const voFb = x7.resolveDiskMount(dfOnlyRoot.byMount, '/var/opt');
+    assert.strictEqual(voFb.usePct, 70);
+    assert.strictEqual(voFb.sameAs, '/');
+});
+
+test('stats format helpers and barColorForPercent thresholds', function () {
+    assert.strictEqual(x7.formatBytes(null), 'n/a');
+    assert.strictEqual(x7.formatBytes(-5), 'n/a');
+    assert.strictEqual(x7.formatBytes(0), '0 B');
+    assert.strictEqual(x7.formatBytes(512), '512 B');
+    assert.strictEqual(x7.formatBytes(1536), '1.5 KB');
+    assert.strictEqual(x7.formatBytes(5 * 1024 * 1024), '5 MB');
+    assert.strictEqual(x7.formatBytes(2.5 * 1024 * 1024 * 1024), '2.5 GB');
+    assert.strictEqual(x7.formatBytesRate(2048), '2 KB/s');
+    assert.strictEqual(x7.formatBytesRate(null), 'n/a');
+
+    assert.strictEqual(x7.formatUptime(null), 'n/a');
+    assert.strictEqual(x7.formatUptime(-1), 'n/a');
+    assert.strictEqual(x7.formatUptime(45), '45s');
+    assert.strictEqual(x7.formatUptime(720), '12m');
+    assert.strictEqual(x7.formatUptime(3665), '1h 1m');
+    assert.strictEqual(x7.formatUptime(2 * 86400 + 5 * 3600 + 10 * 60), '2d 5h 10m');
+
+    assert.strictEqual(x7.barColorForPercent(null), '#5a6270');
+    assert.strictEqual(x7.barColorForPercent(NaN), '#5a6270');
+    assert.strictEqual(x7.barColorForPercent(0), '#30d158');
+    assert.strictEqual(x7.barColorForPercent(59.9), '#30d158');
+    assert.strictEqual(x7.barColorForPercent(60), '#ff9f0a');
+    assert.strictEqual(x7.barColorForPercent(84.9), '#ff9f0a');
+    assert.strictEqual(x7.barColorForPercent(85), '#ff453a');
+    assert.strictEqual(x7.barColorForPercent(100), '#ff453a');
+});
+
+test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and degrades gracefully', function () {
+    let statText = [
+        'cpu  100 0 100 800 0 0 0 0',
+        'cpu0 50 0 50 400 0 0 0 0',
+        'cpu1 50 0 50 400 0 0 0 0'
+    ].join('\n');
+    let netText = [
+        'Inter-| Receive | Transmit',
+        ' face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed',
+        'wlan0: 10000 10 0 0 0 0 0 0 4000 5 0 0 0 0 0 0',
+        'wlan_bridge: 2000 4 0 0 0 0 0 0 1000 2 0 0 0 0 0 0',
+        'lo: 500 1 0 0 0 0 0 0 500 1 0 0 0 0 0 0'
+    ].join('\n');
+    const files = {
+        '/proc/meminfo': 'MemTotal: 4000000 kB\nMemFree: 800000 kB\nMemAvailable: 2000000 kB\n',
+        '/proc/mounts': '/dev/root / ext4 ro 0 0\ntmpfs /run tmpfs rw 0 0\n',
+        '/sys/class/thermal/thermal_zone0/temp': '52400\n',
+        '/sys/class/thermal/thermal_zone0/type': 'soc-thermal\n',
+        '/sys/class/thermal/thermal_zone1/temp': '48.5\n',
+        '/sys/class/thermal/thermal_zone2/temp': '999000\n', // implausible 999C ignored
+        '/sys/class/hwmon/hwmon0/name': 'cpu0\n',
+        '/sys/class/hwmon/hwmon0/temp1_input': '61000\n',
+        '/sys/class/hwmon/hwmon0/temp1_label': 'pkg\n'
+    };
+    const dirs = {
+        '/proc': ['1', '2', '42', 'self', 'stat', 'meminfo', 'net'],
+        '/sys/class/thermal': ['thermal_zone0', 'thermal_zone1', 'thermal_zone2'],
+        '/sys/class/hwmon': ['hwmon0'],
+        '/sys/class/hwmon/hwmon0': ['name', 'temp1_input', 'temp1_label']
+    };
+    const mockFs = {
+        readdirSync: function (p) {
+            if (p in dirs) return dirs[p].slice();
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        },
+        readFileSync: function (p) {
+            if (p === '/proc/stat') return statText;
+            if (p === '/proc/net/dev') return netText;
+            if (p in files) return files[p];
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+    };
+    const mockOs = {
+        loadavg: function () { return [1.25, 1.1, 0.95]; },
+        cpus: function () { return [{}, {}]; },
+        uptime: function () { return 7200; },
+        totalmem: function () { return 4000000 * 1024; },
+        freemem: function () { return 800000 * 1024; },
+        networkInterfaces: function () {
+            return {
+                wlan0: [{ family: 'IPv4', address: '192.168.1.44', internal: false }],
+                wlan_bridge: [{ family: 'IPv4', address: '169.254.1.2', internal: false }],
+                lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }]
+            };
+        }
+    };
+    const cachedDisk = {
+        available: true,
+        ts: 1700000000000,
+        root: { mount: '/', size: '12G', used: '6G', avail: '6G', usePct: 50, sameAs: null },
+        varOpt: { mount: '/var/opt', size: '8G', used: '4G', avail: '4G', usePct: 50, sameAs: null },
+        mountCount: 2
+    };
+    const s1 = x7.sampleSystemStats({
+        fs: mockFs,
+        os: mockOs,
+        nowMs: 1700000000000,
+        disk: cachedDisk,
+        leaseInfo: { available: true, lease: { ip: '192.168.1.44', gateway: '192.168.1.1', dns: ['192.168.1.1'], ssid: 'HomeWiFi' } },
+        rawSignals: { speed: { speedVehicleCentreOfGravity: 0 }, gear: { statusActualStageDrive: 1 } },
+        relay: { connected: true, lastEndpoint: 'lan', lanUrl: 'http://192.168.1.58:8791', lastId: 77 },
+        capture: { running: true, preset: 'seat', events: [{}, {}, {}] }
+    });
+    assert.strictEqual(s1.cpu.warming, true);
+    assert.strictEqual(s1.cpu.overallPct, null);
+    assert.strictEqual(s1.cpu.coreCount, 2);
+    assert.deepStrictEqual(s1.cpu.loadAvg, [1.25, 1.1, 0.95]);
+    assert.strictEqual(s1.memory.source, 'meminfo');
+    assert.strictEqual(s1.memory.usedPct, 50);
+    assert.strictEqual(s1.disk.available, true);
+    assert.strictEqual(s1.disk.root.usePct, 50);
+    assert.strictEqual(s1.system.uptimeSec, 7200);
+    assert.strictEqual(s1.system.procCount, 3);
+    assert.strictEqual(s1.system.version, '0.3.0');
+    assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
+    assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
+    assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
+    assert.strictEqual(s1.network.ifaces[0].rxPerSec, null);
+    assert.strictEqual(s1.thermal.available, true);
+    assert.strictEqual(s1.thermal.zones.length, 3); // 2 valid thermal + 1 hwmon; 999C skipped
+    assert.strictEqual(s1.thermal.zones[0].label, 'soc-thermal');
+    assert.strictEqual(s1.thermal.zones[0].tempC, 52.4);
+    assert.strictEqual(s1.thermal.zones[1].tempC, 48.5);
+    assert.strictEqual(s1.thermal.zones[2].label, 'pkg');
+    assert.strictEqual(s1.thermal.zones[2].tempC, 61);
+    assert.strictEqual(s1.thermal.maxC, 61);
+    assert.strictEqual(s1.signals.speedKmh, 0);
+    assert.strictEqual(s1.signals.gear, 'P');
+    assert.strictEqual(s1.signals.hasGps, false);
+    assert.strictEqual(s1.relay.label, 'Live');
+    assert.strictEqual(s1.relay.host, '192.168.1.58');
+    assert.strictEqual(s1.capture.running, true);
+    assert.strictEqual(s1.capture.preset, 'seat');
+    assert.strictEqual(s1.capture.eventCount, 3);
+    assert.ok(s1.sampleMs >= 0 && s1.sampleMs < 1000, 'sampleMs must reflect wall time, not fake nowMs');
+
+    // Second sample 2 seconds later: CPU & net rate diffs
+    statText = [
+        'cpu  150 0 150 900 0 0 0 0',
+        'cpu0 90 0 90 420 0 0 0 0',
+        'cpu1 60 0 60 480 0 0 0 0'
+    ].join('\n');
+    netText = [
+        'Inter-| Receive | Transmit',
+        ' face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed',
+        'wlan0: 14096 14 0 0 0 0 0 0 6048 7 0 0 0 0 0 0',
+        'wlan_bridge: 1000 1 0 0 0 0 0 0 1000 2 0 0 0 0 0 0', // rx reset -> null rate
+        'lo: 500 1 0 0 0 0 0 0 500 1 0 0 0 0 0 0'
+    ].join('\n');
+    const s2 = x7.sampleSystemStats({
+        fs: mockFs,
+        os: mockOs,
+        nowMs: 1700000002000,
+        prev: s1,
+        disk: cachedDisk,
+        leaseInfo: { available: false, lease: null },
+        relay: { connected: false, lastId: 77 }
+    });
+    assert.strictEqual(s2.cpu.warming, false);
+    assert.strictEqual(s2.cpu.overallPct, 50); // +100 busy / +200 total
+    assert.strictEqual(s2.cpu.coresPct[0].pct, 80); // +80 busy / +100 total
+    assert.strictEqual(s2.cpu.coresPct[1].pct, 20); // +20 busy / +100 total
+    assert.strictEqual(s2.network.ifaces[0].rxPerSec, 2048);
+    assert.strictEqual(s2.network.ifaces[0].txPerSec, 1024);
+    assert.strictEqual(s2.network.ifaces[1].rxPerSec, null, 'counter reset must return null rate');
+    assert.strictEqual(s2.network.ifaces[1].txPerSec, 0);
+    assert.strictEqual(s2.relay.label, 'Offline');
+    assert.strictEqual(s2.capture.running, false);
+
+    // Degraded sample when fs and os are unavailable
+    const empty = x7.sampleSystemStats({ fs: null, os: null, nowMs: 1700000005000 });
+    assert.strictEqual(empty.cpu.available, false);
+    assert.strictEqual(empty.memory.available, false);
+    assert.strictEqual(empty.disk.available, false);
+    assert.strictEqual(empty.thermal.available, false);
+    assert.strictEqual(empty.system.procCount, null);
+    assert.strictEqual(empty.system.uptimeSec, null);
+    assert.strictEqual(empty.system.version, '0.3.0');
+
+    // UI wiring checks for Stats nav label and live refresh constants
+    assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
+    assert.strictEqual(x7.STATS_DISK_CACHE_MS, 30000);
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainSrc.indexOf("['navStatus', 'status', 'Stats'") >= 0, 'nav label should be Stats');
+    assert.ok(mainSrc.indexOf('Computer Stats') >= 0, 'Stats view heading should exist');
+    assert.ok(mainSrc.indexOf('startStatsTimer') >= 0, 'stats refresh timer should exist');
 });
 
 function runAll(idx) {

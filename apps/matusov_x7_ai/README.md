@@ -1,10 +1,16 @@
-# X7 AI (`matusov_x7_ai`) v0.2.1
+# X7 AI (`matusov_x7_ai`) v0.3.0
 
-Read-only terminal bridge and allowlisted Node system scan for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
+Read-only terminal bridge, discovery, allowlisted Node system scan, and event capture tool for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
 
-## Views (v0.2.1)
-- **Terminal**: Primary view with a compact **Status** summary sidebar (no telemetry cards) and scrolling read-only log.
-- **Status**: BMW Messages-style dark glass panel replacing the removed Sensors view. Shows live state (`Live`/`Offline`), access mode (`Node read-only`), relay paired status and host only (never token), queue last id, last command, last result, present signals, WiFi/lease summary, version, and kill switch note.
+## Views (v0.3.0)
+- **Terminal**: Primary view with a compact **Stats** summary sidebar (mini CPU/RAM bars, queue, signals, last command; tap to open full Stats) and scrolling read-only log.
+- **Stats** (`status` view, nav label **Stats**): BMW Messages-style dark glass live computer stats panel refreshing every 2s while visible (no fake controls/buttons, no polling churn when hidden or in Settings). All read-only, degrading gracefully to `n/a` when unavailable:
+  - **CPU**: load average 1/5/15, core count, overall CPU % bar, and per-core mini bars grid from `/proc/stat` diffs (first sample shows `warming...` + load).
+  - **Memory**: total/used/free + used % bar (`MemAvailable` from `/proc/meminfo`, fallback `os.totalmem`/`freemem`).
+  - **Disk**: `/` and `/var/opt` usage bars via allowlisted `df -h` cached for 30s (`runAllowedExec`, fallback `n/a`).
+  - **Network**: `wlan0` (home IP), `wlan_bridge` IP, lease IP/gateway/DNS summary, capped interface list, and rx/tx bytes/sec rate diffs from `/proc/net/dev`.
+  - **System**: uptime, `/proc` numeric process count, thermal zones (`/sys/class/thermal/thermal_zone*/temp` and `/sys/class/hwmon`, capped), version, relay `Live`/`Offline` host (no token), capture running state, and mini vehicle signals row (speed/gear/GPS present).
+  - Color-coded rounded bars shift green (`<60%`) -> amber (`60-84%`) -> red (`>=85%`).
 - **Settings**: Default/Color background wheel, darkness/blur sliders, LAN host selector, and 8-digit pairing keypad overlay.
 
 ## Scope & Safety
@@ -39,9 +45,45 @@ Read-only terminal bridge and allowlisted Node system scan for BMW iDrive 7 (`mg
    - On failure (`403`), it stops iterating, the keypad stays open, and shows `Wrong code`. On unreachable relay, the error lists all tried URLs.
    - On success, `pairCode` is cleared, the keypad closes, and `x7_token`, `x7_lan_url`, `x7_last_endpoint=lan`, and `public_url` are saved.
    - In **Settings**, tap the **LAN IP** row to cycle through candidate relay hosts and save the selection.
-5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.2.1`, falling back to the saved/default LAN URL `http://192.168.1.58:8791`.
+5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.3.0`, falling back to the saved/default LAN URL `http://192.168.1.58:8791`.
 
-## Relay v22 Command Examples (Placeholders Only)
+## Discovery Ops (`type: "discover"`, v0.3.0)
+Queue item shape: `{id, ts, type: "discover", op: "<op>", params: {...}}`. Every op is independently validated in the app, read-only, cooperatively bounded (20s deadline), redacted with `redactSecrets`, and capped to `<= 240KB` (preserving `data` over `params` echo).
+
+| Op | Params | Behavior |
+|---|---|---|
+| `list` | `{path, depth 0-6, limit <=1000, offset}` | Sorted entry metadata, paging, sensitive skipped+counted, symlinks not traversed |
+| `read` | `{path, offset, maxBytes <=65536}` | Text chunk with paging; binary returns metadata only (`binary:true`); denylist enforced on path and symlink target |
+| `search_name` | `{keywords[<=12], path="/", depth 1-8, limit <=700, visitedCap <=20000}` | Literal case-insensitive match (no regex); skips `/proc`, `/sys`, `/dev` unless root is inside them |
+| `search_content` | `{keywords[<=12], path, depth 1-8, limit <=200, visitedCap, maxFileBytes <=512KB}` | Literal case-insensitive text search; skips binary/sensitive/large files; redacted snippet `<=240` chars with line number |
+| `log_tail` | `{path, maxBytes <=65536, lines <=500}` | Tail redacted; path must be log-like or under `/var/log`, `/run`, `/tmp`, `/var/opt` |
+| `proc` | `{keyword?, limit <=600}` | Numeric `/proc` processes (`pid`, `name`, `uid`, `vmRss`, redacted `cmdline`) |
+| `proc_detail` | `{pid}` | Status fields, cmdline, stat summary, cgroup, wchan, fd targets (`<=100`), deduped map paths (`<=100`) |
+| `ports` | `{limit <=500}` | `tcp`, `tcp6`, `udp`, `udp6` sockets and state summary from `/proc/net/*` |
+| `services` | `{keyword?, limit <=600}` | systemd unit metadata from `/lib/systemd`, `/etc/systemd`, `/run/systemd` (depth 4) |
+| `interfaces` | `{keyword?}` | `/etc/vsomeip` metadata, interface-name search (`de.bmw`, `someip`, `vsomeip`), manifest signals list |
+| `signals` | `{}` | Existing read-only `buildSnapshot` raw + decoded |
+| `preset` | `{name: comfort\|seat\|coding\|wifi\|carplay\|store\|system}` | Bundled targeted discovery degrading gracefully when paths are missing |
+| `activity` | `{}` | In-memory action log (last 100), identity/uptime/load/mem, capture status, last command/result |
+| `capture_start` | `{preset, durationSec 10-1800, intervalMs 500-10000, keywords[<=12], logPaths[<=8], watchPaths[<=16]}` | Starts one in-memory capture, records baseline, auto-stops and POSTs `kind: "capture"` report |
+| `capture_stop` | `{}` | Stops active capture and POSTs `kind: "capture"` report |
+| `capture_status` | `{}` | Returns running state, elapsed/remaining, event count, dropped count, last 20 events |
+
+### Capture Presets
+- **`seat`**: signals + comfort/seat proc filter + comfort log follow + watch `/var/opt/iteriodev-comfort` dir metadata diff.
+- **`wifi`**: lease/wifi files + interfaces + ports + uplink/connman/wpa procs + uplink log follow.
+- **`faults`**: follows up to 8 recent logs with default fault keywords (`error`, `fault`, `fail`, `denied`, `timeout`, `crash`).
+- **`all`**: combines seat + wifi watch paths and up to 8 recent logs.
+- **`custom`**: only caller-supplied validated `keywords`, `logPaths`, and `watchPaths`.
+
+Ring buffer caps at `2000` events / `~200KB` (`dropped` counter incremented when trimming oldest); final `capture` report is trimmed to `<= 240KB` keeping counts.
+
+### Discovery & Capture Safety
+- Path validation rejects relative paths, `..` segments, NUL bytes, paths `> 256` chars, and denylisted segments/targets: `/etc/shadow` (`/etc/passwd` allowed), `/var/sys/sf`, `CodingHMAC`, `CodingHWPKey`, `.ssh`, `.gnupg`, `id_rsa`, `id_ed25519`, `keystore`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `pair_code`, `x7_token`, `private_key`, `credential`, `token`, `secret`, `password`, `auth`, `cookie`, `session`.
+- Keywords restricted to 2-64 chars `[A-Za-z0-9 _.-/]` with literal case-insensitive matching (no regex).
+- No writes outside existing settings/log; no vehicle write methods; no arbitrary shell execution (`child_process.execFile` fixed allowlist only).
+
+## Relay v22+ Command Examples (Placeholders Only)
 Set shell variables locally before running:
 ```sh
 export X7_RELAY="http://192.168.1.58:8791"
@@ -77,10 +119,31 @@ curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
   "$X7_RELAY/x7push"
 ```
 
+Request the `seat` discovery preset:
+```sh
+curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"discover","op":"preset","params":{"name":"seat"}}' \
+  "$X7_RELAY/x7push"
+```
+
+Start a 5-minute `seat` event capture (auto-stops and uploads `kind: "capture"` report):
+```sh
+curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"discover","op":"capture_start","params":{"preset":"seat","durationSec":300,"intervalMs":1000}}' \
+  "$X7_RELAY/x7push"
+```
+
 Poll queue manually:
 ```sh
+curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"discover","op":"capture_stop","params":{}}' \
+  "$X7_RELAY/x7push"
+
 curl -sS -H "Authorization: Bearer $X7_TOKEN" \
-  "$X7_RELAY/x7poll?since=0&v=0.2.1"
+  "$X7_RELAY/x7poll?since=0&v=0.3.0"
 ```
 
 Disable / re-enable kill switch on Mac mini:
