@@ -242,6 +242,7 @@ const https = require('https');
 const dns = require('dns');
 const net = require('net');
 const bgTheme = require('./bg-theme');
+const reactionIcons = require('./reaction-icons');
 let bgImages = {};
 try { bgImages = require('./bg-images') || {}; } catch (e) { bgImages = {}; }
 let bgJpeg = null;
@@ -871,6 +872,43 @@ function shouldShowCaptionBubble(m) {
     if (!m.photo_id && !m.video_id) return true;
     return !isPlaceholderMediaCaption(m.what);
 }
+
+let reactionIconBuffers = null;
+function decodeReactionIcons() {
+    if (reactionIconBuffers) return reactionIconBuffers;
+    reactionIconBuffers = {};
+    try {
+        const zlib = require('zlib');
+        Object.keys(reactionIcons).forEach(function (type) {
+            const rgba = zlib.gunzipSync(Buffer.from(reactionIcons[type], 'base64'));
+            if (rgba.length === 40 * 40 * 4) reactionIconBuffers[type] = rgba;
+        });
+    } catch (e) {}
+    return reactionIconBuffers;
+}
+function normalizeReactions(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, 24).map(function (r) {
+        return { who: clean(r && r.who) || 'Someone', from_me: !!(r && r.from_me),
+                 emoji: (r && r.emoji) || '', type: Number(r && r.type) || 2000,
+                 when: Number(r && r.when) || 0,
+                 avatar_id: (r && typeof r.avatar_id === 'string' && r.avatar_id) ? r.avatar_id : null };
+    });
+}
+function reactionBadge(list) {
+    const reactions = normalizeReactions(list);
+    const types = [];
+    reactions.forEach(function (r) { if (types.indexOf(r.type) < 0) types.push(r.type); });
+    return { count: reactions.length, types: types.slice(0, 4),
+             extra: Math.max(0, reactions.length - Math.min(4, types.length)),
+             width: reactions.length ? 46 + (Math.min(4, types.length) - 1) * 28 : 0, height: 46,
+             names: reactions.map(function (r) { return r.who; }) };
+}
+function reactionSig(list) {
+    return normalizeReactions(list).map(function (r) {
+        return [r.who, r.from_me ? 1 : 0, r.type, r.when].join(':');
+    }).join(',');
+}
 // Normalize relay payload (v2 conversations, or old relay flat messages).
 function normalize(data) {
     let convs = (data && data.conversations) || [];
@@ -917,7 +955,8 @@ function normalize(data) {
             const msgWhat = normalizeReactionPreview(rawWhat || fallbackWhat, m);
             return { who: clean(m.who) || 'Unknown', what: msgWhat, when: m.when,
                      from_me: !!m.from_me, delivered: !!m.delivered, service: clean(m.service || ''),
-                     photo_id: m.photo_id || null, video_id: m.video_id || null };
+                     photo_id: m.photo_id || null, video_id: m.video_id || null,
+                     msg_id: m.msg_id || null, reactions: normalizeReactions(m.reactions) };
         });
         const lastRaw = c.messages[c.messages.length - 1] || {};
         c.preview = normalizeReactionPreview(c.preview || lastRaw.what || '', lastRaw);
@@ -1605,7 +1644,7 @@ if (mgu && Canvas) {
                 selectAnimAt: 0, threadAnimAt: 0, swipeAnimAt: 0, selPillY: null,
                 inertia: null, scrollVel: 0, scrollVelAt: 0,
                 bg: bgTheme.loadBgSettings(ctx.settings),
-                knobFocus: 'left'
+                knobFocus: 'left', expandedReactions: {}
             };
             const bgQueue = bgTheme.createBgJobQueue();
             let activeBgRaw = null;
@@ -2472,6 +2511,7 @@ if (mgu && Canvas) {
                     }
                     if (newestWhen) state.lastSeenWhen = newestWhen;
                     state.relayOk = true; state.lastOkAt = Date.now();
+                    ensureReactionIcons();
                     prefetchPhotos();
                     prefetchAvatars();
                     prefetchMedia();
@@ -2521,6 +2561,16 @@ if (mgu && Canvas) {
                 const a = Math.round(0x59 * Math.min(1, Math.max(0, leftMs / 450)));
                 return ALPHA_HEX[a];
             }
+            const REACTION_SLOT_BASE = 9300;
+            let reactionIconsReady = false;
+            function ensureReactionIcons() {
+                if (reactionIconsReady || !record || typeof record.setImage !== 'function') return;
+                const buffers = decodeReactionIcons();
+                Object.keys(buffers).forEach(function (type) {
+                    record.setImage(REACTION_SLOT_BASE + (Number(type) - 2000), 40, 40, buffers[type]);
+                });
+                reactionIconsReady = Object.keys(buffers).length > 0;
+            }
             function draw() {
                 const nowMs = Date.now();
                 const cv = ctx.canvas(1600, 520); cvRef = cv;
@@ -2553,6 +2603,44 @@ if (mgu && Canvas) {
                 const rr = function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); };
                 const discOn = function (target, cx, cy, r, c) { target.circle(cx, cy, r, c); };
                 const disc = function (cx, cy, r, c) { cv.circle(cx, cy, r, c); };
+                const reactionBadgeX = function (m, badge, bubbleX, bubbleW) {
+                    return m.from_me ? bubbleX - 12 : bubbleX + bubbleW - badge.width + 12;
+                };
+                const drawReactionBadge = function (target, m, badge, bubbleX, bubbleY, bubbleW) {
+                    if (!badge || !badge.count) return null;
+                    ensureReactionIcons();
+                    const bx = reactionBadgeX(m, badge, bubbleX, bubbleW);
+                    const by = bubbleY - 28;
+                    const cy = by + 23;
+                    // Standard iOS tapback: gray circular badge(s) overlapping
+                    // the top corner, with small trailing dots toward bubble.
+                    badge.types.forEach(function (type, i) {
+                        const cx = bx + 23 + i * 28;
+                        discOn(target, cx, cy, 25, hasBg ? '#11141a' : UI_THEME.chatBg);
+                        discOn(target, cx, cy, 23, '#3a3f4a');
+                        const slot = REACTION_SLOT_BASE + (Math.min(2005, Math.max(2000, type)) - 2000);
+                        if (reactionIconsReady && target.image) target.image(slot, cx - 15, cy - 15, 30, 30);
+                        else txtOn(target, type === 2000 ? '<3' : (type === 2004 ? '!!' : '?'), cx, cy + 7, 18, '#ffffff', true, 'center');
+                    });
+                    const dotX = m.from_me ? bubbleX + 7 : bubbleX + bubbleW - 7;
+                    discOn(target, dotX, by + 50, 5, '#3a3f4a');
+                    discOn(target, dotX + (m.from_me ? -2 : 2), by + 60, 3, '#3a3f4a');
+                    return { x: bx, y: by, w: badge.width, h: 46 };
+                };
+                const drawReactionDetail = function (target, m, x, y, w) {
+                    const reactions = normalizeReactions(m.reactions);
+                    const pw = Math.min(w, 340);
+                    const px = m.from_me ? x + w - pw : x;
+                    rrOn(target, px, y, pw, 12 + reactions.length * 34, 16, '#232833f2');
+                    reactions.forEach(function (r, i) {
+                        const ry = y + 6 + i * 34;
+                        discOn(target, px + 22, ry + 16, 15, r.from_me ? '#0a84ff' : '#4a5568');
+                        txtOn(target, avatarInitials(r.who), px + 22, ry + 22, 13, '#ffffff', true, 'center');
+                        txtOn(target, trunc(r.who, 24), px + 46, ry + 23, 18, '#e8edf5', false);
+                        const slot = REACTION_SLOT_BASE + (Math.min(2005, Math.max(2000, r.type)) - 2000);
+                        if (reactionIconsReady && target.image) target.image(slot, px + pw - 40, ry + 1, 30, 30);
+                    });
+                };
                 // 3-column luminance stepping (8.31.0) in Default mode;
                 // edge-to-edge blurred/darkened photo or tinted color in 8.34.0 modes.
                 const bg = state.bg || bgTheme.BG_DEFAULTS;
@@ -2911,7 +2999,7 @@ if (mgu && Canvas) {
                     const ph = tid ? photoLru.peek(tid) : null;
                     const phFade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
                     const phKey = ph && ph.slot ? (ph.slot + ':' + slotImageVer(ph.slot) + ':' + (phFade > 0.02 ? ALPHA_HEX[Math.round(200 * phFade)] : '')) : (tid ? 'pnone' : '');
-                    return [m.when, m.from_me ? 1 : 0, m.delivered ? 1 : 0, m.photo_id || '', m.video_id || '', m.who, m.what, phKey].join('~');
+                    return [m.when, m.from_me ? 1 : 0, m.delivered ? 1 : 0, m.photo_id || '', m.video_id || '', m.who, m.what, phKey, reactionSig(m.reactions), state.expandedReactions[m.msg_id || m.when] ? 1 : 0].join('~');
                 }).join(';');
                 const paneKey = [
                     c.id, c.who, c.group ? 1 : 0, sub, headAvKey,
@@ -2964,6 +3052,10 @@ if (mgu && Canvas) {
                             const hasCaption = shouldShowCaptionBubble(m);
                             const showName = !m.from_me && (c.group || (m.who && m.who !== c.who));
                             const thumbId = mediaThumbId(m);
+                            const rBadge = reactionBadge(m.reactions);
+                            const rExpanded = !!state.expandedReactions[m.msg_id || m.when];
+                            const rDetailH = rExpanded && rBadge.count ? 12 + rBadge.count * 34 : 0;
+                            const rReserve = rBadge.count ? (showName ? 42 : 24) : 0;
                             if (m.photo_id || m.video_id) {
                                 // Photo fills its width at cropped aspect (never
                                 // stretched, never letterboxed in a wider bubble);
@@ -2973,7 +3065,7 @@ if (mgu && Canvas) {
                                 const aspect = slot && slot.w ? slot.w / slot.h : 1.75;
                                 const ph = Math.round(pw / aspect);
                                 blocks.push({ m: m, kind: 'photo', lines: [], showName: showName,
-                                    pw: pw, ph: ph, bh: (showName ? 24 : 0) + ph,
+                                    pw: pw, ph: ph, bh: (showName ? 24 : 0) + rReserve + ph + (hasCaption ? 0 : rDetailH), rBadge: rBadge, rExpanded: rExpanded, rReserve: rReserve, rDetailH: hasCaption ? 0 : rDetailH,
                                     photoOnly: !hasCaption });
                             }
                             if (hasCaption) {
@@ -2994,7 +3086,7 @@ if (mgu && Canvas) {
                                 }
                                 blocks.push({ m: m, kind: 'text', lines: bm.lines,
                                     showName: capShowName, bw: bm.bw, timeOwnLine: bm.timeOwnLine,
-                                    bh: bm.bh, urls: bm.urls });
+                                    bh: bm.bh + (!(m.photo_id || m.video_id) ? rReserve : 0) + rDetailH, urls: bm.urls, rBadge: rBadge, rExpanded: rExpanded, rReserve: rReserve, rDetailH: rDetailH });
                             }
                         });
                         const extraBottom = (blocks.length && blocks[blocks.length-1].m.from_me && blocks[blocks.length-1].m.delivered) ? 24 : 0;
@@ -3029,7 +3121,7 @@ if (mgu && Canvas) {
                             } else if (b.kind === 'photo') {
                                 const thumbId = mediaThumbId(m);
                                 if (thumbId) ensurePhoto(thumbId); // video poster too (8.25)
-                                const py = my + (b.showName ? 24 : 0);
+                                const py = my + (b.showName ? 24 : 0) + (b.rReserve || 0);
                                 const px = m.from_me ? innerX + innerW - b.pw : innerX;
                                 const ph = thumbId ? photoLru.get(thumbId) : null;
                                 const fade = ph && ph.slot ? (1 - animProgress(ph.at, 200, nowMs)) : 0;
@@ -3039,7 +3131,7 @@ if (mgu && Canvas) {
                                     'photo', thumbId, m.video_id ? 1 : 0, m.from_me ? 1 : 0,
                                     b.showName ? m.who : '', b.photoOnly ? timeTxt : '',
                                     showDelivered ? 1 : 0, phKey, fadeHexStr,
-                                    px, py, b.pw, b.ph, b.bh, innerX, innerW, my, textScale
+                                    px, py, b.pw, b.ph, b.bh, innerX, innerW, my, textScale, reactionSig(m.reactions), b.rExpanded ? 1 : 0
                                 ].join('|');
                                 recordOrReplay(tcv, bubbleRenderCache, bubKey, function (target) {
                                     if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, UI_TYPE.senderName.size, '#64d2ff', UI_TYPE.senderName.bold);
@@ -3061,9 +3153,12 @@ if (mgu && Canvas) {
                                         rrOn(target, px + 8, py + b.ph - 40, tw, 30, 13, '#000000a6');
                                         txtOn(target, timeTxt, px + 22, py + b.ph - 20, UI_TYPE.photoTime.size, '#ffffff', UI_TYPE.photoTime.bold);
                                     }
+                                    drawReactionBadge(target, m, b.rBadge, px, py, b.pw);
+                                    if (b.rExpanded && b.rDetailH) drawReactionDetail(target, m, px, py + b.ph + 8, b.pw);
                                     if (showDelivered)
                                         txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
                                 });
+                                if (b.rBadge && b.rBadge.count) paneBtns.push({ id: 'react' + (m.msg_id || m.when), x: reactionBadgeX(m, b.rBadge, px, b.pw), y: Math.max(py - 28, availTop), w: b.rBadge.width, h: 46, fn: function () { const k = m.msg_id || m.when; state.expandedReactions[k] = !state.expandedReactions[k]; requestRender(); }, opts: { r: 23, slop: 0 } });
                                 const clipY = Math.max(py, availTop), clipH = Math.min(py + b.ph, availBottom) - clipY;
                                 paneBtns.push({
                                     id: 'media' + thumbId, x: px, y: clipY, w: b.pw, h: clipH,
@@ -3078,23 +3173,26 @@ if (mgu && Canvas) {
                             } else {
                                 const bw = b.bw;
                                 const nameH = b.showName ? 24 : 0;
-                                const by = my + nameH;
+                                const by = my + nameH + (!(m.photo_id || m.video_id) ? (b.rReserve || 0) : 0);
                                 const x = m.from_me ? innerX + innerW - bw : innerX;
                                 const bubKey = [
                                     'txt', m.from_me ? 1 : 0, b.showName ? m.who : '',
                                     m.what, showDelivered ? 1 : 0,
-                                    x, by, bw, b.bh, nameH, innerX, innerW, my, textScale, hasBg ? 1 : 0
+                                    x, by, bw, b.bh, nameH, innerX, innerW, my, textScale, hasBg ? 1 : 0, reactionSig(m.reactions), b.rExpanded ? 1 : 0
                                 ].join('|');
                                 recordOrReplay(tcv, bubbleRenderCache, bubKey, function (target) {
                                     if (b.showName) txtOn(target, trunc(m.who, 26), innerX + 6, my + 17, UI_TYPE.senderName.size, '#64d2ff', UI_TYPE.senderName.bold);
                                     const inCol = hasBg ? ST.incomingBubble : UI_THEME.incomingBubble;
                                     const outCol = hasBg ? ST.outgoingBubble : UI_THEME.outgoingBubble;
-                                    rrOn(target, x, by, bw, b.bh - nameH, 22, m.from_me ? outCol : inCol);
+                                    rrOn(target, x, by, bw, b.bh - nameH - (!(m.photo_id || m.video_id) ? (b.rReserve || 0) : 0) - (b.rDetailH || 0), 22, m.from_me ? outCol : inCol);
                                     b.lines.forEach(function (l, i) { txtOn(target, l, x + 22, by + 35 + i * UI_TYPE.bubble.lineH, UI_TYPE.bubble.size, '#ffffff', UI_TYPE.bubble.bold); });
+                                    if (!(m.photo_id || m.video_id)) drawReactionBadge(target, m, b.rBadge, x, by, bw);
+                                    if (b.rExpanded && b.rDetailH) drawReactionDetail(target, m, x, by + (b.bh - nameH - (!(m.photo_id || m.video_id) ? (b.rReserve || 0) : 0) - b.rDetailH) + 8, bw);
                                     // B: no in-bubble timestamp; separator above carries it.
                                     if (showDelivered)
                                         txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
                                 });
+                                if (b.rBadge && b.rBadge.count && !(m.photo_id || m.video_id)) paneBtns.push({ id: 'react' + (m.msg_id || m.when), x: reactionBadgeX(m, b.rBadge, x, bw), y: Math.max(by - 28, availTop), w: b.rBadge.width, h: 46, fn: function () { const k = m.msg_id || m.when; state.expandedReactions[k] = !state.expandedReactions[k]; requestRender(); }, opts: { r: 20, slop: 0 } });
                                 const urls = b.urls || extractUrls(m.what);
                                 const lClipY = Math.max(by, availTop);
                                 if (urls.length) paneBtns.push({
@@ -3699,5 +3797,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeEmbeddedJpeg, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
+    module.exports = { clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, normalizeReactions, reactionBadge, reactionSig, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeEmbeddedJpeg, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
 }
