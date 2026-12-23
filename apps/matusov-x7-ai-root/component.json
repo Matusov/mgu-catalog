@@ -1,7 +1,7 @@
 {
   "id": "matusov-x7-ai-root",
   "kind": "tool",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "title": "X7 AI root helper",
   "description": "On-demand read-only root helper for X7 AI: systemd socket-activated (/run/matusov-x7-ai-root/ctl.sock, caller UID 12274 only), performs bounded read-only root_probe, root_scan, and allowlisted fs/log inspection. Idle: no process, no network, no writes, no arbitrary shell.",

@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.3 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.4 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -16,7 +16,7 @@ var os = require('os');
 var childProcess = require('child_process');
 var crypto = require('crypto');
 
-var HELPER_VERSION = '0.1.3';
+var HELPER_VERSION = '0.1.4';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -225,15 +225,16 @@ function resolveAppUid(fsApi, rootPrefix) {
  * had no dash segment at all, unlike stock systemd <n>-<pid>-<uid>).
  * The app creates a random 32-byte hex token in its own data dir
  * (/var/opt/public/oap/oap_<uid>/data/root-helper-token, mode 0600, owned
- * by the app uid). Only that uid (and root) can read it, so presenting it
- * proves the caller is the app. Helper verifies owner, mode, no symlinks. */
+ * by the app uid; app/data dirs may be MainApp uid 12201 mode 0750).
+ * Helper trusts dirs owned by 12201/root/app uid, never world-writable,
+ * and requires token uid=app, mode exactly 0600, non-symlink, constant-time. */
 
 function octMode(m){return '0'+(m&0o7777).toString(8);}
 function tokenDiag(allowedUid,fsApi,rootPrefix){
  var f=fsApi||fs,prefix=rootPrefix||'';
  var appDir=prefix+'/var/opt/public/oap/oap_'+allowedUid,dataDir=appDir+'/data',tokenPath=dataDir+'/root-helper-token';
  function st(p){try{var x=f.lstatSync(p);return 'uid'+x.uid+'/'+octMode(x.mode)+(x.isSymbolicLink()?'/link':'');}catch(e){return 'missing-'+(e.code||'ERR');}}
- return 'tokenDiag expectedUid='+allowedUid+' appDir='+st(appDir)+' dataDir='+st(dataDir)+' token='+st(tokenPath);
+ return 'tok uid'+allowedUid+' app='+st(appDir)+' data='+st(dataDir)+' file='+st(tokenPath);
 }
 function verifyTokenAuth(authToken, allowedUid, fsApi, rootPrefix) {
     var f = fsApi || fs;
@@ -248,13 +249,13 @@ function verifyTokenAuth(authToken, allowedUid, fsApi, rootPrefix) {
         for (var i = 0; i < dirs.length; i++) {
             var dst = f.lstatSync(dirs[i]);
             if (dst.isSymbolicLink() || !dst.isDirectory()) return false;
-            if (dst.uid !== allowedUid && dst.uid !== 0) return false;
+            if (dst.uid !== allowedUid && dst.uid !== 12201 && dst.uid !== 0) return false;
             if (dst.mode & 0o002) return false;
         }
         var st = f.lstatSync(tokenPath);
         if (st.isSymbolicLink() || !st.isFile()) return false;
         if (st.uid !== allowedUid) return false;
-        if (st.mode & 0o077) return false;
+        if ((st.mode & 0o777) !== 0o600) return false;
         if (st.size < 64 || st.size > 65) return false;
         var stored = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
         if (!/^[0-9a-f]{64}$/.test(stored)) return false;
@@ -1905,7 +1906,7 @@ function main() {
                 op: null,
                 helperVersion: HELPER_VERSION,
                 callerUid: auth.uid,
-                error: auth.error+' | '+tokenDiag(allowedUid)+' client='+(parsed.authDiag||'none'),
+                error: auth.error+' | '+tokenDiag(allowedUid)+' cli='+(parsed.authDiag||'-'),
                 truncated: false,
                 data: null
             }, 1);
