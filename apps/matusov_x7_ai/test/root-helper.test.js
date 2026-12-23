@@ -53,7 +53,7 @@ test('root-helper parseCallerUid accepts only valid %i ending in -12274', functi
 test('root-helper parseRequestLine enforces strict enum, object shape, and 8192B cap', function () {
     assert.strictEqual(helper.parseRequestLine('{"op":"root_probe"}\n').ok, true);
     assert.strictEqual(helper.parseRequestLine('{"op":"root_scan","params":{"sections":["identity"]}}\n').ok, true);
-    ['fs_list', 'fs_read', 'fs_search', 'log_tail', 'saved_log_search'].forEach(function (op) {
+    ['fs_list', 'fs_read', 'fs_search', 'log_tail', 'saved_log_search', 'saved_log_download'].forEach(function (op) {
         assert.strictEqual(helper.parseRequestLine(JSON.stringify({ op: op, params: {} })).ok, true);
     });
     ['shell', 'exec', 'write', 'delete', 'kill', 'restart', 'install', 'coding_write', 'clear_dtc', '__proto__'].forEach(function (bad) {
@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.5', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.6', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -292,7 +292,7 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
-    assert.strictEqual(comp.version, '0.1.5');
+    assert.strictEqual(comp.version, '0.1.6');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
     assert.deepStrictEqual(comp.mguHmi, ['ID7']);
     assert.strictEqual(comp.uninstallable, true);
@@ -420,7 +420,7 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
         '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.5.tgz")',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.6.tgz")',
         '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
@@ -437,11 +437,11 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    generate.add_local_tools(sources, merged, set())',
         '    assert "matusov-x7-ai-root" in merged',
         '    entry = merged["matusov-x7-ai-root"]',
-        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.5"',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.6"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.5.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.6.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
@@ -611,7 +611,7 @@ test('0.1.4 parseRequestLine accepts auth, rejects other fields', function () {
 });
 
 
-test("0.4.9 token derives uidpath when ctx dataDir missing",function(){
+test("0.4.10 token derives uidpath when ctx dataDir missing",function(){
  const c=rootClient.tokenCandidates("",{cwd:"/nope",appDir:"/var/opt/public/oap/oap_12274/source",uid:12274});
  assert.ok(c.some(x=>x.source==="uidpath"||x.source==="dirname"&&x.dir==="/var/opt/public/oap/oap_12274/data"));
  assert.ok(c.some(x=>x.source==="dirname"));
@@ -650,6 +650,26 @@ test("0.1.5 saved_log_search exact gzip path, context, caps, binary rejection", 
  }).then(function(bad){ assert.strictEqual(bad.ok,false);
   return helper.runSavedLogSearch(stub,{path:exact,mode:"lines",offsetLines:1,limit:2},{});
  }).then(function(lines){ assert.strictEqual(lines.ok,true); assert.deepStrictEqual(lines.data.lines.map(x=>x.line),[2,3]); rmTree(tmp); });
+});
+
+
+test("0.1.6 saved_log_download exact gzip chunks with hashes and caps", function(){
+ const zlib=require("zlib"), crypto=require("crypto"); const tmp=makeTempDir("x7saveddl_"); const gz=path.join(tmp,"mgu-logs.txt.gz");
+ const whole=zlib.gzipSync(crypto.randomBytes(70000)); fs.writeFileSync(gz,whole);
+ const exact="/var/opt/mgu-updater/logs/mgu-logs-0004-20261223T141848Z.txt.gz";
+ const stub=Object.create(fs); stub.lstatSync=function(p){return fs.lstatSync(p===exact?gz:p);}; stub.realpathSync=function(p){return p===exact?exact:fs.realpathSync(p);}; stub.openSync=function(p,m){return fs.openSync(p===exact?gz:p,m);};
+ const a=helper.runSavedLogDownload(stub,{path:exact,offset:0,maxBytes:999999});
+ assert.strictEqual(a.ok,true); assert.strictEqual(a.data.bytesReturned,32768); assert.strictEqual(a.data.eof,false);
+ assert.strictEqual(a.data.sha256,crypto.createHash("sha256").update(whole).digest("hex"));
+ assert.deepStrictEqual(Buffer.from(a.data.base64,"base64"),whole.slice(0,32768));
+ const b=helper.runSavedLogDownload(stub,{path:exact,offset:a.data.nextOffset,maxBytes:32768});
+ const c=helper.runSavedLogDownload(stub,{path:exact,offset:b.data.nextOffset,maxBytes:32768});
+ assert.strictEqual(c.data.eof,true);
+ assert.deepStrictEqual(Buffer.concat([Buffer.from(a.data.base64,"base64"),Buffer.from(b.data.base64,"base64"),Buffer.from(c.data.base64,"base64")]),whole);
+ assert.strictEqual(helper.runSavedLogDownload(stub,{path:"/var/opt/mgu-updater/logs/evil.gz"}).ok,false);
+ assert.strictEqual(helper.runSavedLogDownload(stub,{path:"/tmp/x.txt.gz"}).ok,false);
+ assert.strictEqual(helper.runSavedLogDownload(stub,{path:exact,offset:whole.length+1}).ok,false);
+ rmTree(tmp);
 });
 
 

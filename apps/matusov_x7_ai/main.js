@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.4.9 — Low-power read-only terminal bridge, telemetry signals, discovery,
+/* X7 AI 0.4.10 — Low-power read-only terminal bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -9,7 +9,7 @@
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
  * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
- * - Root helper (matusov-x7-ai-root 0.1.5) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search.
+ * - Root helper (matusov-x7-ai-root 0.1.6) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search/root_saved_log_download.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -42,7 +42,7 @@ const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 
-const APP_VERSION = '0.4.9';
+const APP_VERSION = '0.4.10';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -149,7 +149,8 @@ const DISCOVER_OPS = [
     'root_fs_read',
     'root_fs_search',
     'root_log_tail',
-    'root_saved_log_search'
+    'root_saved_log_search',
+    'root_saved_log_download'
 ];
 const ROOT_SCAN_SECTIONS = [
     'identity', 'processes', 'oapMapping', 'storeInstalled',
@@ -161,7 +162,8 @@ const ROOT_DISCOVER_HELPER_OPS = {
     root_fs_read: 'fs_read',
     root_fs_search: 'fs_search',
     root_log_tail: 'log_tail',
-    root_saved_log_search: 'saved_log_search'
+    root_saved_log_search: 'saved_log_search',
+    root_saved_log_download: 'saved_log_download'
 };
 const DISCOVER_PRESETS = ['comfort', 'seat', 'coding', 'wifi', 'carplay', 'store', 'system'];
 const CAPTURE_PRESETS = ['seat', 'wifi', 'wifi474', 'faults', 'battery', 'trip', 'all', 'custom'];
@@ -3170,6 +3172,15 @@ function validateDiscoverParams(opRaw, rawParams) {
         return { ok:true, op:op, params:outSaved };
     }
 
+    if (op === 'root_saved_log_download') {
+        const badDownload = rejectUnknownParams(op, p, ['path', 'offset', 'maxBytes']);
+        if (badDownload) return badDownload;
+        if (typeof p.path !== 'string' || !/^\/var\/opt\/mgu-updater\/logs\/[A-Za-z0-9._-]+\.txt\.gz$/.test(p.path)) {
+            return { ok:false, op:op, params:{}, error:'root_saved_log_download path must match /var/opt/mgu-updater/logs/*.txt.gz' };
+        }
+        return { ok:true, op:op, params:{ path:p.path, offset:clampInt(p.offset,0,2097152,0), maxBytes:clampInt(p.maxBytes,1,32768,32768) } };
+    }
+
     if (op === 'preset') {
         const name = typeof p.name === 'string' ? p.name.trim().toLowerCase() : '';
         if (DISCOVER_PRESETS.indexOf(name) < 0) {
@@ -5478,6 +5489,7 @@ function formatDiscoverSummary(report) {
         else if (op === 'root_fs_search' && Array.isArray(d.matches)) detail = d.matches.length + ' matches';
         else if (op === 'root_log_tail') detail = (d.linesReturned || 0) + ' lines';
         else if (op === 'root_saved_log_search') detail = (d.returned || 0) + ' saved-log hits';
+        else if (op === 'root_saved_log_download') detail = (d.bytesReturned || 0) + 'B @' + (d.offset || 0) + '/' + (d.size || 0);
     }
     return 'discover ' + op + ' ok' + (detail ? (': ' + detail) : '') +
         (kb ? (' ' + kb + 'KB') : '') +

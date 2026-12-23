@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.5 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.6 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -17,7 +17,7 @@ var childProcess = require('child_process');
 var crypto = require('crypto');
 var zlib = require('zlib');
 
-var HELPER_VERSION = '0.1.5';
+var HELPER_VERSION = '0.1.6';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -41,6 +41,7 @@ var SAVED_LOG_COMPRESSED_CAP = 2 * 1024 * 1024;
 var SAVED_LOG_DECOMPRESSED_CAP = 8 * 1024 * 1024;
 var SAVED_LOG_MATCH_CAP = 80;
 var SAVED_LOG_LINE_CAP = 500;
+var SAVED_LOG_DOWNLOAD_CHUNK_CAP = 32768;
 
 var ALLOWED_OPS = [
     'root_probe',
@@ -49,7 +50,8 @@ var ALLOWED_OPS = [
     'fs_read',
     'fs_search',
     'log_tail',
-    'saved_log_search'
+    'saved_log_search',
+    'saved_log_download'
 ];
 
 var EXEC_ALLOWLIST = {
@@ -135,6 +137,7 @@ var HELPER_CAPABILITIES = [
     'fs_search',
     'log_tail',
     'saved_log_search',
+    'saved_log_download',
     'read_only',
     'no_network',
     'no_writes',
@@ -1779,6 +1782,48 @@ function runSavedLogSearch(f, params, deps) {
     });
 }
 
+function runSavedLogDownload(f, params) {
+    if (!isSavedLogPath(params.path)) return { ok:false, error:'saved_log_download path must match /var/opt/mgu-updater/logs/*.txt.gz', truncated:false };
+    var offset = clampInt(params.offset, 0, SAVED_LOG_COMPRESSED_CAP, 0);
+    var maxBytes = clampInt(params.maxBytes, 1, SAVED_LOG_DOWNLOAD_CHUNK_CAP, SAVED_LOG_DOWNLOAD_CHUNK_CAP);
+    var fd = -1;
+    try {
+        var lst = f.lstatSync(params.path);
+        if (lst.isSymbolicLink() || !lst.isFile()) return { ok:false, error:'saved log is not a regular file', truncated:false };
+        if (lst.size > SAVED_LOG_COMPRESSED_CAP) return { ok:false, error:'saved log compressed size exceeds cap', truncated:false };
+        var real = f.realpathSync(params.path);
+        if (!isSavedLogPath(real)) return { ok:false, error:'saved log resolved path denied', truncated:false };
+        fd = f.openSync(real, 'r');
+        var st = f.fstatSync(fd);
+        if (!st.isFile() || st.size !== lst.size) return { ok:false, error:'saved log changed during download', truncated:false };
+        if (offset > st.size) return { ok:false, error:'saved log download offset exceeds size', truncated:false };
+        var chunks = [], total = 0;
+        while (total <= SAVED_LOG_COMPRESSED_CAP) {
+            var want = Math.min(65536, SAVED_LOG_COMPRESSED_CAP + 1 - total);
+            var buf = Buffer.alloc(want);
+            var got = f.readSync(fd, buf, 0, want, total);
+            if (!got) break;
+            chunks.push(buf.slice(0, got)); total += got;
+        }
+        if (total > SAVED_LOG_COMPRESSED_CAP) return { ok:false, error:'saved log compressed size exceeds cap', truncated:false };
+        if (total !== st.size) return { ok:false, error:'saved log changed during download', truncated:false };
+        var whole = Buffer.concat(chunks, total);
+        if (whole.length < 2 || whole[0] !== 0x1f || whole[1] !== 0x8b) return { ok:false, error:'saved log is not gzip', truncated:false };
+        var end = Math.min(st.size, offset + maxBytes);
+        var chunk = whole.slice(offset, end);
+        return { ok:true, truncated:false, data:{
+            path: params.path, basename: pathMod.basename(params.path), size: st.size,
+            offset: offset, bytesReturned: chunk.length, nextOffset: end, eof: end >= st.size,
+            encoding: 'base64',
+            sha256: crypto.createHash('sha256').update(whole).digest('hex'),
+            chunkSha256: crypto.createHash('sha256').update(chunk).digest('hex'),
+            base64: chunk.toString('base64')
+        } };
+    } catch (e) {
+        return { ok:false, error:redactText(String(e && e.code || e && e.message || e)).slice(0,120), truncated:false };
+    } finally { if (fd >= 0) { try { f.closeSync(fd); } catch (ce) {} } }
+}
+
 function handleRequest(req, deps) {
     var d = deps || {};
     var f = d.fs || fs;
@@ -1821,6 +1866,7 @@ function handleRequest(req, deps) {
     if (op === 'fs_search') return Promise.resolve(wrap(runFsSearch(f, params)));
     if (op === 'log_tail') return Promise.resolve(wrap(runLogTail(f, params)));
     if (op === 'saved_log_search') return runSavedLogSearch(f, params, d).then(wrap);
+    if (op === 'saved_log_download') return Promise.resolve(wrap(runSavedLogDownload(f, params)));
 
     // root_scan: bounded, section errors are never fatal
     var wanted = SCAN_DEFAULT_SECTIONS;
@@ -2111,6 +2157,7 @@ module.exports = {
     runFsSearch: runFsSearch,
     runLogTail: runLogTail,
     runSavedLogSearch: runSavedLogSearch,
+    runSavedLogDownload: runSavedLogDownload,
     isSavedLogPath: isSavedLogPath,
     safeReadUtf8: safeReadUtf8,
     collectOapMapping: collectOapMapping,

@@ -1,6 +1,11 @@
-# X7 AI (`matusov_x7_ai`) v0.4.6
+# X7 AI (`matusov_x7_ai`) v0.4.10
 
-Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.2` + `patches/bmw-messages-kit.patch`).
+Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.4.10
+
+- Explicit `root_saved_log_download`: exact saved-log gzip path only, 32 KiB base64 chunks with whole-file/chunk SHA-256. Relay v29 validates and reassembles the archive on the Mac; no idle/background download.
+- 0.4.9 saved-log gzip search and root-scan parser fixes; helper 0.1.6.
 
 ## What's New in 0.4.6
 

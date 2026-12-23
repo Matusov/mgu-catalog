@@ -17,13 +17,13 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.4.9');
-    assert.strictEqual(x7.APP_VERSION, '0.4.9');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.9');
+    assert.strictEqual(spec.version, '0.4.10');
+    assert.strictEqual(x7.APP_VERSION, '0.4.10');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.10');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, {
         'mgu-render-id7-touch': '1.4.0',
-        'matusov-x7-ai-root': '0.1.5'
+        'matusov-x7-ai-root': '0.1.6'
     });
     assert.strictEqual(spec.screens[0].fill, true);
     assert.strictEqual(spec.screens[0].hmi, false);
@@ -329,7 +329,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.4.9');
+    assert.strictEqual(byKey.version, 'X7 AI 0.4.10');
     assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
     assert.strictEqual(byKey.rootHelper, 'on-demand');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
@@ -379,7 +379,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.4.9');
+    assert.strictEqual(snap.version, '0.4.10');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -723,7 +723,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.4.9');
+        assert.strictEqual(report.version, '0.4.10');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -834,7 +834,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.4.9');
+        assert.strictEqual(full.version, '0.4.10');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -869,7 +869,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.4.9');
+        assert.strictEqual(basic.version, '0.4.10');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -960,7 +960,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.4.9',
+        version: '0.4.10',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1150,7 +1150,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.4.9');
+    assert.strictEqual(x7.APP_VERSION, '0.4.10');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1206,7 +1206,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.4.9');
+        assert.strictEqual(rep.version, '0.4.10');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1572,7 +1572,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.4.9');
+        assert.strictEqual(rep.version, '0.4.10');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1606,7 +1606,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.4.9',
+        version: '0.4.10',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1828,7 +1828,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.4.9');
+    assert.strictEqual(s1.system.version, '0.4.10');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1892,7 +1892,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.4.9');
+    assert.strictEqual(empty.system.version, '0.4.10');
 
     // UI wiring checks for Stats nav label and live refresh constants
     assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
@@ -2290,7 +2290,7 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
 
 // 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
 test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.4.9');
+    assert.strictEqual(x7.APP_VERSION, '0.4.10');
     assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
     assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
     assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
@@ -2716,7 +2716,7 @@ test('0.4.5 root discover ops validate strictly and route only when explicitly r
     return x7.runDiscover({ op: 'root_fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name' }, rootClient: mockRoot })
         .then(function (rep) {
             assert.strictEqual(rep.ok, true);
-            assert.strictEqual(rep.version, '0.4.9');
+            assert.strictEqual(rep.version, '0.4.10');
             assert.deepStrictEqual(calls, [{ helperOp: 'fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name', depth: 4, visitedCap: 8000, limit: 100, maxFileBytes: 65536 } }]);
             assert.ok(x7.formatDiscoverSummary(rep).indexOf('0 matches') >= 0);
             return x7.runDiscover({ op: 'root_fs_read', params: { path: '/etc/shadow' }, rootClient: mockRoot });
@@ -2728,13 +2728,24 @@ test('0.4.5 root discover ops validate strictly and route only when explicitly r
 });
 
 
-test("0.4.9 root_saved_log_search validates exact path and routes helper op", function(){
+test("0.4.10 root_saved_log_search validates exact path and routes helper op", function(){
  const good=x7.validateDiscoverParams("root_saved_log_search",{path:"/var/opt/mgu-updater/logs/mgu-logs-0004-20261223T141848Z.txt.gz",keywords:["WiFi","uplink"],contextLines:9,limit:999});
  assert.strictEqual(good.ok,true); assert.deepStrictEqual(good.params.keywords,["wifi","uplink"]); assert.strictEqual(good.params.contextLines,3); assert.strictEqual(good.params.limit,80);
  assert.strictEqual(x7.validateDiscoverParams("root_saved_log_search",{path:"/var/opt/mgu-updater/logs/x.gz",keywords:["wifi"]}).ok,false);
  assert.strictEqual(x7.validateDiscoverParams("root_saved_log_search",{path:"/tmp/x.txt.gz",keywords:["wifi"]}).ok,false);
  const calls=[]; const mock={requestRootHelper:function(op,params){calls.push([op,params]);return Promise.resolve({ok:true,data:{returned:2,matches:[]}});}};
  return x7.runDiscover({op:"root_saved_log_search",params:{path:"/var/opt/mgu-updater/logs/a.txt.gz",keywords:["wifi"]},rootClient:mock}).then(function(rep){assert.strictEqual(rep.ok,true);assert.strictEqual(calls[0][0],"saved_log_search");assert.ok(x7.formatDiscoverSummary(rep).indexOf("2 saved-log hits")>=0);});
+});
+
+
+test("0.4.10 root_saved_log_download validates exact path caps and routes helper op", function(){
+ const good=x7.validateDiscoverParams("root_saved_log_download",{path:"/var/opt/mgu-updater/logs/mgu-logs-0004-20261223T141848Z.txt.gz",offset:32768,maxBytes:999999});
+ assert.strictEqual(good.ok,true); assert.deepStrictEqual(good.params,{path:"/var/opt/mgu-updater/logs/mgu-logs-0004-20261223T141848Z.txt.gz",offset:32768,maxBytes:32768});
+ assert.strictEqual(x7.validateDiscoverParams("root_saved_log_download",{path:"/var/opt/mgu-updater/logs/x.gz"}).ok,false);
+ assert.strictEqual(x7.validateDiscoverParams("root_saved_log_download",{path:"/tmp/x.txt.gz"}).ok,false);
+ assert.strictEqual(x7.validateDiscoverParams("root_saved_log_download",{path:"/var/opt/mgu-updater/logs/a.txt.gz",shell:"id"}).ok,false);
+ const calls=[]; const mock={requestRootHelper:function(op,params){calls.push([op,params]);return Promise.resolve({ok:true,data:{bytesReturned:32768,offset:0,size:163740,base64:"AA=="}});}};
+ return x7.runDiscover({op:"root_saved_log_download",params:{path:"/var/opt/mgu-updater/logs/a.txt.gz",offset:0},rootClient:mock}).then(function(rep){assert.strictEqual(rep.ok,true);assert.strictEqual(calls[0][0],"saved_log_download");assert.ok(x7.formatDiscoverSummary(rep).indexOf("32768B @0/163740")>=0);});
 });
 
 
