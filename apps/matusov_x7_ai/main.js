@@ -7,7 +7,7 @@
  * - Removes continuous kit pollMs re-read entirely (no opts.pollMs).
  * - Drops non-essential signal notifications before store/decode/render unless active.
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
- * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
+ * - Computer stats 500ms foreground (Feed/Stats only, paused hidden/settings); CPU/RAM live each tick, top processes/network/Wi-Fi/thermal cached 5s, disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
  * - Root helper (matusov-x7-ai-root 0.1.6) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search/root_saved_log_download.
  *
@@ -47,7 +47,7 @@ const anomalyEngine = require('./anomaly-engine');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.5.3';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -55,7 +55,8 @@ const POLL_INTERVAL_LP_FG_MS = 15000;
 const POLL_INTERVAL_LP_BG_MS = 60000;
 const POLL_BACKOFF_MAX_MS = 120000;
 const POLL_INTERVAL_MS = POLL_INTERVAL_LP_FG_MS;
-const STATS_REFRESH_MS = 2000;
+const STATS_REFRESH_MS = 500;
+const STATS_SLOW_CACHE_MS = 5000;
 const STATS_DISK_CACHE_MS = 120000;
 const MINIMAL_SIGNAL_THROTTLE_MS = 5000;
 const SIGNALS_ACTIVE_MAX_MS = 120000;
@@ -1274,7 +1275,7 @@ function parseWifiSignal(text) {
 }
 function sampleTopProcesses(fsApi, procRoot, nowMs) {
     if (!fsApi || typeof fsApi.readdirSync !== 'function') return topProcessCache.rows;
-    if (topProcessCache.ts && nowMs - topProcessCache.ts < 10000) return topProcessCache.rows;
+    if (topProcessCache.ts && nowMs - topProcessCache.ts < STATS_SLOW_CACHE_MS) return topProcessCache.rows;
     let entries = [];
     try { entries = fsApi.readdirSync(procRoot); } catch (e) { return topProcessCache.rows; }
     const cur = {}, rows = [], elapsed = topProcessCache.ts ? (nowMs - topProcessCache.ts) / 1000 : 0;
@@ -1313,6 +1314,13 @@ function sampleSystemStats(deps) {
     const elapsedSec = (prev && typeof prev.ts === 'number' && nowMs > prev.ts)
         ? ((nowMs - prev.ts) / 1000)
         : null;
+    // 500ms ticks read only /proc/stat + /proc/meminfo (+loadavg/uptime).
+    // Slow data (proc count, network, Wi-Fi, thermal, mounts) reuses prev
+    // sample for STATS_SLOW_CACHE_MS so live CPU does not add load.
+    const prevSlow = (prev && prev._slow && typeof prev._slow === 'object') ? prev._slow : null;
+    const slowFresh = !!(prevSlow && prevSlow.procRoot === procRoot &&
+        typeof prevSlow.ts === 'number' && nowMs >= prevSlow.ts &&
+        (nowMs - prevSlow.ts) < STATS_SLOW_CACHE_MS);
 
     // 1. CPU: loadavg + core count + /proc/stat diff
     let loadAvg = null;
@@ -1424,6 +1432,7 @@ function sampleSystemStats(deps) {
     // 3. Disk: cached df result + optional /proc/mounts count
     const diskIn = d.disk && typeof d.disk === 'object' ? d.disk : null;
     let mountCount = (diskIn && typeof diskIn.mountCount === 'number') ? diskIn.mountCount : null;
+    if (slowFresh && typeof prevSlow.mountCount === 'number') mountCount = prevSlow.mountCount;
     if (mountCount === null && fsApi && typeof fsApi.readFileSync === 'function') {
         try {
             const mText = fsApi.readFileSync(posixJoin(procRoot, 'mounts'), 'utf8');
@@ -1452,83 +1461,101 @@ function sampleSystemStats(deps) {
         } catch (e) {}
     }
     let procCount = null;
-    if (fsApi && typeof fsApi.readdirSync === 'function') {
-        try {
-            const entries = fsApi.readdirSync(procRoot);
-            let cnt = 0;
-            for (let ei = 0; ei < entries.length; ei++) {
-                if (/^\d+$/.test(entries[ei])) cnt++;
-            }
-            procCount = cnt;
-        } catch (e) {}
-    }
-
-    // 5. Network: interfaces + /proc/net/dev rx/tx + rate diff + lease
-    let rawIfaces = {};
-    if (osApi && typeof osApi.networkInterfaces === 'function') {
-        try {
-            const ni = osApi.networkInterfaces();
-            if (ni && typeof ni === 'object') rawIfaces = ni;
-        } catch (e) {}
-    }
+    let ifaces = [];
+    let wlan0Ip = null;
+    let wlanBridgeIp = null;
     let netDev = null;
-    if (fsApi && typeof fsApi.readFileSync === 'function') {
-        try {
-            netDev = parseNetDev(fsApi.readFileSync(posixJoin(procRoot, 'net/dev'), 'utf8'));
-        } catch (e) { netDev = null; }
-    }
-    const prevNetDev = prev && prev.network && prev.network._netDev ? prev.network._netDev : null;
-    const wlan0Ip = pickIpv4FromIfaceList(rawIfaces.wlan0);
-    const wlanBridgeIp = pickIpv4FromIfaceList(rawIfaces.wlan_bridge);
-
-    // Order interfaces: wlan0, wlan_bridge first, then remaining non-lo, then lo
-    const seen = {};
-    const orderedNames = [];
-    const pushName = function (nm) {
-        if (!nm || seen[nm]) return;
-        seen[nm] = true;
-        orderedNames.push(nm);
-    };
-    if (rawIfaces.wlan0 || (netDev && netDev.wlan0)) pushName('wlan0');
-    if (rawIfaces.wlan_bridge || (netDev && netDev.wlan_bridge)) pushName('wlan_bridge');
-    const allNames = Object.keys(rawIfaces).concat(netDev ? Object.keys(netDev) : []).sort();
-    for (let ni = 0; ni < allNames.length; ni++) {
-        if (allNames[ni] !== 'lo') pushName(allNames[ni]);
-    }
-    if (rawIfaces.lo || (netDev && netDev.lo)) pushName('lo');
-
-    const ifaces = [];
-    const ifaceCap = Math.min(STATS_MAX_IFACES, orderedNames.length);
-    for (let ii = 0; ii < ifaceCap; ii++) {
-        const nm = orderedNames[ii];
-        const ipv4 = pickIpv4FromIfaceList(rawIfaces[nm]);
-        const curDev = netDev && netDev[nm] ? netDev[nm] : null;
-        const prevDev = prevNetDev && prevNetDev[nm] ? prevNetDev[nm] : null;
-        let rxPerSec = null;
-        let txPerSec = null;
-        if (curDev && prevDev && elapsedSec !== null && elapsedSec > 0) {
-            const drx = curDev.rxBytes - prevDev.rxBytes;
-            const dtx = curDev.txBytes - prevDev.txBytes;
-            if (drx >= 0 && isFinite(drx)) rxPerSec = drx / elapsedSec;
-            if (dtx >= 0 && isFinite(dtx)) txPerSec = dtx / elapsedSec;
+    let leaseInfo = d.leaseInfo !== undefined ? d.leaseInfo : null;
+    let thermal = { available: false, zones: [], maxC: null };
+    if (slowFresh) {
+        procCount = prevSlow.procCount;
+        ifaces = prevSlow.ifaces || [];
+        wlan0Ip = prevSlow.wlan0Ip;
+        wlanBridgeIp = prevSlow.wlanBridgeIp;
+        netDev = prevSlow.netDev || null;
+        if (leaseInfo === null) leaseInfo = readLeaseInfo({ fs: fsApi });
+        thermal = prevSlow.thermal || thermal;
+    } else {
+        procCount = null;
+        if (fsApi && typeof fsApi.readdirSync === 'function') {
+            try {
+                const entries = fsApi.readdirSync(procRoot);
+                let cnt = 0;
+                for (let ei = 0; ei < entries.length; ei++) {
+                    if (/^\d+$/.test(entries[ei])) cnt++;
+                }
+                procCount = cnt;
+            } catch (e) {}
         }
-        ifaces.push({
-            name: redactSecrets(nm).slice(0, 24),
-            ipv4: ipv4,
-            rxBytes: curDev ? curDev.rxBytes : null,
-            txBytes: curDev ? curDev.txBytes : null,
-            rxPerSec: rxPerSec,
-            txPerSec: txPerSec
-        });
-    }
-    const leaseInfo = d.leaseInfo !== undefined ? d.leaseInfo : readLeaseInfo({ fs: fsApi });
 
-    // 6. Thermal sensors
-    const thermal = readThermalTemps(fsApi, {
-        maxZones: STATS_MAX_THERMAL_ZONES,
-        thermalRoot: d.thermalRoot || STATS_DEFAULT_THERMAL_ROOT,
-        hwmonRoot: d.hwmonRoot || STATS_DEFAULT_HWMON_ROOT
-    });
+        // 5. Network: interfaces + /proc/net/dev rx/tx + rate diff + lease
+        let rawIfaces = {};
+        if (osApi && typeof osApi.networkInterfaces === 'function') {
+            try {
+                const ni = osApi.networkInterfaces();
+                if (ni && typeof ni === 'object') rawIfaces = ni;
+            } catch (e) {}
+        }
+        netDev = null;
+        if (fsApi && typeof fsApi.readFileSync === 'function') {
+            try {
+                netDev = parseNetDev(fsApi.readFileSync(posixJoin(procRoot, 'net/dev'), 'utf8'));
+            } catch (e) { netDev = null; }
+        }
+        const prevNetDev = prev && prev.network && prev.network._netDev ? prev.network._netDev : null;
+        wlan0Ip = pickIpv4FromIfaceList(rawIfaces.wlan0);
+        wlanBridgeIp = pickIpv4FromIfaceList(rawIfaces.wlan_bridge);
+
+        // Order interfaces: wlan0, wlan_bridge first, then remaining non-lo, then lo
+        const seen = {};
+        const orderedNames = [];
+        const pushName = function (nm) {
+            if (!nm || seen[nm]) return;
+            seen[nm] = true;
+            orderedNames.push(nm);
+        };
+        if (rawIfaces.wlan0 || (netDev && netDev.wlan0)) pushName('wlan0');
+        if (rawIfaces.wlan_bridge || (netDev && netDev.wlan_bridge)) pushName('wlan_bridge');
+        const allNames = Object.keys(rawIfaces).concat(netDev ? Object.keys(netDev) : []).sort();
+        for (let ni = 0; ni < allNames.length; ni++) {
+            if (allNames[ni] !== 'lo') pushName(allNames[ni]);
+        }
+        if (rawIfaces.lo || (netDev && netDev.lo)) pushName('lo');
+
+        ifaces = [];
+        const ifaceCap = Math.min(STATS_MAX_IFACES, orderedNames.length);
+        for (let ii = 0; ii < ifaceCap; ii++) {
+            const nm = orderedNames[ii];
+            const ipv4 = pickIpv4FromIfaceList(rawIfaces[nm]);
+            const curDev = netDev && netDev[nm] ? netDev[nm] : null;
+            const prevDev = prevNetDev && prevNetDev[nm] ? prevNetDev[nm] : null;
+            let rxPerSec = null;
+            let txPerSec = null;
+            if (curDev && prevDev && elapsedSec !== null && elapsedSec > 0) {
+                const drx = curDev.rxBytes - prevDev.rxBytes;
+                const dtx = curDev.txBytes - prevDev.txBytes;
+                if (drx >= 0 && isFinite(drx)) rxPerSec = drx / elapsedSec;
+                if (dtx >= 0 && isFinite(dtx)) txPerSec = dtx / elapsedSec;
+            }
+            ifaces.push({
+                name: redactSecrets(nm).slice(0, 24),
+                ipv4: ipv4,
+                rxBytes: curDev ? curDev.rxBytes : null,
+                txBytes: curDev ? curDev.txBytes : null,
+                rxPerSec: rxPerSec,
+                txPerSec: txPerSec
+            });
+        }
+        leaseInfo = d.leaseInfo !== undefined ? d.leaseInfo : readLeaseInfo({ fs: fsApi });
+
+        // 6. Thermal sensors
+        thermal = readThermalTemps(fsApi, {
+            maxZones: STATS_MAX_THERMAL_ZONES,
+            thermalRoot: d.thermalRoot || STATS_DEFAULT_THERMAL_ROOT,
+            hwmonRoot: d.hwmonRoot || STATS_DEFAULT_HWMON_ROOT
+        });
+        netDev = netDev;
+    }
 
     // 7. Signals mini row (skipped in low-power computer-stats-only ticks)
     let sigSummary;
@@ -1575,8 +1602,8 @@ function sampleSystemStats(deps) {
         eventCount: (cap && typeof cap.eventCount === 'number') ? cap.eventCount : (cap && Array.isArray(cap.events) ? cap.events.length : 0)
     };
 
-    let wifiSignalDbm = null;
-    if (fsApi && typeof fsApi.readFileSync === 'function') {
+    let wifiSignalDbm = slowFresh ? prevSlow.wifiSignalDbm : null;
+    if (!slowFresh && fsApi && typeof fsApi.readFileSync === 'function') {
         try { wifiSignalDbm = parseWifiSignal(fsApi.readFileSync(posixJoin(procRoot, 'net/wireless'), 'utf8')); } catch (e) {}
     }
     const topProcesses = sampleTopProcesses(fsApi, procRoot, nowMs);
@@ -1613,7 +1640,19 @@ function sampleSystemStats(deps) {
         signals: sigSummary,
         relay: relayState,
         capture: captureInfo,
-        topProcesses: topProcesses
+        topProcesses: topProcesses,
+        _slow: {
+            ts: slowFresh ? prevSlow.ts : nowMs,
+            procRoot: procRoot,
+            procCount: procCount,
+            ifaces: ifaces,
+            wlan0Ip: wlan0Ip,
+            wlanBridgeIp: wlanBridgeIp,
+            netDev: netDev,
+            thermal: thermal,
+            wifiSignalDbm: wifiSignalDbm,
+            mountCount: mountCount
+        }
     };
 }
 
@@ -5567,16 +5606,25 @@ function appendLines(lines, entry, maxLines) {
     return out;
 }
 
-function applyQueueItems(state, items, maxLines) {
+const HEAVY_COMMAND_MAX_AGE_SEC = 600;
+const SAY_MAX_AGE_SEC = 86400;
+function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead) {
     const cap = (typeof maxLines === 'number' && maxLines > 0) ? maxLines : MAX_LINES;
     let lastId = (state && typeof state.lastId === 'number' && isFinite(state.lastId)) ? state.lastId : 0;
     let lines = (state && Array.isArray(state.lines)) ? state.lines.slice() : [];
     const seen = Object.create(null);
+    const existingIds = Object.create(null);
+    lines.forEach(function (ln) { if (ln && typeof ln.id === 'number') existingIds[ln.id] = true; });
     const ordered = (Array.isArray(items) ? items : [])
         .filter(function (it) {
             if (!it || typeof it !== 'object') return false;
             const id = Number(it.id);
-            if (!isFinite(id) || Math.floor(id) !== id || id <= lastId) return false;
+            if (!isFinite(id) || Math.floor(id) !== id) return false;
+            const isSay = String(it.type || '').trim().toLowerCase() === 'say';
+            // Relay may deliver a say ahead of older heavy commands; accept it
+            // once even if its id is past the heavy-command cursor.
+            if (id <= lastId && !(allowSayAhead && isSay && !existingIds[id])) return false;
+            if (isSay && existingIds[id]) return false;
             if (seen[id]) return false;
             seen[id] = true;
             return true;
@@ -5593,6 +5641,15 @@ function applyQueueItems(state, items, maxLines) {
         const it = ordered[i];
         const ctype = String(it.type || '').trim().toLowerCase();
         if (it.id > lastId) lastId = it.id;
+        const nowS = (typeof nowSec === 'number' && isFinite(nowSec)) ? nowSec : Math.floor(Date.now() / 1000);
+        if (ctype === 'say' && typeof it.ts === 'number' && it.ts > 0 && (nowS - it.ts) > SAY_MAX_AGE_SEC) {
+            continue;
+        }
+        if (ctype !== 'say' && typeof it.ts === 'number' && it.ts > 0 && (nowS - it.ts) > HEAVY_COMMAND_MAX_AGE_SEC) {
+            lines = appendLines(lines, { id: it.id, role: 'sys', text: ctype + ' #' + it.id + ' skipped (stale queued command)', ts: nowS }, cap);
+            linesAdded++;
+            continue;
+        }
         if (ctype === 'say') {
             const role = validRole(it.role || 'x7');
             const text = cleanText(it.text);
@@ -6313,13 +6370,11 @@ if (mgu && typeof mgu.run === 'function') {
                 if (!pageVisible) return;
                 if (state.activeView === 'status' || state.activeView === 'terminal') {
                     refreshDiskCache(false);
-                    if (state.activeView === 'status') requestRender();
+                    // Feed left panel and Stats both show live computer stats:
+                    // re-render every 500ms tick (previously Feed sampled but never rendered).
+                    requestRender();
                 } else if (forceRender) {
                     requestRender();
-                } else if (state.activeView === 'terminal') {
-                    const nextCpuDisp = (next.cpu && next.cpu.overallPct !== null) ? Math.round(next.cpu.overallPct) : null;
-                    const nextMemDisp = (next.memory && next.memory.usedPct !== null) ? Math.round(next.memory.usedPct) : null;
-requestRender();
                 }
             }
 
@@ -6336,7 +6391,6 @@ requestRender();
                     ts: Math.floor(Date.now() / 1000)
                 }, MAX_LINES);
                 saveState(ctx.settings, state);
-                state.scrollY = 0;
             }
 
             if (!state.lines.length) {
@@ -6812,7 +6866,7 @@ requestRender();
                     rr(sx + 24, panelY + 54, 18, 3, 2, '#22a2e8'); rr(sx + 46, panelY + 54, 18, 3, 2, '#1f44b8'); rr(sx + 68, panelY + 54, 18, 3, 2, '#d41f3a');
                     let ry = panelY + 86;
                     txt('COMPUTER', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
-                    txt('2s', sx + sw - 24, ry, 12, '#30d158', true, 'right'); ry += 28;
+                    txt('0.5s', sx + sw - 24, ry, 12, '#30d158', true, 'right'); ry += 28;
                     const cpuPct = stats.cpu && stats.cpu.overallPct !== null ? stats.cpu.overallPct : null;
                     const load1 = stats.cpu && Array.isArray(stats.cpu.loadAvg) && stats.cpu.loadAvg[0] !== null ? stats.cpu.loadAvg[0] : null;
                     txt('CPU', sx + 24, ry, 16, '#e6edf3', false, 'left');
@@ -6904,7 +6958,11 @@ requestRender();
                         contentH += h + 12;
                     }
                     state.maxScrollY = Math.max(0, contentH - bodyH);
-                    state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY || 0));
+                    if (state.autoScroll && !state.expandedFeedKey) {
+                        state.scrollY = state.maxScrollY;
+                    } else {
+                        state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY || 0));
+                    }
                     if (typeof cv.clip === 'function') cv.clip(tx, bodyTop, tw, bodyH);
                     if (layouts.length > 1 && typeof cv.line === 'function') {
                         for (let li = 0; li < layouts.length - 1; li++) {
@@ -6986,7 +7044,7 @@ requestRender();
                            (loadArr[1] !== null ? loadArr[1].toFixed(2) : 'n/a') + ' / ' +
                            (loadArr[2] !== null ? loadArr[2].toFixed(2) : 'n/a'))
                         : 'load n/a';
-                    txt(loadHdr + '  \u00b7  2s live', innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
+                    txt(loadHdr + '  \u00b7  0.5s live', innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
                     drawPill(innerX + innerW, panelY + 48);
 
                     const gridY = panelY + 90;
@@ -7986,9 +8044,12 @@ requestRender();
                     const items = Array.isArray(got.items) ? got.items : [];
                     if (items.length) {
                         state.pollFailures = 0;
-                        const applied = applyQueueItems(state, items, MAX_LINES);
+                        const prevCursor = state.lastId || 0;
+                        const applied = applyQueueItems(state, items, MAX_LINES, Math.floor(Date.now() / 1000), typeof got.next === "number" && got.next < Math.max.apply(null, items.map(function (it) { return it.id || 0; })));
                         state.lines = applied.state.lines;
-                        state.lastId = applied.state.lastId;
+                        state.lastId = (typeof got.next === 'number' && got.next >= prevCursor)
+                            ? got.next : applied.state.lastId;
+                        if (pageVisible) requestRender();
                         if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
                         if (state.autoScroll) state.scrollY = state.maxScrollY;
@@ -8437,6 +8498,7 @@ if (typeof module !== 'undefined') {
     module.exports = {
         APP_VERSION,
         MAX_LINES,
+        HEAVY_COMMAND_MAX_AGE_SEC,
         LOW_POWER_DEFAULT,
         POLL_INTERVAL_NORMAL_MS,
         POLL_INTERVAL_LP_FG_MS,
@@ -8505,6 +8567,7 @@ if (typeof module !== 'undefined') {
         formatLeaseShort,
         buildStatusRows,
         STATS_REFRESH_MS,
+        STATS_SLOW_CACHE_MS,
         STATS_DISK_CACHE_MS,
         STATS_MAX_CORES,
         STATS_MAX_THERMAL_ZONES,

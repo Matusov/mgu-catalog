@@ -385,13 +385,21 @@ function renderCapturePanel(cv, rect, data, helpers) {
     txt('battery: 12V V/SoC + cond + lease  \u00b7  trip: speed/RPM/fuel/GPS diffs  \u00b7  wifi474 alias wifi', hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
 }
 
+function easternOffsetHoursMs(ms) {
+    var y = new Date(ms).getUTCFullYear();
+    function nthSundayUtc(month, n, hour) {
+        var dow = new Date(Date.UTC(y, month, 1, hour)).getUTCDay();
+        return Date.UTC(y, month, 1 + ((7 - dow) % 7) + (n - 1) * 7, hour);
+    }
+    return (ms >= nthSundayUtc(2, 2, 7) && ms < nthSundayUtc(10, 1, 6)) ? -4 * 3600000 : -5 * 3600000;
+}
 function fmtTimeShort(tsMs) {
     if (typeof tsMs !== 'number' || !isFinite(tsMs) || tsMs <= 0) return DASH;
     try {
         var d = new Date(tsMs);
-        var hh = String(d.getHours());
-        var mm = String(d.getMinutes());
-        var ss = String(d.getSeconds());
+        var hh = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCHours());
+        var mm = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCMinutes());
+        var ss = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCSeconds());
         if (hh.length < 2) hh = '0' + hh;
         if (mm.length < 2) mm = '0' + mm;
         if (ss.length < 2) ss = '0' + ss;

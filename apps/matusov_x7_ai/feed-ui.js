@@ -57,12 +57,26 @@ function detailsFor(entry, source, body) {
     out.push('Next: tap again to collapse. Graphics appear only when the result really needs one.');
     return out;
 }
+function easternOffsetHours(ms) {
+    // America/New_York DST: EDT (UTC-4) from 2nd Sunday Mar 07:00 UTC
+    // to 1st Sunday Nov 06:00 UTC; otherwise EST (UTC-5). Car clock/TZ is unreliable.
+    var y = new Date(ms).getUTCFullYear();
+    function nthSundayUtc(month, n, hour) {
+        var first = Date.UTC(y, month, 1, hour);
+        var dow = new Date(first).getUTCDay();
+        var day = 1 + ((7 - dow) % 7) + (n - 1) * 7;
+        return Date.UTC(y, month, day, hour);
+    }
+    var start = nthSundayUtc(2, 2, 7), end = nthSundayUtc(10, 1, 6);
+    return (ms >= start && ms < end) ? -4 : -5;
+}
 function formatTime(ts) {
     var n = Number(ts);
     if (!isFinite(n) || n <= 0) return '--:--:--';
-    var d = new Date(n * 1000);
+    var ms = n * 1000;
+    var d = new Date(ms + easternOffsetHours(ms) * 3600000);
     function p(x) { return (x < 10 ? '0' : '') + x; }
-    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
 }
 function cardFor(entry, index) {
     var source = sourceFor(entry);
@@ -83,9 +97,14 @@ function cardFor(entry, index) {
 }
 function buildCards(lines) {
     var arr = Array.isArray(lines) ? lines.slice(-50) : [];
-    var out = [];
-    for (var i = arr.length - 1; i >= 0; i--) out.push(cardFor(arr[i], i));
-    return out;
+    // Chronological top to bottom, newest at bottom, even if a say was
+    // delivered ahead of an older queued command appended later.
+    var indexed = arr.map(function (entry, i) { return { entry: entry, i: i }; });
+    indexed.sort(function (a, b) {
+        var dt = (Number(a.entry && a.entry.ts) || 0) - (Number(b.entry && b.entry.ts) || 0);
+        return dt !== 0 ? dt : a.i - b.i;
+    });
+    return indexed.map(function (x) { return cardFor(x.entry, x.i); });
 }
 function wrapWords(text, maxChars) {
     var limit = Math.max(12, Math.floor(maxChars || 80));

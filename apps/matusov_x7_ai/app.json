@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.5.2 silent anomaly watch plus Feed: narrative event cards with color timeline/source icons, tap expand full details/raw, Muse replies in chat, exact animated Muse avatar tap-to-call request, left computer cores/top processes at 2s, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested; anomaly snapshot max 1/30min and 6/day on wake/park/Feed, quiet unless deviation. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.5.2",
+  "description": "X7 AI 0.5.3 live Feed fix: CPU/load/cores/RAM update every 0.5s foreground on Feed/Stats (top processes/network/Wi-Fi cached 5s, disk 120s), newest messages at bottom with auto-scroll, Eastern time, say messages jump ahead of scans, heavy commands expire after 10min and max 2 per poll so no backlog drain while driving. Silent anomaly watch, narrative event cards, tap expand full details/raw, Muse replies in chat, animated Muse avatar tap-to-call request, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested; anomaly snapshot max 1/30min and 6/day. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.5.3",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [
