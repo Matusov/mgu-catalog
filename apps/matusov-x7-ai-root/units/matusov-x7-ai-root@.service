@@ -5,7 +5,7 @@ RequiresMountsFor=/var/opt
 [Service]
 Type=simple
 User=root
-ExecStart=/usr/bin/node /var/opt/matusov_x7_ai_root/current/root-helper.js %i
+ExecStart=/usr/bin/node /var/opt/matusov-x7-ai-root/current/root-helper.js %i
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

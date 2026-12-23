@@ -1,5 +1,5 @@
 'use strict';
-/* root-client.js - On-demand Unix socket client for matusov_x7_ai_root helper (Node 8).
+/* root-client.js - On-demand Unix socket client for matusov-x7-ai-root helper (Node 8).
  *
  * Strictly explicit: never connects on startup, timers, stats ticks, or signal events.
  * Sends one JSON request line, reads one JSON response line (cap 256KB), closes.

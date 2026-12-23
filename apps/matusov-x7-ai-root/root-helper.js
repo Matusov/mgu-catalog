@@ -3,7 +3,7 @@
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
- *   ExecStart=/usr/bin/node /var/opt/matusov_x7_ai_root/current/root-helper.js %i
+ *   ExecStart=/usr/bin/node /var/opt/matusov-x7-ai-root/current/root-helper.js %i
  *
  * Protocol: one strict JSON request line (<= 8192 bytes), one JSON response line, exit.
  * Security: exact caller UID 12274 parsed from %i last dash segment; strict op allowlist;

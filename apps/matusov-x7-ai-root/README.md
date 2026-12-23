@@ -1,4 +1,4 @@
-# X7 AI Root Helper (`matusov_x7_ai_root`) v0.1.0
+# X7 AI Root Helper (`matusov-x7-ai-root`) v0.1.0
 
 On-demand, read-only root helper for **X7 AI** (`matusov_x7_ai`).
 
@@ -6,7 +6,7 @@ On-demand, read-only root helper for **X7 AI** (`matusov_x7_ai`).
 - **Activation**: systemd socket activation (`Accept=yes`, `MaxConnections=1`) on `/run/matusov-x7-ai-root/ctl.sock`.
 - **Idle footprint**: no background daemon, no timer, no network listeners.
 - **Process model**: one connection, one strict JSON request line (max 8192 bytes), one JSON response line (target <220 KB), exit.
-- **Install path**: `/var/opt/matusov_x7_ai_root/current/root-helper.js` (requires `mgu-deploy 0.7.11`).
+- **Install path**: `/var/opt/matusov-x7-ai-root/current/root-helper.js` (requires `mgu-deploy 0.7.11`).
 - **Runtime compatibility**: Node 8 compatible JavaScript, no native binaries, no `install.sh`.
 
 ## Security Controls

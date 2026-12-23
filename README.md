@@ -69,7 +69,7 @@ Actions Refresh (which stays daily for upstream feeds):
 ```sh
 cd ~/mgu-catalog
 python3 fast_publish.py --id matusov_x7_ai --dry-run   # plan only
-python3 fast_publish.py --id matusov_x7_ai --id matusov_x7_ai_root
+python3 fast_publish.py --id matusov_x7_ai --id matusov-x7-ai-root
 ```
 
 It builds only the named local component(s), patches the live catalog

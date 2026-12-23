@@ -1,5 +1,5 @@
 'use strict';
-/* uds-dtc.js - Read-only functional UDS DTC scanner (19 02 0C) for X7 AI 0.4.3.
+/* uds-dtc.js - Read-only functional UDS DTC scanner (19 02 0C) for X7 AI 0.4.4.
  *
  * Adapted from cauliflowermossgrape/idrive7-apps (kit/runtime/diag.js, ecus.js):
  *   Copyright (c) cauliflowermossgrape

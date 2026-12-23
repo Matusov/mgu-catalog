@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const TOOL_DIR = path.join(REPO_ROOT, 'apps', 'matusov_x7_ai_root');
+const TOOL_DIR = path.join(REPO_ROOT, 'apps', 'matusov-x7-ai-root');
 const helper = require(path.join(TOOL_DIR, 'root-helper.js'));
 const rootClient = require(path.join(__dirname, '..', 'root-client.js'));
 const x7 = require(path.join(__dirname, '..', 'main.js'));
@@ -195,7 +195,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         const oapRoot = path.join(tmp, 'oap');
         const oap12242 = path.join(oapRoot, 'oap_12242');
         const varOpt = path.join(tmp, 'varopt');
-        const appCur = path.join(varOpt, 'matusov_x7_ai_root', 'current');
+        const appCur = path.join(varOpt, 'matusov-x7-ai-root', 'current');
         const etcDir = path.join(tmp, 'etc');
         const someipPath = path.join(etcDir, 'someip-interfaces.json');
 
@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov_x7_ai_root', kind: 'tool', version: '0.1.0', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.0', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -288,9 +288,9 @@ test('root-helper CLI rejects manual invocation without valid %i', function () {
 });
 
 // 8. component.json and systemd units exact security fields
-test('matusov_x7_ai_root component.json and systemd units match exact security fields', function () {
+test('matusov-x7-ai-root component.json and systemd units match exact security fields', function () {
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
-    assert.strictEqual(comp.id, 'matusov_x7_ai_root');
+    assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
     assert.strictEqual(comp.version, '0.1.0');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
@@ -315,7 +315,7 @@ test('matusov_x7_ai_root component.json and systemd units match exact security f
     const svcUnit = fs.readFileSync(path.join(TOOL_DIR, 'units', 'matusov-x7-ai-root@.service'), 'utf8');
     [
         'User=root',
-        'ExecStart=/usr/bin/node /var/opt/matusov_x7_ai_root/current/root-helper.js %i',
+        'ExecStart=/usr/bin/node /var/opt/matusov-x7-ai-root/current/root-helper.js %i',
         'StandardInput=socket',
         'StandardOutput=socket',
         'StandardError=journal',
@@ -408,20 +408,20 @@ test('root-client works with Unix socket server, errors cleanly, and integrates 
 });
 
 // 11. generate.py local_tools packing + hashes + collision + ID7 check
-test('generate.py add_local_tools packs matusov_x7_ai_root with sha256 and checks collisions/ID7', function () {
+test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and checks collisions/ID7', function () {
     const py = [
         'import json, os, sys, tarfile, tempfile',
         'sys.path.insert(0, os.getcwd())',
         'import generate',
         'sources = json.load(open("sources.json"))',
-        'assert any(t["id"] == "matusov_x7_ai_root" for t in sources.get("local_tools", []))',
+        'assert any(t["id"] == "matusov-x7-ai-root" for t in sources.get("local_tools", []))',
         'with tempfile.TemporaryDirectory() as td:',
         '    orig_root = generate.ROOT',
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
-        '    comp = json.load(open("apps/matusov_x7_ai_root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov_x7_ai_root@0.1.0.tgz")',
-        '    sz, dig = generate.pack_tool_kit("apps/matusov_x7_ai_root", comp, out)',
+        '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.0.tgz")',
+        '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
         '        names = tf.getnames()',
@@ -435,17 +435,17 @@ test('generate.py add_local_tools packs matusov_x7_ai_root with sha256 and check
         '            assert len(f.get("sha256", "")) == 64',
         '    merged = {}',
         '    generate.add_local_tools(sources, merged, set())',
-        '    assert "matusov_x7_ai_root" in merged',
-        '    entry = merged["matusov_x7_ai_root"]',
+        '    assert "matusov-x7-ai-root" in merged',
+        '    entry = merged["matusov-x7-ai-root"]',
         '    assert entry["kind"] == "tool" and entry["version"] == "0.1.0"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov_x7_ai_root@0.1.0.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.0.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
-        '        generate.add_local_tools(sources, {"matusov_x7_ai_root": {}}, set())',
+        '        generate.add_local_tools(sources, {"matusov-x7-ai-root": {}}, set())',
         '        raise AssertionError("collision must raise")',
         '    except SystemExit:',
         '        pass',

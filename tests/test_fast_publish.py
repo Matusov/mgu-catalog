@@ -26,6 +26,16 @@ class TestFastPublish(unittest.TestCase):
         self.assertEqual(out["components"][0]["version"], "2.0.0")
         self.assertEqual(live["components"][1]["version"], "1.0.0")
 
+    def test_patch_removes_old_id(self):
+        live = {"schema": 2, "components": [entry("old_tool"), entry("a")]}
+        out = fp.patch_catalog(live, [entry("new-tool")], ["old_tool"])
+        self.assertEqual([c["id"] for c in out["components"]], ["a", "new-tool"])
+
+    def test_validate_rejects_underscore_tool_id(self):
+        e = entry("bad_tool"); e["kind"] = "tool"
+        with self.assertRaises(SystemExit):
+            fp.validate_entry(e)
+
     def test_rewrite_urls_api_and_icon(self):
         e = entry()
         e["icon"] = "https://github.com/Matusov/mgu-catalog/releases/download/catalog/foo.png"

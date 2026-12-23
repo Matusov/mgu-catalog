@@ -18,7 +18,7 @@ Safety:
 - --dry-run fetches live state and builds locally, changes nothing remote
 
 Examples:
-  python3 fast_publish.py --id matusov_x7_ai --id matusov_x7_ai_root
+  python3 fast_publish.py --id matusov_x7_ai --id matusov-x7-ai-root
   python3 fast_publish.py --id matusov_x7_ai --dry-run
   python3 fast_publish.py --entry entry.json --artifact dist/foo@1.0.0.tgz --icon dist/foo.png
   python3 fast_publish.py upload-changed --catalog catalog.json dist/*.tgz dist/*.png
@@ -125,6 +125,8 @@ def validate_entry(entry):
         raise SystemExit(f"bad entry id/kind/version: {cid!r} {kind!r} {version!r}")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", cid) or ".." in cid:
         raise SystemExit(f"bad component id {cid!r}")
+    if kind == "tool" and not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", cid):
+        raise SystemExit(f"bad tool id {cid!r}: tools use lowercase hyphens, no underscores")
     art = entry.get("artifact") or {}
     if art.get("name") not in (f"{cid}@{version}.tgz", f"{cid}@{version}.mgu"):
         raise SystemExit(f"{cid}: artifact name {art.get('name')!r} != id@version")
@@ -138,9 +140,11 @@ def validate_entry(entry):
     return entry
 
 
-def patch_catalog(live, entries):
-    """Return new catalog dict with entries replaced/inserted, sorted by id."""
+def patch_catalog(live, entries, remove_ids=()):
+    """Return new catalog with entries replaced/inserted and ids removed."""
     comps = {c["id"]: c for c in live.get("components", [])}
+    for cid in remove_ids:
+        comps.pop(cid, None)
     for e in entries:
         comps[e["id"]] = copy.deepcopy(e)
     return {"schema": live.get("schema", 2),
@@ -425,7 +429,7 @@ def publish(args):
                                copy.deepcopy(e), assets, args.repo,
                                allow_missing_names={os.path.basename(p) for p in changed})
                            for e in entries]
-            new_catalog = patch_catalog(live, provisional)
+            new_catalog = patch_catalog(live, provisional, args.remove_id)
             # Validate whole catalog guards via generate.py when available.
             sys.path.insert(0, ROOT)
             import generate
@@ -437,6 +441,7 @@ def publish(args):
             identical = catalog_bytes(new_catalog) == live_raw or \
                 new_catalog == live
             print(f"entries: {labels}")
+            print(f"remove ids: {list(args.remove_id or [])}")
             print(f"assets changed: {[os.path.basename(p) for p in changed]}")
             print(f"assets unchanged: {[os.path.basename(p) for p in unchanged]}")
             print(f"catalog identical to live: {identical}")
@@ -488,7 +493,7 @@ def publish(args):
                                      "live catalog untouched")
             final_entries = [rewrite_entry_urls(copy.deepcopy(e), assets2, args.repo)
                              for e in entries]
-            new_catalog = patch_catalog(live, final_entries)
+            new_catalog = patch_catalog(live, final_entries, args.remove_id)
             new_raw = catalog_bytes(new_catalog)
             with open(os.path.join(ROOT, "catalog.json"), "wb") as fh:
                 fh.write(new_raw)
@@ -499,9 +504,8 @@ def publish(args):
                 for p in stage_paths:
                     if p == "STATUS.md" or p.startswith("dist/"):
                         continue
-                    if os.path.exists(os.path.join(ROOT, p)):
-                        to_stage.append(p)
-                git("add", "--", *to_stage)
+                    to_stage.append(p)
+                git("add", "-A", "--", *to_stage)
                 # Never stage generated icon.png decoded from .b64 unless tracked.
                 staged = git("diff", "--cached", "--name-only").stdout.splitlines()
                 for p in staged:
@@ -581,6 +585,8 @@ def main(argv=None):
     uc.add_argument("--dry-run", action="store_true")
     uc.add_argument("files", nargs="+")
 
+    ap.add_argument("--remove-id", action="append", default=[],
+                    help="catalog component id to remove (repeatable)")
     ap.add_argument("--id", action="append", default=[],
                     help="local component id to build/publish (repeatable)")
     ap.add_argument("--from-local-catalog", action="store_true",
