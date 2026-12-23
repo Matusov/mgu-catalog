@@ -1,6 +1,25 @@
-# X7 AI (`matusov_x7_ai`) v0.4.0
+# X7 AI (`matusov_x7_ai`) v0.4.1
 
-Read-only terminal bridge, live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, and read-only coding catalog for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
+Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, and read-only coding catalog for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.4.1 (Low Power)
+- **Low Power ON by default** (`LOW_POWER_DEFAULT = true`, persisted via `x7_low_power`, toggle in **Settings > Low Power: ON/OFF**, visible in Terminal sidebar/header & Stats).
+- **Removed continuous `pollMs: 2000` re-read**: `signalsApi.watch(...)` is called with **no** `opts.pollMs`. Previously, the kit swept all 29 interfaces with `getValue` every 2 seconds while driving (uid12274 ~23% of one core, load 10/13/13, CPU 96%).
+- **Signal handler gate (`signalsActive`)**:
+  - Handlers early-return cheap before store/decode/render unless `signalsActive` is true.
+  - **Minimal always-allowed allowlist**: only `speed.statusCarSpeed2`, `gear.statusGearboxDrive`, `gear.DataPowerTrain2`, `vehicleCondition.VehicleCondition`, and `vehicleCondition.vehicleConditionNoCrc` at a **5s store throttle** for parked/driving detection (never rendered).
+  - `signalsActive` only during: explicit `probe`, `scan`, `discover` `signals`/`preset`, running `capture`, or **Signals** panel foreground (active regardless of parked state; auto-pauses immediately when leaving the panel or when hidden).
+  - Explicit windows auto-expire at **max 120s** (or capture duration).
+  - Explicit `probe`: activates signals window, waits `1500ms` settle for native notifications (no `fetchAll` sweep), snapshots with ages + `lowPower` flag (may be stale if quiet).
+- **Residual subscription cost**: `app.json` keeps all 29 read-only `_optional` interfaces so explicit probes/captures keep working without manifest churn. Native SOME/IP notifications can still arrive from the OS/kit layer, but JS drops all non-allowlisted updates immediately before store, decode, or render.
+- **Relay polling & latency tradeoff**:
+  - Low Power foreground: **15s** (vs 3s when LP OFF). Terminal commands/replies can take up to ~15s in foreground.
+  - Low Power background/hidden: **60s**.
+  - Exponential backoff on failures up to **120s**; resets on success or command received.
+  - Poll render coalescing: redraws only when foreground and displayed state changed.
+- **Computer stats only**: **5s** foreground interval on **Stats** / **Terminal** only; paused when hidden, in **Settings**, or on other views; disk `df` cache raised to **120s**. Stats tick performs **no** signal decode and fires **no** continuous signal alerts (`statsOnly: true`).
+- **V12 UDS (`0x22 F442`)**: only on explicit `probe`, running `capture` `battery` preset, or foreground **Signals** panel while active — never in background or passive Faults.
+- **Expected reduction basis**: eliminates the 29-interface `getValue` sweep every 2s, reduces relay polls from 3s -> 15s (5x) / 60s (20x, up to 120s backoff), reduces stats ticks from 2s -> 5s (2.5x) and `df` spawns from 30s -> 120s (4x), drops per-notification JS decoding/storage while driving, and eliminates redundant idle poll renders.
 
 ## What's New in 0.4.0
 - **Expanded read-only SOME/IP manifest**: exact interface/field/mode/`_instances`/`_methods`/`_broadcasts` copied from car-installed **AlexCluster+ (`id7_cockpit_plus` 0.9.84)** plus read-only **X7 Seats** status fields only. No write (`w`) modes, no seat movement methods, no DTC UDS writes.
@@ -11,16 +30,16 @@ Read-only terminal bridge, live SOME/IP telemetry signals, discovery, event capt
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.4.0)
+## Views (v0.4.1)
 | Nav | View | Purpose |
 |---|---|---|
-| **Terminal** | `terminal` | Primary view with compact Stats summary sidebar (CPU/RAM bars, queue, signals, last cmd) and scrolling read-only log. |
-| **Stats** | `status` | Live computer stats (CPU, RAM, disk cached 30s, network rates, uptime, thermal, relay, capture, mini vehicle signals). |
-| **Signals** | `signals` | Scrollable grouped live cards: Electrical (12V V/SoC), Powertrain (speed fixed, RPM, torque, pedal, gear, drive mode, boost/g), Temps, Fuel/Trip, TPMS 4 corners, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). Shows stale age; missing = `—`. |
+| **Terminal** | `terminal` | Primary view with compact Stats summary sidebar (CPU/RAM bars, LP ON/OFF badge, queue, signals, last cmd) and scrolling read-only log (shows `LP 15s/60s latency` tradeoff when Low Power is ON). |
+| **Stats** | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). 5s foreground only; no signal decode in stats tick. |
+| **Signals** | `signals` | Scrollable grouped live cards: Electrical (12V V/SoC), Powertrain (speed fixed, RPM, torque, pedal, gear, drive mode, boost/g), Temps, Fuel/Trip, TPMS 4 corners, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). Shows LP active/paused state and stale age; missing = `—`. |
 | **Capture** | `capture` | Preset buttons (`seat`, `wifi`, `faults`, `battery`, `trip`, `all`), start/stop button, running state, event/dropped counts, last events, and **Offline Spool** status below. |
-| **Faults** | `faults` | Honest `"No fault fields yet, DTC Phase 2"` notice (no DTC UDS in 0.4.0), recent fault-keyword log lines from capture cache, 12V/disk/load/thermal health summary, active alerts, and last scan summary. |
-| **Coding** | `coding` | Read-only predetermined G07 coding catalog (`unknown/not read`), safety banner: **"ENET laptop only, backup+approval+rollback, never car app write"**. Zero write buttons. |
-| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Alerts: ON/OFF** toggle, version `0.4.0` + safety tiers. |
+| **Faults** | `faults` | Manual **Scan Faults** button (`uds-dtc.js`, read-only functional `0xDF` UDS `19 02 0C` adapted from MIT `cauliflowermossgrape/idrive7-apps`), cached scrollable DTC list (ECU addr/name, code, status label, timestamp, count), sleep guard, in-flight guard, zero idle cost, no auto-scan on open, **no clear button** (`0x14` excluded), plus compact health summary and active alerts. Results logged locally + terminal `sys>` line + action log. |
+| **Coding** | `coding` | Selectable predetermined G07 coding catalog (`unknown/not read`), preview detail pane, **Prepare Request** button creating a local request record (`prepared, ENET approval required, not applied`, persisted in settings, terminal `sys>` line + action log). Safety banner: **"ENET laptop only, backup+approval+rollback, never car app write"**. Zero write buttons, zero UDS writes. |
+| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Alerts: ON/OFF** toggle, **Low Power: ON/OFF** toggle (default ON), version `0.4.1` + safety tiers. |
 
 ## 12V Battery Voltage Method (Read-Only UDS)
 - Transport: `com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu` (`SystemFunctionsInternalTasuInst1`), `sendTasuRequest` / `sendTasuResponse`.
@@ -84,6 +103,13 @@ Read-only terminal bridge, live SOME/IP telemetry signals, discovery, event capt
 - Caps: `2 MB` total / `50` reports max; oldest reports dropped with counter incremented (`dropped`).
 - Auto-flush: non-blocking flush (up to 5 reports per poll tick) when the relay becomes reachable.
 
+## Read-Only DTC Fault Scanner (`uds-dtc.js`)
+- Adapted from MIT-licensed `cauliflowermossgrape/idrive7-apps` (`kit/runtime/diag.js`, `ecus.js`, attribution header included).
+- Strict allowlist: **ONLY** functional `0xDF` UDS `0x19 0x02 0x0C` (`readDTCInformation` / `reportDTCByStatusMask` mask `0x0C`). Rejects `0x14` (clear DTC), `0x10`, `0x27`, `0x2E`, `0x22`, physical targets, other sub-functions, and other masks **before** reaching transport.
+- Collection: idle `4s`, first-reply grace `+2s`, hard cap `25s`, `0x7F 19 78` response-pending extension (`10s`), busy retry (`TEMPORARILY_NOT_ACCEPTED` / `BUSY`), foreign frame filter matching only `59 02` or `7F 19`.
+- Guards: mandatory sleep guard (`VehicleCondition` states `1..3` block sending with visible reason), in-flight guard (no concurrent scans), lazy proxy init on manual tap only (**zero idle cost**, no auto-scan on panel open).
+- Local-only reporting: writes terminal `sys>` line and action log entry (no unsolicited relay upload).
+
 ## Safety Tiers
 - **Tier 0 (Car app)**: read-only SOME/IP watches, `/proc` & `/sys` stats, allowlisted discovery, capture diffs.
 - **Tier 1 (Car app, guarded)**: read-only UDS `0x22 F442` (12V voltage) via `InternalTasu`; sleep-guarded, `>= 30s` poll.
@@ -95,13 +121,13 @@ Read-only terminal bridge, live SOME/IP telemetry signals, discovery, event capt
 
 ## Car Test Steps
 1. Verify app installs cleanly (if any interface is rejected by unit catalog, check `someip-interfaces.json` and report missing interface).
-2. Open **Terminal**: confirm version `0.4.0`, pairing/Live pill, and 7-item left rail fits cleanly under status bar.
+2. Open **Terminal**: confirm version `0.4.1`, `LP ON` badge in sidebar, `LP 15s/60s latency` in header, pairing/Live pill, and 7-item left rail fits cleanly under status bar.
 3. Open **Signals**: confirm speed matches cluster (now `x0.015625`), RPM/temps/SoC/TPMS/HVAC/Media/Seats populate or show `—`, and check 12V V (or honest reason if TASU unavailable or contending with AlexCluster+).
 4. Open **Capture**: test `battery` and `trip` presets; verify event count increases and **Offline Spool** shows mode/count/size.
 5. Disconnect relay briefly, trigger a `probe`, confirm report spools instead of blocking UI, then reconnect and verify auto-flush.
-6. Open **Faults**: confirm `"No fault fields yet, DTC Phase 2"`, health rows, and alert state render cleanly.
-7. Open **Coding**: confirm banner `"ENET laptop only, backup+approval+rollback, never car app write"` and zero write buttons.
-8. Open **Settings**: toggle **Alerts: ON/OFF**, verify Spool status row and `0.4.0`.
+6. Open **Faults**: verify no auto-scan occurs on open, tap **Scan Faults** (or verify sleep guard blocks cleanly when locked), check cached results list/no-faults message, and confirm **no clear button**.
+7. Open **Coding**: confirm banner `"ENET laptop only, backup+approval+rollback, never car app write"`, tap an option to inspect Preview Detail, tap **Prepare Request**, verify local status `"prepared, ENET approval required, not applied"`, and confirm zero write buttons.
+8. Open **Settings**: toggle **Alerts: ON/OFF** and **Low Power: ON/OFF** (default ON), verify Spool status row and `0.4.1`.
 
 ## Local Tests
 ```sh
@@ -109,6 +135,7 @@ node --check main.js
 node --check bg-theme.js
 node --check signals-engine.js
 node --check uds-v12.js
+node --check uds-dtc.js
 node --check spool-alerts.js
 node --check panels-ui.js
 node test/x7ai.test.js

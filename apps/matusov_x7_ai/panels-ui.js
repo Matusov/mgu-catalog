@@ -1,9 +1,9 @@
 'use strict';
-/* panels-ui.js - X7 AI 0.4.0 BMW Messages-style dark glass panel renderers:
+/* panels-ui.js - X7 AI 0.4.1 BMW Messages-style dark glass panel renderers:
  *   - renderSignalsPanel (grouped live telemetry, stale age, missing = em-dash, scrollable)
  *   - renderCapturePanel (presets, running state, event count, last events, spool below)
- *   - renderFaultsPanel  (honest no-fault-fields notice, fault log lines, health alerts, scan summary)
- *   - renderCodingPanel  (read-only catalog, safety banner, NO write buttons, scrollable)
+ *   - renderFaultsPanel  (manual Scan Faults 19 02 0C, cached DTC list, NO clear button, health summary)
+ *   - renderCodingPanel  (selectable catalog, preview detail, Prepare Request only, NO write buttons)
  *
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
  */
@@ -80,10 +80,14 @@ function renderSignalsPanel(cv, rect, data, helpers) {
     var txt = helpers.txt;
     var rr = helpers.rr;
 
+    var sigMeta = 'read-only  \u00b7  ' + (snap.present ? snap.present.length : 0) + ' core';
+    if (data.lowPower === true) {
+        sigMeta = (data.signalsActive === false ? 'LP paused  \u00b7  ' : 'LP active (foreground)  \u00b7  ') + (snap.present ? snap.present.length : 0) + ' core';
+    }
     var hdr = drawPanelHeader(
         cv, helpers, rect,
         'S I G N A L S', 'Live Signals',
-        'read-only  \u00b7  ' + (snap.present ? snap.present.length : 0) + ' core',
+        sigMeta,
         helpers.drawPill
     );
 
@@ -381,21 +385,48 @@ function renderCapturePanel(cv, rect, data, helpers) {
     txt('battery: 12V V/SoC + cond + lease  \u00b7  trip: speed/RPM/fuel/GPS diffs  \u00b7  wifi474 alias wifi', hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
 }
 
+function fmtTimeShort(tsMs) {
+    if (typeof tsMs !== 'number' || !isFinite(tsMs) || tsMs <= 0) return DASH;
+    try {
+        var d = new Date(tsMs);
+        var hh = String(d.getHours());
+        var mm = String(d.getMinutes());
+        var ss = String(d.getSeconds());
+        if (hh.length < 2) hh = '0' + hh;
+        if (mm.length < 2) mm = '0' + mm;
+        if (ss.length < 2) ss = '0' + ss;
+        return hh + ':' + mm + ':' + ss;
+    } catch (e) {
+        return DASH;
+    }
+}
+
 function renderFaultsPanel(cv, rect, data, helpers) {
     var alerts = Array.isArray(data.activeAlerts) ? data.activeAlerts : [];
     var faultLogs = Array.isArray(data.faultLogLines) ? data.faultLogLines : [];
     var stats = data.stats || {};
     var el = (data.snap && data.snap.decoded && data.snap.decoded.electrical) || {};
+    var dtc = data.dtcScan || null;
+    var scanning = data.dtcScanning === true;
+    var replyCount = typeof data.dtcReplyCount === 'number' ? data.dtcReplyCount : 0;
+    var entries = (dtc && Array.isArray(dtc.entries)) ? dtc.entries : [];
     var cardBg = helpers.cardBg;
     var cardEdge = helpers.cardEdge;
     var divCol = helpers.divCol;
     var txt = helpers.txt;
     var rr = helpers.rr;
+    var btn = helpers.btn;
+
+    var hdrMeta = scanning
+        ? ('scanning... (' + replyCount + ' ECUs)')
+        : (dtc && dtc.ok
+            ? (dtc.dtcCount + ' DTCs  \u00b7  ' + dtc.ecuCount + ' ECUs')
+            : (alerts.length ? (alerts.length + ' active alert' + (alerts.length === 1 ? '' : 's')) : 'manual scan only'));
 
     var hdr = drawPanelHeader(
         cv, helpers, rect,
         'F A U L T S', 'Faults & Health',
-        alerts.length ? (alerts.length + ' active alert' + (alerts.length === 1 ? '' : 's')) : 'all clear',
+        hdrMeta,
         helpers.drawPill
     );
 
@@ -403,21 +434,49 @@ function renderFaultsPanel(cv, rect, data, helpers) {
     var topY = hdr.bodyTop + 2;
     var availH = Math.max(260, (rect.panelY + rect.panelH - footerH) - topY);
     var colGap = 16;
-    var colW = Math.floor((hdr.innerW - colGap) / 2);
+    var leftW = Math.floor((hdr.innerW - colGap) * 0.42);
+    var rightW = hdr.innerW - leftW - colGap;
     var c1 = hdr.innerX;
-    var c2 = hdr.innerX + colW + colGap;
+    var c2 = hdr.innerX + leftW + colGap;
 
-    // Top-left: Honest Check Control / CBS status
-    var ccH = Math.round(availH * 0.34);
-    drawCard(cv, helpers, c1, topY, colW, ccH, 'CHECK CONTROL / CBS', 'DTC Phase 2', cardBg, cardEdge);
-    rr(c1 + 18, topY + 38, colW - 36, Math.max(46, ccH - 54), 12, '#ffffff0a');
-    txt('No fault fields yet, DTC Phase 2', c1 + 32, topY + 62, 16, '#ffd60a', true, 'left');
-    txt('No DTC UDS (0x19/0x14) in 0.4.0. Read-only F442 12V only.', c1 + 32, topY + 86, 13, '#aeb6c4', false, 'left');
+    // Top-left: Manual Scan Faults control (read-only 19 02 0C; NO clear button)
+    var scanCardH = 128;
+    drawCard(cv, helpers, c1, topY, leftW, scanCardH, 'DTC SCANNER (READ-ONLY)', 'UDS 19 02 0C', cardBg, cardEdge);
 
-    // Bottom-left: Health summary (12V / disk / load / thermal)
-    var hY = topY + ccH + 12;
-    var hH = availH - ccH - 12;
-    drawCard(cv, helpers, c1, hY, colW, hH, 'HEALTH THRESHOLDS', 'cooldown 5m', cardBg, cardEdge);
+    var scanBtnX = c1 + 18;
+    var scanBtnY = topY + 38;
+    var scanBtnW = leftW - 36;
+    var scanBtnH = 42;
+    var btnFill = scanning ? '#1b4f82' : '#123866';
+    var btnEdge = scanning ? '#58b4ffaa' : '#2ea8ffaa';
+    rr(scanBtnX, scanBtnY, scanBtnW, scanBtnH, 14, btnFill);
+    cv.strokeRoundRect(scanBtnX, scanBtnY, scanBtnW, scanBtnH, 14, 1.4, btnEdge);
+    txt(scanning ? ('Scanning ECUs... (' + replyCount + ')') : 'Scan Faults', scanBtnX + scanBtnW / 2, scanBtnY + 27, 16, '#ffffff', true, 'center');
+    if (typeof btn === 'function' && !scanning) {
+        btn('faultsScan', scanBtnX, scanBtnY, scanBtnW, scanBtnH, function () {
+            if (typeof data.onScanFaults === 'function') data.onScanFaults();
+        }, 14);
+    }
+
+    var scanNote = 'No clear button (0x14 excluded). Manual tap only.';
+    var scanNoteCol = '#8e96a6';
+    if (dtc && dtc.blocked) {
+        scanNote = 'Blocked: ' + String(dtc.error || 'sleep guard').slice(0, 44);
+        scanNoteCol = '#ffd60a';
+    } else if (dtc && dtc.ok === false && dtc.error) {
+        scanNote = 'Error: ' + String(dtc.error).slice(0, 46);
+        scanNoteCol = '#ff6961';
+    } else if (dtc && dtc.ok) {
+        scanNote = 'Last scan ' + fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' DTCs / ' + dtc.ecuCount + ' ECUs';
+        scanNoteCol = dtc.dtcCount > 0 ? '#ffd60a' : '#30d158';
+    }
+    txt(scanNote, c1 + 18, topY + 102, 12, scanNoteCol, false, 'left');
+    txt('No auto-scan on open  \u00b7  Sleep guard active', c1 + 18, topY + 118, 11, '#6e7681', false, 'left');
+
+    // Bottom-left: Health summary (12V / disk / load / thermal) + active alerts compact
+    var hY = topY + scanCardH + 12;
+    var hH = availH - scanCardH - 12;
+    drawCard(cv, helpers, c1, hY, leftW, hH, 'HEALTH & ALERTS', alerts.length ? (alerts.length + ' active') : 'all clear', cardBg, cardEdge);
     var dkRoot = stats.disk && stats.disk.root ? stats.disk.root.usePct : null;
     var load1 = stats.cpu && Array.isArray(stats.cpu.loadAvg) ? stats.cpu.loadAvg[0] : null;
     var therm = stats.thermal ? stats.thermal.maxC : null;
@@ -425,60 +484,124 @@ function renderFaultsPanel(cv, rect, data, helpers) {
         ['12V Voltage', el.v12 !== null && el.v12 !== undefined ? (el.v12.toFixed(2) + ' V') : DASH, el.v12 !== null && el.v12 < 11.7 ? '#ff6961' : '#30d158'],
         ['12V SoC', el.soc12Pct !== null && el.soc12Pct !== undefined ? (el.soc12Pct + '%') : DASH, el.soc12Pct !== null && el.soc12Pct < 55 ? '#ffd60a' : '#30d158'],
         ['Disk / (>92%)', dkRoot !== null ? (dkRoot + '%') : DASH, dkRoot !== null && dkRoot > 92 ? '#ff6961' : '#e6ecf8'],
-        ['Load 1m', load1 !== null ? load1.toFixed(2) : DASH, '#e6ecf8'],
-        ['Thermal max', therm !== null && therm !== undefined ? (therm.toFixed(1) + '\u00b0C') : DASH, therm !== null && therm >= 85 ? '#ff6961' : '#e6ecf8'],
-        ['Last scan', data.lastScanSummary ? String(data.lastScanSummary).slice(0, 32) : 'none yet', '#aeb6c4']
+        ['Load / Thermal', (load1 !== null ? load1.toFixed(2) : DASH) + '  \u00b7  ' + (therm !== null && therm !== undefined ? (therm.toFixed(1) + '\u00b0C') : DASH), therm !== null && therm >= 85 ? '#ff6961' : '#e6ecf8'],
+        ['Fault log lines', faultLogs.length ? (faultLogs.length + ' cached') : 'none', faultLogs.length ? '#ffd60a' : '#8e96a6']
     ];
+    if (alerts.length > 0) {
+        hRows.push(['Top alert', String(alerts[0].message || alerts[0].key).slice(0, 26), alerts[0].severity === 'crit' ? '#ff6961' : '#ffd60a']);
+    }
     var hStart = hY + 34;
     var hStep = Math.max(22, Math.floor((hH - 42) / hRows.length));
     for (var hi = 0; hi < hRows.length; hi++) {
         var hry = hStart + hi * hStep;
         txt(hRows[hi][0], c1 + 18, hry + 15, 13, '#8e96a6', false, 'left');
-        txt(hRows[hi][1], c1 + colW - 18, hry + 15, 13, hRows[hi][2], true, 'right');
-        if (hi < hRows.length - 1) cv.fillRect(c1 + 18, hry + hStep, colW - 36, 1, divCol);
+        txt(hRows[hi][1], c1 + leftW - 18, hry + 15, 13, hRows[hi][2], true, 'right');
+        if (hi < hRows.length - 1) cv.fillRect(c1 + 18, hry + hStep, leftW - 36, 1, divCol);
     }
 
-    // Right column: Active alerts + Recent fault-keyword log lines
-    var alH = Math.round(availH * 0.40);
-    drawCard(cv, helpers, c2, topY, colW, alH, 'ACTIVE HEALTH ALERTS', alerts.length + ' active', cardBg, cardEdge);
-    if (!alerts.length) {
-        txt('No active health alerts.', c2 + 18, topY + 56, 14, '#30d158', false, 'left');
-    } else {
-        for (var ai = 0; ai < alerts.length && ai < 4; ai++) {
-            var a = alerts[ai];
-            txt(String(a.message || a.key).slice(0, 56), c2 + 18, topY + 46 + ai * 24, 13, a.severity === 'crit' ? '#ff6961' : '#ffd60a', true, 'left');
+    // Right column: Cached DTC results list (scrollable)
+    var dtcMeta = dtc && dtc.ok
+        ? (fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' total')
+        : (scanning ? 'listening...' : 'not scanned');
+    drawCard(cv, helpers, c2, topY, rightW, availH, 'DTC RESULTS (CACHED)', dtcMeta, cardBg, cardEdge);
+
+    var rHdrY = topY + 34;
+    var cEcu = c2 + 18;
+    var cCode = c2 + Math.round(rightW * 0.48);
+    var cStat = c2 + Math.round(rightW * 0.68);
+    txt('ECU', cEcu, rHdrY + 12, 11, '#6eb8ff', true, 'left');
+    txt('DTC CODE', cCode, rHdrY + 12, 11, '#6eb8ff', true, 'left');
+    txt('STATUS', cStat, rHdrY + 12, 11, '#6eb8ff', true, 'left');
+    cv.fillRect(c2 + 14, rHdrY + 20, rightW - 28, 1, divCol);
+
+    var clipTop = rHdrY + 22;
+    var clipH = Math.max(80, (topY + availH - 10) - clipTop);
+    var rowH = 38;
+    var contentH = entries.length * rowH + 8;
+    var maxScrollY = Math.max(0, contentH - clipH);
+    var scrollY = Math.min(maxScrollY, Math.max(0, Number(data.scrollY) || 0));
+
+    if (!entries.length) {
+        var emptyY = clipTop + 34;
+        if (scanning) {
+            txt('Scanning all ECUs (0xDF 19 02 0C)...', c2 + 18, emptyY, 15, '#6eb8ff', true, 'left');
+            txt('Replies collected: ' + replyCount + ' (idle 4s, cap 25s).', c2 + 18, emptyY + 26, 13, '#aeb6c4', false, 'left');
+        } else if (dtc && dtc.blocked) {
+            txt('Scan blocked by sleep guard.', c2 + 18, emptyY, 15, '#ffd60a', true, 'left');
+            txt(String(dtc.error || 'Car is locked/asleep; nothing sent.').slice(0, 62), c2 + 18, emptyY + 26, 13, '#aeb6c4', false, 'left');
+        } else if (dtc && dtc.ok === false && dtc.error) {
+            txt('Scan did not complete.', c2 + 18, emptyY, 15, '#ff6961', true, 'left');
+            txt(String(dtc.error).slice(0, 62), c2 + 18, emptyY + 26, 13, '#aeb6c4', false, 'left');
+        } else if (dtc && dtc.ok) {
+            txt('No faults reported (' + dtc.ecuCount + ' ECUs answered).', c2 + 18, emptyY, 15, '#30d158', true, 'left');
+            txt('Last scanned at ' + fmtTimeShort(dtc.ts) + '  \u00b7  Read-only 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');
+        } else {
+            txt('No faults scanned yet.', c2 + 18, emptyY, 15, '#e6ecf8', true, 'left');
+            txt('Tap Scan Faults to send read-only UDS 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');
+            txt('No clear button: clearing DTCs (0x14) is excluded.', c2 + 18, emptyY + 50, 12, '#6e7681', false, 'left');
         }
-    }
-
-    var lgY = topY + alH + 12;
-    var lgH = availH - alH - 12;
-    drawCard(cv, helpers, c2, lgY, colW, lgH, 'RECENT FAULT-KEYWORD LOG LINES', 'from capture cache', cardBg, cardEdge);
-    if (!faultLogs.length) {
-        txt('No fault-keyword lines cached yet.', c2 + 18, lgY + 54, 14, '#8e96a6', false, 'left');
-        txt('Run Capture preset "faults" to watch logs.', c2 + 18, lgY + 78, 13, '#6e7681', false, 'left');
+        if (faultLogs.length > 0 && !scanning) {
+            var flTop = emptyY + 86;
+            txt('Recent fault-keyword log lines:', c2 + 18, flTop, 12, '#6eb8ff', true, 'left');
+            var maxFl = Math.max(1, Math.floor((clipTop + clipH - flTop - 16) / 20));
+            for (var fli = 0; fli < faultLogs.length && fli < maxFl; fli++) {
+                txt(String(faultLogs[fli]).slice(0, 62), c2 + 18, flTop + 22 + fli * 20, 11, '#aeb6c4', false, 'left');
+            }
+        }
     } else {
-        var maxLg = Math.max(3, Math.floor((lgH - 46) / 22));
-        for (var li = 0; li < faultLogs.length && li < maxLg; li++) {
-            txt(String(faultLogs[li]).slice(0, 60), c2 + 18, lgY + 46 + li * 22, 12, '#d6dce8', false, 'left');
+        if (typeof cv.clip === 'function') cv.clip(c2 + 2, clipTop, rightW - 4, clipH);
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            var ry = clipTop + i * rowH - scrollY;
+            if (ry + rowH < clipTop || ry > clipTop + clipH) continue;
+            var sevCol = e.sev === 'crit' ? '#ff6961' : (e.sev === 'warn' ? '#ffd60a' : '#aeb6c4');
+            var ecuText = (e.ecuHex || '0x--') + ' ' + String(e.ecuName || 'ECU');
+            txt(ecuText.slice(0, 26), cEcu, ry + 24, 13, '#e6ecf8', true, 'left');
+            txt(String(e.code || DASH), cCode, ry + 24, 13, '#ffffff', true, 'left');
+            txt(String(e.label || DASH), cStat, ry + 24, 12, sevCol, true, 'left');
+            if (i < entries.length - 1) cv.fillRect(c2 + 18, ry + rowH, rightW - 36, 1, divCol);
+        }
+        if (typeof cv.noclip === 'function') cv.noclip();
+
+        if (maxScrollY > 0) {
+            var trackH = clipH - 12;
+            var barH = Math.max(24, Math.round(trackH * (clipH / contentH)));
+            var barY = clipTop + 6 + Math.round((trackH - barH) * (scrollY / maxScrollY));
+            rr(c2 + rightW - 10, barY, 5, barH, 3, '#ffffff38');
         }
     }
 
     var footY = rect.panelY + rect.panelH - 10;
-    txt('Read-only health view  \u00b7  Alerts: ' + (data.alertsEnabled !== false ? 'ON' : 'OFF') + ' (toggle in Settings)', hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
+    txt('Read-only DTC scan (19 02 0C)  \u00b7  Clear (0x14) excluded  \u00b7  Alerts: ' + (data.alertsEnabled !== false ? 'ON' : 'OFF'), hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
+    txt(maxScrollY > 0 ? 'Scroll results' : 'Zero idle cost', hdr.innerX + hdr.innerW - 2, footY, 12, '#8e96a6', false, 'right');
+
+    return { maxScrollY: maxScrollY, scrollY: scrollY };
 }
 
 function renderCodingPanel(cv, rect, data, helpers) {
     var catalog = Array.isArray(data.catalog) ? data.catalog : spoolAlerts.CODING_CATALOG;
+    var preparedMap = (data.preparedRequests && typeof data.preparedRequests === 'object') ? data.preparedRequests : {};
+    var selectedId = data.selectedId || (catalog[0] && catalog[0].id) || null;
+    var selectedItem = null;
+    for (var si = 0; si < catalog.length; si++) {
+        if (catalog[si].id === selectedId) { selectedItem = catalog[si]; break; }
+    }
+    if (!selectedItem && catalog.length > 0) {
+        selectedItem = catalog[0];
+        selectedId = selectedItem.id;
+    }
     var cardBg = helpers.cardBg;
     var cardEdge = helpers.cardEdge;
     var divCol = helpers.divCol;
     var txt = helpers.txt;
     var rr = helpers.rr;
+    var btn = helpers.btn;
+    var preparedCount = Object.keys(preparedMap).length;
 
     var hdr = drawPanelHeader(
         cv, helpers, rect,
-        'C O D I N G  ( R E A D - O N L Y )', 'Coding Catalog',
-        catalog.length + ' items  \u00b7  no writes',
+        'C O D I N G  ( P R E P A R E  O N L Y )', 'Coding Catalog',
+        catalog.length + ' options  \u00b7  ' + preparedCount + ' prepared  \u00b7  no writes',
         helpers.drawPill
     );
 
@@ -489,41 +612,63 @@ function renderCodingPanel(cv, rect, data, helpers) {
     cv.strokeRoundRect(hdr.innerX, bannerY, hdr.innerW, bannerH, 10, 1, '#ffd60a66');
     txt(spoolAlerts.CODING_BANNER, hdr.innerX + hdr.innerW / 2, bannerY + 24, 14, '#ffd60a', true, 'center');
 
-    var tableY = bannerY + bannerH + 10;
+    var bodyY = bannerY + bannerH + 10;
     var footerH = 26;
-    var tableH = Math.max(120, (rect.panelY + rect.panelH - footerH) - tableY);
-    rr(hdr.innerX, tableY, hdr.innerW, tableH, 16, cardBg);
-    cv.strokeRoundRect(hdr.innerX, tableY, hdr.innerW, tableH, 16, 1, cardEdge);
+    var bodyH = Math.max(180, (rect.panelY + rect.panelH - footerH) - bodyY);
+    var colGap = 16;
+    var listW = Math.floor((hdr.innerW - colGap) * 0.58);
+    var detailW = hdr.innerW - listW - colGap;
+    var detailX = hdr.innerX + listW + colGap;
 
-    // Header row
+    // Left: selectable options list
+    rr(hdr.innerX, bodyY, listW, bodyH, 16, cardBg);
+    cv.strokeRoundRect(hdr.innerX, bodyY, listW, bodyH, 16, 1, cardEdge);
+
     var cName = hdr.innerX + 18;
-    var cMod = hdr.innerX + Math.round(hdr.innerW * 0.42);
-    var cRisk = hdr.innerX + Math.round(hdr.innerW * 0.61);
-    var cStatus = hdr.innerX + Math.round(hdr.innerW * 0.72);
-    txt('OPTION', cName, tableY + 24, 11, '#6eb8ff', true, 'left');
-    txt('MODULE', cMod, tableY + 24, 11, '#6eb8ff', true, 'left');
-    txt('RISK', cRisk, tableY + 24, 11, '#6eb8ff', true, 'left');
-    txt('STATUS / NOTE', cStatus, tableY + 24, 11, '#6eb8ff', true, 'left');
-    cv.fillRect(hdr.innerX + 14, tableY + 34, hdr.innerW - 28, 1, divCol);
+    var cMod = hdr.innerX + Math.round(listW * 0.62);
+    var cRisk = hdr.innerX + Math.round(listW * 0.85);
+    txt('OPTION', cName, bodyY + 23, 11, '#6eb8ff', true, 'left');
+    txt('MODULE', cMod, bodyY + 23, 11, '#6eb8ff', true, 'left');
+    txt('RISK', cRisk, bodyY + 23, 11, '#6eb8ff', true, 'left');
+    cv.fillRect(hdr.innerX + 14, bodyY + 32, listW - 28, 1, divCol);
 
-    var clipTop = tableY + 36;
-    var clipH = Math.max(60, tableH - 42);
-    var rowH = 38;
+    var clipTop = bodyY + 34;
+    var clipH = Math.max(80, bodyH - 40);
+    var rowH = 42;
     var contentH = catalog.length * rowH + 8;
     var maxScrollY = Math.max(0, contentH - clipH);
     var scrollY = Math.min(maxScrollY, Math.max(0, Number(data.scrollY) || 0));
 
-    if (typeof cv.clip === 'function') cv.clip(hdr.innerX + 2, clipTop, hdr.innerW - 4, clipH);
+    if (typeof cv.clip === 'function') cv.clip(hdr.innerX + 2, clipTop, listW - 4, clipH);
     for (var i = 0; i < catalog.length; i++) {
         var it = catalog[i];
         var ry = clipTop + i * rowH - scrollY;
         if (ry + rowH < clipTop || ry > clipTop + clipH) continue;
+        var isSel = selectedItem && it.id === selectedItem.id;
+        var isPrep = !!preparedMap[it.id];
+        if (isSel) {
+            rr(hdr.innerX + 8, ry + 2, listW - 16, rowH - 4, 10, '#123866');
+            cv.strokeRoundRect(hdr.innerX + 8, ry + 2, listW - 16, rowH - 4, 10, 1.2, '#2ea8ffaa');
+        }
         var riskCol = it.risk === 'High' ? '#ff6961' : (it.risk === 'Med' ? '#ffd60a' : '#30d158');
-        txt(String(it.name || '').slice(0, 40), cName, ry + 24, 13, '#e6ecf8', true, 'left');
-        txt(String(it.module || DASH).slice(0, 18), cMod, ry + 24, 12, '#aeb6c4', false, 'left');
-        txt(String(it.risk || DASH), cRisk, ry + 24, 12, riskCol, true, 'left');
-        txt('unknown/not read  \u00b7  ' + String(it.note || '').slice(0, 26), cStatus, ry + 24, 12, '#8e96a6', false, 'left');
-        if (i < catalog.length - 1) cv.fillRect(hdr.innerX + 18, ry + rowH, hdr.innerW - 36, 1, divCol);
+        var namePrefix = isPrep ? '[P] ' : '';
+        txt((namePrefix + String(it.name || '')).slice(0, 38), cName, ry + 26, 13, isSel ? '#ffffff' : '#e6ecf8', true, 'left');
+        txt(String(it.module || DASH).slice(0, 15), cMod, ry + 26, 11, isSel ? '#d6dce8' : '#aeb6c4', false, 'left');
+        txt(String(it.risk || DASH), cRisk, ry + 26, 12, riskCol, true, 'left');
+        if (i < catalog.length - 1 && !isSel) {
+            cv.fillRect(hdr.innerX + 18, ry + rowH, listW - 36, 1, divCol);
+        }
+        if (typeof btn === 'function') {
+            var visTop = Math.max(clipTop, ry + 2);
+            var visBot = Math.min(clipTop + clipH, ry + rowH - 2);
+            if (visBot - visTop > 12) {
+                (function (optId, bx, by, bw, bh) {
+                    btn('codingOpt_' + optId, bx, by, bw, bh, function () {
+                        if (typeof data.onSelectOption === 'function') data.onSelectOption(optId);
+                    }, 10);
+                })(it.id, hdr.innerX + 8, visTop, listW - 16, visBot - visTop);
+            }
+        }
     }
     if (typeof cv.noclip === 'function') cv.noclip();
 
@@ -531,11 +676,60 @@ function renderCodingPanel(cv, rect, data, helpers) {
         var trackH = clipH - 12;
         var barH = Math.max(24, Math.round(trackH * (clipH / contentH)));
         var barY = clipTop + 6 + Math.round((trackH - barH) * (scrollY / maxScrollY));
-        rr(hdr.innerX + hdr.innerW - 10, barY, 5, barH, 3, '#ffffff38');
+        rr(hdr.innerX + listW - 10, barY, 5, barH, 3, '#ffffff38');
+    }
+
+    // Right: preview detail card + Prepare Request button (NO write buttons)
+    drawCard(cv, helpers, detailX, bodyY, detailW, bodyH, 'PREVIEW DETAIL', selectedItem ? selectedItem.id : 'none', cardBg, cardEdge);
+    if (selectedItem) {
+        var prepRec = preparedMap[selectedItem.id] || null;
+        var selRiskCol = selectedItem.risk === 'High' ? '#ff6961' : (selectedItem.risk === 'Med' ? '#ffd60a' : '#30d158');
+        var dy = bodyY + 48;
+        txt(String(selectedItem.name || '').slice(0, 42), detailX + 18, dy, 16, '#ffffff', true, 'left');
+        dy += 28;
+        cv.fillRect(detailX + 18, dy - 12, detailW - 36, 1, divCol);
+
+        var dRows = [
+            ['Module', String(selectedItem.module || DASH), '#e6ecf8'],
+            ['Risk', String(selectedItem.risk || DASH), selRiskCol],
+            ['Status', prepRec ? 'prepared' : 'unknown / not read', prepRec ? '#ffd60a' : '#aeb6c4']
+        ];
+        for (var dr = 0; dr < dRows.length; dr++) {
+            txt(dRows[dr][0], detailX + 18, dy + 12, 13, '#8e96a6', false, 'left');
+            txt(dRows[dr][1], detailX + detailW - 18, dy + 12, 13, dRows[dr][2], true, 'right');
+            dy += 28;
+        }
+        cv.fillRect(detailX + 18, dy - 4, detailW - 36, 1, divCol);
+        dy += 18;
+        txt('Note:', detailX + 18, dy, 12, '#6eb8ff', true, 'left');
+        txt(String(selectedItem.note || 'No detail').slice(0, 48), detailX + 18, dy + 20, 13, '#d6dce8', false, 'left');
+        dy += 48;
+        if (prepRec) {
+            txt('Request status:', detailX + 18, dy, 12, '#ffd60a', true, 'left');
+            txt(String(prepRec.status || spoolAlerts.CODING_PREPARED_STATUS).slice(0, 48), detailX + 18, dy + 20, 12, '#ffd60a', false, 'left');
+            txt('Prepared at ' + fmtTimeShort(prepRec.ts) + '  \u00b7  local record only', detailX + 18, dy + 40, 11, '#8e96a6', false, 'left');
+        } else {
+            txt('Tap Prepare Request to log a local ENET request.', detailX + 18, dy, 12, '#8e96a6', false, 'left');
+            txt('No UDS write is performed from the car app.', detailX + 18, dy + 20, 12, '#6e7681', false, 'left');
+        }
+
+        // Prepare Request button ONLY (never Apply/Write/Flash/Code)
+        var pbW = detailW - 36;
+        var pbH = 42;
+        var pbX = detailX + 18;
+        var pbY = bodyY + bodyH - pbH - 18;
+        rr(pbX, pbY, pbW, pbH, 14, prepRec ? '#2b3242' : '#123866');
+        cv.strokeRoundRect(pbX, pbY, pbW, pbH, 14, 1.3, prepRec ? '#ffd60a88' : '#2ea8ffaa');
+        txt(prepRec ? 'Re-prepare Request (Local)' : 'Prepare Request', pbX + pbW / 2, pbY + 27, 15, '#ffffff', true, 'center');
+        if (typeof btn === 'function') {
+            btn('codingPrepare', pbX, pbY, pbW, pbH, function () {
+                if (typeof data.onPrepareRequest === 'function') data.onPrepareRequest(selectedItem);
+            }, 14);
+        }
     }
 
     var footY = rect.panelY + rect.panelH - 10;
-    txt('Reference catalog only  \u00b7  No manual coding  \u00b7  No write actions in car app', hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
+    txt('Tap option to preview  \u00b7  Prepare logs local request only  \u00b7  No car app writes', hdr.innerX + 2, footY, 12, '#8e96a6', false, 'left');
     txt(maxScrollY > 0 ? 'Scroll list' : 'End of list', hdr.innerX + hdr.innerW - 2, footY, 12, '#8e96a6', false, 'right');
 
     return { maxScrollY: maxScrollY, scrollY: scrollY };

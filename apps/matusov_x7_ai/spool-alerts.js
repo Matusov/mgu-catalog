@@ -1,5 +1,5 @@
 'use strict';
-/* spool-alerts.js - X7 AI 0.4.0 health alerts, offline report spool,
+/* spool-alerts.js - X7 AI 0.4.1 health alerts, offline report spool,
  * read-only coding catalog, and safety tiers.
  *
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
@@ -22,6 +22,7 @@ var SPOOL_MAX_REPORTS = 50;
 var SPOOL_DIR_NAME = 'x7ai-spool';
 
 var CODING_BANNER = 'ENET laptop only, backup+approval+rollback, never car app write';
+var CODING_PREPARED_STATUS = 'prepared, ENET approval required, not applied';
 
 // Read-only predetermined catalog for BMW X7 (G07). No write buttons, no manual coding.
 // Note: ~/workspace/bmw-ai/x7-coding-guidelines.md was not present on Mac; generic G07 list used.
@@ -59,6 +60,7 @@ function evaluateHealthAlerts(input, alertState, nowMs, opts) {
     var inp = input && typeof input === 'object' ? input : {};
     var o = opts && typeof opts === 'object' ? opts : {};
     var enabled = o.enabled !== false;
+    var statsOnly = o.statsOnly === true;
     var now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
     var th = Object.assign({}, ALERT_THRESHOLDS, o.thresholds || {});
     var st = alertState || createAlertState();
@@ -82,12 +84,12 @@ function evaluateHealthAlerts(input, alertState, nowMs, opts) {
         }
     };
 
-    // 12V SoC low
-    if (typeof inp.soc12Pct === 'number' && isFinite(inp.soc12Pct) && inp.soc12Pct < th.soc12LowPct) {
+    // 12V SoC low (skipped in statsOnly low-power ticks)
+    if (!statsOnly && typeof inp.soc12Pct === 'number' && isFinite(inp.soc12Pct) && inp.soc12Pct < th.soc12LowPct) {
         consider('soc12_low', 'warn', 'ALERT 12V SoC low: ' + Math.round(inp.soc12Pct) + '% (<' + th.soc12LowPct + '%)', Math.round(inp.soc12Pct) + '%');
     }
-    // 12V voltage low
-    if (typeof inp.v12 === 'number' && isFinite(inp.v12) && inp.v12 < th.v12LowV) {
+    // 12V voltage low (skipped in statsOnly low-power ticks)
+    if (!statsOnly && typeof inp.v12 === 'number' && isFinite(inp.v12) && inp.v12 < th.v12LowV) {
         consider('v12_low', 'crit', 'ALERT 12V voltage low: ' + inp.v12.toFixed(2) + 'V (<' + th.v12LowV + 'V)', inp.v12.toFixed(2) + 'V');
     }
     // Disk > 92%
@@ -211,7 +213,7 @@ function createSpool(opts) {
             commandId: item.commandId,
             snapshot: item.snapshot,
             lines: item.lines || null,
-            version: item.version || '0.4.0'
+            version: item.version || '0.4.1'
         });
         var sz = byteLen(payload);
         if (sz > maxBytes) {
@@ -341,6 +343,7 @@ module.exports = {
     SPOOL_MAX_REPORTS,
     SPOOL_DIR_NAME,
     CODING_BANNER,
+    CODING_PREPARED_STATUS,
     CODING_CATALOG,
     SAFETY_TIERS,
     createAlertState,

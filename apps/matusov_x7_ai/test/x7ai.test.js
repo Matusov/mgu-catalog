@@ -17,9 +17,9 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.4.0');
-    assert.strictEqual(x7.APP_VERSION, '0.4.0');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.0');
+    assert.strictEqual(spec.version, '0.4.1');
+    assert.strictEqual(x7.APP_VERSION, '0.4.1');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.1');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -326,7 +326,8 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.4.0');
+    assert.strictEqual(byKey.version, 'X7 AI 0.4.1');
+    assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
     assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
 
@@ -374,7 +375,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.4.0');
+    assert.strictEqual(snap.version, '0.4.1');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -718,7 +719,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.4.0');
+        assert.strictEqual(report.version, '0.4.1');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -829,7 +830,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.4.0');
+        assert.strictEqual(full.version, '0.4.1');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -864,7 +865,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.4.0');
+        assert.strictEqual(basic.version, '0.4.1');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -955,7 +956,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.4.0',
+        version: '0.4.1',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1145,7 +1146,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.4.0');
+    assert.strictEqual(x7.APP_VERSION, '0.4.1');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1189,7 +1190,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
     assert.strictEqual(x7.validateDiscoverKeyword('seat;id').ok, false);
 
     // Basic static guard against post-Node-8 APIs/syntax across all root JS files
-    ['main.js', 'bg-theme.js', 'signals-engine.js', 'uds-v12.js', 'spool-alerts.js', 'panels-ui.js'].forEach(function (fn) {
+    ['main.js', 'bg-theme.js', 'signals-engine.js', 'uds-v12.js', 'uds-dtc.js', 'spool-alerts.js', 'panels-ui.js'].forEach(function (fn) {
         const src = fs.readFileSync(path.join(__dirname, '..', fn), 'utf8');
         ['withFileTypes', 'rmSync', '.replaceAll(', '.flatMap(', 'Object.fromEntries(', 'Promise.allSettled(', '?.', '??'].forEach(function (tok) {
             assert.strictEqual(src.indexOf(tok), -1, fn + ' must stay Node 8 compatible; found ' + tok);
@@ -1199,7 +1200,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.4.0');
+        assert.strictEqual(rep.version, '0.4.1');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1565,7 +1566,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.4.0');
+        assert.strictEqual(rep.version, '0.4.1');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1599,7 +1600,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.4.0',
+        version: '0.4.1',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1821,7 +1822,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.4.0');
+    assert.strictEqual(s1.system.version, '0.4.1');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1885,11 +1886,11 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.4.0');
+    assert.strictEqual(empty.system.version, '0.4.1');
 
     // UI wiring checks for Stats nav label and live refresh constants
-    assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
-    assert.strictEqual(x7.STATS_DISK_CACHE_MS, 30000);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 5000);
+    assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc.indexOf("['navStatus', 'status', 'Stats'") >= 0, 'nav label should be Stats');
     assert.ok(mainSrc.indexOf('Computer Stats') >= 0, 'Stats view heading should exist');
@@ -2261,16 +2262,416 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
         assert.ok(f2.cv.btns.indexOf('capPreset_trip') >= 0);
 
         const f3 = makeFakeCanvas();
-        x7.panelsUi.renderFaultsPanel(f3.cv, rect, { activeAlerts: [], faultLogLines: [], stats: {}, snap: x7.buildSnapshot({}, 1000), alertsEnabled: true }, f3.helpers);
-        assert.ok(f3.cv.texts.some(function (t) { return t.indexOf('No fault fields yet, DTC Phase 2') >= 0; }));
+        x7.panelsUi.renderFaultsPanel(f3.cv, rect, { activeAlerts: [], faultLogLines: [], stats: {}, snap: x7.buildSnapshot({}, 1000), alertsEnabled: true, dtcScan: null, dtcScanning: false, scrollY: 0 }, f3.helpers);
+        assert.ok(f3.cv.btns.indexOf('faultsScan') >= 0, 'Faults panel must have Scan Faults button');
+        assert.strictEqual(f3.cv.btns.indexOf('faultsClear'), -1, 'Faults panel must not have clear button');
+        assert.ok(f3.cv.texts.some(function (t) { return t.indexOf('No faults scanned yet') >= 0; }));
+        assert.strictEqual(f3.cv.texts.some(function (t) { return /^Clear( Faults| DTCs?)?$/i.test(t.trim()); }), false,
+            'Faults panel must not render a Clear button');
 
         const f4 = makeFakeCanvas();
-        x7.panelsUi.renderCodingPanel(f4.cv, rect, { catalog: x7.spoolAlerts.CODING_CATALOG, scrollY: 0 }, f4.helpers);
+        x7.panelsUi.renderCodingPanel(f4.cv, rect, { catalog: x7.spoolAlerts.CODING_CATALOG, scrollY: 0, selectedId: 'legal_disclaimer', preparedRequests: {} }, f4.helpers);
         assert.ok(f4.cv.texts.some(function (t) { return t.indexOf('ENET laptop only') >= 0; }));
-        assert.strictEqual(f4.cv.btns.length, 0, 'Coding panel must not render any write/action buttons');
-        assert.strictEqual(f4.cv.texts.some(function (t) { return /^(Apply|Write|Code Now|Flash|Save Coding|Execute|Run Coding)$/i.test(t.trim()); }), false,
+        assert.ok(f4.cv.btns.indexOf('codingPrepare') >= 0, 'Coding panel must have Prepare Request button');
+        assert.ok(f4.cv.btns.some(function (b) { return b.indexOf('codingOpt_') === 0; }), 'Coding options must be selectable');
+        f4.cv.btns.forEach(function (bid) {
+            assert.ok(bid === 'codingPrepare' || bid.indexOf('codingOpt_') === 0, 'unexpected button on Coding panel: ' + bid);
+        });
+        assert.strictEqual(f4.cv.texts.some(function (t) { return /^(Apply|Write|Code Now|Flash|Save Coding|Execute|Run Coding|Clear)$/i.test(t.trim()); }), false,
             'Coding panel must not contain write button text');
     });
+});
+
+// 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
+test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
+    assert.strictEqual(x7.APP_VERSION, '0.4.1');
+    assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
+    assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
+    assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
+    assert.strictEqual(x7.POLL_INTERVAL_NORMAL_MS, 3000);
+    assert.strictEqual(x7.POLL_BACKOFF_MAX_MS, 120000);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 5000);
+    assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
+    assert.strictEqual(x7.MINIMAL_SIGNAL_THROTTLE_MS, 5000);
+    assert.strictEqual(x7.SIGNALS_ACTIVE_MAX_MS, 120000);
+    assert.strictEqual(x7.SIGNALS_UNKNOWN_PARKED_MAX_MS, 60000);
+    assert.strictEqual(x7.PROBE_SETTLE_MS, 1500);
+
+    // No pollMs continuous re-read in main.js
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.strictEqual(mainSrc.indexOf('pollMs: 2000'), -1, 'main.js must not pass pollMs: 2000');
+    assert.strictEqual(mainSrc.indexOf('signalsApi.watch(def.iface, inst, handlers, log, {'), -1,
+        'signalsApi.watch must not receive opts object with pollMs');
+    assert.ok(mainSrc.indexOf('signalsApi.watch(def.iface, inst, handlers, log);') >= 0,
+        'signalsApi.watch must be called without opts.pollMs');
+    // Check signal handler block never calls requestRender/draw
+    const watchStart = mainSrc.indexOf('SIGNAL_DEFS.forEach(function (def)');
+    const watchEnd = mainSrc.indexOf('v12Reader = new udsV12.V12Reader', watchStart);
+    assert.ok(watchStart > 0 && watchEnd > watchStart);
+    const watchBlock = mainSrc.slice(watchStart, watchEnd);
+    assert.strictEqual(watchBlock.indexOf('requestRender'), -1, 'signal handlers must never render');
+    assert.strictEqual(watchBlock.indexOf('draw('), -1, 'signal handlers must never call draw');
+
+    // loadState / saveState lowPower default ON and persistence
+    const store = {};
+    const mockSettings = {
+        get: function (k) { return store[k]; },
+        set: function (k, v) { store[k] = v; }
+    };
+    const loadedDefault = x7.loadState(mockSettings);
+    assert.strictEqual(loadedDefault.lowPower, true, 'lowPower must default ON');
+    x7.saveState(mockSettings, { lines: [], lastId: 0, lowPower: false });
+    assert.strictEqual(store[x7.SETTINGS_KEYS.lowPower], 'false');
+    assert.strictEqual(x7.loadState(mockSettings).lowPower, false);
+    x7.saveState(mockSettings, { lines: [], lastId: 0, lowPower: true });
+    assert.strictEqual(store[x7.SETTINGS_KEYS.lowPower], 'true');
+    assert.strictEqual(x7.loadState(mockSettings).lowPower, true);
+
+    // shouldStoreSignal gating + 5s minimal throttle
+    const lastMin = {};
+    assert.strictEqual(x7.shouldStoreSignal('cds', 'statusEngineSpeed2', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: lastMin }).store, false);
+    assert.strictEqual(x7.shouldStoreSignal('tpms', 'statusTyrePressure', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: lastMin }).store, false);
+    assert.strictEqual(x7.shouldStoreSignal('speed', 'statusVehicleMass', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: lastMin }).store, false);
+    const gSpd1 = x7.shouldStoreSignal('speed', 'statusCarSpeed2', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: lastMin });
+    assert.strictEqual(gSpd1.store, true);
+    assert.strictEqual(gSpd1.minimal, true);
+    lastMin['speed.statusCarSpeed2'] = 1000;
+    assert.strictEqual(x7.shouldStoreSignal('speed', 'statusCarSpeed2', { lowPower: true, signalsActive: false, nowMs: 4000, lastMinimalTs: lastMin }).store, false);
+    assert.strictEqual(x7.shouldStoreSignal('speed', 'statusCarSpeed2', { lowPower: true, signalsActive: false, nowMs: 6000, lastMinimalTs: lastMin }).store, true);
+    assert.strictEqual(x7.shouldStoreSignal('gear', 'statusGearboxDrive', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: {} }).store, true);
+    assert.strictEqual(x7.shouldStoreSignal('gear', 'DataPowerTrain2', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: {} }).store, true);
+    assert.strictEqual(x7.shouldStoreSignal('vehicleCondition', 'VehicleCondition', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: {} }).store, true);
+    assert.strictEqual(x7.shouldStoreSignal('vehicleCondition', 'vehicleConditionNoCrc', { lowPower: true, signalsActive: false, nowMs: 1000, lastMinimalTs: {} }).store, true);
+    // Active window or lowPower OFF allows all fields
+    assert.strictEqual(x7.shouldStoreSignal('cds', 'statusEngineSpeed2', { lowPower: true, signalsActive: true, nowMs: 1000, lastMinimalTs: lastMin }).store, true);
+    assert.strictEqual(x7.shouldStoreSignal('tpms', 'statusTyrePressure', { lowPower: false, signalsActive: false, nowMs: 1000, lastMinimalTs: lastMin }).store, true);
+
+    // isVehicleParked
+    assert.strictEqual(x7.isVehicleParked({ speedKmh: 0 }), true);
+    assert.strictEqual(x7.isVehicleParked({ speedKmh: 0.5 }), true);
+    assert.strictEqual(x7.isVehicleParked({ gear: 'P' }), true);
+    assert.strictEqual(x7.isVehicleParked({ speedKmh: 15, gear: 'D' }), false);
+    assert.strictEqual(x7.isVehicleParked({ gear: 'D' }), false);
+    assert.strictEqual(x7.isVehicleParked({}), null);
+
+    // activateSignalsWindow max 120s for probe/scan, capture allows full duration, expireSignalsWindow
+    const act = x7.createSignalActivityState();
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act, nowMs: 1000, pageVisible: true, activeView: 'terminal', parked: true }).active, false);
+    const probeWin = x7.activateSignalsWindow(act, 'probe', 999999, 1000);
+    assert.strictEqual(probeWin.durationMs, 120000);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act, nowMs: 50000, pageVisible: false, activeView: 'terminal', parked: false }).active, true);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act, nowMs: 121000, pageVisible: false, activeView: 'terminal', parked: false }).active, false);
+    const capWin = x7.activateSignalsWindow(act, 'capture:trip', 300000, 121000);
+    assert.strictEqual(capWin.durationMs, 300000);
+    assert.strictEqual(x7.expireSignalsWindow(act, 421000).expired, true);
+    assert.strictEqual(act.activeUntil, 0);
+
+    // Signals panel foreground click gate: active regardless of parked state; auto-pauses on leaving/hidden
+    const act2 = x7.createSignalActivityState();
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 1000, pageVisible: true, activeView: 'signals', parked: true }).active, true);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 1000, pageVisible: true, activeView: 'signals', parked: false }).active, true);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 1000, pageVisible: true, activeView: 'signals', parked: null }).active, true);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 999999, pageVisible: true, activeView: 'signals', parked: null }).active, true);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 999999, pageVisible: true, activeView: 'terminal', parked: true }).active, false);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 999999, pageVisible: true, activeView: 'faults', parked: true }).active, false);
+    assert.strictEqual(x7.isSignalsActive({ lowPower: true, activityState: act2, nowMs: 999999, pageVisible: false, activeView: 'signals', parked: true }).active, false);
+
+    // Relay poll interval & exponential backoff to 120s
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: true, failures: 0 }), 15000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: true, failures: 1 }), 30000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: true, failures: 2 }), 60000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: true, failures: 3 }), 120000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: true, failures: 10 }), 120000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: false, failures: 0 }), 60000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: true, pageVisible: false, failures: 1 }), 120000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 0 }), 3000);
+    assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 2 }), 12000);
+
+    // Stats tick interval & gating (Stats/Terminal fg only, paused hidden/settings/other)
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 5000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 5000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'settings' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'signals' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: false, activeView: 'status' }), 0);
+
+    // Render coalescing
+    assert.strictEqual(x7.shouldRenderAfterPoll('a', 'a', true), false);
+    assert.strictEqual(x7.shouldRenderAfterPoll('a', 'b', false), false);
+    assert.strictEqual(x7.shouldRenderAfterPoll('a', 'b', true), true);
+
+    // sampleSystemStats skipSignals skips signal decode
+    const statsSkipped = x7.sampleSystemStats({
+        fs: null,
+        os: { uptime: function () { return 60; }, totalmem: function () { return 1000; }, freemem: function () { return 500; }, loadavg: function () { return [0.1, 0.2, 0.3]; }, networkInterfaces: function () { return {}; } },
+        nowMs: 5000,
+        skipSignals: true,
+        rawSignals: { speed: { speedVehicleCentreOfGravity: 6400 } }
+    });
+    assert.strictEqual(statsSkipped.signals.skipped, true);
+    assert.strictEqual(statsSkipped.signals.speedKmh, null);
+
+    // evaluateHealthAlerts statsOnly skips electrical signal alerts
+    const stAlert = x7.spoolAlerts.createAlertState();
+    const alStatsOnly = x7.spoolAlerts.evaluateHealthAlerts({
+        soc12Pct: 30,
+        v12: 10.5,
+        diskRootPct: 95
+    }, stAlert, 1000, { enabled: true, statsOnly: true });
+    assert.strictEqual(alStatsOnly.active.length, 1);
+    assert.strictEqual(alStatsOnly.active[0].key, 'disk_root_high');
+
+    // buildSnapshot carries lowPower flag when passed
+    const lpSnap = x7.buildSnapshot({}, 1000, { lowPower: true });
+    assert.strictEqual(lpSnap.lowPower, true);
+
+    // No capture auto-start in init state
+    assert.ok(mainSrc.indexOf('captureState: null') >= 0);
+    assert.ok(mainSrc.indexOf('captureTimer: null') >= 0);
+    // Probe activates window + waits PROBE_SETTLE_MS
+    assert.ok(mainSrc.indexOf("activateSignalsWindow(state.signalActivity, 'probe'") >= 0);
+    assert.ok(mainSrc.indexOf('setTimeout(resolve, PROBE_SETTLE_MS)') >= 0);
+});
+
+// 28. uds-dtc.js strict allowlist, parsing, ECU names, sleep guard, in-flight guard, busy retry, foreign frame filter
+test('uds-dtc allowlist accepts only functional 19 02 0C, parses replies, and enforces sleep & in-flight guards', function () {
+    const dtc = x7.udsDtc;
+    assert.ok(dtc && typeof dtc.DtcScanner === 'function');
+
+    // Allowlist check
+    dtc.checkDtcRequest(0xDF, 0x19, [0x02, 0x0C], true);
+    const req = dtc.buildDtcTasuRequest(0xDF, 0x19, [0x02, 0x0C], true);
+    assert.strictEqual(req.targetAddress, 0xDF);
+    assert.strictEqual(req.serviceID, 0x19);
+    assert.deepStrictEqual(Array.prototype.slice.call(req.udsData), [0x02, 0x0C]);
+
+    // Must throw on 14, 10, 27, 2E, 22, physical target, non-functional, other subfn/masks
+    const blockedCases = [
+        [0xDF, 0x14, [0xFF, 0xFF, 0xFF], true], // clear DTC
+        [0xDF, 0x10, [0x03], true],             // diagnostic session
+        [0xDF, 0x27, [0x01], true],             // security access
+        [0xDF, 0x2E, [0xF1, 0x90, 0x00], true], // write DID
+        [0xDF, 0x22, [0xF4, 0x42], true],       // read DID blocked in DTC scanner
+        [0x12, 0x19, [0x02, 0x0C], true],       // physical target
+        [0xDF, 0x19, [0x02, 0x0C], false],      // non-functional flag
+        [0xDF, 0x19, [0x01, 0x0C], true],       // wrong subfunction
+        [0xDF, 0x19, [0x02, 0xFF], true],       // wrong mask
+        [0xDF, 0x19, [0x02], true],             // wrong length
+        [0xDF, 0x19, [0x02, 0x0C, 0x00], true]  // extra byte
+    ];
+    blockedCases.forEach(function (c) {
+        let threw = false;
+        try { dtc.checkDtcRequest(c[0], c[1], c[2], c[3]); } catch (e) { threw = true; }
+        assert.strictEqual(threw, true, 'expected block for ' + JSON.stringify(c));
+    });
+
+    // ECU map & unknown fallback
+    assert.strictEqual(dtc.ecuName(0x12), 'DME engine');
+    assert.strictEqual(dtc.ecuName(0x60), 'KOMBI cluster');
+    assert.strictEqual(dtc.ecuName(0xAB), 'ECU 0xAB');
+
+    // statusInfo labels
+    assert.strictEqual(dtc.statusInfo(0x01).label, 'ACTIVE');
+    assert.strictEqual(dtc.statusInfo(0x80).label, 'WARNING LAMP');
+    assert.strictEqual(dtc.statusInfo(0x04).label, 'PENDING');
+    assert.strictEqual(dtc.statusInfo(0x08).label, 'STORED');
+    assert.strictEqual(dtc.statusInfo(0x00).label, 'HISTORY');
+
+    // parseDtcReply
+    const pOk = dtc.parseDtcReply([0x59, 0x02, 0x0C, 0x12, 0x34, 0x56, 0x09, 0x00, 0x01, 0x02, 0x04], [0x02, 0x0C]);
+    assert.strictEqual(pOk.ok, true);
+    assert.strictEqual(pOk.mask, 0x0C);
+    assert.strictEqual(pOk.dtcs.length, 2);
+    assert.strictEqual(pOk.dtcs[0].code, '123456');
+    assert.strictEqual(pOk.dtcs[0].label, 'ACTIVE');
+    assert.strictEqual(pOk.dtcs[1].code, '000102');
+    assert.strictEqual(pOk.dtcs[1].label, 'PENDING');
+    const pNrc = dtc.parseDtcReply([0x7F, 0x19, 0x22], [0x02, 0x0C]);
+    assert.strictEqual(pNrc.ok, false);
+    assert.strictEqual(pNrc.nrc, 0x22);
+
+    // Foreign frame filter
+    assert.strictEqual(dtc.isMatchingDtcFrame([0x59, 0x02, 0x0C]), true);
+    assert.strictEqual(dtc.isMatchingDtcFrame([0x7F, 0x19, 0x78]), true);
+    assert.strictEqual(dtc.isMatchingDtcFrame([0x59, 0x06, 0x0C]), false);
+    assert.strictEqual(dtc.isMatchingDtcFrame([0x62, 0xF4, 0x42, 0x31, 0x00]), false);
+    assert.strictEqual(dtc.isMatchingDtcFrame([0x7F, 0x22, 0x31]), false);
+
+    // Sleep guard blocks BEFORE init or transport call
+    let calledTransport = 0;
+    const sleepGuard = x7.udsV12.createSleepGuard();
+    sleepGuard.update({ statusConditionVehicle: 2 }); // PARKEN_BN_IO
+    const blockedScanner = new dtc.DtcScanner({
+        signalsApi: {
+            proxy: function () { calledTransport++; return Promise.resolve({}); },
+            on: function () { return Promise.resolve(); },
+            call: function () { calledTransport++; return Promise.resolve('NO_ERROR'); }
+        },
+        sleepGuard: sleepGuard
+    });
+
+    return blockedScanner.scan({ nowMs: 1000 }).then(function (bRes) {
+        assert.strictEqual(bRes.ok, false);
+        assert.strictEqual(bRes.blocked, true);
+        assert.ok(String(bRes.error).indexOf('sleep guard') >= 0);
+        assert.strictEqual(calledTransport, 0, 'sleep guard must block before transport');
+
+        // Awake scanner: test busy retry, foreign frame filter, pending 0x78, and in-flight guard
+        sleepGuard.update({ statusConditionVehicle: 10 }); // FAHREN
+        let frameCb = null;
+        let callCount = 0;
+        const fakeApi = {
+            proxy: function () { return Promise.resolve({}); },
+            on: function (_p, ev, cb) { if (ev === 'sendTasuResponse') frameCb = cb; return Promise.resolve(); },
+            onAvailable: function (_p, cb) { cb(true); return Promise.resolve(); },
+            call: function (_p, method, reqArg) {
+                assert.strictEqual(method, 'sendTasuRequest');
+                assert.strictEqual(reqArg.targetAddress, 0xDF);
+                assert.strictEqual(reqArg.serviceID, 0x19);
+                assert.deepStrictEqual(Array.prototype.slice.call(reqArg.udsData), [0x02, 0x0C]);
+                callCount++;
+                if (callCount === 1) return Promise.resolve({ TasuErrorEnum: 'APP_REQUEST_TEMPORARILY_NOT_ACCEPTED' });
+                setTimeout(function () {
+                    // Foreign frame ignored
+                    frameCb({ udsResponse: [0, 0, 0, 0, 0, 0, 0x12, 0, 0, 0x62, 0xF4, 0x42, 0x31, 0x00] });
+                    // Foreign 0x19 subfn ignored
+                    frameCb({ udsResponse: [0, 0, 0, 0, 0, 0, 0x12, 0, 0, 0x59, 0x06, 0x0C, 0xAA, 0xBB, 0xCC, 0x01] });
+                    // Pending 0x78 from DME 0x12 (should not overwrite later reply)
+                    frameCb({ udsResponse: [0, 0, 0, 0, 0, 0, 0x12, 0, 0, 0x7F, 0x19, 0x78] });
+                    // Real DTC reply from DME 0x12 (1 active DTC)
+                    frameCb({ udsResponse: [0, 0, 0, 0, 0, 0, 0x12, 0, 0, 0x59, 0x02, 0x0C, 0x12, 0x34, 0x56, 0x09] });
+                    // Real reply from unknown ECU 0xAA (0 DTCs)
+                    frameCb({ udsResponse: [0, 0, 0, 0, 0, 0, 0xAA, 0, 0, 0x59, 0x02, 0x0C] });
+                }, 15);
+                return Promise.resolve({ TasuErrorEnum: 'NO_ERROR' });
+            }
+        };
+        const scanner = new dtc.DtcScanner({
+            signalsApi: fakeApi,
+            sleepGuard: sleepGuard,
+            busyMs: 10,
+            idleMs: 60,
+            firstReplyGraceMs: 40,
+            pendingMs: 120,
+            maxMs: 400
+        });
+        assert.strictEqual(scanner.initDone, false, 'scanner must lazy-init (zero idle cost)');
+        const p1 = scanner.scan({ nowMs: 2000 });
+        const p2 = scanner.scan({ nowMs: 2005 }); // concurrent -> rejected by in-flight guard
+        return Promise.all([p1, p2]).then(function (pair) {
+            const r1 = pair[0];
+            const r2 = pair[1];
+            assert.strictEqual(r2.ok, false);
+            assert.strictEqual(r2.inFlight, true);
+            assert.strictEqual(r1.ok, true);
+            assert.strictEqual(callCount, 2, 'should retry once on busy verdict');
+            assert.strictEqual(scanner.busyCount, 1);
+            assert.strictEqual(r1.ecuCount, 2);
+            assert.strictEqual(r1.dtcCount, 1);
+            assert.strictEqual(r1.entries[0].ecuHex, '0x12');
+            assert.strictEqual(r1.entries[0].ecuName, 'DME engine');
+            assert.strictEqual(r1.entries[0].code, '123456');
+            assert.strictEqual(r1.entries[0].label, 'ACTIVE');
+            const unk = r1.ecus.find(function (e) { return e.addr === 0xAA; });
+            assert.ok(unk && unk.name === 'ECU 0xAA');
+        });
+    });
+});
+
+// 29. Faults cached/blocked/no-faults states + Coding prepare-request/persistence/no-write
+test('Faults panel states and Coding selectable Prepare Request with persistence and no writes', function () {
+    const makeCanvas = function () {
+        const texts = [];
+        const btns = [];
+        const handlers = {};
+        return {
+            cv: {
+                texts: texts, btns: btns, handlers: handlers,
+                fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {},
+                circle: function () {}, line: function () {}, polyline: function () {}, arc: function () {},
+                clip: function () {}, noclip: function () {}, text: function (s) { texts.push(String(s)); }
+            },
+            helpers: {
+                txt: function (s) { texts.push(String(s)); },
+                rr: function () {},
+                btn: function (id, _x, _y, _w, _h, fn) { btns.push(id); handlers[id] = fn; },
+                drawPill: function () {}, pillWidth: 78,
+                barColors: ['#22a2e8', '#1f44b8', '#d41f3a'],
+                cardBg: '#191d26', cardEdge: '#2d3342', divCol: '#2d3342'
+            }
+        };
+    };
+    const rect = { left: 88, right: 1600, panelY: 46, panelH: 554 };
+
+    // Faults: sleep guard blocked state
+    const fBlk = makeCanvas();
+    x7.panelsUi.renderFaultsPanel(fBlk.cv, rect, {
+        dtcScan: { ok: false, blocked: true, error: 'sleep guard: car locked/asleep (state 2)', ts: 1000, ecuCount: 0, dtcCount: 0, entries: [] },
+        dtcScanning: false
+    }, fBlk.helpers);
+    assert.ok(fBlk.cv.texts.some(function (t) { return t.indexOf('blocked by sleep guard') >= 0; }));
+    assert.ok(fBlk.cv.texts.some(function (t) { return t.indexOf('state 2') >= 0; }));
+
+    // Faults: scanned 0 DTCs
+    const fZero = makeCanvas();
+    x7.panelsUi.renderFaultsPanel(fZero.cv, rect, {
+        dtcScan: { ok: true, blocked: false, error: null, ts: 2000, ecuCount: 8, dtcCount: 0, entries: [] },
+        dtcScanning: false
+    }, fZero.helpers);
+    assert.ok(fZero.cv.texts.some(function (t) { return t.indexOf('No faults reported (8 ECUs answered)') >= 0; }));
+
+    // Faults: cached DTC entries rendered
+    const fList = makeCanvas();
+    x7.panelsUi.renderFaultsPanel(fList.cv, rect, {
+        dtcScan: {
+            ok: true, blocked: false, error: null, ts: 3000, ecuCount: 2, dtcCount: 1,
+            entries: [{ ecu: 0x12, ecuHex: '0x12', ecuName: 'DME engine', code: '123456', label: 'ACTIVE', sev: 'crit' }]
+        },
+        dtcScanning: false
+    }, fList.helpers);
+    assert.ok(fList.cv.texts.some(function (t) { return t.indexOf('123456') >= 0; }));
+    assert.ok(fList.cv.texts.some(function (t) { return t.indexOf('DME engine') >= 0; }));
+    assert.ok(fList.cv.texts.some(function (t) { return t.indexOf('ACTIVE') >= 0; }));
+
+    // Faults: no auto-scan on navView('faults') in main.js
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    const navMatch = mainSrc.indexOf("if (viewId === 'status' || viewId === 'faults')");
+    assert.ok(navMatch > 0);
+    const navSnippet = mainSrc.slice(navMatch, navMatch + 260);
+    assert.strictEqual(navSnippet.indexOf('dtcScanner.scan'), -1, 'must never auto-scan DTCs on opening Faults');
+
+    // Coding: buildPreparedCodingRequest creates local non-write record
+    const opt = x7.spoolAlerts.CODING_CATALOG[1];
+    const req = x7.buildPreparedCodingRequest(opt, 1700000000000);
+    assert.strictEqual(req.optionId, opt.id);
+    assert.strictEqual(req.status, 'prepared, ENET approval required, not applied');
+    assert.strictEqual(req.applied, false);
+    assert.strictEqual(req.writePerformed, false);
+
+    // Coding: tap option & Prepare Request callback + persistence
+    let selected = null;
+    let prepared = null;
+    const c1 = makeCanvas();
+    x7.panelsUi.renderCodingPanel(c1.cv, rect, {
+        catalog: x7.spoolAlerts.CODING_CATALOG,
+        selectedId: opt.id,
+        preparedRequests: { [opt.id]: req },
+        onSelectOption: function (id) { selected = id; },
+        onPrepareRequest: function (item) { prepared = item; }
+    }, c1.helpers);
+    assert.ok(c1.cv.texts.some(function (t) { return t.indexOf('prepared, ENET approval required, not applied') >= 0; }));
+    c1.cv.handlers['codingOpt_' + x7.spoolAlerts.CODING_CATALOG[0].id]();
+    assert.strictEqual(selected, x7.spoolAlerts.CODING_CATALOG[0].id);
+    c1.cv.handlers.codingPrepare();
+    assert.strictEqual(prepared.id, opt.id);
+
+    const store = {};
+    const mockSettings = { get: function (k) { return store[k]; }, set: function (k, v) { store[k] = v; } };
+    const prepMap = {};
+    prepMap[opt.id] = req;
+    x7.saveState(mockSettings, { lines: [], lastId: 0, codingSelectedId: opt.id, codingPrepared: prepMap });
+    const reloaded = x7.loadState(mockSettings);
+    assert.strictEqual(reloaded.codingSelectedId, opt.id);
+    assert.strictEqual(reloaded.codingPrepared[opt.id].status, 'prepared, ENET approval required, not applied');
 });
 
 function runAll(idx) {

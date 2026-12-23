@@ -1,5 +1,5 @@
 'use strict';
-/* uds-v12.js - Read-only UDS 12V battery voltage reader for X7 AI 0.4.0.
+/* uds-v12.js - Read-only UDS 12V battery voltage reader for X7 AI 0.4.1.
  *
  * Strictly adapted from vendor readonly-diag.js / diag.js / condition.js /
  * dids.js and id7_cockpit_plus/app.json config.dids.dme.v12:
@@ -61,7 +61,7 @@ function toBytes(b) {
     return [];
 }
 
-/** Strict allowlist gate matching readonly-diag.js + X7 AI 0.4.0 F442-only rule. */
+/** Strict allowlist gate matching readonly-diag.js + X7 AI 0.4.1 F442-only rule. */
 function checkReadOnlyRequest(target, sid, data, functional) {
     if (functional) throw new Error('read-only: functional requests blocked');
     if (!Array.isArray(data) || !data.every(isByte)) throw new Error('read-only: bad request bytes');
