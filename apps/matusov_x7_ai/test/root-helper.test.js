@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.1', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.2', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -292,7 +292,7 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
-    assert.strictEqual(comp.version, '0.1.1');
+    assert.strictEqual(comp.version, '0.1.2');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
     assert.deepStrictEqual(comp.mguHmi, ['ID7']);
     assert.strictEqual(comp.uninstallable, true);
@@ -420,7 +420,7 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
         '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.1.tgz")',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.2.tgz")',
         '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
@@ -437,11 +437,11 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    generate.add_local_tools(sources, merged, set())',
         '    assert "matusov-x7-ai-root" in merged',
         '    entry = merged["matusov-x7-ai-root"]',
-        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.1"',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.2"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.1.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.2.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
@@ -537,6 +537,74 @@ test('0.1.1 service unit CollectMode is in [Unit], recmgr lists template', funct
     assert.strictEqual(svc.indexOf('Type=simple'), -1);
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.deepStrictEqual(comp.recmgr, ['matusov-x7-ai-root', 'matusov-x7-ai-root@']);
+});
+
+
+// 13. 0.1.2 token fallback: car instance had no uid segment
+test('0.1.2 instance shape diagnostic is redacted', function () {
+    assert.strictEqual(helper.instanceShape('7'), 'shape len=1 dashes=0 digits=1 alpha=0 other=0');
+    const r = helper.parseCallerUid('7');
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.error.indexOf('missing caller uid segment (shape len=1 dashes=0') >= 0, r.error);
+});
+
+test('0.1.2 verifyTokenAuth accepts only app-owned 0600 token file', function () {
+    const tmp = makeTempDir('x7tok_');
+    const dataDir = path.join(tmp, 'var/opt/public/oap/oap_12274/data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const token = 'a'.repeat(64);
+    const tokenPath = path.join(dataDir, 'root-helper-token');
+    fs.writeFileSync(tokenPath, token + '\n', { mode: 0o600 });
+    const realLstat = fs.lstatSync;
+    const stub = {
+        lstatSync: function (p) {
+            const st = realLstat(p);
+            return { isSymbolicLink: function () { return st.isSymbolicLink(); },
+                     isDirectory: function () { return st.isDirectory(); },
+                     isFile: function () { return st.isFile(); },
+                     uid: 12274, mode: st.mode, size: st.size };
+        },
+        readFileSync: fs.readFileSync
+    };
+    assert.strictEqual(helper.verifyTokenAuth(token, 12274, stub, tmp), true);
+    assert.strictEqual(helper.verifyTokenAuth('b'.repeat(64), 12274, stub, tmp), false);
+    assert.strictEqual(helper.verifyTokenAuth('short', 12274, stub, tmp), false);
+    fs.chmodSync(tokenPath, 0o644);
+    assert.strictEqual(helper.verifyTokenAuth(token, 12274, stub, tmp), false, 'loose mode rejected');
+    rmTree(tmp);
+});
+
+test('0.1.2 client creates 0600 token and sends auth field', function () {
+    const tmp = makeTempDir('x7cli_');
+    const t1 = rootClient.ensureRootToken(tmp);
+    assert.ok(/^[0-9a-f]{64}$/.test(t1));
+    assert.strictEqual(fs.statSync(path.join(tmp, 'root-helper-token')).mode & 0o777, 0o600);
+    assert.strictEqual(rootClient.ensureRootToken(tmp), t1, 'stable across calls');
+    const { EventEmitter } = require('events');
+    let sent = '';
+    const fakeNet = { connect: function () {
+        const sock = new EventEmitter();
+        sock.write = function (line) { sent = line;
+            process.nextTick(function () {
+                sock.emit('data', Buffer.from(JSON.stringify({ ok: true, op: 'root_probe', data: { uid: 0 } }) + '\n'));
+                sock.emit('end');
+            }); };
+        sock.destroy = function () {};
+        process.nextTick(function () { sock.emit('connect'); });
+        return sock;
+    } };
+    return rootClient.probeRootHelper({ net: fakeNet, dataDir: tmp, timeoutMs: 2000 }).then(function (r) {
+        assert.strictEqual(r.ok, true);
+        assert.strictEqual(JSON.parse(sent).auth, t1);
+        rmTree(tmp);
+    });
+});
+
+test('0.1.2 parseRequestLine accepts auth, rejects other fields', function () {
+    const ok = helper.parseRequestLine(JSON.stringify({ op: 'root_probe', params: {}, auth: 'a'.repeat(64) }));
+    assert.strictEqual(ok.ok, true);
+    assert.strictEqual(ok.auth, 'a'.repeat(64));
+    assert.strictEqual(helper.parseRequestLine(JSON.stringify({ op: 'root_probe', evil: 1 })).ok, false);
 });
 
 

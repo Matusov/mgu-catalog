@@ -1,4 +1,4 @@
-# X7 AI Root Helper (`matusov-x7-ai-root`) v0.1.1
+# X7 AI Root Helper (`matusov-x7-ai-root`) v0.1.2
 
 On-demand, read-only root helper for **X7 AI** (`matusov_x7_ai`).
 
@@ -11,7 +11,7 @@ On-demand, read-only root helper for **X7 AI** (`matusov_x7_ai`).
 
 ## Security Controls
 - **Socket permissions**: `SocketMode=0660`, `SocketGroup=tm_oap_app`, `DirectoryMode=0755`, `RemoveOnStop=yes`.
-- **Caller check**: parses systemd instance argument `%i` last dash segment and requires exact UID `12274` before reading or executing any operation. Rejects manual invocations without a valid instance string.
+- **Caller check**: systemd instance argument `%i` last dash segment must equal the app UID (registry, fallback `12274`). Car evidence Dec 23 2026: this head unit's instance had no dash segment at all (stock systemd gives `<n>-<pid>-<uid>`), so a token fallback also applies: the app creates a random token at `oap_<uid>/data/root-helper-token` (mode 0600, app-owned) and presents it per request; the helper verifies owner/mode/no-symlinks and compares in constant time. Instance errors carry a redacted shape (length/character classes) for diagnosis.
 - **Service hardening**: `User=root`, `NoNewPrivileges=yes`, `TimeoutStopSec=5`, `LimitCORE=1`, `CollectMode=inactive-or-failed`, `RequiresMountsFor=/var/opt`. No `[Install]` and no `Restart=`.
 - **Operation allowlist**: strictly `root_probe`, `root_scan`, `fs_list`, `fs_read`, `fs_search`, `log_tail`.
 - **No mutations**: zero file writes, deletes, process kills, service restarts, package installs, coding writes, DTC clears, or network calls.

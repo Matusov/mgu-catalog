@@ -229,7 +229,7 @@
       "path": "apps/matusov-x7-ai-root",
       "title": "X7 AI root helper",
       "author": "Matusov",
-      "note": "v0.1.1 Dec 23 2026: ECONNRESET fix - drains request before replying (0.1.0 exit-before-read reset socket and hid error), unescapes systemd instance, resolves app uid from MainApp registry (fallback 12274), graceful stdout end, CollectMode in [Unit], recmgr template entry. Socket activation, idle no process, read-only allowlist."
+      "note": "v0.1.2 Dec 23 2026: car instance argument had no caller-uid segment (not stock <n>-<pid>-<uid>); token fallback auth (app data dir 0600 token, helper verifies owner/mode) + redacted instance-shape diagnostic. Socket activation, idle no process, read-only allowlist."
     }
   ],
   "local_apps": [
@@ -262,7 +262,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v0.4.5 Dec 23 2026: root helper ECONNRESET fix (requires matusov-x7-ai-root 0.1.1), client parses buffered response on reset, left nav top X7 AI icon/label removed (Terminal first). Low Power ON, stats 2s, signals paused unless requested, manual read-only DTC, prepare-only coding.",
+      "note": "v0.4.6 Dec 23 2026: root helper token auth client (requires matusov-x7-ai-root 0.1.2). Low Power ON, stats 2s, signals paused unless requested, manual read-only DTC, prepare-only coding, nav Terminal first.",
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
     }

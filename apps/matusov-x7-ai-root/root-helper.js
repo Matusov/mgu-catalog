@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.1 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.2 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -14,8 +14,9 @@ var fs = require('fs');
 var pathMod = require('path');
 var os = require('os');
 var childProcess = require('child_process');
+var crypto = require('crypto');
 
-var HELPER_VERSION = '0.1.1';
+var HELPER_VERSION = '0.1.2';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -147,6 +148,23 @@ function isPlainObject(v) {
     return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
+
+/** Redacted shape of the instance argument for diagnostics: lengths and
+ * character classes only, never the raw value. */
+function instanceShape(instanceArg) {
+    var inst = typeof instanceArg === 'string' ? instanceArg : '';
+    var dashes = 0, digits = 0, alpha = 0, other = 0, i, c;
+    for (i = 0; i < inst.length; i++) {
+        c = inst.charAt(i);
+        if (c === '-') dashes++;
+        else if (c >= '0' && c <= '9') digits++;
+        else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) alpha++;
+        else other++;
+    }
+    return 'shape len=' + inst.length + ' dashes=' + dashes + ' digits=' + digits +
+        ' alpha=' + alpha + ' other=' + other;
+}
+
 /** Parse caller UID strictly from systemd Accept=yes instance arg %i (last dash segment).
  * systemd may pass the instance escaped (dashes as \x2d); unescape before parsing.
  * allowedUid defaults to the known X7 AI uid; main() passes the MainApp registry uid when readable. */
@@ -161,11 +179,11 @@ function parseCallerUid(instanceArg, allowedUid) {
     }
     var dashIdx = inst.lastIndexOf('-');
     if (dashIdx < 0 || dashIdx === inst.length - 1) {
-        return { ok: false, uid: null, error: 'instance argument missing caller uid segment' };
+        return { ok: false, uid: null, error: 'instance argument missing caller uid segment (' + instanceShape(instanceArg) + ')' };
     }
     var seg = inst.slice(dashIdx + 1);
     if (!/^\d+$/.test(seg)) {
-        return { ok: false, uid: null, error: 'caller uid segment is not numeric' };
+        return { ok: false, uid: null, error: 'caller uid segment is not numeric (' + instanceShape(instanceArg) + ')' };
     }
     var uid = Number(seg);
     if (!isFinite(uid) || uid !== allowed) {
@@ -198,6 +216,49 @@ function resolveAppUid(fsApi, rootPrefix) {
         return uid;
     } catch (e) {
         return null;
+    }
+}
+
+
+/** Token fallback auth for head units whose systemd does not put the peer
+ * uid in the Accept=yes instance name (car evidence Dec 23 2026: instance
+ * had no dash segment at all, unlike stock systemd <n>-<pid>-<uid>).
+ * The app creates a random 32-byte hex token in its own data dir
+ * (/var/opt/public/oap/oap_<uid>/data/root-helper-token, mode 0600, owned
+ * by the app uid). Only that uid (and root) can read it, so presenting it
+ * proves the caller is the app. Helper verifies owner, mode, no symlinks. */
+function verifyTokenAuth(authToken, allowedUid, fsApi, rootPrefix) {
+    var f = fsApi || fs;
+    var prefix = rootPrefix || '';
+    if (typeof authToken !== 'string' || !/^[0-9a-f]{64}$/.test(authToken)) return false;
+    if (typeof allowedUid !== 'number' || allowedUid <= 0) return false;
+    var appDir = prefix + '/var/opt/public/oap/oap_' + allowedUid;
+    var dataDir = appDir + '/data';
+    var tokenPath = dataDir + '/root-helper-token';
+    try {
+        var dirs = [appDir, dataDir];
+        for (var i = 0; i < dirs.length; i++) {
+            var dst = f.lstatSync(dirs[i]);
+            if (dst.isSymbolicLink() || !dst.isDirectory()) return false;
+            if (dst.uid !== allowedUid && dst.uid !== 0) return false;
+            if (dst.mode & 0o002) return false;
+        }
+        var st = f.lstatSync(tokenPath);
+        if (st.isSymbolicLink() || !st.isFile()) return false;
+        if (st.uid !== allowedUid) return false;
+        if (st.mode & 0o077) return false;
+        if (st.size < 64 || st.size > 65) return false;
+        var stored = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
+        if (!/^[0-9a-f]{64}$/.test(stored)) return false;
+        var a = Buffer.from(stored, 'utf8');
+        var b = Buffer.from(authToken, 'utf8');
+        if (a.length !== b.length) return false;
+        if (crypto.timingSafeEqual) return crypto.timingSafeEqual(a, b);
+        var diff = 0;
+        for (var j = 0; j < a.length; j++) diff |= a[j] ^ b[j];
+        return diff === 0;
+    } catch (e) {
+        return false;
     }
 }
 
@@ -385,7 +446,7 @@ function parseRequestLine(lineBufOrStr) {
     }
     var keys = Object.keys(parsed);
     for (var i = 0; i < keys.length; i++) {
-        if (keys[i] !== 'op' && keys[i] !== 'params') {
+        if (keys[i] !== 'op' && keys[i] !== 'params' && keys[i] !== 'auth') {
             return { ok: false, op: null, params: {}, error: 'unexpected field: ' + keys[i] };
         }
     }
@@ -399,7 +460,7 @@ function parseRequestLine(lineBufOrStr) {
         }
         params = parsed.params;
     }
-    return { ok: true, op: parsed.op, params: params, error: null };
+    return { ok: true, op: parsed.op, params: params, auth: typeof parsed.auth === 'string' ? parsed.auth : null, error: null };
 }
 
 function safeReadUtf8(fsApi, filePath, maxBytes) {
@@ -1781,7 +1842,7 @@ function main() {
     var allowedUid = resolveAppUid() || ALLOWED_CALLER_UID;
     var auth = parseCallerUid(instanceArg, allowedUid);
     try {
-        process.stderr.write('x7-root-helper instance=' + String(instanceArg).slice(0, 80) +
+        process.stderr.write('x7-root-helper instance ' + instanceShape(instanceArg) +
             ' auth=' + (auth.ok ? 'ok uid ' + auth.uid : 'reject: ' + auth.error) + '\n');
     } catch (e) {}
 
@@ -1825,6 +1886,11 @@ function main() {
 
     function processLine(lineBuf) {
         if (finished) return;
+        var parsed = parseRequestLine(lineBuf);
+        if (!auth.ok && parsed.ok && verifyTokenAuth(parsed.auth, allowedUid)) {
+            auth = { ok: true, uid: allowedUid, error: null };
+            try { process.stderr.write('x7-root-helper auth=ok token uid ' + allowedUid + '\n'); } catch (e) {}
+        }
         if (!auth.ok) {
             finish({
                 ok: false,
@@ -1837,7 +1903,6 @@ function main() {
             }, 1);
             return;
         }
-        var parsed = parseRequestLine(lineBuf);
         if (!parsed.ok) {
             finish({
                 ok: false,
@@ -1932,6 +1997,8 @@ module.exports = {
     ALLOWED_OPS: ALLOWED_OPS,
     EXEC_ALLOWLIST: EXEC_ALLOWLIST,
     parseCallerUid: parseCallerUid,
+    instanceShape: instanceShape,
+    verifyTokenAuth: verifyTokenAuth,
     resolveAppUid: resolveAppUid,
     redactText: redactText,
     isDeniedSegment: isDeniedSegment,

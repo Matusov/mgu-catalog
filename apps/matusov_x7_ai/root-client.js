@@ -6,6 +6,44 @@
  */
 
 var net = require('net');
+var fs = require('fs');
+var pathMod = require('path');
+var crypto = require('crypto');
+
+var TOKEN_FILE_NAME = 'root-helper-token';
+
+/** Random per-install token in the app's private data dir (mode 0600).
+ * The root helper reads the same file as root and checks owner/mode, so
+ * presenting the token proves the caller is this app on head units whose
+ * systemd instance name carries no peer uid. Never logged. */
+function ensureRootToken(dataDir, fsApi, cryptoApi) {
+    var f = fsApi || fs;
+    var c = cryptoApi || crypto;
+    var dir = typeof dataDir === 'string' && dataDir ? dataDir : '';
+    if (!dir) {
+        try {
+            var cwd = process.cwd();
+            if (pathMod.basename(cwd) === 'data') dir = cwd;
+        } catch (e) {}
+    }
+    if (!dir) return null;
+    var tokenPath = pathMod.join(dir, TOKEN_FILE_NAME);
+    try {
+        var existing = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
+        if (/^[0-9a-f]{64}$/.test(existing)) {
+            try { f.chmodSync(tokenPath, 0o600); } catch (e) {}
+            return existing;
+        }
+    } catch (e) {}
+    try {
+        var token = c.randomBytes(32).toString('hex');
+        f.writeFileSync(tokenPath, token + '\n', { mode: 0o600 });
+        try { f.chmodSync(tokenPath, 0o600); } catch (e) {}
+        return token;
+    } catch (e) {
+        return null;
+    }
+}
 
 var ROOT_SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var ROOT_PROBE_TIMEOUT_MS = 5000;
@@ -73,6 +111,8 @@ function requestRootHelper(op, params, opts) {
         });
     }
     var payload = { op: opName };
+    var authToken = o.authToken || ensureRootToken(o.dataDir, o.fs, o.crypto);
+    if (authToken) payload.auth = authToken;
     if (params && typeof params === 'object' && !Array.isArray(params)) {
         payload.params = params;
     }
@@ -254,6 +294,8 @@ module.exports = {
     ROOT_ALLOWED_OPS: ROOT_ALLOWED_OPS,
     formatRootError: formatRootError,
     summarizeRootStatus: summarizeRootStatus,
+    ensureRootToken: ensureRootToken,
+    TOKEN_FILE_NAME: TOKEN_FILE_NAME,
     requestRootHelper: requestRootHelper,
     probeRootHelper: probeRootHelper,
     scanRootHelper: scanRootHelper
