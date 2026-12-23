@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.4.6 — Low-power read-only terminal bridge, telemetry signals, discovery,
+/* X7 AI 0.4.7 — Low-power read-only terminal bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -9,7 +9,7 @@
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
  * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
- * - Root helper (matusov-x7-ai-root 0.1.2) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail.
+ * - Root helper (matusov-x7-ai-root 0.1.3) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -42,7 +42,7 @@ const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 
-const APP_VERSION = '0.4.6';
+const APP_VERSION = '0.4.7';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;

@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.2 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.3 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -16,7 +16,7 @@ var os = require('os');
 var childProcess = require('child_process');
 var crypto = require('crypto');
 
-var HELPER_VERSION = '0.1.2';
+var HELPER_VERSION = '0.1.3';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -227,6 +227,14 @@ function resolveAppUid(fsApi, rootPrefix) {
  * (/var/opt/public/oap/oap_<uid>/data/root-helper-token, mode 0600, owned
  * by the app uid). Only that uid (and root) can read it, so presenting it
  * proves the caller is the app. Helper verifies owner, mode, no symlinks. */
+
+function octMode(m){return '0'+(m&0o7777).toString(8);}
+function tokenDiag(allowedUid,fsApi,rootPrefix){
+ var f=fsApi||fs,prefix=rootPrefix||'';
+ var appDir=prefix+'/var/opt/public/oap/oap_'+allowedUid,dataDir=appDir+'/data',tokenPath=dataDir+'/root-helper-token';
+ function st(p){try{var x=f.lstatSync(p);return 'uid'+x.uid+'/'+octMode(x.mode)+(x.isSymbolicLink()?'/link':'');}catch(e){return 'missing-'+(e.code||'ERR');}}
+ return 'tokenDiag expectedUid='+allowedUid+' appDir='+st(appDir)+' dataDir='+st(dataDir)+' token='+st(tokenPath);
+}
 function verifyTokenAuth(authToken, allowedUid, fsApi, rootPrefix) {
     var f = fsApi || fs;
     var prefix = rootPrefix || '';
@@ -446,7 +454,7 @@ function parseRequestLine(lineBufOrStr) {
     }
     var keys = Object.keys(parsed);
     for (var i = 0; i < keys.length; i++) {
-        if (keys[i] !== 'op' && keys[i] !== 'params' && keys[i] !== 'auth') {
+        if (keys[i] !== 'op' && keys[i] !== 'params' && keys[i] !== 'auth' && keys[i] !== 'authDiag') {
             return { ok: false, op: null, params: {}, error: 'unexpected field: ' + keys[i] };
         }
     }
@@ -460,7 +468,7 @@ function parseRequestLine(lineBufOrStr) {
         }
         params = parsed.params;
     }
-    return { ok: true, op: parsed.op, params: params, auth: typeof parsed.auth === 'string' ? parsed.auth : null, error: null };
+    return { ok: true, op: parsed.op, params: params, auth: typeof parsed.auth === 'string' ? parsed.auth : null, authDiag: typeof parsed.authDiag==='string'?parsed.authDiag.replace(/[^A-Za-z0-9_:\/.,-]/g,'').slice(0,240):null, error: null };
 }
 
 function safeReadUtf8(fsApi, filePath, maxBytes) {
@@ -1897,7 +1905,7 @@ function main() {
                 op: null,
                 helperVersion: HELPER_VERSION,
                 callerUid: auth.uid,
-                error: auth.error,
+                error: auth.error+' | '+tokenDiag(allowedUid)+' client='+(parsed.authDiag||'none'),
                 truncated: false,
                 data: null
             }, 1);
@@ -1999,6 +2007,7 @@ module.exports = {
     parseCallerUid: parseCallerUid,
     instanceShape: instanceShape,
     verifyTokenAuth: verifyTokenAuth,
+    tokenDiag: tokenDiag,
     resolveAppUid: resolveAppUid,
     redactText: redactText,
     isDeniedSegment: isDeniedSegment,

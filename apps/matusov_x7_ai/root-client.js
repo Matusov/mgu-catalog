@@ -16,33 +16,38 @@ var TOKEN_FILE_NAME = 'root-helper-token';
  * The root helper reads the same file as root and checks owner/mode, so
  * presenting the token proves the caller is this app on head units whose
  * systemd instance name carries no peer uid. Never logged. */
-function ensureRootToken(dataDir, fsApi, cryptoApi) {
-    var f = fsApi || fs;
-    var c = cryptoApi || crypto;
-    var dir = typeof dataDir === 'string' && dataDir ? dataDir : '';
-    if (!dir) {
-        try {
-            var cwd = process.cwd();
-            if (pathMod.basename(cwd) === 'data') dir = cwd;
-        } catch (e) {}
+function tokenCandidates(dataDir, opts) {
+    var o = opts || {}; var out = []; var seen = {};
+    function add(src, dir) { if (dir && !seen[dir]) { seen[dir]=1; out.push({source:src,dir:dir}); } }
+    add('ctx', typeof dataDir==='string'?dataDir:'');
+    var cwd=o.cwd; if(cwd===undefined){try{cwd=process.cwd();}catch(e){cwd='';}}
+    if(cwd){ if(pathMod.basename(cwd)==='data')add('cwd',cwd); add('cwd-data',pathMod.join(cwd,'data')); }
+    var appDir=o.appDir||__dirname;
+    if(appDir){ if(pathMod.basename(appDir)==='source')add('dirname',pathMod.join(pathMod.dirname(appDir),'data')); add('dirname-data',pathMod.join(appDir,'data')); }
+    var uid=o.uid; if(uid===undefined){try{uid=process.getuid();}catch(e){}}
+    if(typeof uid==='number'&&uid>0)add('uidpath','/var/opt/public/oap/oap_'+uid+'/data');
+    return out;
+}
+function ensureRootTokenDetailed(dataDir, fsApi, cryptoApi, opts) {
+    var f=fsApi||fs,c=cryptoApi||crypto,diag=[];
+    var cands=tokenCandidates(dataDir,opts);
+    for(var i=0;i<cands.length;i++){
+      var tokenPath=pathMod.join(cands[i].dir,TOKEN_FILE_NAME);
+      try{var existing=f.readFileSync(tokenPath,'utf8').replace(/\s+$/,'');
+        if(/^[0-9a-f]{64}$/.test(existing)){try{f.chmodSync(tokenPath,0o600);}catch(e){}
+          return {token:existing,diag:cands[i].source+':read-ok/'+TOKEN_FILE_NAME};}
+        diag.push(cands[i].source+':bad-format/'+TOKEN_FILE_NAME);
+      }catch(e){diag.push(cands[i].source+':read-'+(e.code||'ERR')+'/'+TOKEN_FILE_NAME);}
+      try{var token=c.randomBytes(32).toString('hex');
+        f.writeFileSync(tokenPath,token+'\n',{mode:0o600});
+        try{f.chmodSync(tokenPath,0o600);}catch(e){}
+        return {token:token,diag:cands[i].source+':created/'+TOKEN_FILE_NAME};
+      }catch(e2){diag.push(cands[i].source+':write-'+(e2.code||'ERR')+'/'+TOKEN_FILE_NAME);}
     }
-    if (!dir) return null;
-    var tokenPath = pathMod.join(dir, TOKEN_FILE_NAME);
-    try {
-        var existing = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
-        if (/^[0-9a-f]{64}$/.test(existing)) {
-            try { f.chmodSync(tokenPath, 0o600); } catch (e) {}
-            return existing;
-        }
-    } catch (e) {}
-    try {
-        var token = c.randomBytes(32).toString('hex');
-        f.writeFileSync(tokenPath, token + '\n', { mode: 0o600 });
-        try { f.chmodSync(tokenPath, 0o600); } catch (e) {}
-        return token;
-    } catch (e) {
-        return null;
-    }
+    return {token:null,diag:diag.join(',').slice(0,240)||'no-candidates'};
+}
+function ensureRootToken(dataDir, fsApi, cryptoApi, opts) {
+    return ensureRootTokenDetailed(dataDir,fsApi,cryptoApi,opts).token;
 }
 
 var ROOT_SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
@@ -111,8 +116,9 @@ function requestRootHelper(op, params, opts) {
         });
     }
     var payload = { op: opName };
-    var authToken = o.authToken || ensureRootToken(o.dataDir, o.fs, o.crypto);
-    if (authToken) payload.auth = authToken;
+    var tokRes = o.authToken ? {token:o.authToken,diag:'provided'} : ensureRootTokenDetailed(o.dataDir, o.fs, o.crypto, o);
+    if (tokRes.token) payload.auth = tokRes.token;
+    payload.authDiag = tokRes.diag;
     if (params && typeof params === 'object' && !Array.isArray(params)) {
         payload.params = params;
     }
@@ -235,7 +241,7 @@ function requestRootHelper(op, params, opts) {
                 op: parsed.op || opName,
                 helperVersion: parsed.helperVersion || null,
                 callerUid: parsed.callerUid !== undefined ? parsed.callerUid : null,
-                error: parsed.ok ? null : (parsed.error ? String(parsed.error).slice(0, 160) : 'root helper error'),
+                error: parsed.ok ? null : (parsed.error ? String(parsed.error).slice(0, 420) : 'root helper error'),
                 truncated: !!parsed.truncated,
                 durationMs: typeof parsed.durationMs === 'number' ? parsed.durationMs : null,
                 transportError: transportErr || null,
@@ -295,6 +301,8 @@ module.exports = {
     formatRootError: formatRootError,
     summarizeRootStatus: summarizeRootStatus,
     ensureRootToken: ensureRootToken,
+    ensureRootTokenDetailed: ensureRootTokenDetailed,
+    tokenCandidates: tokenCandidates,
     TOKEN_FILE_NAME: TOKEN_FILE_NAME,
     requestRootHelper: requestRootHelper,
     probeRootHelper: probeRootHelper,
