@@ -1,4 +1,4 @@
-# X7 AI Root Helper (`matusov-x7-ai-root`) v0.1.0
+# X7 AI Root Helper (`matusov-x7-ai-root`) v0.1.1
 
 On-demand, read-only root helper for **X7 AI** (`matusov_x7_ai`).
 

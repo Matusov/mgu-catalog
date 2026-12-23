@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.0', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.1', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -292,7 +292,7 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
-    assert.strictEqual(comp.version, '0.1.0');
+    assert.strictEqual(comp.version, '0.1.1');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
     assert.deepStrictEqual(comp.mguHmi, ['ID7']);
     assert.strictEqual(comp.uninstallable, true);
@@ -357,9 +357,9 @@ test('root-client works with Unix socket server, errors cleanly, and integrates 
             if (buf.indexOf('\n') >= 0) {
                 const req = JSON.parse(buf.trim());
                 if (req.op === 'root_probe') {
-                    conn.end(JSON.stringify({ ok: true, op: 'root_probe', helperVersion: '0.1.0', callerUid: 12274, data: { uid: 0 } }) + '\n');
+                    conn.end(JSON.stringify({ ok: true, op: 'root_probe', helperVersion: '0.1.1', callerUid: 12274, data: { uid: 0 } }) + '\n');
                 } else {
-                    conn.end(JSON.stringify({ ok: true, op: req.op, helperVersion: '0.1.0', data: { sections: { identity: { ok: true } } } }) + '\n');
+                    conn.end(JSON.stringify({ ok: true, op: req.op, helperVersion: '0.1.1', data: { sections: { identity: { ok: true } } } }) + '\n');
                 }
             }
         });
@@ -420,7 +420,7 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
         '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.0.tgz")',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.1.tgz")',
         '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
@@ -437,11 +437,11 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    generate.add_local_tools(sources, merged, set())',
         '    assert "matusov-x7-ai-root" in merged',
         '    entry = merged["matusov-x7-ai-root"]',
-        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.0"',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.1"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.0.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.1.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
@@ -455,6 +455,90 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
     assert.strictEqual(r.status, 0, 'python3 test failed: ' + r.stderr + r.stdout);
     assert.ok(r.stdout.indexOf('PY_OK') >= 0);
 });
+
+// 12. 0.1.1 ECONNRESET fix: escaped instance, registry uid, drain-before-reply, client reset parse, nav brand gone
+test('0.1.1 parseCallerUid unescapes systemd instance and honors registry uid', function () {
+    assert.deepStrictEqual(helper.parseCallerUid('1\\x2d4242\\x2d12274'), { ok: true, uid: 12274, error: null });
+    assert.strictEqual(helper.parseCallerUid('1-4242-12300', 12300).ok, true);
+    assert.strictEqual(helper.parseCallerUid('1-4242-12274', 12300).ok, false);
+});
+
+test('0.1.1 resolveAppUid reads trusted MainApp registry only', function () {
+    const tmp = makeTempDir('x7reg_');
+    const mgr = path.join(tmp, 'var/opt/public/oap/oap_12201');
+    const appsDir = path.join(mgr, 'data', 'apps');
+    fs.mkdirSync(appsDir, { recursive: true });
+    // Fixture dirs are owned by the test user; stub lstat uid via fsApi wrapper.
+    const realLstat = fs.lstatSync;
+    const stub = {
+        lstatSync: function (p) { const st = realLstat(p); return { isSymbolicLink: function () { return st.isSymbolicLink(); }, uid: 12201, mode: st.mode & ~0o002 }; },
+        readFileSync: fs.readFileSync
+    };
+    fs.writeFileSync(path.join(appsDir, 'matusov_x7_ai.json'), JSON.stringify({ userId: 12300 }));
+    assert.strictEqual(helper.resolveAppUid(stub, tmp), 12300);
+    fs.writeFileSync(path.join(appsDir, 'matusov_x7_ai.json'), JSON.stringify({ userId: 12201 }));
+    assert.strictEqual(helper.resolveAppUid(stub, tmp), null, 'manager uid rejected');
+    fs.writeFileSync(path.join(appsDir, 'matusov_x7_ai.json'), 'not json');
+    assert.strictEqual(helper.resolveAppUid(stub, tmp), null);
+    assert.strictEqual(helper.resolveAppUid(stub, path.join(tmp, 'missing')), null);
+    rmTree(tmp);
+});
+
+test('0.1.1 helper drains request before auth rejection (no reset-masked error)', function () {
+    const r = childProcess.spawnSync(process.execPath,
+        [path.join(TOOL_DIR, 'root-helper.js'), '1-4242-9999'],
+        { input: '{"op":"root_probe","params":{}}\n', encoding: 'utf8', timeout: 5000 });
+    assert.strictEqual(r.status, 1);
+    const body = JSON.parse(r.stdout.trim());
+    assert.strictEqual(body.ok, false);
+    assert.ok(body.error.indexOf('caller uid 9999 rejected') >= 0, body.error);
+    assert.strictEqual(body.callerUid, 9999);
+});
+
+test('0.1.1 root-client parses buffered response even when socket then resets', function () {
+    const { EventEmitter } = require('events');
+    const fakeNet = {
+        connect: function () {
+            const sock = new EventEmitter();
+            sock.write = function () {
+                process.nextTick(function () {
+                    sock.emit('data', Buffer.from(JSON.stringify(
+                        { ok: false, op: 'root_probe', helperVersion: '0.1.1', callerUid: 9999, error: 'caller uid 9999 rejected', data: null }) + '\n'));
+                    const err = new Error('read ECONNRESET'); err.code = 'ECONNRESET';
+                    sock.emit('error', err);
+                });
+            };
+            sock.destroy = function () {};
+            process.nextTick(function () { sock.emit('connect'); });
+            return sock;
+        }
+    };
+    return rootClient.probeRootHelper({ net: fakeNet, timeoutMs: 2000 }).then(function (r) {
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.error, 'caller uid 9999 rejected');
+        assert.strictEqual(r.callerUid, 9999);
+        assert.ok(r.transportError.indexOf('ECONNRESET') >= 0);
+    });
+});
+
+test('0.4.5 left nav has no top X7 AI brand mark, Terminal first', function () {
+    const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.strictEqual(main.indexOf('Compact top X7 AI brand mark'), -1);
+    assert.strictEqual(main.indexOf("txt('X7 AI', railX"), -1);
+    assert.ok(main.indexOf('const itemStartY = panelY + 8;') >= 0);
+    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Terminal'");
+    assert.ok(itemsIdx > main.indexOf('No top brand mark'));
+});
+
+test('0.1.1 service unit CollectMode is in [Unit], recmgr lists template', function () {
+    const svc = fs.readFileSync(path.join(TOOL_DIR, 'units', 'matusov-x7-ai-root@.service'), 'utf8');
+    assert.ok(svc.indexOf('[Unit]') < svc.indexOf('CollectMode=inactive-or-failed'));
+    assert.ok(svc.indexOf('CollectMode=inactive-or-failed') < svc.indexOf('[Service]'));
+    assert.strictEqual(svc.indexOf('Type=simple'), -1);
+    const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
+    assert.deepStrictEqual(comp.recmgr, ['matusov-x7-ai-root', 'matusov-x7-ai-root@']);
+});
+
 
 (async function run() {
     for (let i = 0; i < tests.length; i++) {

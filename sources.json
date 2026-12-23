@@ -229,7 +229,7 @@
       "path": "apps/matusov-x7-ai-root",
       "title": "X7 AI root helper",
       "author": "Matusov",
-      "note": "v0.1.0 Dec 23 2026: On-demand read-only root helper for X7 AI. systemd socket activation (/run/matusov-x7-ai-root/ctl.sock, Accept=yes, MaxConnections=1, SocketMode=0660, SocketGroup=tm_oap_app), idle: no process, no network, no arbitrary shell, strict caller UID 12274 check."
+      "note": "v0.1.1 Dec 23 2026: ECONNRESET fix - drains request before replying (0.1.0 exit-before-read reset socket and hid error), unescapes systemd instance, resolves app uid from MainApp registry (fallback 12274), graceful stdout end, CollectMode in [Unit], recmgr template entry. Socket activation, idle no process, read-only allowlist."
     }
   ],
   "local_apps": [
@@ -262,7 +262,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v0.4.2 Dec 23 2026: Low Power ON by default (no pollMs, relay 15s/60s backoff to 120s, disk cache 120s), foreground stats refresh 2s, on-demand read-only root helper client (requires matusov-x7-ai-root 0.1.0 + mgu-render-id7-touch 1.4.0), manual read-only DTC scan, and prepare-only coding catalog.",
+      "note": "v0.4.5 Dec 23 2026: root helper ECONNRESET fix (requires matusov-x7-ai-root 0.1.1), client parses buffered response on reset, left nav top X7 AI icon/label removed (Terminal first). Low Power ON, stats 2s, signals paused unless requested, manual read-only DTC, prepare-only coding.",
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
     }

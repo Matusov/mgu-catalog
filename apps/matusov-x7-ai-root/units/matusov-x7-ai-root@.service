@@ -1,9 +1,9 @@
 [Unit]
 Description=X7 AI read-only root helper (per-connection)
 RequiresMountsFor=/var/opt
+CollectMode=inactive-or-failed
 
 [Service]
-Type=simple
 User=root
 ExecStart=/usr/bin/node /var/opt/matusov-x7-ai-root/current/root-helper.js %i
 StandardInput=socket
@@ -12,4 +12,3 @@ StandardError=journal
 NoNewPrivileges=yes
 TimeoutStopSec=5
 LimitCORE=1
-CollectMode=inactive-or-failed

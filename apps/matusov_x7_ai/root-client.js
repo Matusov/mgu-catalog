@@ -178,42 +178,18 @@ function requestRootHelper(op, params, opts) {
             chunks.push(buf);
         });
 
-        sock.on('end', function () {
+        function parsedFromChunks() {
             var raw = Buffer.concat(chunks).toString('utf8').trim();
-            if (!raw) {
-                done({
-                    ok: false,
-                    op: opName,
-                    error: 'root helper returned empty response',
-                    truncated: false,
-                    data: null
-                });
-                return;
-            }
-            var firstLine = raw.split('\n')[0];
-            var parsed;
+            if (!raw) return null;
             try {
-                parsed = JSON.parse(firstLine);
+                var parsed = JSON.parse(raw.split('\n')[0]);
+                return (parsed && typeof parsed === 'object') ? parsed : null;
             } catch (pe) {
-                done({
-                    ok: false,
-                    op: opName,
-                    error: 'root helper returned invalid JSON',
-                    truncated: false,
-                    data: null
-                });
-                return;
+                return null;
             }
-            if (!parsed || typeof parsed !== 'object') {
-                done({
-                    ok: false,
-                    op: opName,
-                    error: 'root helper returned non-object response',
-                    truncated: false,
-                    data: null
-                });
-                return;
-            }
+        }
+
+        function doneFromParsed(parsed, transportErr) {
             done({
                 ok: !!parsed.ok,
                 op: parsed.op || opName,
@@ -222,11 +198,34 @@ function requestRootHelper(op, params, opts) {
                 error: parsed.ok ? null : (parsed.error ? String(parsed.error).slice(0, 160) : 'root helper error'),
                 truncated: !!parsed.truncated,
                 durationMs: typeof parsed.durationMs === 'number' ? parsed.durationMs : null,
+                transportError: transportErr || null,
                 data: parsed.ok ? (parsed.data || null) : null
             });
+        }
+
+        sock.on('end', function () {
+            var parsed = parsedFromChunks();
+            if (!parsed) {
+                done({
+                    ok: false,
+                    op: opName,
+                    error: chunks.length ? 'root helper returned invalid JSON' : 'root helper returned empty response',
+                    truncated: false,
+                    data: null
+                });
+                return;
+            }
+            doneFromParsed(parsed, null);
         });
 
         sock.on('error', function (err) {
+            // A reset can follow a complete response line (helper exited with
+            // unread request bytes in 0.1.0): the buffered JSON wins.
+            var parsed = parsedFromChunks();
+            if (parsed) {
+                doneFromParsed(parsed, formatRootError(err, socketPath));
+                return;
+            }
             done({
                 ok: false,
                 op: opName,

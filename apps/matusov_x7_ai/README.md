@@ -1,6 +1,10 @@
-# X7 AI (`matusov_x7_ai`) v0.4.4
+# X7 AI (`matusov_x7_ai`) v0.4.5
 
-Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.0` + `patches/bmw-messages-kit.patch`).
+Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.1` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.4.5
+
+- Root helper fix (helper 0.1.1): helper reads the request before replying (0.1.0 could reset the socket and hide its error), unescapes the systemd instance, resolves the app uid from MainApp's registry, exits gracefully; client parses a buffered response even on reset. Left nav: top X7 AI icon/label removed, Terminal first.
 
 ## What's New in 0.4.4
 
@@ -11,7 +15,7 @@ Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, 
 
 ## What's New in 0.4.2
 - **Foreground Stats refresh 2s**: `STATS_REFRESH_MS` changed `5000` -> `2000` for **Stats** / **Terminal** foreground only (paused when hidden, in **Settings**, or on other views; disk `df` cache stays **120s**).
-- **On-demand read-only root helper client (`root-client.js`)**: connects over Unix socket `/run/matusov-x7-ai-root/ctl.sock` to `matusov-x7-ai-root 0.1.0` only on explicit relay `discover` ops `root_probe` / `root_scan` / `root_fs_list` / `root_fs_read` / `root_fs_search` / `root_log_tail`. Never connects on startup, timers, stats ticks, or signal events.
+- **On-demand read-only root helper client (`root-client.js`)**: connects over Unix socket `/run/matusov-x7-ai-root/ctl.sock` to `matusov-x7-ai-root 0.1.1` only on explicit relay `discover` ops `root_probe` / `root_scan` / `root_fs_list` / `root_fs_read` / `root_fs_search` / `root_log_tail`. Never connects on startup, timers, stats ticks, or signal events.
 - **Root helper status**: **Settings** shows `Root helper: on-demand` until an explicit `root_probe` runs, then updates to `OK uid0` or a concise error.
 - **Preserves 0.4.1 low power**: no continuous `pollMs`, signals only on Signals tap or explicit `probe`/`scan`/`capture`, relay `15s`/`60s` backoff to `120s`, Faults manual read-only DTC (`19 02 0C`), Coding prepare-only.
 
@@ -43,7 +47,7 @@ Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, 
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.4.4)
+## Views (v0.4.5)
 | Nav | View | Purpose |
 |---|---|---|
 | **Terminal** | `terminal` | Primary view with compact Stats summary sidebar (CPU/RAM bars, LP ON/OFF badge, queue, signals, last cmd) and scrolling read-only log (shows `LP 15s/60s latency` tradeoff when Low Power is ON). |
@@ -52,7 +56,7 @@ Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, 
 | **Capture** | `capture` | Preset buttons (`seat`, `wifi`, `faults`, `battery`, `trip`, `all`), start/stop button, running state, event/dropped counts, last events, and **Offline Spool** status below. |
 | **Faults** | `faults` | Manual **Scan Faults** button (`uds-dtc.js`, read-only functional `0xDF` UDS `19 02 0C` adapted from MIT `cauliflowermossgrape/idrive7-apps`), cached scrollable DTC list (ECU addr/name, code, status label, timestamp, count), sleep guard, in-flight guard, zero idle cost, no auto-scan on open, **no clear button** (`0x14` excluded), plus compact health summary and active alerts. Results logged locally + terminal `sys>` line + action log. |
 | **Coding** | `coding` | Selectable predetermined G07 coding catalog (`unknown/not read`), preview detail pane, **Prepare Request** button creating a local request record (`prepared, ENET approval required, not applied`, persisted in settings, terminal `sys>` line + action log). Safety banner: **"ENET laptop only, backup+approval+rollback, never car app write"**. Zero write buttons, zero UDS writes. |
-| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper** (`on-demand` / `OK uid0` / error), **Alerts: ON/OFF** toggle, **Low Power: ON/OFF** toggle (default ON), version `0.4.4` + safety tiers. |
+| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper** (`on-demand` / `OK uid0` / error), **Alerts: ON/OFF** toggle, **Low Power: ON/OFF** toggle (default ON), version `0.4.5` + safety tiers. |
 
 ## 12V Battery Voltage Method (Read-Only UDS)
 - Transport: `com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu` (`SystemFunctionsInternalTasuInst1`), `sendTasuRequest` / `sendTasuResponse`.

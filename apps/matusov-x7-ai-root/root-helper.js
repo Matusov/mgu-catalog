@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.0 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.1 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -15,7 +15,7 @@ var pathMod = require('path');
 var os = require('os');
 var childProcess = require('child_process');
 
-var HELPER_VERSION = '0.1.0';
+var HELPER_VERSION = '0.1.1';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -147,27 +147,58 @@ function isPlainObject(v) {
     return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-/** Parse caller UID strictly from systemd Accept=yes instance arg %i (last dash segment). */
-function parseCallerUid(instanceArg) {
+/** Parse caller UID strictly from systemd Accept=yes instance arg %i (last dash segment).
+ * systemd may pass the instance escaped (dashes as \x2d); unescape before parsing.
+ * allowedUid defaults to the known X7 AI uid; main() passes the MainApp registry uid when readable. */
+function parseCallerUid(instanceArg, allowedUid) {
+    var allowed = (typeof allowedUid === 'number' && allowedUid > 0) ? allowedUid : ALLOWED_CALLER_UID;
     if (typeof instanceArg !== 'string') {
         return { ok: false, uid: null, error: 'missing instance argument' };
     }
-    if (!instanceArg || instanceArg.length > 256 || /\s/.test(instanceArg)) {
+    var inst = instanceArg.replace(/\\x2d/g, '-');
+    if (!inst || inst.length > 256 || /\s/.test(inst)) {
         return { ok: false, uid: null, error: 'invalid instance argument' };
     }
-    var dashIdx = instanceArg.lastIndexOf('-');
-    if (dashIdx < 0 || dashIdx === instanceArg.length - 1) {
+    var dashIdx = inst.lastIndexOf('-');
+    if (dashIdx < 0 || dashIdx === inst.length - 1) {
         return { ok: false, uid: null, error: 'instance argument missing caller uid segment' };
     }
-    var seg = instanceArg.slice(dashIdx + 1);
+    var seg = inst.slice(dashIdx + 1);
     if (!/^\d+$/.test(seg)) {
         return { ok: false, uid: null, error: 'caller uid segment is not numeric' };
     }
     var uid = Number(seg);
-    if (!isFinite(uid) || uid !== ALLOWED_CALLER_UID) {
-        return { ok: false, uid: uid, error: 'caller uid ' + seg + ' rejected' };
+    if (!isFinite(uid) || uid !== allowed) {
+        return { ok: false, uid: uid, error: 'caller uid ' + seg + ' rejected (expected ' + allowed + ')' };
     }
     return { ok: true, uid: uid, error: null };
+}
+
+/** X7 AI's uid from MainApp's registry, or null. Trusted only when every path
+ * component from oap_12201 down is no symlink, owned by MainApp (12201) or root,
+ * and not world-writable, so another app cannot plant a registry entry. */
+function resolveAppUid(fsApi, rootPrefix) {
+    var f = fsApi || fs;
+    var prefix = rootPrefix || '';
+    var mgrDir = prefix + '/var/opt/public/oap/oap_12201';
+    var rel = ['data', 'apps', 'matusov_x7_ai.json'];
+    var cur = mgrDir;
+    try {
+        for (var i = 0; i <= rel.length; i++) {
+            if (i > 0) cur = cur + '/' + rel[i - 1];
+            var st = f.lstatSync(cur);
+            if (st.isSymbolicLink()) return null;
+            if (st.uid !== 12201 && st.uid !== 0) return null;
+            if (st.mode & 0o002) return null;
+        }
+        var entry = JSON.parse(f.readFileSync(cur, 'utf8'));
+        var v = entry && entry.userId;
+        var uid = (typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v))) ? Number(v) : NaN;
+        if (!isFinite(uid) || uid !== Math.floor(uid) || uid <= 12201 || uid > 60000) return null;
+        return uid;
+    } catch (e) {
+        return null;
+    }
 }
 
 function redactText(input) {
@@ -1721,32 +1752,55 @@ function handleRequest(req, deps) {
     });
 }
 
+var emitDone = false;
 function emitAndExit(obj, code) {
+    if (emitDone) return;
+    emitDone = true;
     var line = JSON.stringify(obj) + '\n';
+    var exited = false;
+    function doExit() {
+        if (exited) return;
+        exited = true;
+        process.exit(code);
+    }
+    try { process.stdout.on('error', function () {}); } catch (e) {}
+    var fallback = setTimeout(doExit, 1000);
     try {
-        process.stdout.write(line, function () {
-            process.exit(code);
+        process.stdout.end(line, function () {
+            clearTimeout(fallback);
+            doExit();
         });
     } catch (e) {
-        process.exit(code);
+        clearTimeout(fallback);
+        doExit();
     }
 }
 
 function main() {
     var instanceArg = process.argv.length > 2 ? process.argv[2] : '';
-    var auth = parseCallerUid(instanceArg);
-    if (!auth.ok) {
+    var allowedUid = resolveAppUid() || ALLOWED_CALLER_UID;
+    var auth = parseCallerUid(instanceArg, allowedUid);
+    try {
+        process.stderr.write('x7-root-helper instance=' + String(instanceArg).slice(0, 80) +
+            ' auth=' + (auth.ok ? 'ok uid ' + auth.uid : 'reject: ' + auth.error) + '\n');
+    } catch (e) {}
+
+    process.on('uncaughtException', function (e) {
+        try { process.stderr.write('x7-root-helper uncaught: ' + String(e && e.stack || e).slice(0, 500) + '\n'); } catch (e2) {}
         emitAndExit({
             ok: false,
             op: null,
             helperVersion: HELPER_VERSION,
-            error: auth.error,
+            callerUid: auth.uid,
+            error: 'helper internal error',
             truncated: false,
             data: null
         }, 1);
-        return;
-    }
+    });
 
+    // Read the request line BEFORE responding, even on auth rejection: closing
+    // the socket with the request unread resets the connection on Linux and
+    // the client loses the error JSON (the 0.1.0 ECONNRESET failure).
     var chunks = [];
     var totalBytes = 0;
     var finished = false;
@@ -1763,63 +1817,26 @@ function main() {
             op: null,
             helperVersion: HELPER_VERSION,
             callerUid: auth.uid,
-            error: 'request timeout',
+            error: auth.ok ? 'request timeout' : auth.error,
             truncated: false,
             data: null
         }, 1);
     }, 5000);
-    if (readTimer && typeof readTimer.unref === 'function') readTimer.unref();
 
-    process.stdin.on('data', function (chunk) {
+    function processLine(lineBuf) {
         if (finished) return;
-        var buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
-        totalBytes += buf.length;
-        if (totalBytes > MAX_REQUEST_BYTES) {
-            clearTimeout(readTimer);
+        if (!auth.ok) {
             finish({
                 ok: false,
                 op: null,
                 helperVersion: HELPER_VERSION,
                 callerUid: auth.uid,
-                error: 'request exceeds ' + MAX_REQUEST_BYTES + ' bytes',
+                error: auth.error,
                 truncated: false,
                 data: null
             }, 1);
             return;
         }
-        chunks.push(buf);
-        var nl = buf.indexOf(10);
-        if (nl >= 0) {
-            clearTimeout(readTimer);
-            var combined = Buffer.concat(chunks);
-            var firstNl = combined.indexOf(10);
-            var lineBuf = combined.slice(0, firstNl);
-            processLine(lineBuf);
-        }
-    });
-
-    process.stdin.on('end', function () {
-        if (finished) return;
-        clearTimeout(readTimer);
-        var combined = Buffer.concat(chunks);
-        processLine(combined);
-    });
-
-    process.stdin.on('error', function () {
-        clearTimeout(readTimer);
-        finish({
-            ok: false,
-            op: null,
-            helperVersion: HELPER_VERSION,
-            callerUid: auth.uid,
-            error: 'stdin error',
-            truncated: false,
-            data: null
-        }, 1);
-    });
-
-    function processLine(lineBuf) {
-        if (finished) return;
         var parsed = parseRequestLine(lineBuf);
         if (!parsed.ok) {
             finish({
@@ -1848,6 +1865,50 @@ function main() {
             }, 1);
         });
     }
+
+    process.stdin.on('data', function (chunk) {
+        if (finished) return;
+        var buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+        totalBytes += buf.length;
+        if (totalBytes > MAX_REQUEST_BYTES) {
+            clearTimeout(readTimer);
+            finish({
+                ok: false,
+                op: null,
+                helperVersion: HELPER_VERSION,
+                callerUid: auth.uid,
+                error: auth.ok ? ('request exceeds ' + MAX_REQUEST_BYTES + ' bytes') : auth.error,
+                truncated: false,
+                data: null
+            }, 1);
+            return;
+        }
+        chunks.push(buf);
+        if (buf.indexOf(10) >= 0) {
+            clearTimeout(readTimer);
+            var combined = Buffer.concat(chunks);
+            processLine(combined.slice(0, combined.indexOf(10)));
+        }
+    });
+
+    process.stdin.on('end', function () {
+        if (finished) return;
+        clearTimeout(readTimer);
+        processLine(Buffer.concat(chunks));
+    });
+
+    process.stdin.on('error', function () {
+        clearTimeout(readTimer);
+        finish({
+            ok: false,
+            op: null,
+            helperVersion: HELPER_VERSION,
+            callerUid: auth.uid,
+            error: auth.ok ? 'stdin error' : auth.error,
+            truncated: false,
+            data: null
+        }, 1);
+    });
 }
 
 if (require.main === module) {
@@ -1871,6 +1932,7 @@ module.exports = {
     ALLOWED_OPS: ALLOWED_OPS,
     EXEC_ALLOWLIST: EXEC_ALLOWLIST,
     parseCallerUid: parseCallerUid,
+    resolveAppUid: resolveAppUid,
     redactText: redactText,
     isDeniedSegment: isDeniedSegment,
     validatePath: validatePath,

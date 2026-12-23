@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.4.4 — Low-power read-only terminal bridge, telemetry signals, discovery,
+/* X7 AI 0.4.5 — Low-power read-only terminal bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -9,7 +9,7 @@
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
  * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
- * - Root helper (matusov-x7-ai-root 0.1.0) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail.
+ * - Root helper (matusov-x7-ai-root 0.1.1) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -42,7 +42,7 @@ const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 
-const APP_VERSION = '0.4.4';
+const APP_VERSION = '0.4.5';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6475,14 +6475,7 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.fillRect(railX + railW - 1, 0, 1, fullH, UI_THEME.divider);
                     }
 
-                    // Compact top X7 AI brand mark (leaves room for 7 nav items at 520px height)
-                    const bx = railX + 24, by = panelY + 8;
-                    rr(bx, by, 40, 28, 8, '#0d1320');
-                    cv.strokeRoundRect(bx, by, 40, 28, 8, 1.2, '#2ea8ff66');
-                    cv.polyline([[bx + 10, by + 9], [bx + 17, by + 14], [bx + 10, by + 19]], 2.2, '#3fb950');
-                    cv.line(bx + 20, by + 19, bx + 30, by + 19, 2.2, '#58a6ff');
-                    txt('X7 AI', railX + railW / 2, by + 40, 10, '#aeb6c4', true, 'center');
-
+                    // No top brand mark (Alex Dec 23): Terminal is the first nav item.
                     const items = [
                         ['navTerminal', 'terminal', 'Terminal', state.activeView === 'terminal'],
                         ['navStatus', 'status', 'Stats', state.activeView === 'status'],
@@ -6493,7 +6486,7 @@ if (mgu && typeof mgu.run === 'function') {
                         ['navSettings', 'settings', 'Settings', state.activeView === 'settings']
                     ];
                     const pillReserve = 34;
-                    const itemStartY = panelY + 52;
+                    const itemStartY = panelY + 8;
                     const availRailH = Math.max(350, (panelY + panelH - pillReserve) - itemStartY);
                     const itemStep = Math.min(64, Math.floor(availRailH / items.length));
                     const itemH = Math.max(44, itemStep - 4);
