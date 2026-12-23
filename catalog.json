@@ -1577,12 +1577,12 @@
       "title": "X7 AI root helper",
       "description": "On-demand read-only root helper for X7 AI: systemd socket-activated (/run/matusov-x7-ai-root/ctl.sock, caller UID 12274 only), performs bounded read-only root_probe, root_scan, and allowlisted fs/log inspection. Idle: no process, no network, no writes, no arbitrary shell.",
       "author": "Matusov",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "artifact": {
-        "name": "matusov-x7-ai-root@0.1.1.tgz",
-        "size": 19512,
-        "sha256": "f5d22b69e86755569a493bad9dba037f55c5098054d1c277df6cd59e315c8da9",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928511303"
+        "name": "matusov-x7-ai-root@0.1.2.tgz",
+        "size": 20509,
+        "sha256": "1d60ea656ef8966b47c27f9675f01ac51d3a8aec6c96b990a66b8eee79c26021",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928552857"
       },
       "mguHmi": [
         "ID7"
@@ -1640,21 +1640,21 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.4.5 low-power read-only terminal bridge, telemetry signals, discovery, capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client with explicit root file/log discovery and diagnosticMeta seat metadata for BMW iDrive 7. Low Power ON by default: removes continuous SOME/IP pollMs re-read, drops non-essential signal updates unless active, relay 15s/60s backoff to 120s, stats 2s foreground, disk cache 120s. Exact read-only SOME/IP fields from Cockpit+ 0.9.84 and X7 Seats status only (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses read-only UDS 0x22 F442 via InternalTasu with VehicleCondition sleep guard. Flush-left 88px Messages-style nav rail with Terminal, Stats, Signals, Capture, Faults, Coding, and Settings panels (fill:true, hmi:false, backArrow:false, requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.1).",
+      "description": "X7 AI 0.4.6 low-power read-only terminal bridge, telemetry signals, discovery, capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client with explicit root file/log discovery and diagnosticMeta seat metadata for BMW iDrive 7. Low Power ON by default: removes continuous SOME/IP pollMs re-read, drops non-essential signal updates unless active, relay 15s/60s backoff to 120s, stats 2s foreground, disk cache 120s. Exact read-only SOME/IP fields from Cockpit+ 0.9.84 and X7 Seats status only (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses read-only UDS 0x22 F442 via InternalTasu with VehicleCondition sleep guard. Flush-left 88px Messages-style nav rail with Terminal, Stats, Signals, Capture, Faults, Coding, and Settings panels (fill:true, hmi:false, backArrow:false, requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.2).",
       "author": "Matusov",
-      "version": "0.4.5",
+      "version": "0.4.6",
       "artifact": {
-        "name": "matusov_x7_ai@0.4.5.tgz",
-        "size": 1163563,
-        "sha256": "347877adfc8a9eaae5128f645c57e47df0501a2503af66a81ccfff6f589300f0",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928511305"
+        "name": "matusov_x7_ai@0.4.6.tgz",
+        "size": 1164939,
+        "sha256": "20a24f7138b3fc330fe1065dcf0195e9f7be0a1d59af5d10a0ec29c3ac5925dc",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928552840"
       },
       "mguHmi": [
         "ID7"
       ],
       "requires": {
         "mgu-render-id7-touch": "1.4.0",
-        "matusov-x7-ai-root": "0.1.1"
+        "matusov-x7-ai-root": "0.1.2"
       },
       "icon": "matusov_x7_ai.png",
       "iconSha256": "d1bd292fa11ea4ccb1dfbb275dde5077fb70a3f170cb0a53655d12c3b8bcd2cb"
