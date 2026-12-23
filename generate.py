@@ -442,6 +442,42 @@ def add_repo_tree_sources(sources, merged, exclude_ids):
             print(f"  {added} added")
 
 
+def add_local_tools(sources, merged, exclude_ids):
+    """Pack first-party tools kept in this repo under apps/<id>/.
+
+    Each entry in sources.json "local_tools" points at a folder with
+    component.json, payload files, and systemd units. Uses pack_tool_kit
+    (which injects file sha256 digests) and hosted_entry.
+    """
+    dist = os.path.join(ROOT, "dist")
+    os.makedirs(dist, exist_ok=True)
+    for cfg in sources.get("local_tools", []):
+        folder = os.path.join(ROOT, cfg["path"])
+        with open(os.path.join(folder, "component.json")) as fh:
+            component = json.load(fh)
+        cid = cfg.get("id") or component["id"]
+        if component.get("id") != cid:
+            raise SystemExit(f"{cid}: component.json id mismatch")
+        if component.get("kind") != "tool":
+            raise SystemExit(f"{cid}: component.json kind must be 'tool'")
+        if cid in merged or cid in exclude_ids:
+            raise SystemExit(f"{cid}: id collision, refusing to publish")
+        if "ID7" not in component.get("mguHmi", ["ID7"]):
+            raise SystemExit(f"{cid}: tool is not ID7")
+        version = component["version"]
+        name = f"{cid}@{version}.tgz"
+        size, digest = pack_tool_kit(folder, component, os.path.join(dist, name))
+        extra = {}
+        for field in ("requires", "optional", "uninstallable", "mguProvides"):
+            if field in component:
+                extra[field] = component[field]
+        merged[cid] = hosted_entry(
+            cid, "tool", cfg.get("title") or component.get("title") or cid,
+            component.get("description", ""), cfg.get("author", "Matusov"),
+            version, name, size, digest, extra)
+        print(f"local tool {cid} {version} packed")
+
+
 def add_local_apps(sources, merged, exclude_ids):
     """Pack first-party apps kept in this repo under apps/<id>/.
 
@@ -644,6 +680,7 @@ def main():
     if sources.get("noahbg"):
         add_noahbg(sources, merged)
     add_repo_tree_sources(sources, merged, exclude_ids)
+    add_local_tools(sources, merged, exclude_ids)
     add_local_apps(sources, merged, exclude_ids)
     components = [merged[cid] for cid in sorted(merged)]
     # Duplicate guard (Dec 8 2026): no two components of the same kind may

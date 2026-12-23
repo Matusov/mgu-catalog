@@ -1,0 +1,469 @@
+'use strict';
+const assert = require('assert');
+const childProcess = require('child_process');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const TOOL_DIR = path.join(REPO_ROOT, 'apps', 'matusov_x7_ai_root');
+const helper = require(path.join(TOOL_DIR, 'root-helper.js'));
+const rootClient = require(path.join(__dirname, '..', 'root-client.js'));
+const x7 = require(path.join(__dirname, '..', 'main.js'));
+
+const tests = [];
+let passed = 0;
+function test(name, fn) {
+    tests.push({ name: name, fn: fn });
+}
+
+function makeTempDir(prefix) {
+    return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function rmTree(dir) {
+    if (!dir || !fs.existsSync(dir)) return;
+    fs.readdirSync(dir).forEach(function (name) {
+        const full = path.join(dir, name);
+        const st = fs.lstatSync(full);
+        if (st.isDirectory()) rmTree(full);
+        else fs.unlinkSync(full);
+    });
+    fs.rmdirSync(dir);
+}
+
+// 1. Caller UID strict parsing & rejection
+test('root-helper parseCallerUid accepts only valid %i ending in -12274', function () {
+    assert.deepStrictEqual(helper.parseCallerUid('0-1234-12274'), { ok: true, uid: 12274, error: null });
+    assert.deepStrictEqual(helper.parseCallerUid('conn-12274'), { ok: true, uid: 12274, error: null });
+    assert.strictEqual(helper.parseCallerUid('0-1234-1000').ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-0').ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-12275').ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-122740').ok, false);
+    assert.strictEqual(helper.parseCallerUid('12274').ok, false, 'manual bare uid must be rejected');
+    assert.strictEqual(helper.parseCallerUid('').ok, false);
+    assert.strictEqual(helper.parseCallerUid(null).ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-12274 ').ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-12274x').ok, false);
+    assert.strictEqual(helper.parseCallerUid('0-1234-').ok, false);
+});
+
+// 2. Request enum, strict schema & size caps
+test('root-helper parseRequestLine enforces strict enum, object shape, and 8192B cap', function () {
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_probe"}\n').ok, true);
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_scan","params":{"sections":["identity"]}}\n').ok, true);
+    ['fs_list', 'fs_read', 'fs_search', 'log_tail'].forEach(function (op) {
+        assert.strictEqual(helper.parseRequestLine(JSON.stringify({ op: op, params: {} })).ok, true);
+    });
+    ['shell', 'exec', 'write', 'delete', 'kill', 'restart', 'install', 'coding_write', 'clear_dtc', '__proto__'].forEach(function (bad) {
+        assert.strictEqual(helper.parseRequestLine(JSON.stringify({ op: bad })).ok, false, bad + ' must reject');
+    });
+    assert.strictEqual(helper.parseRequestLine('[]').ok, false);
+    assert.strictEqual(helper.parseRequestLine('"root_probe"').ok, false);
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_probe","extra":1}').ok, false);
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_probe","params":"bad"}').ok, false);
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_probe"}\n{"op":"root_scan"}').ok, false);
+    assert.strictEqual(helper.parseRequestLine('{"op":"root_probe","params":{"a":"' + new Array(9000).join('x') + '"}}').ok, false);
+    assert.strictEqual(helper.parseRequestLine('').ok, false);
+});
+
+// 3. Path denylist, traversal, symlink target check, and binary metadata only
+test('root-helper path safety denylist, traversal, symlink check, and binary read', function () {
+    const tmp = makeTempDir('x7rh_path_');
+    try {
+        const deniedPaths = [
+            '/etc/shadow',
+            '/home/root/.ssh/config',
+            '/home/root/id_rsa',
+            '/etc/ssl/server.pem',
+            '/etc/ssl/server.key',
+            '/etc/ssl/store.p12',
+            '/var/opt/app/token.json',
+            '/var/opt/app/my_secret.txt',
+            '/var/opt/app/password.cfg',
+            '/var/opt/app/credentials.json',
+            '/var/opt/app/keystore',
+            '/etc/CodingHMAC.bin',
+            '/etc/CodingHWPKey',
+            '/var/opt/matusov_x7_ai/pair_code',
+            '/var/opt/matusov_x7_ai/x7_token',
+            '/root/.ssh/authorized_keys',
+            '/var/opt/../etc/shadow',
+            'relative/path',
+            '/bad\0name'
+        ];
+        deniedPaths.forEach(function (p) {
+            assert.strictEqual(helper.validatePath(p, fs).ok, false, p + ' must be denied');
+        });
+
+        // Symlink pointing to denied filename must be denied via realpath check
+        const secretTarget = path.join(tmp, 'my_secret.txt');
+        const linkPath = path.join(tmp, 'innocent.txt');
+        fs.writeFileSync(secretTarget, 'topsecret');
+        fs.symlinkSync(secretTarget, linkPath);
+        assert.strictEqual(helper.validatePath(linkPath, fs, { mustExist: true }).ok, false);
+
+        // Safe text file & binary file
+        const txtPath = path.join(tmp, 'ok.txt');
+        fs.writeFileSync(txtPath, 'VIN=WBAUX11010A123456 token=abc123456 bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456');
+        const rTxt = helper.runFsRead(fs, { path: txtPath, maxBytes: 999999 });
+        assert.strictEqual(rTxt.ok, true);
+        assert.strictEqual(rTxt.data.binary, false);
+        assert.strictEqual(rTxt.data.text.indexOf('WBAUX11010A123456'), -1);
+        assert.strictEqual(rTxt.data.text.indexOf('abc123456'), -1);
+        assert.strictEqual(rTxt.data.text.indexOf('eyJhbGciOiJIUzI1NiJ9'), -1);
+
+        const binPath = path.join(tmp, 'blob.bin');
+        fs.writeFileSync(binPath, Buffer.from([1, 2, 0, 3, 4, 5]));
+        const rBin = helper.runFsRead(fs, { path: binPath });
+        assert.strictEqual(rBin.ok, true);
+        assert.strictEqual(rBin.data.binary, true);
+        assert.strictEqual(rBin.data.text, null);
+        assert.strictEqual(rBin.data.size, 6);
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 4. Redaction rules keep LAN IP and scrub VIN/tokens/hex/base64
+test('root-helper redactText scrubs secrets and VIN while keeping LAN IPs', function () {
+    const input = 'lan=192.168.1.58 vin=5UXCW2C04L9B12345 Authorization: Bearer secretTokenXYZ987654 ' +
+        'x7_token="myprivatetoken123" hex=' + new Array(37).join('a') +
+        ' b64=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/==';
+    const out = helper.redactText(input);
+    assert.ok(out.indexOf('192.168.1.58') >= 0, 'LAN IP preserved');
+    assert.strictEqual(out.indexOf('5UXCW2C04L9B12345'), -1, 'VIN redacted');
+    assert.strictEqual(out.indexOf('secretTokenXYZ987654'), -1, 'bearer redacted');
+    assert.strictEqual(out.indexOf('myprivatetoken123'), -1, 'x7_token redacted');
+    assert.strictEqual(out.indexOf(new Array(37).join('a')), -1, 'long hex redacted');
+    assert.strictEqual(out.indexOf('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789'), -1, 'long base64 redacted');
+});
+
+// 5. Response cap enforcement (<220KB) & fs_list/fs_search/log_tail caps
+test('root-helper enforces list/read/search/log caps and 220KB response cap', function () {
+    const tmp = makeTempDir('x7rh_caps_');
+    try {
+        for (let i = 0; i < 340; i++) {
+            fs.writeFileSync(path.join(tmp, 'seat_' + i + '.txt'), 'ok ' + i);
+        }
+        const lst = helper.runFsList(fs, { path: tmp, limit: 9999 });
+        assert.strictEqual(lst.ok, true);
+        assert.strictEqual(lst.data.entries.length, helper.LIST_CAP);
+        assert.strictEqual(lst.truncated, true);
+
+        const srch = helper.runFsSearch(fs, { path: tmp, keywords: ['seat'], limit: 999 });
+        assert.strictEqual(srch.ok, true);
+        assert.strictEqual(srch.data.matches.length, helper.SEARCH_MATCH_CAP);
+        assert.strictEqual(srch.truncated, true);
+
+        const logPath = path.join(tmp, 'test.log');
+        fs.writeFileSync(logPath, new Array(40000).join('L') + '\nend token=zzz999\n');
+        const tail = helper.runLogTail(fs, { path: logPath, maxBytes: 999999 });
+        assert.strictEqual(tail.ok, true);
+        assert.ok(tail.data.bytesReturned <= helper.LOG_TAIL_CAP);
+        assert.strictEqual(tail.truncated, true);
+        assert.strictEqual(tail.data.text.indexOf('zzz999'), -1);
+
+        // 220KB response cap on synthetic huge root_scan
+        const hugeProcs = [];
+        for (let p = 0; p < 800; p++) {
+            hugeProcs.push({ pid: p, cmdline: new Array(400).join('C') });
+        }
+        const hugeResp = {
+            ok: true,
+            op: 'root_scan',
+            truncated: false,
+            data: { sections: { processes: { ok: true, truncated: false, data: { entries: hugeProcs } } } }
+        };
+        const capped = helper.enforceResponseCap(hugeResp, helper.MAX_RESPONSE_BYTES);
+        assert.strictEqual(capped.truncated, true);
+        assert.ok(Buffer.byteLength(JSON.stringify(capped), 'utf8') <= helper.MAX_RESPONSE_BYTES);
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 6. root_probe & root_scan fixtures (non-fatal section errors, 12242/12243 present)
+test('root-helper root_probe and root_scan return bounded sections with non-fatal errors', function () {
+    const tmp = makeTempDir('x7rh_scan_');
+    try {
+        const procRoot = path.join(tmp, 'proc');
+        const procNet = path.join(procRoot, 'net');
+        const p1 = path.join(procRoot, '101');
+        const p1fd = path.join(p1, 'fd');
+        const oapRoot = path.join(tmp, 'oap');
+        const oap12242 = path.join(oapRoot, 'oap_12242');
+        const varOpt = path.join(tmp, 'varopt');
+        const appCur = path.join(varOpt, 'matusov_x7_ai_root', 'current');
+        const etcDir = path.join(tmp, 'etc');
+        const someipPath = path.join(etcDir, 'someip-interfaces.json');
+
+        [procNet, p1fd, oap12242, appCur, etcDir].forEach(function (d) {
+            fs.mkdirSync(d, { recursive: true });
+        });
+        fs.writeFileSync(path.join(procRoot, 'meminfo'), 'MemTotal: 4000000 kB\nMemAvailable: 2000000 kB\n');
+        fs.writeFileSync(path.join(procRoot, 'version'), 'Linux version 4.14.0-mgu');
+        fs.writeFileSync(path.join(p1, 'status'), 'Name:\tnode\nUid:\t12242\t12242\t12242\t12242\nVmRSS:\t20480 kB\n');
+        fs.writeFileSync(path.join(p1, 'stat'), '101 (node) S 1 1 1 0 -1 0 0 0 0 0 10 5 0 0 20 0 1 0 1 1 1');
+        fs.writeFileSync(path.join(p1, 'cmdline'), '/usr/bin/node\0app.js\0--token=secret123');
+        fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
+        fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
+        fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov_x7_ai_root', kind: 'tool', version: '0.1.0', title: 'X7 AI root helper' }));
+        fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
+
+        const fakeExec = function (bin, args, opts, cb) {
+            assert.strictEqual(opts.shell, false);
+            if (bin === '/bin/df') {
+                cb(null, 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 1000 500 500 50% /\n', '');
+            } else if (bin === '/usr/bin/systemctl') {
+                cb(null, 'matusov-x7-ai-root.socket loaded active listening\n', '');
+            } else {
+                cb(new Error('unexpected exec: ' + bin));
+            }
+        };
+
+        const deps = {
+            fs: fs,
+            os: os,
+            process: { uid: 0, pid: 999, version: 'v8.17.0', getuid: function () { return 0; }, getgid: function () { return 0; }, geteuid: function () { return 0; }, getegid: function () { return 0; } },
+            execFile: fakeExec,
+            callerUid: 12274,
+            procRoot: procRoot,
+            oapRoot: oapRoot,
+            varOptRoot: varOpt,
+            storeRoots: [path.join(tmp, 'missing_store')],
+            serviceRoots: [appCur],
+            fsSummaryRoots: [tmp],
+            logRoots: [tmp],
+            scanLogTailCandidates: [],
+            someipInterfacesPath: someipPath,
+            etcDir: etcDir
+        };
+
+        return helper.handleRequest({ op: 'root_probe' }, deps).then(function (probe) {
+            assert.strictEqual(probe.ok, true);
+            assert.strictEqual(probe.data.uid, 0);
+            assert.strictEqual(probe.data.uid0, true);
+            assert.strictEqual(probe.data.callerUid, 12274);
+            assert.ok(probe.data.disk.length === 1);
+            return helper.handleRequest({ op: 'root_scan', params: { cpuSampleMs: 0 } }, deps);
+        }).then(function (scan) {
+            assert.strictEqual(scan.ok, true);
+            const s = scan.data.sections;
+            assert.ok(s.identity.ok && s.processes.ok && s.oapMapping.ok && s.storeInstalled.ok);
+            assert.ok(s.services.ok && s.ports.ok && s.fsRoots.ok && s.logs.ok && s.vsomeip.ok && s.discoveryMeta.ok);
+            assert.strictEqual(s.processes.data.entries[0].cmdline.indexOf('secret123'), -1);
+            const uids = s.oapMapping.data.entries.map(function (e) { return e.uid; });
+            assert.ok(uids.indexOf(12242) >= 0 && uids.indexOf(12243) >= 0, '12242 and 12243 must always appear');
+            const entry12243 = s.oapMapping.data.entries.filter(function (e) { return e.uid === 12243; })[0];
+            assert.strictEqual(entry12243.present, false);
+            assert.strictEqual(s.vsomeip.data.someipInterfaces.interfaceCount, 1);
+            assert.strictEqual(s.ports.data.entries[0].port, 8377);
+            rmTree(tmp);
+        }).catch(function (err) {
+            rmTree(tmp);
+            throw err;
+        });
+    } catch (err) {
+        rmTree(tmp);
+        throw err;
+    }
+});
+
+// 7. root-helper CLI rejects missing/wrong instance arg before executing
+test('root-helper CLI rejects manual invocation without valid %i', function () {
+    const res = childProcess.spawnSync(process.execPath, [path.join(TOOL_DIR, 'root-helper.js')], { encoding: 'utf8' });
+    assert.strictEqual(res.status, 1);
+    const body = JSON.parse(res.stdout.trim());
+    assert.strictEqual(body.ok, false);
+    assert.ok(body.error.indexOf('instance') >= 0);
+
+    const resWrong = childProcess.spawnSync(process.execPath, [path.join(TOOL_DIR, 'root-helper.js'), '0-500-9999'], { encoding: 'utf8' });
+    assert.strictEqual(resWrong.status, 1);
+    const bodyWrong = JSON.parse(resWrong.stdout.trim());
+    assert.strictEqual(bodyWrong.ok, false);
+    assert.ok(bodyWrong.error.indexOf('rejected') >= 0);
+});
+
+// 8. component.json and systemd units exact security fields
+test('matusov_x7_ai_root component.json and systemd units match exact security fields', function () {
+    const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
+    assert.strictEqual(comp.id, 'matusov_x7_ai_root');
+    assert.strictEqual(comp.kind, 'tool');
+    assert.strictEqual(comp.version, '0.1.0');
+    assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
+    assert.deepStrictEqual(comp.mguHmi, ['ID7']);
+    assert.strictEqual(comp.uninstallable, true);
+    assert.ok(comp.files.every(function (f) { return f.path !== 'install.sh'; }));
+
+    const sockUnit = fs.readFileSync(path.join(TOOL_DIR, 'units', 'matusov-x7-ai-root.socket'), 'utf8');
+    [
+        'ListenStream=/run/matusov-x7-ai-root/ctl.sock',
+        'Accept=yes',
+        'MaxConnections=1',
+        'SocketMode=0660',
+        'SocketGroup=tm_oap_app',
+        'DirectoryMode=0755',
+        'RemoveOnStop=yes',
+        'WantedBy=sockets.target'
+    ].forEach(function (line) {
+        assert.ok(sockUnit.indexOf(line) >= 0, 'socket unit missing: ' + line);
+    });
+
+    const svcUnit = fs.readFileSync(path.join(TOOL_DIR, 'units', 'matusov-x7-ai-root@.service'), 'utf8');
+    [
+        'User=root',
+        'ExecStart=/usr/bin/node /var/opt/matusov_x7_ai_root/current/root-helper.js %i',
+        'StandardInput=socket',
+        'StandardOutput=socket',
+        'StandardError=journal',
+        'NoNewPrivileges=yes',
+        'TimeoutStopSec=5',
+        'LimitCORE=1',
+        'CollectMode=inactive-or-failed',
+        'RequiresMountsFor=/var/opt'
+    ].forEach(function (line) {
+        assert.ok(svcUnit.indexOf(line) >= 0, 'service unit missing: ' + line);
+    });
+    assert.strictEqual(svcUnit.indexOf('[Install]'), -1, 'template service must not have [Install]');
+    assert.strictEqual(svcUnit.indexOf('Restart='), -1, 'template service must not have Restart=');
+});
+
+// 9. Static security checks: no write/delete/kill/network/arbitrary shell in helper, Node 8 clean
+test('root-helper.js has no write/delete/kill/network/shell APIs and is Node 8 compatible', function () {
+    const src = fs.readFileSync(path.join(TOOL_DIR, 'root-helper.js'), 'utf8');
+    [
+        'writeFile', 'appendFile', 'unlink', 'rmdir', 'rmSync', 'mkdirSync', 'renameSync',
+        'chmodSync', 'chownSync', 'process.kill', "require('http')", "require('https')",
+        "require('net')", "require('dgram')", 'childProcess.exec(', 'childProcess.execSync',
+        'childProcess.spawn', 'shell: true', '?.', '??', '.replaceAll(', '.flatMap(',
+        'Object.fromEntries(', 'Promise.allSettled('
+    ].forEach(function (forbidden) {
+        assert.strictEqual(src.indexOf(forbidden), -1, 'root-helper.js must not contain: ' + forbidden);
+    });
+    assert.strictEqual(/catch\s*\{/.test(src), false, 'optional catch binding not allowed');
+});
+
+// 10. root-client.js mock Unix socket + app discover integration
+test('root-client works with Unix socket server, errors cleanly, and integrates with runDiscover', function () {
+    const tmp = makeTempDir('x7rc_');
+    const sockPath = path.join(tmp, 'ctl.sock');
+    const server = net.createServer(function (conn) {
+        let buf = '';
+        conn.on('data', function (chunk) {
+            buf += chunk.toString('utf8');
+            if (buf.indexOf('\n') >= 0) {
+                const req = JSON.parse(buf.trim());
+                if (req.op === 'root_probe') {
+                    conn.end(JSON.stringify({ ok: true, op: 'root_probe', helperVersion: '0.1.0', callerUid: 12274, data: { uid: 0 } }) + '\n');
+                } else {
+                    conn.end(JSON.stringify({ ok: true, op: req.op, helperVersion: '0.1.0', data: { sections: { identity: { ok: true } } } }) + '\n');
+                }
+            }
+        });
+    });
+
+    return new Promise(function (resolve, reject) {
+        server.listen(sockPath, function () {
+            rootClient.probeRootHelper({ socketPath: sockPath, timeoutMs: 2000 }).then(function (r1) {
+                assert.strictEqual(r1.ok, true);
+                assert.strictEqual(r1.data.uid, 0);
+                const st = rootClient.summarizeRootStatus(r1, 1000);
+                assert.strictEqual(st.state, 'ok');
+                assert.strictEqual(st.label, 'OK uid0');
+                return x7.runDiscover({ op: 'root_probe', params: {}, rootSocketPath: sockPath, rootTimeoutMs: 2000 });
+            }).then(function (d1) {
+                assert.strictEqual(d1.ok, true);
+                assert.ok(x7.formatDiscoverSummary(d1).indexOf('uid=0') >= 0);
+                return x7.runDiscover({ op: 'root_scan', params: { sections: ['identity', 'bogus'] }, rootSocketPath: sockPath, rootTimeoutMs: 2000 });
+            }).then(function (d2) {
+                assert.strictEqual(d2.ok, true);
+                assert.deepStrictEqual(d2.params.sections, ['identity']);
+                assert.ok(x7.formatDiscoverSummary(d2).indexOf('1 sections') >= 0);
+                return rootClient.probeRootHelper({ socketPath: path.join(tmp, 'missing.sock'), timeoutMs: 500 });
+            }).then(function (rMiss) {
+                assert.strictEqual(rMiss.ok, false);
+                assert.ok(rMiss.error.indexOf('not installed') >= 0);
+                return rootClient.requestRootHelper('shell', {}, { socketPath: sockPath });
+            }).then(function (rBad) {
+                assert.strictEqual(rBad.ok, false);
+                server.close(function () {
+                    rmTree(tmp);
+                    resolve();
+                });
+            }).catch(function (err) {
+                server.close(function () {
+                    rmTree(tmp);
+                    reject(err);
+                });
+            });
+        });
+    });
+});
+
+// 11. generate.py local_tools packing + hashes + collision + ID7 check
+test('generate.py add_local_tools packs matusov_x7_ai_root with sha256 and checks collisions/ID7', function () {
+    const py = [
+        'import json, os, sys, tarfile, tempfile',
+        'sys.path.insert(0, os.getcwd())',
+        'import generate',
+        'sources = json.load(open("sources.json"))',
+        'assert any(t["id"] == "matusov_x7_ai_root" for t in sources.get("local_tools", []))',
+        'with tempfile.TemporaryDirectory() as td:',
+        '    orig_root = generate.ROOT',
+        '    orig_dist = os.path.join(td, "dist")',
+        '    os.makedirs(orig_dist, exist_ok=True)',
+        '    comp = json.load(open("apps/matusov_x7_ai_root/component.json"))',
+        '    out = os.path.join(orig_dist, "matusov_x7_ai_root@0.1.0.tgz")',
+        '    sz, dig = generate.pack_tool_kit("apps/matusov_x7_ai_root", comp, out)',
+        '    assert sz > 0 and len(dig) == 64',
+        '    with tarfile.open(out, "r:gz") as tf:',
+        '        names = tf.getnames()',
+        '        assert "component.json" in names',
+        '        assert "files/root-helper.js" in names',
+        '        assert "units/matusov-x7-ai-root.socket" in names',
+        '        assert "units/matusov-x7-ai-root@.service" in names',
+        '        assert not any("test" in n for n in names)',
+        '        packed = json.load(tf.extractfile("component.json"))',
+        '        for f in packed["files"]:',
+        '            assert len(f.get("sha256", "")) == 64',
+        '    merged = {}',
+        '    generate.add_local_tools(sources, merged, set())',
+        '    assert "matusov_x7_ai_root" in merged',
+        '    entry = merged["matusov_x7_ai_root"]',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.0"',
+        '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
+        '    assert entry["mguHmi"] == ["ID7"]',
+        '    # Clean up tarball written to repo dist/ during test',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov_x7_ai_root@0.1.0.tgz")',
+        '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
+        '    # Collision check',
+        '    try:',
+        '        generate.add_local_tools(sources, {"matusov_x7_ai_root": {}}, set())',
+        '        raise AssertionError("collision must raise")',
+        '    except SystemExit:',
+        '        pass',
+        'print("PY_OK")'
+    ].join('\n');
+    const r = childProcess.spawnSync('python3', ['-c', py], { cwd: REPO_ROOT, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, 'python3 test failed: ' + r.stderr + r.stdout);
+    assert.ok(r.stdout.indexOf('PY_OK') >= 0);
+});
+
+(async function run() {
+    for (let i = 0; i < tests.length; i++) {
+        const t = tests[i];
+        try {
+            await t.fn();
+            passed++;
+            console.log('PASS ' + t.name);
+        } catch (err) {
+            console.error('FAIL ' + t.name);
+            console.error(err && err.stack || err);
+            process.exit(1);
+        }
+    }
+    console.log('ALL ' + passed + ' root-helper tests passed');
+})();

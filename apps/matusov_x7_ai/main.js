@@ -1,14 +1,15 @@
 'use strict';
-/* X7 AI 0.4.1 — Low-power read-only terminal bridge, telemetry signals, discovery,
- * capture, health alerts, offline spool, faults summary & read-only coding catalog
- * for BMW iDrive 7.
+/* X7 AI 0.4.2 — Low-power read-only terminal bridge, telemetry signals, discovery,
+ * capture, health alerts, offline spool, faults summary, read-only coding catalog,
+ * and on-demand read-only root helper client for BMW iDrive 7.
  *
  * Low Power (ON by default):
  * - Removes continuous kit pollMs re-read entirely (no opts.pollMs).
  * - Drops non-essential signal notifications before store/decode/render unless active.
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
- * - Computer stats 5s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
+ * - Computer stats 2s foreground (Stats/Terminal only, paused hidden/settings), disk cache 120s.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
+ * - Root helper (matusov_x7_ai_root 0.1.0) strictly on-demand via discover root_probe/root_scan.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -39,8 +40,9 @@ const udsV12 = require('./uds-v12');
 const udsDtc = require('./uds-dtc');
 const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
+const rootClient = require('./root-client');
 
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.4.2';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -48,7 +50,7 @@ const POLL_INTERVAL_LP_FG_MS = 15000;
 const POLL_INTERVAL_LP_BG_MS = 60000;
 const POLL_BACKOFF_MAX_MS = 120000;
 const POLL_INTERVAL_MS = POLL_INTERVAL_LP_FG_MS;
-const STATS_REFRESH_MS = 5000;
+const STATS_REFRESH_MS = 2000;
 const STATS_DISK_CACHE_MS = 120000;
 const MINIMAL_SIGNAL_THROTTLE_MS = 5000;
 const SIGNALS_ACTIVE_MAX_MS = 120000;
@@ -140,7 +142,9 @@ const DISCOVER_OPS = [
     'activity',
     'capture_start',
     'capture_stop',
-    'capture_status'
+    'capture_status',
+    'root_probe',
+    'root_scan'
 ];
 const DISCOVER_PRESETS = ['comfort', 'seat', 'coding', 'wifi', 'carplay', 'store', 'system'];
 const CAPTURE_PRESETS = ['seat', 'wifi', 'wifi474', 'faults', 'battery', 'trip', 'all', 'custom'];
@@ -839,6 +843,7 @@ function buildStatusRows(state, snap, leaseInfo) {
         { key: 'wifi', label: 'WiFi / lease', value: formatLeaseShort(leaseInfo), dot: (leaseInfo && leaseInfo.available) ? UI_THEME.liveDot : '#5a6270' },
         { key: 'version', label: 'Version', value: 'X7 AI ' + APP_VERSION, dot: '#aeb6c4' },
         { key: 'lowPower', label: 'Low power', value: st.lowPower !== false ? 'ON (15s/60s poll)' : 'OFF (3s poll)', dot: st.lowPower !== false ? UI_THEME.liveDot : '#ffd60a' },
+        { key: 'rootHelper', label: 'Root helper', value: (st.rootHelperStatus && st.rootHelperStatus.label) ? st.rootHelperStatus.label : 'on-demand', dot: (st.rootHelperStatus && st.rootHelperStatus.state === 'ok') ? UI_THEME.liveDot : ((st.rootHelperStatus && st.rootHelperStatus.state === 'error') ? UI_THEME.errDot : '#aeb6c4') },
         { key: 'killSwitch', label: 'Kill switch', value: 'Relay controlled (x7_disabled)', dot: st.disabled ? UI_THEME.errDot : '#5a6270' }
     ];
 }
@@ -3011,8 +3016,30 @@ function validateDiscoverParams(opRaw, rawParams) {
         return { ok: true, op: op, params: { keyword: keyword } };
     }
 
-    if (op === 'signals' || op === 'activity' || op === 'capture_stop' || op === 'capture_status') {
+    if (op === 'signals' || op === 'activity' || op === 'capture_stop' || op === 'capture_status' || op === 'root_probe') {
         return { ok: true, op: op, params: {} };
+    }
+
+    if (op === 'root_scan') {
+        const out = {};
+        if (Array.isArray(p.sections) && p.sections.length > 0) {
+            const allowedSections = [
+                'identity', 'processes', 'oapMapping', 'storeInstalled',
+                'services', 'ports', 'fsRoots', 'logs', 'vsomeip', 'discoveryMeta'
+            ];
+            const cleanSecs = [];
+            for (let si = 0; si < p.sections.length && cleanSecs.length < allowedSections.length; si++) {
+                const sName = typeof p.sections[si] === 'string' ? p.sections[si].trim() : '';
+                if (allowedSections.indexOf(sName) >= 0 && cleanSecs.indexOf(sName) < 0) {
+                    cleanSecs.push(sName);
+                }
+            }
+            if (cleanSecs.length > 0) out.sections = cleanSecs;
+        }
+        if (p.cpuSampleMs !== undefined) {
+            out.cpuSampleMs = clampInt(p.cpuSampleMs, 50, 500, 250);
+        }
+        return { ok: true, op: op, params: out };
     }
 
     if (op === 'preset') {
@@ -5229,6 +5256,30 @@ async function runDiscover(options) {
         } else if (op === 'capture_status') {
             const capState = captureCtx && typeof captureCtx.getState === 'function' ? captureCtx.getState() : null;
             res = { ok: true, truncated: false, data: getCaptureStatus(capState, nowFn()) };
+        } else if (op === 'root_probe') {
+            const rc = opts.rootClient || rootClient;
+            const rp = await rc.probeRootHelper({
+                socketPath: opts.rootSocketPath,
+                timeoutMs: opts.rootTimeoutMs
+            });
+            res = {
+                ok: !!rp.ok,
+                error: rp.ok ? null : (rp.error || 'root probe failed'),
+                truncated: !!rp.truncated,
+                data: rp.ok ? rp.data : null
+            };
+        } else if (op === 'root_scan') {
+            const rc = opts.rootClient || rootClient;
+            const rs = await rc.scanRootHelper(params, {
+                socketPath: opts.rootSocketPath,
+                timeoutMs: opts.rootTimeoutMs
+            });
+            res = {
+                ok: !!rs.ok,
+                error: rs.ok ? null : (rs.error || 'root scan failed'),
+                truncated: !!rs.truncated,
+                data: rs.ok ? rs.data : null
+            };
         }
     } catch (e) {
         res = { ok: false, error: redactSecrets(String(e && e.message || e)).slice(0, 160) };
@@ -5274,6 +5325,11 @@ function formatDiscoverSummary(report) {
         else if (op === 'capture_stop') detail = 'stopped events=' + (d.eventCount || 0);
         else if (op === 'capture_status') detail = d.running ? ('running events=' + (d.eventCount || 0)) : 'idle';
         else if (op === 'activity') detail = (Array.isArray(d.actionLog) ? d.actionLog.length : 0) + ' actions';
+        else if (op === 'root_probe') detail = (typeof d.uid === 'number' ? ('uid=' + d.uid) : 'ok') + (d.helperVersion ? (' v' + d.helperVersion) : '');
+        else if (op === 'root_scan') {
+            const secCount = (d.sections && typeof d.sections === 'object') ? Object.keys(d.sections).length : 0;
+            detail = secCount + ' sections';
+        }
     }
     return 'discover ' + op + ' ok' + (detail ? (': ' + detail) : '') +
         (kb ? (' ' + kb + 'KB') : '') +
@@ -5753,6 +5809,7 @@ if (mgu && typeof mgu.run === 'function') {
                 cachedDiskTs: 0,
                 diskBusy: false,
                 stats: null,
+                rootHelperStatus: { state: 'unknown', label: 'on-demand', uid: null, error: null, ts: null },
                 actionLog: [],
                 captureState: null,
                 captureTimer: null,
@@ -6575,7 +6632,7 @@ if (mgu && typeof mgu.run === 'function') {
                            (loadArr[1] !== null ? loadArr[1].toFixed(2) : 'n/a') + ' / ' +
                            (loadArr[2] !== null ? loadArr[2].toFixed(2) : 'n/a'))
                         : 'load n/a';
-                    txt(loadHdr + '  \u00b7  5s live', innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
+                    txt(loadHdr + '  \u00b7  2s live', innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
                     drawPill(innerX + innerW, panelY + 48);
 
                     const gridY = panelY + 90;
@@ -7087,11 +7144,14 @@ if (mgu && typeof mgu.run === 'function') {
                     txt('CONNECTION & APP', rx, L.cardY + 30, 13, '#6eb8ff', true, 'left');
 
                     const spoolInfo = spool.status();
+                    const rh = state.rootHelperStatus || { state: 'unknown', label: 'on-demand' };
+                    const rhDot = rh.state === 'ok' ? UI_THEME.liveDot : (rh.state === 'error' ? UI_THEME.errDot : '#8e96a6');
                     const connRows = [
                         ['Relay status', state.connected ? 'Live' : (state.disabled ? 'Disabled' : (state.pairNeeded ? 'Pair needed' : 'Offline')), pill.dot],
                         ['Pairing', state.token ? 'Paired (scoped token)' : (state.pairCode ? 'Code set, ready' : 'Code needed'), state.token ? UI_THEME.liveDot : UI_THEME.pairDot],
                         ['Spool', spoolInfo.mode + ': ' + spoolInfo.count + '/' + spoolInfo.maxReports + (spoolInfo.dropped ? ' (drop ' + spoolInfo.dropped + ')' : ''), spoolInfo.count > 0 ? '#ffd60a' : UI_THEME.liveDot],
                         ['Alerts', state.alertsEnabled ? 'Enabled (5m cooldown)' : 'Muted', state.alertsEnabled ? UI_THEME.liveDot : '#8e96a6'],
+                        ['Root helper', rh.label || 'on-demand', rhDot],
                         ['Version', 'X7 AI ' + APP_VERSION + (state.lowPower ? ' (LP ON)' : ' (LP OFF)'), '#e6edf3']
                     ];
                     const btnH = 36;
@@ -7100,7 +7160,7 @@ if (mgu && typeof mgu.run === 'function') {
                     const pfY = btnY - 10 - pfH;
                     const totalRows = connRows.length + 1; // +1 for tappable LAN IP row
                     let cy = L.cardY + 42;
-                    const sRowH = Math.max(28, Math.min(38, Math.floor((pfY - 10 - cy) / totalRows)));
+                    const sRowH = Math.max(24, Math.min(38, Math.floor((pfY - 10 - cy) / totalRows)));
                     const rowTextYOff = Math.round(sRowH * 0.68);
                     const rowDotYOff = Math.round(sRowH * 0.52);
 
@@ -7733,6 +7793,9 @@ if (mgu && typeof mgu.run === 'function') {
                                         lastResult: state.lastResult,
                                         captureCtx: captureCtx
                                     });
+                                    if (opLbl === 'root_probe') {
+                                        state.rootHelperStatus = rootClient.summarizeRootStatus(discReport, Date.now());
+                                    }
                                     const summary = formatDiscoverSummary(discReport);
                                     sysLine(summary);
                                     state.activityText = 'uploading discover #' + dc.id;
@@ -8169,6 +8232,7 @@ if (typeof module !== 'undefined') {
         udsDtc,
         spoolAlerts,
         panelsUi,
+        rootClient,
         buildPreparedCodingRequest,
         discoverLogTail,
         discoverProc,

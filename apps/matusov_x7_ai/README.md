@@ -1,6 +1,12 @@
-# X7 AI (`matusov_x7_ai`) v0.4.1
+# X7 AI (`matusov_x7_ai`) v0.4.2
 
-Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, and read-only coding catalog for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
+Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov_x7_ai_root 0.1.0` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.4.2
+- **Foreground Stats refresh 2s**: `STATS_REFRESH_MS` changed `5000` -> `2000` for **Stats** / **Terminal** foreground only (paused when hidden, in **Settings**, or on other views; disk `df` cache stays **120s**).
+- **On-demand read-only root helper client (`root-client.js`)**: connects over Unix socket `/run/matusov-x7-ai-root/ctl.sock` to `matusov_x7_ai_root 0.1.0` only on explicit relay `discover` ops `root_probe` / `root_scan`. Never connects on startup, timers, stats ticks, or signal events.
+- **Root helper status**: **Settings** shows `Root helper: on-demand` until an explicit `root_probe` runs, then updates to `OK uid0` or a concise error.
+- **Preserves 0.4.1 low power**: no continuous `pollMs`, signals only on Signals tap or explicit `probe`/`scan`/`capture`, relay `15s`/`60s` backoff to `120s`, Faults manual read-only DTC (`19 02 0C`), Coding prepare-only.
 
 ## What's New in 0.4.1 (Low Power)
 - **Low Power ON by default** (`LOW_POWER_DEFAULT = true`, persisted via `x7_low_power`, toggle in **Settings > Low Power: ON/OFF**, visible in Terminal sidebar/header & Stats).
@@ -17,9 +23,9 @@ Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, 
   - Low Power background/hidden: **60s**.
   - Exponential backoff on failures up to **120s**; resets on success or command received.
   - Poll render coalescing: redraws only when foreground and displayed state changed.
-- **Computer stats only**: **5s** foreground interval on **Stats** / **Terminal** only; paused when hidden, in **Settings**, or on other views; disk `df` cache raised to **120s**. Stats tick performs **no** signal decode and fires **no** continuous signal alerts (`statsOnly: true`).
+- **Computer stats only**: **2s** foreground interval on **Stats** / **Terminal** only (raised from 5s -> 2s in 0.4.2); paused when hidden, in **Settings**, or on other views; disk `df` cache stays **120s**. Stats tick performs **no** signal decode and fires **no** continuous signal alerts (`statsOnly: true`).
 - **V12 UDS (`0x22 F442`)**: only on explicit `probe`, running `capture` `battery` preset, or foreground **Signals** panel while active — never in background or passive Faults.
-- **Expected reduction basis**: eliminates the 29-interface `getValue` sweep every 2s, reduces relay polls from 3s -> 15s (5x) / 60s (20x, up to 120s backoff), reduces stats ticks from 2s -> 5s (2.5x) and `df` spawns from 30s -> 120s (4x), drops per-notification JS decoding/storage while driving, and eliminates redundant idle poll renders.
+- **Expected reduction basis**: eliminates the 29-interface `getValue` sweep every 2s, reduces relay polls from 3s -> 15s (5x) / 60s (20x, up to 120s backoff), keeps `df` spawns at 120s (4x vs 30s), drops per-notification JS decoding/storage while driving, and eliminates redundant idle poll renders.
 
 ## What's New in 0.4.0
 - **Expanded read-only SOME/IP manifest**: exact interface/field/mode/`_instances`/`_methods`/`_broadcasts` copied from car-installed **AlexCluster+ (`id7_cockpit_plus` 0.9.84)** plus read-only **X7 Seats** status fields only. No write (`w`) modes, no seat movement methods, no DTC UDS writes.
@@ -30,16 +36,16 @@ Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, 
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.4.1)
+## Views (v0.4.2)
 | Nav | View | Purpose |
 |---|---|---|
 | **Terminal** | `terminal` | Primary view with compact Stats summary sidebar (CPU/RAM bars, LP ON/OFF badge, queue, signals, last cmd) and scrolling read-only log (shows `LP 15s/60s latency` tradeoff when Low Power is ON). |
-| **Stats** | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). 5s foreground only; no signal decode in stats tick. |
+| **Stats** | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). 2s foreground only; no signal decode in stats tick. |
 | **Signals** | `signals` | Scrollable grouped live cards: Electrical (12V V/SoC), Powertrain (speed fixed, RPM, torque, pedal, gear, drive mode, boost/g), Temps, Fuel/Trip, TPMS 4 corners, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). Shows LP active/paused state and stale age; missing = `—`. |
 | **Capture** | `capture` | Preset buttons (`seat`, `wifi`, `faults`, `battery`, `trip`, `all`), start/stop button, running state, event/dropped counts, last events, and **Offline Spool** status below. |
 | **Faults** | `faults` | Manual **Scan Faults** button (`uds-dtc.js`, read-only functional `0xDF` UDS `19 02 0C` adapted from MIT `cauliflowermossgrape/idrive7-apps`), cached scrollable DTC list (ECU addr/name, code, status label, timestamp, count), sleep guard, in-flight guard, zero idle cost, no auto-scan on open, **no clear button** (`0x14` excluded), plus compact health summary and active alerts. Results logged locally + terminal `sys>` line + action log. |
 | **Coding** | `coding` | Selectable predetermined G07 coding catalog (`unknown/not read`), preview detail pane, **Prepare Request** button creating a local request record (`prepared, ENET approval required, not applied`, persisted in settings, terminal `sys>` line + action log). Safety banner: **"ENET laptop only, backup+approval+rollback, never car app write"**. Zero write buttons, zero UDS writes. |
-| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Alerts: ON/OFF** toggle, **Low Power: ON/OFF** toggle (default ON), version `0.4.1` + safety tiers. |
+| **Settings** | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper** (`on-demand` / `OK uid0` / error), **Alerts: ON/OFF** toggle, **Low Power: ON/OFF** toggle (default ON), version `0.4.2` + safety tiers. |
 
 ## 12V Battery Voltage Method (Read-Only UDS)
 - Transport: `com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu` (`SystemFunctionsInternalTasuInst1`), `sendTasuRequest` / `sendTasuResponse`.
@@ -138,5 +144,8 @@ node --check uds-v12.js
 node --check uds-dtc.js
 node --check spool-alerts.js
 node --check panels-ui.js
+node --check root-client.js
+node --check ../matusov_x7_ai_root/root-helper.js
 node test/x7ai.test.js
+node test/root-helper.test.js
 ```

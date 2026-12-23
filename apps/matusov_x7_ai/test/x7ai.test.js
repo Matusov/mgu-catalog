@@ -17,11 +17,14 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.4.1');
-    assert.strictEqual(x7.APP_VERSION, '0.4.1');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.1');
+    assert.strictEqual(spec.version, '0.4.2');
+    assert.strictEqual(x7.APP_VERSION, '0.4.2');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.2');
     assert.strictEqual(spec.internet, true);
-    assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
+    assert.deepStrictEqual(spec.requires, {
+        'mgu-render-id7-touch': '1.4.0',
+        'matusov_x7_ai_root': '0.1.0'
+    });
     assert.strictEqual(spec.screens[0].fill, true);
     assert.strictEqual(spec.screens[0].hmi, false);
     assert.strictEqual(spec.screens[0].backArrow, false);
@@ -326,8 +329,9 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.4.1');
+    assert.strictEqual(byKey.version, 'X7 AI 0.4.2');
     assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
+    assert.strictEqual(byKey.rootHelper, 'on-demand');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
     assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
 
@@ -375,7 +379,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.4.1');
+    assert.strictEqual(snap.version, '0.4.2');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -719,7 +723,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.4.1');
+        assert.strictEqual(report.version, '0.4.2');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -830,7 +834,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.4.1');
+        assert.strictEqual(full.version, '0.4.2');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -865,7 +869,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.4.1');
+        assert.strictEqual(basic.version, '0.4.2');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -956,7 +960,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.4.1',
+        version: '0.4.2',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1146,12 +1150,14 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.4.1');
+    assert.strictEqual(x7.APP_VERSION, '0.4.2');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_status') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('activity') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('root_probe') >= 0);
+    assert.ok(x7.DISCOVER_OPS.indexOf('root_scan') >= 0);
 
     const applied = x7.applyQueueItems({ lines: [], lastId: 20 }, [
         { id: 21, type: 'say', role: 'x7', text: 'hi', ts: 100 },
@@ -1190,7 +1196,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
     assert.strictEqual(x7.validateDiscoverKeyword('seat;id').ok, false);
 
     // Basic static guard against post-Node-8 APIs/syntax across all root JS files
-    ['main.js', 'bg-theme.js', 'signals-engine.js', 'uds-v12.js', 'uds-dtc.js', 'spool-alerts.js', 'panels-ui.js'].forEach(function (fn) {
+    ['main.js', 'bg-theme.js', 'signals-engine.js', 'uds-v12.js', 'uds-dtc.js', 'spool-alerts.js', 'panels-ui.js', 'root-client.js'].forEach(function (fn) {
         const src = fs.readFileSync(path.join(__dirname, '..', fn), 'utf8');
         ['withFileTypes', 'rmSync', '.replaceAll(', '.flatMap(', 'Object.fromEntries(', 'Promise.allSettled(', '?.', '??'].forEach(function (tok) {
             assert.strictEqual(src.indexOf(tok), -1, fn + ' must stay Node 8 compatible; found ' + tok);
@@ -1200,7 +1206,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.4.1');
+        assert.strictEqual(rep.version, '0.4.2');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1566,7 +1572,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.4.1');
+        assert.strictEqual(rep.version, '0.4.2');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1600,7 +1606,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.4.1',
+        version: '0.4.2',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1822,7 +1828,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.4.1');
+    assert.strictEqual(s1.system.version, '0.4.2');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1886,10 +1892,10 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.4.1');
+    assert.strictEqual(empty.system.version, '0.4.2');
 
     // UI wiring checks for Stats nav label and live refresh constants
-    assert.strictEqual(x7.STATS_REFRESH_MS, 5000);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
     assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc.indexOf("['navStatus', 'status', 'Stats'") >= 0, 'nav label should be Stats');
@@ -2284,13 +2290,13 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
 
 // 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
 test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.4.1');
+    assert.strictEqual(x7.APP_VERSION, '0.4.2');
     assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
     assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
     assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
     assert.strictEqual(x7.POLL_INTERVAL_NORMAL_MS, 3000);
     assert.strictEqual(x7.POLL_BACKOFF_MAX_MS, 120000);
-    assert.strictEqual(x7.STATS_REFRESH_MS, 5000);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
     assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
     assert.strictEqual(x7.MINIMAL_SIGNAL_THROTTLE_MS, 5000);
     assert.strictEqual(x7.SIGNALS_ACTIVE_MAX_MS, 120000);
@@ -2388,8 +2394,8 @@ test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and 
     assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 2 }), 12000);
 
     // Stats tick interval & gating (Stats/Terminal fg only, paused hidden/settings/other)
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 5000);
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 5000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 2000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 2000);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'settings' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'signals' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: false, activeView: 'status' }), 0);

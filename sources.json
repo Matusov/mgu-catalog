@@ -223,6 +223,15 @@
       "note": "Dec 21 2026: mgu_ai_terminal 0.3.1 patched to advertise home Wi-Fi / RFC1918 LAN IP first (Wi-Fi iface preferred) instead of always sorting car hotspot 172.16.222.x first, show up to 3 other addresses, keep bind 0.0.0.0:8377, and display the exact SSH config.json path while unconfigured. Built with --no-root-key (no bundled root SSH key). Pinned upstream commit d0b3e85."
     }
   ],
+  "local_tools": [
+    {
+      "id": "matusov_x7_ai_root",
+      "path": "apps/matusov_x7_ai_root",
+      "title": "X7 AI root helper",
+      "author": "Matusov",
+      "note": "v0.1.0 Dec 23 2026: On-demand read-only root helper for X7 AI. systemd socket activation (/run/matusov-x7-ai-root/ctl.sock, Accept=yes, MaxConnections=1, SocketMode=0660, SocketGroup=tm_oap_app), idle: no process, no network, no arbitrary shell, strict caller UID 12274 check."
+    }
+  ],
   "local_apps": [
     {
       "id": "matusov_hello_probe",
@@ -253,7 +262,7 @@
       "author": "Matusov",
       "build": "kit",
       "kit_repo": "clucraft/jellyfin-idrive",
-      "note": "v0.1.0 Dec 22 2026: X7 AI phase 1 read-only terminal bridge (dark terminal UI, you>/x7>/sys> colors, auto-scroll + touch scroll, last 50 lines + lastId + token + publicUrl persisted in ctx.settings, optional read-only signal snapshot probe, relay v22 pairing/poll/report, no keyboard or vehicle write commands). Flush-left full-width layout via patches/bmw-messages-kit.patch on pinned jellyfin f594ab6 + mgu-render-id7-touch 1.4.0.",
+      "note": "v0.4.2 Dec 23 2026: Low Power ON by default (no pollMs, relay 15s/60s backoff to 120s, disk cache 120s), foreground stats refresh 2s, on-demand read-only root helper client (requires matusov_x7_ai_root 0.1.0 + mgu-render-id7-touch 1.4.0), manual read-only DTC scan, and prepare-only coding catalog.",
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
     }

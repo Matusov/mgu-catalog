@@ -1,0 +1,14 @@
+[Unit]
+Description=X7 AI read-only root helper socket
+
+[Socket]
+ListenStream=/run/matusov-x7-ai-root/ctl.sock
+Accept=yes
+MaxConnections=1
+SocketMode=0660
+SocketGroup=tm_oap_app
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
