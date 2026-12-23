@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI phase 1 read-only terminal bridge for BMW iDrive 7. Uses a minimal proven SOME/IP signal manifest only (Vehicle2, VehicleInformation, Positioning, GPSData); read-only probe reports which watched signals are available to the Mac. Styled to BMW Messages 8.34.7 standards: flush-left 88px nav rail with M gradient edge, Terminal primary view, secondary minimal Sensors view (Speed, Gear, GPS), Settings view (Default/Color background wheel, darkness/blur sliders, pairing & read-only status), 3-column luminance stepping (#11141a/#191d26/#1f2430), OFL Inter fonts, and Live/Offline pill. No keyboard, no vehicle write commands, no control actions. Flush-left full-width layout under the BMW status bar (fill:true, hmi:false, backArrow:false, patches/bmw-messages-kit.patch, requires mgu-render-id7-touch 1.4.0).",
-  "version": "0.1.2",
+  "description": "X7 AI read-only terminal bridge and allowlisted Node scan for BMW iDrive 7. Uses a minimal proven SOME/IP signal manifest only (Vehicle2, VehicleInformation, Positioning, GPSData); read-only probe reports watched signals, and allowlisted read-only Node scan reports identity, filesystem metadata, proc summary, network/lease info, signals, logs, and fixed execFile checks with secret redaction. Styled to BMW Messages 8.34.7 standards: flush-left 88px nav rail with M gradient edge, Terminal primary view with compact status summary sidebar, Messages-style dark glass Status panel, Settings view (Default/Color background wheel, darkness/blur sliders, pairing & read-only status), 3-column luminance stepping (#11141a/#191d26/#1f2430), OFL Inter fonts, and Live/Offline pill. No keyboard, no vehicle write commands, no arbitrary relay shell commands. Flush-left full-width layout under the BMW status bar (fill:true, hmi:false, backArrow:false, patches/bmw-messages-kit.patch, requires mgu-render-id7-touch 1.4.0).",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

@@ -1,28 +1,31 @@
 'use strict';
-/* X7 AI 0.1.2 — Phase 1 read-only terminal bridge for BMW iDrive 7.
+/* X7 AI 0.2.0 — Read-only terminal bridge & Node system scan for BMW iDrive 7.
  *
  * Minimal proven SOME/IP manifest only (Vehicle2, VehicleInformation,
- * Positioning, GPSData); read-only probe reports which watched signals are
- * available to the Mac.
+ * Positioning, GPSData); read-only probe reports watched signals, and
+ * allowlisted read-only Node scan reports host identity, filesystem metadata,
+ * proc summary, network/lease info, signals, logs, and fixed execFile checks.
  *
  * UI aligned to BMW Messages 8.34.7 standards:
- * - Flush-left 88px nav rail (railX=0) with X7 AI mark, Terminal / Sensors /
+ * - Flush-left 88px nav rail (railX=0) with X7 AI mark, Terminal / Status /
  *   Settings vector icon items, 3px vertical dark M gradient right edge, and
  *   dark rounded Live/Offline/Pair status pill.
  * - 3-column luminance stepping in Default mode (#11141a / #191d26 / #1f2430),
  *   soft dark-tinted floating glass panels over atmospheric Color mode.
  * - OFL Inter font registration (msg_med / msg_bold) via kit/fonts + kit/pack
  *   with clean kit font fallback.
- * - Terminal view: session & quick telemetry sidebar + main glass terminal
+ * - Terminal view: compact status summary sidebar + main glass terminal
  *   (you> blue, x7> green, sys> grey, auto-scroll, touch/knob scroll, read-only).
- * - Sensors view (secondary): 3 proven glass cards (Speed, Gear, GPS);
- *   unknowns always shown as '—'.
+ * - Status view: Messages-style dark glass panel showing live relay state,
+ *   access mode, relay host (no token), queue id, last command/result, signals,
+ *   WiFi/lease info, version, and kill switch note.
  * - Settings view: BMW Messages-style glass card with Default/Color background
  *   tiles, interactive HSV color wheel, Darkness/Blur sliders, connection &
  *   pairing status, tappable Pair Code field with glass iOS-style numeric
  *   keypad overlay (8 digits, delete, Cancel, Pair), version, read-only badge,
  *   Retry Pair, and Clear Log.
- * - No text keyboard, no vehicle write commands, no seat/climate/door controls.
+ * - No text keyboard, no vehicle write commands, no seat/climate/door controls,
+ *   no arbitrary relay shell commands.
  */
 
 const http = require('http');
@@ -31,9 +34,13 @@ const fs = require('fs');
 const pathMod = require('path');
 const dns = require('dns');
 const net = require('net');
+let osMod = null;
+try { osMod = require('os'); } catch (e) { osMod = null; }
+let childProcessMod = null;
+try { childProcessMod = require('child_process'); } catch (e) { childProcessMod = null; }
 const bgTheme = require('./bg-theme');
 
-const APP_VERSION = '0.1.2';
+const APP_VERSION = '0.2.0';
 const MAX_LINES = 50;
 const POLL_INTERVAL_MS = 3000;
 const DEFAULT_LAN_URL = 'http://192.168.1.58:8791';
@@ -46,7 +53,32 @@ const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const VIEWS = ['terminal', 'sensors', 'settings'];
+const VIEWS = ['terminal', 'status', 'settings'];
+const SCAN_PROFILES = ['basic', 'full'];
+const SCAN_TIMEOUT_MS = 10000;
+const SCAN_MAX_REPORT_BYTES = 240 * 1024;
+const SCAN_EXEC_TIMEOUT_MS = 1500;
+const SCAN_EXEC_OUT_CAP = 4096;
+const SCAN_LOG_TAIL_CAP = 8192;
+const SCAN_FS_ROOTS = ['/', '/run', '/proc', '/sys/class/net', '/var/opt/public/oap'];
+const LEASE_PATH = '/run/mgu-uplink/lease.json';
+const ALLOWED_VERSION_PATHS = ['/etc/os-release', '/proc/version'];
+const ALLOWED_LOG_PATHS = [
+    '/run/mgu-uplink/uplink.log',
+    '/run/mgu-uplink/mgu-uplink.log',
+    '/var/opt/public/oap/store.log',
+    '/var/opt/public/oap/kit.log'
+];
+const ALLOWED_EXEC_COMMANDS = [
+    { id: 'id', cmd: 'id', file: 'id', args: [], profiles: ['basic', 'full'] },
+    { id: 'uname', cmd: 'uname -a', file: 'uname', args: ['-a'], profiles: ['basic', 'full'] },
+    { id: 'df', cmd: 'df -h', file: 'df', args: ['-h'], profiles: ['basic', 'full'] },
+    { id: 'mount', cmd: 'mount', file: 'mount', args: [], profiles: ['full'] },
+    { id: 'ps', cmd: 'ps', file: 'ps', args: [], profiles: ['full'] },
+    { id: 'ip_addr', cmd: 'ip addr', file: 'ip', args: ['addr'], profiles: ['basic', 'full'] },
+    { id: 'ss_tln', cmd: 'ss -tln', file: 'ss', args: ['-tln'], profiles: ['full'] },
+    { id: 'netstat_tln', cmd: 'netstat -tln', file: 'netstat', args: ['-tln'], profiles: ['full'] }
+];
 
 const SETTINGS_KEYS = {
     lines: 'x7_lines',
@@ -149,11 +181,13 @@ function relayPillState(connected, pairNeeded, disabled) {
 
 function validView(view) {
     const v = String(view || '').trim().toLowerCase();
+    if (v === 'sensors') return 'status';
     return VIEWS.indexOf(v) >= 0 ? v : 'terminal';
 }
 
 function navView(state, nextView) {
-    const target = String(nextView || '').trim().toLowerCase();
+    let target = String(nextView || '').trim().toLowerCase();
+    if (target === 'sensors') target = 'status';
     const cur = validView(state && state.activeView);
     if (VIEWS.indexOf(target) < 0) return cur;
     if (state && typeof state === 'object') state.activeView = target;
@@ -163,7 +197,7 @@ function navView(state, nextView) {
 function backAction(state) {
     if (state && state.keypad && state.keypad.open) return 'closeKeypad';
     const cur = validView(state && state.activeView);
-    if (cur === 'settings' || cur === 'sensors') return 'terminal';
+    if (cur === 'settings' || cur === 'status') return 'terminal';
     return 'exit';
 }
 
@@ -690,47 +724,920 @@ function formatSnapshotSummary(snap) {
 
 const DASH = '\u2014';
 
-function formatSensorValue(val, unit) {
-    if (val === null || val === undefined || (typeof val === 'number' && !isFinite(val))) {
-        return DASH;
-    }
-    return String(val) + (unit ? ' ' + unit : '');
+function normalizeScanProfile(raw) {
+    const s = String(raw == null ? '' : raw).trim().toLowerCase();
+    return s === 'full' ? 'full' : 'basic';
 }
 
-function buildSensorCards(snap) {
-    const s = snap && typeof snap === 'object' ? snap : {};
-    const speedOk = s.speedKmh !== null && s.speedKmh !== undefined;
-    const gpsOk = !!(s.gps && s.gps.lat !== null && s.gps.lat !== undefined && s.gps.lon !== null && s.gps.lon !== undefined);
+function isSensitiveName(name) {
+    const s = String(name || '');
+    if (!s) return false;
+    return /(^|[^a-z0-9])(secret|secrets|key|keys|token|tokens|cred|credential|credentials|password|passwd|pwd|shadow|ssh|pem|pfx|p12|pair_code|paircode|x7_token|auth|cookie|cookies|netrc|id_rsa|id_ed25519|authorized_keys|known_hosts)([^a-z0-9]|$)/i.test(s) ||
+        /^\.env(\..+)?$/i.test(s);
+}
+
+function redactSecrets(value, depth, seen) {
+    const d = depth || 0;
+    if (d > 8) return '[TRUNCATED_DEPTH]';
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+        let s = value;
+        // PEM private key blocks
+        s = s.replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[REDACTED_KEY]');
+        // Authorization Bearer / Basic headers
+        s = s.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 [REDACTED]');
+        // JWT tokens
+        s = s.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_JWT]');
+        // Key-value secret pairs (JSON, query string, env, header style)
+        s = s.replace(/("?(?:token|x7_token|api[_-]?key|secret|password|passwd|pwd|authorization|x-pair-code|pair[_-]?code|private[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token)"?\s*[:=]\s*)(?:"([^"]{1,})"|'([^']{1,})'|([^\s&,;}"']+))/gi,
+            function (_, prefix) { return prefix + '[REDACTED]'; });
+        // 17-char VINs (ISO 3779: uppercase A-HJ-NPR-Z0-9 with both letters and digits)
+        s = s.replace(/\b(?=[A-HJ-NPR-Z0-9]*[0-9])(?=[A-HJ-NPR-Z0-9]*[A-Z])[A-HJ-NPR-Z0-9]{17}\b/g, '[REDACTED_VIN]');
+        // Long hex secrets (32+ chars)
+        s = s.replace(/\b[0-9a-fA-F]{32,}\b/g, '[REDACTED_HEX]');
+        // Long mixed-class base64/base64url tokens (32+ chars)
+        s = s.replace(/(^|[^A-Za-z0-9+/_-])((?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[0-9])[A-Za-z0-9+/_-]{32,}={0,2})(?=$|[^A-Za-z0-9+/_=-])/g,
+            function (full, lead, tok) {
+                // Keep plain filesystem paths (multiple slashes starting with / or word/word/word)
+                if (tok.split('/').length >= 3) return full;
+                return lead + '[REDACTED_B64]';
+            });
+        // Long standard base64 with + or = padding (40+ chars)
+        s = s.replace(/(^|[^A-Za-z0-9+/_-])((?=[A-Za-z0-9+/]*[+=])[A-Za-z0-9+/]{40,}={0,2})(?=$|[^A-Za-z0-9+/_=-])/g,
+            '$1[REDACTED_B64]');
+        return s;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') return value;
+    if (typeof value !== 'object') return String(value);
+
+    const visited = seen || [];
+    if (visited.indexOf(value) >= 0) return '[CIRCULAR]';
+    visited.push(value);
+
+    if (Array.isArray(value)) {
+        const arr = [];
+        for (let i = 0; i < value.length; i++) {
+            arr.push(redactSecrets(value[i], d + 1, visited));
+        }
+        return arr;
+    }
+    const out = {};
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (/^(token|x7_token|api[_-]?key|secret|password|passwd|pwd|authorization|x-pair-code|pair[_-]?code|private[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|cookie)$/i.test(k)) {
+            out[k] = '[REDACTED]';
+        } else {
+            out[k] = redactSecrets(value[k], d + 1, visited);
+        }
+    }
+    return out;
+}
+
+function relayHostOnly(url) {
+    const raw = String(url == null ? '' : url).trim();
+    if (!raw) return '';
+    const m = /^(?:https?:\/\/)?([^\/:?#]+)/i.exec(raw);
+    return m ? m[1] : '';
+}
+
+function summarizeLease(rawLease) {
+    if (!rawLease || typeof rawLease !== 'object') return null;
+    const out = {};
+    if (typeof rawLease.iface === 'string') out.iface = redactSecrets(rawLease.iface).slice(0, 32);
+    else if (typeof rawLease.interface === 'string') out.iface = redactSecrets(rawLease.interface).slice(0, 32);
+    if (typeof rawLease.ip === 'string') out.ip = redactSecrets(rawLease.ip).slice(0, 48);
+    if (typeof rawLease.address === 'string' && !out.ip) out.ip = redactSecrets(rawLease.address).slice(0, 48);
+    if (typeof rawLease.gateway === 'string') out.gateway = redactSecrets(rawLease.gateway).slice(0, 48);
+    if (typeof rawLease.ssid === 'string') out.ssid = redactSecrets(rawLease.ssid).slice(0, 48);
+    if (Array.isArray(rawLease.dns)) {
+        out.dns = rawLease.dns.filter(function (x) { return typeof x === 'string'; }).slice(0, 6).map(function (x) { return redactSecrets(x).slice(0, 48); });
+    }
+    if (typeof rawLease.ts === 'number' && isFinite(rawLease.ts)) out.ts = rawLease.ts;
+    return out;
+}
+
+function readLeaseInfo(deps) {
+    const fsApi = (deps && deps.fs) !== undefined ? deps.fs : fs;
+    if (!fsApi || typeof fsApi.readFileSync !== 'function') {
+        return { available: false, path: LEASE_PATH, lease: null, error: 'fs unavailable' };
+    }
+    try {
+        const raw = fsApi.readFileSync(LEASE_PATH, 'utf8');
+        const trimmed = String(raw || '').slice(0, 8192);
+        const parsed = JSON.parse(trimmed);
+        return { available: true, path: LEASE_PATH, lease: summarizeLease(parsed) };
+    } catch (e) {
+        return { available: false, path: LEASE_PATH, lease: null, error: e && e.code ? String(e.code) : 'unavailable' };
+    }
+}
+
+function formatLeaseShort(leaseInfo) {
+    if (!leaseInfo || !leaseInfo.available || !leaseInfo.lease) return 'unavailable';
+    const l = leaseInfo.lease;
+    const parts = [];
+    if (l.ssid) parts.push(l.ssid);
+    if (l.ip) parts.push(l.ip);
+    if (!parts.length && l.iface) parts.push(l.iface);
+    if (Array.isArray(l.dns) && l.dns.length) parts.push('dns:' + l.dns.length);
+    return parts.length ? parts.join(' \u00b7 ') : 'present';
+}
+
+function buildStatusRows(state, snap, leaseInfo) {
+    const st = state && typeof state === 'object' ? state : {};
+    const sn = snap && typeof snap === 'object' ? snap : { present: [], missing: SNAPSHOT_KEYS.slice() };
+    const pill = relayPillState(!!st.connected, !!st.pairNeeded, !!st.disabled);
+    const activeUrl = st.lastEndpoint === 'lan'
+        ? (st.lanUrl || DEFAULT_LAN_URL)
+        : (st.publicUrl || st.lanUrl || DEFAULT_LAN_URL);
+    const host = relayHostOnly(activeUrl) || relayHostOnly(DEFAULT_LAN_URL);
+    const pairedLabel = st.token ? 'Paired' : 'Unpaired';
+    const relayText = pairedLabel + ' \u00b7 ' + host;
+    const presentList = Array.isArray(sn.present) ? sn.present : [];
+    const totalSigs = presentList.length + (Array.isArray(sn.missing) ? sn.missing.length : 0);
+    const signalsText = presentList.length
+        ? (presentList.join(', ') + ' (' + presentList.length + '/' + totalSigs + ')')
+        : ('none (0/' + totalSigs + ')');
+    const stateLabel = st.connected ? 'Live' : (st.disabled ? 'Offline (disabled)' : 'Offline');
+    const lastIdVal = (typeof st.lastId === 'number' && isFinite(st.lastId)) ? st.lastId : 0;
+    const lastCmd = st.lastCommand ? redactSecrets(String(st.lastCommand)).slice(0, 48) : 'none';
+    const lastRes = st.lastResult ? redactSecrets(String(st.lastResult)).slice(0, 48) : DASH;
 
     return [
-        {
-            key: 'speed',
-            label: 'SPEED',
-            value: speedOk ? String(s.speedKmh) : DASH,
-            unit: speedOk ? 'km/h' : '',
-            sub: 'Vehicle2 · statusCarSpeed2',
-            live: speedOk,
-            accent: '#2ea8ff'
+        { key: 'state', label: 'State', value: stateLabel, dot: pill.dot },
+        { key: 'access', label: 'Access', value: 'Node read-only', dot: '#58a6ff' },
+        { key: 'relay', label: 'Relay', value: relayText, dot: st.token ? UI_THEME.liveDot : UI_THEME.pairDot },
+        { key: 'queue', label: 'Queue', value: 'last id #' + lastIdVal, dot: '#aeb6c4' },
+        { key: 'lastCommand', label: 'Last command', value: lastCmd, dot: '#aeb6c4' },
+        { key: 'lastResult', label: 'Last result', value: lastRes, dot: st.lastResult && st.lastResult.indexOf('fail') >= 0 ? UI_THEME.errDot : '#aeb6c4' },
+        { key: 'signals', label: 'Signals', value: signalsText, dot: presentList.length ? UI_THEME.liveDot : '#5a6270' },
+        { key: 'wifi', label: 'WiFi / lease', value: formatLeaseShort(leaseInfo), dot: (leaseInfo && leaseInfo.available) ? UI_THEME.liveDot : '#5a6270' },
+        { key: 'version', label: 'Version', value: 'X7 AI ' + APP_VERSION, dot: '#aeb6c4' },
+        { key: 'killSwitch', label: 'Kill switch', value: 'Relay controlled (x7_disabled)', dot: st.disabled ? UI_THEME.errDot : '#5a6270' }
+    ];
+}
+
+function decodeProcNetIp(hexIp, isV6) {
+    if (!hexIp) return '';
+    if (!isV6 && hexIp.length === 8) {
+        const octets = [];
+        for (let i = 6; i >= 0; i -= 2) {
+            octets.push(parseInt(hexIp.slice(i, i + 2), 16));
+        }
+        if (octets.some(function (n) { return !isFinite(n); })) return '';
+        return octets.join('.');
+    }
+    if (isV6 && hexIp.length === 32) {
+        if (/^0{32}$/.test(hexIp)) return '::';
+        if (/^0{30}01$/.test(hexIp) || /^0{24}01000000$/.test(hexIp)) return '::1';
+        if (/^0{16}ffff0000/i.test(hexIp) || /^0{16}0{4}ffff/i.test(hexIp)) {
+            return '::ffff:' + decodeProcNetIp(hexIp.slice(24), false);
+        }
+        return 'v6';
+    }
+    return '';
+}
+
+function parseProcNetTcp(text, proto, cap) {
+    const limit = (typeof cap === 'number' && cap > 0) ? cap : 100;
+    const isV6 = proto === 'tcp6';
+    const lines = String(text || '').split(/\r?\n/);
+    const entries = [];
+    let truncated = false;
+    for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const cols = line.split(/\s+/);
+        if (cols.length < 4) continue;
+        const state = cols[3].toUpperCase();
+        if (state !== '0A') continue; // TCP_LISTEN only
+        const localParts = cols[1].split(':');
+        if (localParts.length !== 2) continue;
+        const port = parseInt(localParts[1], 16);
+        if (!isFinite(port)) continue;
+        if (entries.length >= limit) {
+            truncated = true;
+            break;
+        }
+        const addr = decodeProcNetIp(localParts[0], isV6);
+        entries.push({ proto: proto, addr: addr || '*', port: port });
+    }
+    return { entries: entries, truncated: truncated };
+}
+
+function safeFileMode(statObj) {
+    if (!statObj || typeof statObj.mode !== 'number') return null;
+    return '0' + (statObj.mode & 0o777).toString(8);
+}
+
+function safeFileType(statObj) {
+    if (!statObj) return 'other';
+    try {
+        if (typeof statObj.isSymbolicLink === 'function' && statObj.isSymbolicLink()) return 'link';
+        if (typeof statObj.isDirectory === 'function' && statObj.isDirectory()) return 'dir';
+        if (typeof statObj.isFile === 'function' && statObj.isFile()) return 'file';
+    } catch (e) {}
+    return 'other';
+}
+
+function findAllowedExecSpec(idOrCmd) {
+    const key = String(idOrCmd == null ? '' : idOrCmd).trim();
+    for (let i = 0; i < ALLOWED_EXEC_COMMANDS.length; i++) {
+        const spec = ALLOWED_EXEC_COMMANDS[i];
+        if (spec.id === key || spec.cmd === key) return spec;
+    }
+    return null;
+}
+
+function capStringBytes(str, maxBytes) {
+    const s = String(str == null ? '' : str);
+    if (!maxBytes || maxBytes <= 0) return { text: '', truncated: s.length > 0 };
+    const buf = Buffer.from(s, 'utf8');
+    if (buf.length <= maxBytes) return { text: s, truncated: false };
+    return { text: buf.slice(0, maxBytes).toString('utf8'), truncated: true };
+}
+
+function readTailRedacted(fsApi, filePath, maxBytes) {
+    if (!fsApi || typeof fsApi.readFileSync !== 'function') {
+        return { path: filePath, available: false, error: 'fs unavailable' };
+    }
+    try {
+        let size = null;
+        if (typeof fsApi.statSync === 'function') {
+            try {
+                const st = fsApi.statSync(filePath);
+                if (st && typeof st.size === 'number') size = st.size;
+            } catch (e) {}
+        }
+        let raw = '';
+        let truncated = false;
+        if (size !== null && size > maxBytes && typeof fsApi.openSync === 'function' && typeof fsApi.readSync === 'function' && typeof fsApi.closeSync === 'function') {
+            const fd = fsApi.openSync(filePath, 'r');
+            try {
+                const buf = Buffer.alloc(maxBytes);
+                const startPos = Math.max(0, size - maxBytes);
+                const bytesRead = fsApi.readSync(fd, buf, 0, maxBytes, startPos);
+                raw = buf.slice(0, bytesRead).toString('utf8');
+                truncated = true;
+            } finally {
+                try { fsApi.closeSync(fd); } catch (e) {}
+            }
+        } else {
+            const full = fsApi.readFileSync(filePath, 'utf8');
+            const fullBuf = Buffer.from(String(full || ''), 'utf8');
+            if (fullBuf.length > maxBytes) {
+                raw = fullBuf.slice(fullBuf.length - maxBytes).toString('utf8');
+                truncated = true;
+            } else {
+                raw = String(full || '');
+            }
+        }
+        const red = redactSecrets(raw);
+        const capped = capStringBytes(red, maxBytes);
+        return {
+            path: filePath,
+            available: true,
+            size: size,
+            truncated: truncated || capped.truncated,
+            tail: capped.text
+        };
+    } catch (e) {
+        return { path: filePath, available: false, error: e && e.code ? String(e.code) : 'unavailable' };
+    }
+}
+
+function runAllowedExec(deps, cmdSpec, timeoutMs) {
+    const spec = (typeof cmdSpec === 'string')
+        ? findAllowedExecSpec(cmdSpec)
+        : (cmdSpec && cmdSpec.id ? findAllowedExecSpec(cmdSpec.id) : null);
+    if (!spec) {
+        return Promise.resolve({
+            id: null,
+            cmd: null,
+            available: false,
+            status: 'rejected',
+            error: 'command not allowlisted'
+        });
+    }
+    // Reject any attempt to pass extra args or override binary
+    if (cmdSpec && typeof cmdSpec === 'object') {
+        if (cmdSpec.file && cmdSpec.file !== spec.file) {
+            return Promise.resolve({ id: spec.id, cmd: spec.cmd, available: false, status: 'rejected', error: 'binary override rejected' });
+        }
+        if (cmdSpec.args && JSON.stringify(cmdSpec.args) !== JSON.stringify(spec.args)) {
+            return Promise.resolve({ id: spec.id, cmd: spec.cmd, available: false, status: 'rejected', error: 'args override rejected' });
+        }
+    }
+
+    const cp = (deps && deps.child_process !== undefined) ? deps.child_process : childProcessMod;
+    if (!cp || typeof cp.execFile !== 'function') {
+        return Promise.resolve({
+            id: spec.id,
+            cmd: spec.cmd,
+            available: false,
+            status: 'unavailable',
+            error: 'child_process unavailable'
+        });
+    }
+    const tmo = Math.min(SCAN_EXEC_TIMEOUT_MS, (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : SCAN_EXEC_TIMEOUT_MS);
+    return new Promise(function (resolve) {
+        let settled = false;
+        const done = function (res) {
+            if (settled) return;
+            settled = true;
+            resolve(res);
+        };
+        try {
+            cp.execFile(spec.file, spec.args.slice(), {
+                shell: false,
+                timeout: tmo,
+                maxBuffer: 65536,
+                encoding: 'utf8'
+            }, function (err, stdout, stderr) {
+                const outRed = capStringBytes(redactSecrets(String(stdout || '')), SCAN_EXEC_OUT_CAP);
+                const errRed = capStringBytes(redactSecrets(String(stderr || '')), SCAN_EXEC_OUT_CAP);
+                if (err) {
+                    const code = err.code ? String(err.code) : '';
+                    const missing = code === 'ENOENT' || err.errno === 'ENOENT';
+                    done({
+                        id: spec.id,
+                        cmd: spec.cmd,
+                        available: !missing,
+                        status: missing ? 'unavailable' : (err.killed ? 'timeout' : 'error'),
+                        error: redactSecrets(String(err.message || code || 'exec error')).slice(0, 160),
+                        stdout: outRed.text,
+                        stderr: errRed.text,
+                        truncated: outRed.truncated || errRed.truncated
+                    });
+                    return;
+                }
+                done({
+                    id: spec.id,
+                    cmd: spec.cmd,
+                    available: true,
+                    status: 'ok',
+                    stdout: outRed.text,
+                    stderr: errRed.text,
+                    truncated: outRed.truncated || errRed.truncated
+                });
+            });
+        } catch (e) {
+            done({
+                id: spec.id,
+                cmd: spec.cmd,
+                available: false,
+                status: 'unavailable',
+                error: redactSecrets(String(e && e.message || e)).slice(0, 160)
+            });
+        }
+    });
+}
+
+function jsonByteLength(obj) {
+    try { return Buffer.byteLength(JSON.stringify(obj), 'utf8'); }
+    catch (e) { return 0; }
+}
+
+function truncateScanReport(report, maxBytes) {
+    const cap = (typeof maxBytes === 'number' && maxBytes > 0) ? maxBytes : SCAN_MAX_REPORT_BYTES;
+    const out = report;
+    let bytes = jsonByteLength(out);
+    if (bytes <= cap) {
+        out.approxBytes = bytes;
+        return out;
+    }
+    out.truncated = true;
+    const steps = [
+        function () {
+            if (out.logs && Array.isArray(out.logs.tails)) {
+                for (let i = 0; i < out.logs.tails.length; i++) {
+                    const t = out.logs.tails[i];
+                    if (t && typeof t.tail === 'string' && t.tail.length > 1024) {
+                        t.tail = t.tail.slice(t.tail.length - 1024);
+                        t.truncated = true;
+                        out.logs.truncated = true;
+                    }
+                }
+            }
         },
-        {
-            key: 'gear',
-            label: 'GEAR',
-            value: s.gear ? String(s.gear) : DASH,
-            unit: s.gear ? 'drive' : '',
-            sub: 'VehicleInfo · statusGearboxDrive',
-            live: !!s.gear,
-            accent: '#30d158'
+        function () {
+            if (out.commands && Array.isArray(out.commands.items)) {
+                for (let i = 0; i < out.commands.items.length; i++) {
+                    const c = out.commands.items[i];
+                    if (c && typeof c.stdout === 'string' && c.stdout.length > 1024) {
+                        c.stdout = c.stdout.slice(0, 1024);
+                        c.truncated = true;
+                        out.commands.truncated = true;
+                    }
+                    if (c && typeof c.stderr === 'string' && c.stderr.length > 256) {
+                        c.stderr = c.stderr.slice(0, 256);
+                        c.truncated = true;
+                        out.commands.truncated = true;
+                    }
+                }
+            }
         },
-        {
-            key: 'gps',
-            label: 'GPS',
-            value: gpsOk ? (s.gps.lat + ',' + s.gps.lon) : DASH,
-            unit: '',
-            sub: 'Positioning/GPSData',
-            live: gpsOk,
-            accent: '#64d2ff'
+        function () {
+            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 500) {
+                out.filesystem.entries = out.filesystem.entries.slice(0, 500);
+                out.filesystem.truncated = true;
+            }
+        },
+        function () {
+            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 60) {
+                out.proc.entries = out.proc.entries.slice(0, 60);
+                out.proc.truncated = true;
+            }
+        },
+        function () {
+            if (out.logs && Array.isArray(out.logs.files) && out.logs.files.length > 50) {
+                out.logs.files = out.logs.files.slice(0, 50);
+                out.logs.truncated = true;
+            }
+            if (out.logs && Array.isArray(out.logs.tails)) {
+                for (let i = 0; i < out.logs.tails.length; i++) {
+                    const t = out.logs.tails[i];
+                    if (t && typeof t.tail === 'string' && t.tail.length > 256) {
+                        t.tail = t.tail.slice(t.tail.length - 256);
+                        t.truncated = true;
+                        out.logs.truncated = true;
+                    }
+                }
+            }
+        },
+        function () {
+            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 100) {
+                out.filesystem.entries = out.filesystem.entries.slice(0, 100);
+                out.filesystem.truncated = true;
+            }
+            if (out.commands && Array.isArray(out.commands.items)) {
+                for (let i = 0; i < out.commands.items.length; i++) {
+                    const c = out.commands.items[i];
+                    if (c && typeof c.stdout === 'string' && c.stdout.length > 256) {
+                        c.stdout = c.stdout.slice(0, 256);
+                        c.truncated = true;
+                        out.commands.truncated = true;
+                    }
+                }
+            }
+        },
+        function () {
+            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 0) {
+                out.filesystem.entries = [];
+                out.filesystem.truncated = true;
+            }
+            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 10) {
+                out.proc.entries = out.proc.entries.slice(0, 10);
+                out.proc.truncated = true;
+            }
+            if (out.logs && Array.isArray(out.logs.tails)) {
+                out.logs.tails = [];
+                out.logs.truncated = true;
+            }
+            if (out.network && Array.isArray(out.network.listening) && out.network.listening.length > 20) {
+                out.network.listening = out.network.listening.slice(0, 20);
+                out.network.truncated = true;
+            }
+            if (out.identity && Array.isArray(out.identity.envKeys) && out.identity.envKeys.length > 20) {
+                out.identity.envKeys = out.identity.envKeys.slice(0, 20);
+                out.identity.truncated = true;
+            }
+        },
+        function () {
+            if (out.proc) { out.proc.entries = []; out.proc.truncated = true; }
+            if (out.commands) { out.commands.items = []; out.commands.truncated = true; }
+            if (out.logs) { out.logs.files = []; out.logs.tails = []; out.logs.truncated = true; }
+            if (out.filesystem) { out.filesystem.contents = []; out.filesystem.truncated = true; }
         }
     ];
+    for (let i = 0; i < steps.length; i++) {
+        steps[i]();
+        bytes = jsonByteLength(out);
+        if (bytes <= cap) break;
+    }
+    out.approxBytes = bytes;
+    return out;
+}
+
+async function runSystemScan(options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const profile = normalizeScanProfile(opts.profile);
+    const deps = opts.deps && typeof opts.deps === 'object' ? opts.deps : {};
+    const fsApi = deps.fs !== undefined ? deps.fs : fs;
+    const osApi = deps.os !== undefined ? deps.os : osMod;
+    const procApi = deps.process !== undefined ? deps.process : process;
+    const pathApi = deps.path !== undefined ? deps.path : pathMod;
+    const nowFn = typeof opts.nowFn === 'function' ? opts.nowFn : Date.now;
+    const startMs = nowFn();
+    const timeoutMs = (typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0)
+        ? Math.min(SCAN_TIMEOUT_MS, opts.timeoutMs)
+        : SCAN_TIMEOUT_MS;
+    const deadlineMs = startMs + timeoutMs;
+    const maxReportBytes = (typeof opts.maxReportBytes === 'number' && opts.maxReportBytes > 0)
+        ? Math.min(SCAN_MAX_REPORT_BYTES, opts.maxReportBytes)
+        : SCAN_MAX_REPORT_BYTES;
+
+    const isFull = profile === 'full';
+    const fsMaxDepth = 2;
+    const fsMaxEntries = isFull ? 2000 : 800;
+    const procMaxEntries = isFull ? 200 : 80;
+    const listenMax = isFull ? 200 : 100;
+    const logFilesMax = isFull ? 300 : 100;
+    const logTailCap = isFull ? SCAN_LOG_TAIL_CAP : 4096;
+    const envKeysMax = 200;
+
+    let timedOut = false;
+    function expired() {
+        if (nowFn() >= deadlineMs) {
+            timedOut = true;
+            return true;
+        }
+        return false;
+    }
+
+    const appCwd = (typeof opts.appCwd === 'string' && opts.appCwd)
+        ? opts.appCwd
+        : (procApi && typeof procApi.cwd === 'function' ? (function () { try { return procApi.cwd(); } catch (e) { return ''; } })() : '');
+
+    // 1. Identity (env keys only, values NEVER read/stored)
+    const identity = {
+        process: null,
+        os: null,
+        envKeys: [],
+        truncated: false
+    };
+    if (procApi && typeof procApi === 'object') {
+        identity.process = {
+            version: procApi.version || null,
+            platform: procApi.platform || null,
+            arch: procApi.arch || null,
+            pid: typeof procApi.pid === 'number' ? procApi.pid : null,
+            cwd: appCwd ? redactSecrets(appCwd) : null,
+            uid: typeof procApi.getuid === 'function' ? (function () { try { return procApi.getuid(); } catch (e) { return null; } })() : null,
+            gid: typeof procApi.getgid === 'function' ? (function () { try { return procApi.getgid(); } catch (e) { return null; } })() : null
+        };
+        if (procApi.env && typeof procApi.env === 'object') {
+            const allKeys = Object.keys(procApi.env).sort();
+            if (allKeys.length > envKeysMax) {
+                identity.envKeys = allKeys.slice(0, envKeysMax);
+                identity.truncated = true;
+            } else {
+                identity.envKeys = allKeys;
+            }
+        }
+    }
+    const netIfacesSummary = {};
+    if (osApi && typeof osApi === 'object') {
+        const safeCall = function (fnName) {
+            try { return typeof osApi[fnName] === 'function' ? osApi[fnName]() : null; }
+            catch (e) { return null; }
+        };
+        const rawIfaces = safeCall('networkInterfaces');
+        if (rawIfaces && typeof rawIfaces === 'object') {
+            Object.keys(rawIfaces).slice(0, 32).forEach(function (ifName) {
+                const addrs = Array.isArray(rawIfaces[ifName]) ? rawIfaces[ifName] : [];
+                netIfacesSummary[ifName] = addrs.slice(0, 8).map(function (a) {
+                    return {
+                        family: a && a.family ? a.family : null,
+                        address: a && a.address ? redactSecrets(String(a.address)) : null,
+                        internal: !!(a && a.internal)
+                    };
+                });
+            });
+        }
+        const hostname = safeCall('hostname');
+        identity.os = {
+            hostname: hostname ? redactSecrets(String(hostname)) : null,
+            type: safeCall('type'),
+            release: safeCall('release'),
+            uptime: safeCall('uptime'),
+            totalmem: safeCall('totalmem'),
+            freemem: safeCall('freemem'),
+            loadavg: safeCall('loadavg'),
+            networkInterfaces: netIfacesSummary
+        };
+    } else {
+        identity.os = { available: false };
+    }
+
+    // 2. Filesystem (depth 2, metadata only except allowlisted lease/version files)
+    const roots = Array.isArray(opts.fsRoots) ? opts.fsRoots.slice() : SCAN_FS_ROOTS.slice();
+    if (appCwd && roots.indexOf(appCwd) < 0) roots.push(appCwd);
+    const fsEntries = [];
+    const fsContents = [];
+    const fsErrors = [];
+    let fsTruncated = false;
+    let skippedSensitive = 0;
+
+    if (fsApi && typeof fsApi.readdirSync === 'function') {
+        const visitedDirs = Object.create(null);
+        const statFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+            : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
+
+        const walkDir = function (dirPath, depth) {
+            if (expired()) { fsTruncated = true; return; }
+            if (fsEntries.length >= fsMaxEntries) { fsTruncated = true; return; }
+            if (visitedDirs[dirPath]) return;
+            visitedDirs[dirPath] = true;
+            let names = [];
+            try {
+                names = fsApi.readdirSync(dirPath);
+            } catch (e) {
+                if (fsErrors.length < 20) {
+                    fsErrors.push({ path: dirPath, error: e && e.code ? String(e.code) : 'unreadable' });
+                }
+                return;
+            }
+            if (!Array.isArray(names)) return;
+            // Limit raw /proc listing inside general fs walk; dedicated proc section handles PIDs
+            const isProcRoot = dirPath === '/proc';
+            const perDirCap = isProcRoot ? 120 : 400;
+            if (names.length > perDirCap) {
+                names = names.slice(0, perDirCap);
+                fsTruncated = true;
+            }
+            for (let i = 0; i < names.length; i++) {
+                if (expired() || fsEntries.length >= fsMaxEntries) {
+                    fsTruncated = true;
+                    return;
+                }
+                const name = String(names[i]);
+                if (isSensitiveName(name)) {
+                    skippedSensitive++;
+                    continue;
+                }
+                const fullPath = pathApi && typeof pathApi.join === 'function'
+                    ? pathApi.join(dirPath, name)
+                    : (dirPath === '/' ? '/' + name : dirPath + '/' + name);
+                let type = 'other';
+                let size = null;
+                let mode = null;
+                if (statFn) {
+                    try {
+                        const st = statFn(fullPath);
+                        type = safeFileType(st);
+                        size = (st && typeof st.size === 'number') ? st.size : null;
+                        mode = safeFileMode(st);
+                    } catch (e) {}
+                }
+                fsEntries.push({
+                    root: dirPath,
+                    path: redactSecrets(fullPath),
+                    name: redactSecrets(name),
+                    type: type,
+                    size: size,
+                    mode: mode
+                });
+                if (type === 'dir' && depth < fsMaxDepth && !isProcRoot && fullPath !== '/proc') {
+                    walkDir(fullPath, depth + 1);
+                }
+            }
+        };
+
+        for (let ri = 0; ri < roots.length; ri++) {
+            if (expired() || fsEntries.length >= fsMaxEntries) { fsTruncated = true; break; }
+            walkDir(roots[ri], 1);
+        }
+
+        // Allowlisted small contents only: lease.json & version files
+        const contentAllowlist = [LEASE_PATH].concat(ALLOWED_VERSION_PATHS);
+        if (appCwd) {
+            contentAllowlist.push(pathApi && typeof pathApi.join === 'function' ? pathApi.join(appCwd, 'app.json') : appCwd + '/app.json');
+        }
+        for (let ci = 0; ci < contentAllowlist.length; ci++) {
+            if (expired()) { fsTruncated = true; break; }
+            const p = contentAllowlist[ci];
+            if (typeof fsApi.readFileSync !== 'function') break;
+            try {
+                const raw = fsApi.readFileSync(p, 'utf8');
+                const capped = capStringBytes(redactSecrets(String(raw || '')), 4096);
+                fsContents.push({ path: p, available: true, truncated: capped.truncated, content: capped.text });
+            } catch (e) {
+                fsContents.push({ path: p, available: false, error: e && e.code ? String(e.code) : 'unavailable' });
+            }
+        }
+    }
+
+    const filesystem = {
+        available: !!(fsApi && typeof fsApi.readdirSync === 'function'),
+        roots: roots,
+        maxDepth: fsMaxDepth,
+        maxEntries: fsMaxEntries,
+        skippedSensitive: skippedSensitive,
+        entries: fsEntries,
+        contents: fsContents,
+        errors: fsErrors,
+        truncated: fsTruncated
+    };
+
+    // 3. Proc summary (/proc numeric dirs)
+    const procEntries = [];
+    let procTruncated = false;
+    let procAvailable = false;
+    if (!expired() && fsApi && typeof fsApi.readdirSync === 'function' && typeof fsApi.readFileSync === 'function') {
+        try {
+            const pNames = fsApi.readdirSync('/proc');
+            procAvailable = true;
+            const pids = (Array.isArray(pNames) ? pNames : [])
+                .filter(function (n) { return /^\d+$/.test(String(n)); })
+                .sort(function (a, b) { return Number(a) - Number(b); });
+            if (pids.length > procMaxEntries) {
+                procTruncated = true;
+            }
+            const limit = Math.min(pids.length, procMaxEntries);
+            for (let i = 0; i < limit; i++) {
+                if (expired()) { procTruncated = true; break; }
+                const pid = pids[i];
+                const entry = { pid: Number(pid), name: null, uid: null, vmRss: null, cmdline: '' };
+                try {
+                    const cmdRaw = fsApi.readFileSync('/proc/' + pid + '/cmdline', 'utf8');
+                    const cmdClean = String(cmdRaw || '').replace(/\0+/g, ' ').trim();
+                    entry.cmdline = redactSecrets(cmdClean).slice(0, 240);
+                } catch (e) {}
+                try {
+                    const stRaw = String(fsApi.readFileSync('/proc/' + pid + '/status', 'utf8') || '').slice(0, 4096);
+                    const stLines = stRaw.split(/\r?\n/);
+                    for (let li = 0; li < stLines.length; li++) {
+                        const ln = stLines[li];
+                        if (ln.indexOf('Name:') === 0) entry.name = redactSecrets(ln.slice(5).trim()).slice(0, 64);
+                        else if (ln.indexOf('Uid:') === 0) entry.uid = ln.slice(4).trim().split(/\s+/)[0] || null;
+                        else if (ln.indexOf('VmRSS:') === 0) entry.vmRss = ln.slice(6).trim().slice(0, 40);
+                    }
+                } catch (e) {}
+                procEntries.push(entry);
+            }
+        } catch (e) {}
+    }
+    const procSection = {
+        available: procAvailable,
+        entries: procEntries,
+        truncated: procTruncated
+    };
+
+    // 4. Network (interfaces, listening tcp/tcp6 ports, lease.json)
+    let listening = [];
+    let netTruncated = false;
+    if (!expired() && fsApi && typeof fsApi.readFileSync === 'function') {
+        const netFiles = [['/proc/net/tcp', 'tcp'], ['/proc/net/tcp6', 'tcp6']];
+        for (let ni = 0; ni < netFiles.length; ni++) {
+            if (expired() || listening.length >= listenMax) { netTruncated = true; break; }
+            try {
+                const rawNet = fsApi.readFileSync(netFiles[ni][0], 'utf8');
+                const parsed = parseProcNetTcp(rawNet, netFiles[ni][1], listenMax - listening.length);
+                listening = listening.concat(parsed.entries);
+                if (parsed.truncated) netTruncated = true;
+            } catch (e) {}
+        }
+    }
+    const leaseInfo = readLeaseInfo({ fs: fsApi });
+    const network = {
+        interfaces: netIfacesSummary,
+        listening: listening,
+        lease: leaseInfo,
+        truncated: netTruncated
+    };
+
+    // 5. Signals snapshot summary
+    const rawSnap = buildSnapshot(opts.rawSignals || {}, startMs);
+    const signals = {
+        present: rawSnap.present,
+        missing: rawSnap.missing,
+        speedKmh: rawSnap.speedKmh,
+        gear: rawSnap.gear,
+        gps: rawSnap.gps,
+        raw: redactSecrets(rawSnap.raw),
+        available: rawSnap.available
+    };
+
+    // 6. Logs (metadata from capped roots + allowlisted tails capped at 8KB/4KB)
+    const logFiles = [];
+    const logTails = [];
+    let logsTruncated = false;
+    if (!expired() && fsApi && typeof fsApi.readdirSync === 'function') {
+        const logRoots = Array.isArray(opts.logRoots)
+            ? opts.logRoots.slice()
+            : ['/var/opt/public/oap', '/run'].concat(appCwd ? [appCwd] : []);
+        const statFn = typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null;
+        const scanLogDir = function (dirPath, depth) {
+            if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; return; }
+            let names = [];
+            try { names = fsApi.readdirSync(dirPath); } catch (e) { return; }
+            if (!Array.isArray(names)) return;
+            for (let i = 0; i < names.length; i++) {
+                if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; return; }
+                const name = String(names[i]);
+                if (isSensitiveName(name)) continue;
+                const fp = pathApi && typeof pathApi.join === 'function'
+                    ? pathApi.join(dirPath, name)
+                    : (dirPath === '/' ? '/' + name : dirPath + '/' + name);
+                let st = null;
+                if (statFn) { try { st = statFn(fp); } catch (e) {} }
+                if (st && typeof st.isDirectory === 'function' && st.isDirectory() && depth < 2) {
+                    scanLogDir(fp, depth + 1);
+                } else if (/\.log(\.\d+)?$/i.test(name)) {
+                    logFiles.push({
+                        path: redactSecrets(fp),
+                        size: (st && typeof st.size === 'number') ? st.size : null,
+                        mtimeMs: (st && typeof st.mtimeMs === 'number') ? Math.floor(st.mtimeMs) : null
+                    });
+                }
+            }
+        };
+        for (let li = 0; li < logRoots.length; li++) {
+            if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; break; }
+            scanLogDir(logRoots[li], 1);
+        }
+    }
+    const tailPaths = ALLOWED_LOG_PATHS.slice();
+    if (appCwd) {
+        tailPaths.push(pathApi && typeof pathApi.join === 'function' ? pathApi.join(appCwd, 'x7ai.log') : appCwd + '/x7ai.log');
+    }
+    for (let ti = 0; ti < tailPaths.length; ti++) {
+        if (expired()) { logsTruncated = true; break; }
+        const t = readTailRedacted(fsApi, tailPaths[ti], logTailCap);
+        if (t.available) logTails.push(t);
+    }
+    const logs = {
+        files: logFiles,
+        tails: logTails,
+        tailCapBytes: logTailCap,
+        truncated: logsTruncated
+    };
+
+    // 7. Allowlisted child_process.execFile commands (never from relay)
+    const cmdItems = [];
+    let cmdsTruncated = false;
+    const cmdsToRun = ALLOWED_EXEC_COMMANDS.filter(function (c) {
+        return c.profiles.indexOf(profile) >= 0;
+    });
+    for (let ci = 0; ci < cmdsToRun.length; ci++) {
+        if (expired()) {
+            cmdsTruncated = true;
+            break;
+        }
+        const remaining = Math.max(100, deadlineMs - nowFn());
+        const res = await runAllowedExec(deps, cmdsToRun[ci], Math.min(SCAN_EXEC_TIMEOUT_MS, remaining));
+        cmdItems.push(res);
+    }
+    const commands = {
+        available: !!((deps.child_process !== undefined ? deps.child_process : childProcessMod)),
+        items: cmdItems,
+        truncated: cmdsTruncated
+    };
+
+    const report = {
+        kind: 'scan',
+        version: APP_VERSION,
+        profile: profile,
+        readOnly: true,
+        ts: startMs,
+        durationMs: Math.max(0, nowFn() - startMs),
+        timedOut: timedOut,
+        truncated: timedOut || identity.truncated || filesystem.truncated || procSection.truncated || network.truncated || logs.truncated || commands.truncated,
+        identity: identity,
+        filesystem: filesystem,
+        proc: procSection,
+        network: network,
+        signals: signals,
+        logs: logs,
+        commands: commands
+    };
+
+    return truncateScanReport(report, maxReportBytes);
+}
+
+function formatScanSummary(scan) {
+    if (!scan || typeof scan !== 'object') return 'scan unavailable';
+    const fsCount = (scan.filesystem && Array.isArray(scan.filesystem.entries)) ? scan.filesystem.entries.length : 0;
+    const procCount = (scan.proc && Array.isArray(scan.proc.entries)) ? scan.proc.entries.length : 0;
+    const listenCount = (scan.network && Array.isArray(scan.network.listening)) ? scan.network.listening.length : 0;
+    const cmdOk = (scan.commands && Array.isArray(scan.commands.items))
+        ? scan.commands.items.filter(function (c) { return c && c.status === 'ok'; }).length
+        : 0;
+    const cmdTotal = (scan.commands && Array.isArray(scan.commands.items)) ? scan.commands.items.length : 0;
+    const kb = typeof scan.approxBytes === 'number' ? Math.max(1, Math.round(scan.approxBytes / 1024)) : 0;
+    return 'scan ok (' + (scan.profile || 'basic') + '): fs=' + fsCount +
+        ' proc=' + procCount +
+        ' listen=' + listenCount +
+        ' cmd=' + cmdOk + '/' + cmdTotal +
+        (kb ? (' ' + kb + 'KB') : '') +
+        (scan.truncated ? ' [trunc]' : '');
+}
+
+function formatScanLines(scan) {
+    if (!scan || typeof scan !== 'object') return ['scan unavailable'];
+    const lines = [formatScanSummary(scan)];
+    if (scan.identity && scan.identity.process) {
+        const p = scan.identity.process;
+        lines.push('node=' + (p.version || '?') + ' ' + (p.platform || '?') + '/' + (p.arch || '?') + ' pid=' + (p.pid || '?'));
+    }
+    if (scan.signals && Array.isArray(scan.signals.present)) {
+        lines.push('signals=' + (scan.signals.present.length ? scan.signals.present.join(',') : 'none'));
+    }
+    if (scan.network && scan.network.lease) {
+        lines.push('lease=' + formatLeaseShort(scan.network.lease));
+    }
+    return lines.map(function (ln) { return redactSecrets(ln).slice(0, 160); });
 }
 
 function appendLines(lines, entry, maxLines) {
@@ -763,6 +1670,8 @@ function applyQueueItems(state, items, maxLines) {
         .sort(function (a, b) { return a.id - b.id; });
 
     const probes = [];
+    const scans = [];
+    let lastCommand = (state && state.lastCommand) ? state.lastCommand : '';
     let linesAdded = 0;
     for (let i = 0; i < ordered.length; i++) {
         const it = ordered[i];
@@ -775,9 +1684,11 @@ function applyQueueItems(state, items, maxLines) {
                 text: cleanText(it.text),
                 ts: typeof it.ts === 'number' ? it.ts : Math.floor(Date.now() / 1000)
             }, cap);
+            lastCommand = 'say #' + it.id;
             linesAdded++;
         } else if (ctype === 'probe') {
             probes.push({ id: it.id, ts: it.ts || Math.floor(Date.now() / 1000) });
+            lastCommand = 'probe #' + it.id;
             lines = appendLines(lines, {
                 id: it.id,
                 role: 'sys',
@@ -785,12 +1696,26 @@ function applyQueueItems(state, items, maxLines) {
                 ts: typeof it.ts === 'number' ? it.ts : Math.floor(Date.now() / 1000)
             }, cap);
             linesAdded++;
+        } else if (ctype === 'scan') {
+            // Strictly allowlist profile name only (basic/full); ignore arbitrary relay text.
+            const profile = normalizeScanProfile(it.profile !== undefined ? it.profile : it.text);
+            scans.push({ id: it.id, ts: it.ts || Math.floor(Date.now() / 1000), profile: profile });
+            lastCommand = 'scan #' + it.id + ' (' + profile + ')';
+            lines = appendLines(lines, {
+                id: it.id,
+                role: 'sys',
+                text: 'scan #' + it.id + ' requested (' + profile + ')',
+                ts: typeof it.ts === 'number' ? it.ts : Math.floor(Date.now() / 1000)
+            }, cap);
+            linesAdded++;
         }
     }
     return {
-        state: Object.assign({}, state, { lines: lines, lastId: lastId }),
+        state: Object.assign({}, state, { lines: lines, lastId: lastId, lastCommand: lastCommand }),
         linesAdded: linesAdded,
-        probes: probes
+        probes: probes,
+        scans: scans,
+        lastCommand: lastCommand
     };
 }
 
@@ -1110,8 +2035,22 @@ if (mgu && typeof mgu.run === 'function') {
                 scrollbarUntil: 0,
                 rawSignals: {},
                 lastReportTs: null,
+                lastCommand: '',
+                lastResult: '',
+                activityText: 'idle',
+                cachedLease: null,
+                cachedLeaseTs: 0,
                 keypad: createKeypadState('')
             };
+
+            function getCachedLease() {
+                const now = Date.now();
+                if (!state.cachedLease || (now - state.cachedLeaseTs) > 5000) {
+                    state.cachedLease = readLeaseInfo({ fs: fs });
+                    state.cachedLeaseTs = now;
+                }
+                return state.cachedLease;
+            }
 
             function setNote(msg) {
                 state.note = String(msg || '');
@@ -1215,6 +2154,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             let pageVisible = true;
             let pollBusy = false;
+            let scanBusy = false;
             let pollTimer = null;
             let renderQueued = false;
             let cvRef = null;
@@ -1291,10 +2231,16 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.strokeRoundRect(cx - 15, cy - 11, 30, 22, 5, lw, color);
                         cv.polyline([[cx - 9, cy - 5], [cx - 3, cy], [cx - 9, cy + 5]], lw, color);
                         cv.line(cx + 1, cy + 5, cx + 9, cy + 5, lw, color);
-                    } else if (kind === 'sensors') {
-                        cv.arc(cx, cy + 3, 12.2, 15.2, 225, 495, color, { round: true });
-                        cv.line(cx, cy + 3, cx + 8, cy - 6, lw, color);
-                        disc(cx, cy + 3, 3.2, color);
+                    } else if (kind === 'status') {
+                        cv.strokeRoundRect(cx - 15, cy - 11, 30, 22, 6, lw, color);
+                        cv.polyline([
+                            [cx - 10, cy + 1],
+                            [cx - 5, cy + 1],
+                            [cx - 2, cy - 6],
+                            [cx + 2, cy + 6],
+                            [cx + 5, cy + 1],
+                            [cx + 10, cy + 1]
+                        ], 2.6, color);
                     } else if (kind === 'settings') {
                         cv.arc(cx, cy, 6, 9.5, 0, 360, color);
                         for (let a = 0; a < 8; a++) {
@@ -1326,7 +2272,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                     const items = [
                         ['navTerminal', 'terminal', 'Terminal', state.activeView === 'terminal'],
-                        ['navSensors', 'sensors', 'Sensors', state.activeView === 'sensors'],
+                        ['navStatus', 'status', 'Status', state.activeView === 'status'],
                         ['navSettings', 'settings', 'Settings', state.activeView === 'settings']
                     ];
                     const itemStartY = by + 76;
@@ -1372,9 +2318,10 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(pill.label, gx + dotR * 2 + gap, pY + 19, pill.fontSize, '#e6ecf8', false, 'left');
                 }
 
-                // Live snapshot for sidebar + Sensors view
+                // Live snapshot & cached lease summary for Status view and sidebar
                 const snap = buildSnapshot(state.rawSignals, Date.now());
-                const sensorCards = buildSensorCards(snap);
+                const leaseInfo = getCachedLease();
+                const statusRows = buildStatusRows(state, snap, leaseInfo);
                 const divCol = hasBg ? ST.divider : UI_THEME.divider;
 
                 if (state.activeView === 'terminal') {
@@ -1424,30 +2371,35 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(state.statusText, sx + 52, ry + 32, 17, '#e6ecf8', true, 'left');
                     txt(epName + '  ·  v' + APP_VERSION, sx + 34, ry + 58, 14, UI_THEME.muted, false, 'left');
 
-                    // Sidebar quick telemetry glance (taps open Sensors view)
+                    // Sidebar compact status summary (taps open Status view; no telemetry cards)
                     ry += 106;
-                    txt('SNAPSHOT', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
-                    txt(snap.present.length + '/' + SNAPSHOT_KEYS.length, sx + sw - 24, ry, 12, '#6eb8ff', true, 'right');
+                    txt('STATUS', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
+                    txt(scanBusy ? 'SCANNING' : (state.connected ? 'READY' : 'WAIT'),
+                        sx + sw - 24, ry, 12, scanBusy ? '#2ea8ff' : (state.connected ? UI_THEME.liveDot : '#aeb6c4'), true, 'right');
                     ry += 12;
-                    const quickKeys = [
-                        { label: 'Speed', val: sensorCards[0].value, unit: sensorCards[0].unit },
-                        { label: 'Gear', val: sensorCards[1].value, unit: '' },
-                        { label: 'GPS', val: sensorCards[2].value, unit: '' }
+                    const quickStatus = [
+                        { label: 'Access', val: 'Node RO' },
+                        { label: 'Queue', val: '#' + (state.lastId || 0) },
+                        { label: 'Last cmd', val: state.lastCommand ? state.lastCommand.slice(0, 16) : 'none' },
+                        { label: 'Signals', val: snap.present.length + '/' + SNAPSHOT_KEYS.length }
                     ];
-                    const rowH = 44;
-                    for (let qi = 0; qi < quickKeys.length; qi++) {
-                        const q = quickKeys[qi];
+                    const rowH = 42;
+                    for (let qi = 0; qi < quickStatus.length; qi++) {
+                        const q = quickStatus[qi];
                         const qy = ry + qi * rowH;
                         if (qy + rowH > bottom - 12) break;
-                        txt(q.label, sx + 26, qy + 28, 16, UI_THEME.dim, false, 'left');
-                        const vStr = q.unit ? (q.val + ' ' + q.unit) : q.val;
-                        txt(vStr, sx + sw - 26, qy + 28, 16, q.val === DASH ? UI_THEME.muted : '#ffffff', true, 'right');
-                        if (qi < quickKeys.length - 1) {
+                        txt(q.label, sx + 26, qy + 27, 15, UI_THEME.dim, false, 'left');
+                        txt(q.val, sx + sw - 26, qy + 27, 15, '#e6ecf8', true, 'right');
+                        if (qi < quickStatus.length - 1) {
                             cv.fillRect(sx + 24, qy + rowH, sw - 48, 1, divCol);
                         }
                     }
-                    navBtn('sideSensors', sx + 14, ry, sw - 28, Math.min(quickKeys.length * rowH, bottom - ry - 10), function () {
-                        navView(state, 'sensors');
+                    const sideHintY = ry + quickStatus.length * rowH + 22;
+                    if (sideHintY < bottom - 10) {
+                        txt('Tap for full Status', sx + 26, sideHintY, 13, '#6eb8ff', false, 'left');
+                    }
+                    navBtn('sideStatus', sx + 14, ry, sw - 28, Math.min(quickStatus.length * rowH + 30, bottom - ry - 10), function () {
+                        navView(state, 'status');
                         requestRender();
                     }, 14);
 
@@ -1510,57 +2462,62 @@ if (mgu && typeof mgu.run === 'function') {
                     const rightFoot = 'v' + APP_VERSION + '  ·  ' + state.lines.length + '/' + MAX_LINES + (state.autoScroll ? '' : '  [scrolled]');
                     txt(rightFoot, tx + tw - 28, bodyBottom + 28, 14, UI_THEME.muted, false, 'right');
 
-                } else if (state.activeView === 'sensors') {
-                    // Secondary minimal Sensors view (3 proven cards: Speed, Gear, GPS)
+                } else if (state.activeView === 'status') {
+                    // Messages-style dark glass Status panel
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     const padX = 28;
                     const innerX = left + padX;
                     const innerW = right - left - padX * 2;
 
-                    txt('S E N S O R S', innerX + 2, panelY + 26, 13, '#6eb8ff', true, 'left');
-                    txt('Available Signals', innerX + 2, panelY + 62, 34, '#ffffff', true, 'left');
+                    txt('S T A T U S', innerX + 2, panelY + 26, 13, '#6eb8ff', true, 'left');
+                    txt('Bridge Status', innerX + 2, panelY + 62, 34, '#ffffff', true, 'left');
                     for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
                         rr(innerX + 2 + bi * 50, panelY + 72, 44, 4, 2, M_BAR_COLORS[bi]);
                     }
-                    txt(snap.present.length + '/' + SNAPSHOT_KEYS.length + ' signals live',
-                        innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
+                    const activityLabel = scanBusy
+                        ? ('Scanning: ' + (state.activityText || 'running'))
+                        : ('Muse: ' + (state.activityText || state.statusText));
+                    txt(activityLabel, innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
                     drawPill(innerX + innerW, panelY + 48);
 
-                    const cols = 3, gapX = 20;
-                    const gridTop = panelY + 108;
-                    const gridH = Math.min(panelH - 180, 290);
-                    const cardW = Math.floor((innerW - gapX * (cols - 1)) / cols);
-                    const cardH = Math.max(180, gridH);
+                    const cardY = panelY + 96;
+                    const cardH = Math.max(240, Math.min(panelH - 138, 396));
+                    rr(innerX, cardY, innerW, cardH, 24, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
+                    cv.strokeRoundRect(innerX, cardY, innerW, cardH, 24, 1, SOFT_THEME.cardEdge);
+                    const midX = innerX + Math.round(innerW / 2);
+                    cv.fillRect(midX, cardY + 24, 1, cardH - 48, divCol);
 
-                    for (let i = 0; i < sensorCards.length; i++) {
-                        const c = sensorCards[i];
-                        const cx = innerX + i * (cardW + gapX);
-                        const cy = gridTop;
-
-                        rr(cx, cy, cardW, cardH, 22, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
-                        cv.strokeRoundRect(cx, cy, cardW, cardH, 22, 1, c.live ? '#2ea8ff44' : SOFT_THEME.cardEdge);
-                        // Subtle colored top accent dot + label
-                        disc(cx + 28, cy + 34, 5, c.live ? c.accent : '#5a6270');
-                        txt(c.label, cx + 44, cy + 40, 14, UI_THEME.dim, true, 'left');
-                        // Big value
-                        const valSize = c.key === 'gps' && c.live
-                            ? (c.value.length > 18 ? 24 : 26)
-                            : (c.value.length > 7 ? 36 : 52);
-                        txt(c.value, cx + 28, cy + Math.round(cardH * 0.60), valSize,
-                            c.live ? '#ffffff' : UI_THEME.muted, true, 'left');
-                        if (c.unit && c.live) {
-                            const vw = measureW(c.value, valSize, true);
-                            txt(c.unit, cx + 28 + vw + 12, cy + Math.round(cardH * 0.60), 20, UI_THEME.dim, false, 'left');
+                    const leftRows = statusRows.slice(0, 5);
+                    const rightRows = statusRows.slice(5);
+                    const drawStatusPane = function (paneX, paneW, paneTitle, rows) {
+                        txt(paneTitle, paneX, cardY + 34, 13, '#6eb8ff', true, 'left');
+                        const startY = cardY + 48;
+                        const rowH = Math.max(36, Math.min(54, Math.floor((cardH - 72) / Math.max(1, rows.length))));
+                        for (let ri = 0; ri < rows.length; ri++) {
+                            const r = rows[ri];
+                            const ry = startY + ri * rowH;
+                            const textY = ry + Math.round(rowH * 0.60);
+                            const dotY = ry + Math.round(rowH * 0.52);
+                            txt(r.label, paneX, textY, 16, UI_THEME.dim, false, 'left');
+                            const valStr = String(r.value || DASH);
+                            const vw = measureW(valStr, 16, true);
+                            if (paneW - vw > 120) {
+                                disc(paneX + paneW - vw - 14, dotY, 4.5, r.dot || '#aeb6c4');
+                            }
+                            txt(valStr, paneX + paneW, textY, 16, '#ffffff', true, 'right');
+                            if (ri < rows.length - 1) {
+                                cv.fillRect(paneX, ry + rowH, paneW, 1, divCol);
+                            }
                         }
-                        txt(c.sub, cx + 28, cy + cardH - 28, 14, UI_THEME.muted, false, 'left');
-                    }
+                    };
+                    drawStatusPane(innerX + 28, (midX - innerX) - 56, 'RELAY & ACCESS', leftRows);
+                    drawStatusPane(midX + 28, (innerX + innerW - midX) - 56, 'ACTIVITY & SYSTEM', rightRows);
 
-                    // Bottom single-row footer strip
-                    const footY = Math.min(panelY + panelH - 24, gridTop + cardH + 38);
-                    const gpsStreet = snap.gps && snap.gps.street ? ('  ·  ' + snap.gps.street) : '';
-                    txt('Minimal proven manifest  ·  probe reports available signals to Mac' + gpsStreet,
+                    const footY = Math.min(panelY + panelH - 18, cardY + cardH + 28);
+                    txt('Read-only Node scan  ·  no arbitrary relay shell commands  ·  tokens redacted',
                         innerX + 4, footY, 14, UI_THEME.muted, false, 'left');
-                    txt('READ ONLY  ·  unknown values shown as ' + DASH, innerX + innerW - 4, footY, 14, UI_THEME.muted, false, 'right');
+                    txt('Kill switch: relay controlled',
+                        innerX + innerW - 4, footY, 14, UI_THEME.muted, false, 'right');
 
                 } else {
                     // Settings view (matches BMW Messages 8.34.7 glass card style)
@@ -1905,15 +2862,19 @@ if (mgu && typeof mgu.run === 'function') {
                 }), 0);
             }
 
-            async function sendReport(commandId, snap) {
+            async function sendReport(commandId, snap, summaryLines) {
                 if (!state.token) return false;
+                const body = { commandId: commandId, snapshot: snap, version: APP_VERSION };
+                if (Array.isArray(summaryLines) && summaryLines.length) {
+                    body.lines = summaryLines;
+                }
                 const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
                 for (let i = 0; i < order.length; i++) {
                     try {
                         await httpJson('POST', order[i].url, '/x7report', {
                             token: state.token,
-                            body: { commandId: commandId, snapshot: snap, version: APP_VERSION },
-                            timeoutMs: 6000
+                            body: body,
+                            timeoutMs: 8000
                         });
                         state.lastEndpoint = order[i].name;
                         state.lastReportTs = Date.now();
@@ -2056,15 +3017,65 @@ if (mgu && typeof mgu.run === 'function') {
                         const applied = applyQueueItems(state, items, MAX_LINES);
                         state.lines = applied.state.lines;
                         state.lastId = applied.state.lastId;
+                        if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
                         if (state.autoScroll) state.scrollY = state.maxScrollY;
                         for (let pi = 0; pi < applied.probes.length; pi++) {
                             const pr = applied.probes[pi];
+                            state.activityText = 'running probe #' + pr.id;
+                            requestRender();
                             const snap = buildSnapshot(state.rawSignals, Date.now());
-                            sysLine(formatSnapshotSummary(snap));
+                            const summary = formatSnapshotSummary(snap);
+                            sysLine(summary);
                             const ok = await sendReport(pr.id, snap);
+                            state.lastResult = ok
+                                ? ('probe #' + pr.id + ' ok (' + snap.present.length + '/' + SNAPSHOT_KEYS.length + ')')
+                                : ('probe #' + pr.id + ' upload failed');
+                            state.activityText = 'idle';
                             if (!ok) sysLine('probe #' + pr.id + ' report upload failed');
                         }
+                        for (let si = 0; si < applied.scans.length; si++) {
+                            const sc = applied.scans[si];
+                            if (scanBusy) {
+                                sysLine('scan #' + sc.id + ' skipped (scan already running)');
+                                state.lastResult = 'scan #' + sc.id + ' skipped (busy)';
+                                continue;
+                            }
+                            scanBusy = true;
+                            try {
+                                state.activityText = 'running scan #' + sc.id + ' (' + sc.profile + ')';
+                                state.lastCommand = 'scan #' + sc.id + ' (' + sc.profile + ')';
+                                requestRender();
+                                const scanReport = await runSystemScan({
+                                    profile: sc.profile,
+                                    rawSignals: state.rawSignals,
+                                    appCwd: __dirname,
+                                    nowMs: Date.now()
+                                });
+                                const summary = formatScanSummary(scanReport);
+                                const lines = formatScanLines(scanReport);
+                                state.cachedLease = scanReport.network && scanReport.network.lease ? scanReport.network.lease : state.cachedLease;
+                                state.cachedLeaseTs = Date.now();
+                                sysLine(summary);
+                                state.activityText = 'uploading scan #' + sc.id;
+                                requestRender();
+                                const ok = await sendReport(sc.id, scanReport, lines);
+                                const kb = typeof scanReport.approxBytes === 'number' ? Math.max(1, Math.round(scanReport.approxBytes / 1024)) : 0;
+                                state.lastResult = ok
+                                    ? ('scan #' + sc.id + ' ok' + (kb ? ' ' + kb + 'KB' : ''))
+                                    : ('scan #' + sc.id + ' upload failed');
+                                if (!ok) sysLine('scan #' + sc.id + ' report upload failed');
+                            } catch (scanErr) {
+                                const msg = redactSecrets(String(scanErr && scanErr.message || scanErr)).slice(0, 80);
+                                state.lastResult = 'scan #' + sc.id + ' error';
+                                sysLine('scan #' + sc.id + ' error: ' + msg);
+                            } finally {
+                                scanBusy = false;
+                                state.activityText = 'idle';
+                            }
+                        }
+                    } else if (!scanBusy) {
+                        state.activityText = 'idle';
                     }
                     requestRender();
                 } catch (e) {
@@ -2262,8 +3273,32 @@ if (typeof module !== 'undefined') {
         formatPairCode,
         savePairCode,
         computeKeypadLayout,
-        formatSensorValue,
-        buildSensorCards,
+        relayHostOnly,
+        formatLeaseShort,
+        buildStatusRows,
+        SCAN_PROFILES,
+        SCAN_TIMEOUT_MS,
+        SCAN_MAX_REPORT_BYTES,
+        SCAN_EXEC_TIMEOUT_MS,
+        SCAN_EXEC_OUT_CAP,
+        SCAN_LOG_TAIL_CAP,
+        SCAN_FS_ROOTS,
+        LEASE_PATH,
+        ALLOWED_VERSION_PATHS,
+        ALLOWED_LOG_PATHS,
+        ALLOWED_EXEC_COMMANDS,
+        normalizeScanProfile,
+        isSensitiveName,
+        redactSecrets,
+        summarizeLease,
+        readLeaseInfo,
+        parseProcNetTcp,
+        findAllowedExecSpec,
+        runAllowedExec,
+        truncateScanReport,
+        runSystemScan,
+        formatScanSummary,
+        formatScanLines,
         validRole,
         cleanText,
         decodeSpeed,

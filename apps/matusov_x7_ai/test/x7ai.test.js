@@ -5,11 +5,10 @@ const path = require('path');
 
 const x7 = require('../main.js');
 
+const tests = [];
 let passed = 0;
 function test(name, fn) {
-    fn();
-    passed++;
-    console.log('PASS ' + name);
+    tests.push({ name: name, fn: fn });
 }
 
 // 1. app.json & icon checks
@@ -17,8 +16,8 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.1.2');
-    assert.strictEqual(x7.APP_VERSION, '0.1.2');
+    assert.strictEqual(spec.version, '0.2.0');
+    assert.strictEqual(x7.APP_VERSION, '0.2.0');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -120,14 +119,22 @@ test('BMW Messages palette, Inter font registration, and rail geometry', functio
     assert.strictEqual(x7.relayPillState(false, false, true).label, 'Paused');
 });
 
-// 3. View navigation state machine
-test('navView and backAction manage terminal, sensors, settings, and keypad overlay', function () {
-    assert.deepStrictEqual(x7.VIEWS, ['terminal', 'sensors', 'settings']);
+// 3. View navigation state machine (Sensors removed -> redirects to Status)
+test('navView and backAction manage terminal, status, settings, sensors redirect, and keypad overlay', function () {
+    assert.deepStrictEqual(x7.VIEWS, ['terminal', 'status', 'settings']);
+    assert.strictEqual(x7.buildSensorCards, undefined, 'buildSensorCards must be removed');
+    assert.strictEqual(x7.formatSensorValue, undefined, 'formatSensorValue must be removed');
+    assert.strictEqual(x7.validView('sensors'), 'status');
+    assert.strictEqual(x7.validView('SENSORS'), 'status');
+    assert.strictEqual(x7.validView('unknown'), 'terminal');
+
     const st = { activeView: 'terminal' };
     assert.strictEqual(x7.backAction(st), 'exit');
-    assert.strictEqual(x7.navView(st, 'sensors'), 'sensors');
-    assert.strictEqual(st.activeView, 'sensors');
+    assert.strictEqual(x7.navView(st, 'status'), 'status');
+    assert.strictEqual(st.activeView, 'status');
     assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.strictEqual(x7.navView(st, 'sensors'), 'status');
+    assert.strictEqual(st.activeView, 'status');
     assert.strictEqual(x7.navView(st, 'settings'), 'settings');
     assert.strictEqual(st.activeView, 'settings');
     assert.strictEqual(x7.backAction(st), 'terminal');
@@ -135,6 +142,12 @@ test('navView and backAction manage terminal, sensors, settings, and keypad over
     assert.strictEqual(x7.navView(st, 'TERMINAL'), 'terminal');
     assert.strictEqual(st.activeView, 'terminal');
     assert.strictEqual(x7.backAction({ activeView: 'settings', keypad: { open: true } }), 'closeKeypad');
+
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.strictEqual(mainSrc.indexOf('navSensors'), -1, 'navSensors must be removed');
+    assert.strictEqual(mainSrc.indexOf('sideSensors'), -1, 'sideSensors must be removed');
+    assert.strictEqual(mainSrc.indexOf("state.activeView === 'sensors'"), -1, 'sensors view branch must be removed');
+    assert.ok(mainSrc.indexOf("state.activeView === 'status'") >= 0, 'status view branch must exist');
 });
 
 // 3b. Numeric keypad pure state machine & layout tests
@@ -250,34 +263,48 @@ test('numeric keypad state handles digits, delete, cancel, 8-digit enable, and p
     });
 });
 
-// 4. Sensor cards formatting (3 proven cards, unknowns shown as —)
-test('buildSensorCards renders 3 proven cards with em-dash for unknown values', function () {
-    const emptySnap = x7.buildSnapshot({}, 1700000000000);
-    const emptyCards = x7.buildSensorCards(emptySnap);
-    assert.strictEqual(emptyCards.length, 3);
-    assert.deepStrictEqual(
-        emptyCards.map(function (c) { return c.key; }),
-        ['speed', 'gear', 'gps']
-    );
-    emptyCards.forEach(function (c) {
-        assert.strictEqual(c.value, '\u2014', c.key + ' unknown must show em-dash');
-        assert.strictEqual(c.live, false);
-    });
-    assert.strictEqual(emptyCards[2].sub, 'Positioning/GPSData');
-
-    const fullSnap = x7.buildSnapshot({
+// 4. Status view model (replaces Sensors view)
+test('buildStatusRows returns all required fields with host only and no token leak', function () {
+    assert.strictEqual(x7.relayHostOnly('https://my-relay.ts.net:8443/x7poll?token=SECRET123'), 'my-relay.ts.net');
+    assert.strictEqual(x7.relayHostOnly('http://192.168.1.58:8791/'), '192.168.1.58');
+    const secretTok = 'SUPER_SECRET_TOKEN_VALUE_987654321';
+    const snap = x7.buildSnapshot({
         speed: { speedVehicleCentreOfGravity: 68 },
-        gear: { statusActualStageDrive: 4 },
-        gps: { latitude: 398912345, longitude: -749212345, heading: 185.4, streetName: 'Main St' }
+        gear: { statusActualStageDrive: 4 }
     }, 1700000000000);
-    const liveCards = x7.buildSensorCards(fullSnap);
-    assert.strictEqual(liveCards.length, 3);
-    assert.strictEqual(liveCards[0].value, '68');
-    assert.strictEqual(liveCards[0].unit, 'km/h');
-    assert.strictEqual(liveCards[1].value, 'D');
-    assert.strictEqual(liveCards[2].value, '39.891235,-74.921234');
-    assert.strictEqual(liveCards[2].sub, 'Positioning/GPSData');
-    liveCards.forEach(function (c) { assert.strictEqual(c.live, true); });
+    const rows = x7.buildStatusRows({
+        connected: true,
+        token: secretTok,
+        publicUrl: 'https://alex.ts.net/relay',
+        lanUrl: 'http://192.168.1.58:8791',
+        lastEndpoint: 'public',
+        lastId: 42,
+        lastCommand: 'scan #42 (basic)',
+        lastResult: 'scan #42 ok 12KB'
+    }, snap, {
+        available: true,
+        lease: { ip: '192.168.1.44', ssid: 'HomeWiFi', dns: ['192.168.1.1'] }
+    });
+    const byKey = {};
+    rows.forEach(function (r) { byKey[r.key] = r.value; });
+    assert.strictEqual(byKey.state, 'Live');
+    assert.strictEqual(byKey.access, 'Node read-only');
+    assert.strictEqual(byKey.relay, 'Paired \u00b7 alex.ts.net');
+    assert.strictEqual(byKey.queue, 'last id #42');
+    assert.strictEqual(byKey.lastCommand, 'scan #42 (basic)');
+    assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
+    assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
+    assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
+    assert.strictEqual(byKey.version, 'X7 AI 0.2.0');
+    assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
+    assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
+
+    const offRows = x7.buildStatusRows({ connected: false, token: '', lastId: 0 }, x7.buildSnapshot({}, 1), { available: false });
+    const offByKey = {};
+    offRows.forEach(function (r) { offByKey[r.key] = r.value; });
+    assert.strictEqual(offByKey.state, 'Offline');
+    assert.ok(offByKey.relay.indexOf('Unpaired') === 0);
+    assert.strictEqual(offByKey.wifi, 'unavailable');
 });
 
 // 5. Simplified bg-theme module checks
@@ -316,7 +343,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.1.2');
+    assert.strictEqual(snap.version, '0.2.0');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -454,6 +481,270 @@ test('applyQueueItems sorts, dedupes, extracts probes, and caps lines at 50', fu
     assert.strictEqual(capped.state.lines[49].text, 'msg 79');
 });
 
+// 8b. Scan command queue parsing & allowlisted profile
+test('applyQueueItems handles scan commands, allowlists basic/full, ignores arbitrary shell text', function () {
+    assert.strictEqual(x7.normalizeScanProfile('full'), 'full');
+    assert.strictEqual(x7.normalizeScanProfile(' FULL '), 'full');
+    assert.strictEqual(x7.normalizeScanProfile('basic'), 'basic');
+    assert.strictEqual(x7.normalizeScanProfile('rm -rf /'), 'basic');
+    assert.strictEqual(x7.normalizeScanProfile(''), 'basic');
+    assert.strictEqual(x7.normalizeScanProfile(null), 'basic');
+
+    const res = x7.applyQueueItems({ lines: [], lastId: 10 }, [
+        { id: 10, type: 'scan', profile: 'full', ts: 100 }, // stale dup
+        { id: 11, type: 'scan', text: 'rm -rf /; cat /etc/passwd', ts: 101 },
+        { id: 12, type: 'scan', profile: 'full', text: 'uname -a && id', ts: 102 },
+        { id: 12, type: 'scan', profile: 'full', ts: 102 } // dup in batch
+    ], 50);
+    assert.strictEqual(res.state.lastId, 12);
+    assert.strictEqual(res.scans.length, 2);
+    assert.deepStrictEqual(res.scans[0], { id: 11, ts: 101, profile: 'basic' });
+    assert.deepStrictEqual(res.scans[1], { id: 12, ts: 102, profile: 'full' });
+    assert.strictEqual(res.lastCommand, 'scan #12 (full)');
+    assert.strictEqual(res.linesAdded, 2);
+    assert.ok(res.state.lines[0].text.indexOf('scan #11 requested (basic)') >= 0);
+    assert.strictEqual(res.state.lines[0].text.indexOf('passwd'), -1);
+    assert.ok(res.state.lines[1].text.indexOf('scan #12 requested (full)') >= 0);
+});
+
+// 8c. Secrets redaction
+test('redactSecrets strips tokens, keys, auth, VINs, long hex/base64, keeps LAN IPs', function () {
+    const vin = '5UXCW8C09L9B12345';
+    const hexTok = '0123456789abcdef0123456789abcdefdeadbeef';
+    const b64Tok = 'AbCdEf1234567890GhIjKlMnOpQrStUvWxYz1234==';
+    const input = [
+        'Authorization: Bearer mySecretToken999',
+        'Authorization: Basic dXNlcjpwYXNz',
+        'token=abc123secret',
+        'api_key: "sk-live-987654"',
+        'password=supersecretpass',
+        'VIN=' + vin,
+        'digest=' + hexTok,
+        'raw=' + b64Tok,
+        'lan=192.168.1.58:8791',
+        'path=/var/opt/public/oap/app.json'
+    ].join(' ');
+    const out = x7.redactSecrets(input);
+    assert.strictEqual(out.indexOf('mySecretToken999'), -1);
+    assert.strictEqual(out.indexOf('dXNlcjpwYXNz'), -1);
+    assert.strictEqual(out.indexOf('abc123secret'), -1);
+    assert.strictEqual(out.indexOf('sk-live-987654'), -1);
+    assert.strictEqual(out.indexOf('supersecretpass'), -1);
+    assert.strictEqual(out.indexOf(vin), -1);
+    assert.strictEqual(out.indexOf(hexTok), -1);
+    assert.strictEqual(out.indexOf(b64Tok), -1);
+    assert.ok(out.indexOf('192.168.1.58:8791') >= 0, 'LAN IP should be preserved');
+    assert.ok(out.indexOf('/var/opt/public/oap/app.json') >= 0, 'plain path should be preserved');
+
+    const objOut = x7.redactSecrets({
+        host: '192.168.1.58',
+        token: 'never-show-this',
+        nested: { password: 'hidden', msg: 'vin ' + vin }
+    });
+    assert.strictEqual(objOut.host, '192.168.1.58');
+    assert.strictEqual(objOut.token, '[REDACTED]');
+    assert.strictEqual(objOut.nested.password, '[REDACTED]');
+    assert.strictEqual(objOut.nested.msg.indexOf(vin), -1);
+
+    assert.strictEqual(x7.isSensitiveName('x7_token'), true);
+    assert.strictEqual(x7.isSensitiveName('id_rsa'), true);
+    assert.strictEqual(x7.isSensitiveName('secrets.json'), true);
+    assert.strictEqual(x7.isSensitiveName('pair_code'), true);
+    assert.strictEqual(x7.isSensitiveName('lease.json'), false);
+    assert.strictEqual(x7.isSensitiveName('app.json'), false);
+});
+
+// 8d. child_process allowlist rejects arbitrary commands & caps output
+test('runAllowedExec rejects arbitrary commands, caps output at 4KB, handles missing module', function () {
+    const called = [];
+    const mockCp = {
+        execFile: function (file, args, opts, cb) {
+            called.push({ file: file, args: args, opts: opts });
+            assert.strictEqual(opts.shell, false);
+            assert.ok(opts.timeout <= 1500);
+            const big = new Array(3000).join('ok ') + 'token=leakme123';
+            cb(null, big, '');
+        }
+    };
+    return Promise.all([
+        x7.runAllowedExec({ child_process: mockCp }, 'rm -rf /'),
+        x7.runAllowedExec({ child_process: mockCp }, 'sh'),
+        x7.runAllowedExec({ child_process: mockCp }, { id: 'id', args: ['-u'] }),
+        x7.runAllowedExec({ child_process: mockCp }, { id: 'id', file: '/bin/sh' }),
+        x7.runAllowedExec({ child_process: null }, 'id'),
+        x7.runAllowedExec({ child_process: mockCp }, 'id')
+    ]).then(function (results) {
+        assert.strictEqual(results[0].status, 'rejected');
+        assert.strictEqual(results[1].status, 'rejected');
+        assert.strictEqual(results[2].status, 'rejected');
+        assert.strictEqual(results[3].status, 'rejected');
+        assert.strictEqual(results[4].status, 'unavailable');
+        assert.strictEqual(results[5].status, 'ok');
+        assert.strictEqual(results[5].truncated, true);
+        assert.ok(Buffer.byteLength(results[5].stdout, 'utf8') <= 4096);
+        assert.strictEqual(results[5].stdout.indexOf('leakme123'), -1);
+        assert.strictEqual(called.length, 1, 'execFile must only be called once for valid allowlisted id');
+        assert.strictEqual(called[0].file, 'id');
+    });
+});
+
+// 8e. Full dependency-injected runSystemScan test
+test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs, commands with redaction', function () {
+    const files = {
+        '/run/mgu-uplink/lease.json': JSON.stringify({
+            ip: '192.168.1.44',
+            gateway: '192.168.1.1',
+            dns: ['192.168.1.1'],
+            ssid: 'HomeWiFi',
+            token: 'should-be-dropped'
+        }),
+        '/etc/os-release': 'NAME="TestOS"\nVERSION="1.0"\n',
+        '/proc/version': 'Linux version 4.14.0',
+        '/app/app.json': '{"id":"matusov_x7_ai","version":"0.2.0"}',
+        '/app/x7ai.log': '2026-12-22 ok token=secretLogTok vin=5UXCW8C09L9B12345\n',
+        '/proc/100/cmdline': 'node\0main.js\0--token=cmdSecret\0',
+        '/proc/100/status': 'Name:\tnode\nUid:\t1000\t1000\nVmRSS:\t24500 kB\n',
+        '/proc/net/tcp': [
+            '  sl  local_address rem_address   st tx_queue rx_queue',
+            '   0: 0100007F:2257 00000000:0000 0A 00000000:00000000',
+            '   1: 3A01A8C0:1F90 0101A8C0:9C40 01 00000000:00000000'
+        ].join('\n'),
+        '/proc/net/tcp6': [
+            '  sl  local_address rem_address   st',
+            '   0: 00000000000000000000000000000000:0050 00000000000000000000000000000000:0000 0A'
+        ].join('\n')
+    };
+    const dirs = {
+        '/app': ['app.json', 'x7ai.log', 'x7_token', 'sub'],
+        '/app/sub': ['info.txt', 'deep'],
+        '/app/sub/deep': ['too_deep.txt'],
+        '/proc': ['100', 'self', 'version', 'net']
+    };
+    const mkStat = function (isDir, size, mode) {
+        return {
+            isDirectory: function () { return isDir; },
+            isFile: function () { return !isDir; },
+            isSymbolicLink: function () { return false; },
+            size: size,
+            mode: mode,
+            mtimeMs: 1700000000000
+        };
+    };
+    const mockFs = {
+        readdirSync: function (p) {
+            if (p in dirs) return dirs[p].slice();
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        },
+        lstatSync: function (p) {
+            if (p in dirs) return mkStat(true, 0, 0o755);
+            if (p in files) return mkStat(false, files[p].length, 0o644);
+            return mkStat(false, 12, 0o644);
+        },
+        statSync: function (p) { return this.lstatSync(p); },
+        readFileSync: function (p) {
+            if (p in files) return files[p];
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+    };
+    const mockOs = {
+        hostname: function () { return 'mgu-test'; },
+        type: function () { return 'Linux'; },
+        release: function () { return '4.14.0'; },
+        uptime: function () { return 3600; },
+        totalmem: function () { return 4000000000; },
+        freemem: function () { return 2000000000; },
+        loadavg: function () { return [0.1, 0.2, 0.3]; },
+        networkInterfaces: function () {
+            return { wlan0: [{ family: 'IPv4', address: '192.168.1.44', internal: false }] };
+        }
+    };
+    const mockProc = {
+        version: 'v8.17.0',
+        platform: 'linux',
+        arch: 'x64',
+        pid: 100,
+        cwd: function () { return '/app'; },
+        getuid: function () { return 1000; },
+        getgid: function () { return 1000; },
+        env: { HOME: '/home/x7', SECRET_ENV_KEY: 'NEVER_EXPORT_VALUE' }
+    };
+    const mockCp = {
+        execFile: function (file, args, opts, cb) {
+            cb(null, file + ' ' + args.join(' ') + ' ok', '');
+        }
+    };
+
+    return x7.runSystemScan({
+        profile: 'full',
+        appCwd: '/app',
+        fsRoots: ['/app'],
+        logRoots: ['/app'],
+        rawSignals: { speed: { speedVehicleCentreOfGravity: 0 } },
+        deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
+    }).then(function (report) {
+        assert.strictEqual(report.kind, 'scan');
+        assert.strictEqual(report.version, '0.2.0');
+        assert.strictEqual(report.profile, 'full');
+        assert.strictEqual(report.readOnly, true);
+        assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
+        const serialized = JSON.stringify(report);
+        assert.strictEqual(serialized.indexOf('NEVER_EXPORT_VALUE'), -1);
+        assert.strictEqual(serialized.indexOf('should-be-dropped'), -1);
+        assert.strictEqual(serialized.indexOf('secretLogTok'), -1);
+        assert.strictEqual(serialized.indexOf('5UXCW8C09L9B12345'), -1);
+        assert.strictEqual(serialized.indexOf('cmdSecret'), -1);
+        assert.strictEqual(serialized.indexOf('too_deep.txt'), -1, 'depth 2 cap must exclude grandchildren');
+        assert.ok(report.filesystem.skippedSensitive >= 1, 'x7_token must be skipped');
+        assert.strictEqual(report.proc.entries.length, 1);
+        assert.strictEqual(report.proc.entries[0].name, 'node');
+        assert.strictEqual(report.proc.entries[0].vmRss, '24500 kB');
+        assert.strictEqual(report.network.listening.length, 2);
+        assert.strictEqual(report.network.listening[0].addr, '127.0.0.1');
+        assert.strictEqual(report.network.listening[0].port, 0x2257);
+        assert.strictEqual(report.network.listening[1].port, 80);
+        assert.strictEqual(report.network.lease.lease.ip, '192.168.1.44');
+        assert.strictEqual(report.signals.speedKmh, 0);
+        assert.strictEqual(report.logs.files.length, 1);
+        assert.strictEqual(report.logs.tails.length, 1);
+        assert.strictEqual(report.commands.items.length, 8);
+        assert.ok(report.approxBytes <= x7.SCAN_MAX_REPORT_BYTES);
+        assert.ok(x7.formatScanLines(report).length >= 3);
+    });
+});
+
+// 8f. Size cap / truncation & cooperative timeout guard
+test('truncateScanReport enforces 240KB cap and runSystemScan honors cooperative timeout', function () {
+    const bigStr = new Array(50000).join('X');
+    const huge = {
+        kind: 'scan',
+        truncated: false,
+        identity: { envKeys: [] },
+        filesystem: { entries: [], contents: [], truncated: false },
+        proc: { entries: [], truncated: false },
+        network: { listening: [], truncated: false },
+        logs: { files: [], tails: [{ path: '/a.log', tail: bigStr, truncated: false }, { path: '/b.log', tail: bigStr, truncated: false }], truncated: false },
+        commands: { items: [{ id: 'id', stdout: bigStr, stderr: bigStr, truncated: false }, { id: 'ps', stdout: bigStr, stderr: bigStr, truncated: false }], truncated: false }
+    };
+    const trimmed = x7.truncateScanReport(huge, 240 * 1024);
+    assert.strictEqual(trimmed.truncated, true);
+    assert.ok(Buffer.byteLength(JSON.stringify(trimmed), 'utf8') <= 240 * 1024);
+
+    let tick = 0;
+    const nowFn = function () {
+        tick += 5000;
+        return 1000000 + tick;
+    };
+    return x7.runSystemScan({
+        profile: 'full',
+        nowFn: nowFn,
+        timeoutMs: 10000,
+        deps: { fs: null, os: null, child_process: null, process: { version: 'v8', env: {} } }
+    }).then(function (report) {
+        assert.strictEqual(report.timedOut, true);
+        assert.strictEqual(report.truncated, true);
+    });
+});
+
 // 9. LAN candidates, endpoint order & settings persistence
 test('LAN URL defaults, normalizeLanUrl, and lanCandidates order/dedupe', function () {
     assert.strictEqual(x7.DEFAULT_LAN_URL, 'http://192.168.1.58:8791');
@@ -568,4 +859,34 @@ test('loadState/saveState round-trips lines, lastId, token, publicUrl, lanUrl, a
     assert.deepStrictEqual(broken.lines, []);
 });
 
-console.log('ALL ' + passed + ' x7ai tests passed');
+function runAll(idx) {
+    if (idx >= tests.length) {
+        console.log('ALL ' + passed + ' x7ai tests passed');
+        return;
+    }
+    const t = tests[idx];
+    let ret;
+    try {
+        ret = t.fn();
+    } catch (err) {
+        console.error('FAIL ' + t.name);
+        console.error(err);
+        process.exit(1);
+    }
+    if (ret && typeof ret.then === 'function') {
+        ret.then(function () {
+            passed++;
+            console.log('PASS ' + t.name);
+            runAll(idx + 1);
+        }, function (err) {
+            console.error('FAIL ' + t.name);
+            console.error(err);
+            process.exit(1);
+        });
+    } else {
+        passed++;
+        console.log('PASS ' + t.name);
+        runAll(idx + 1);
+    }
+}
+runAll(0);
