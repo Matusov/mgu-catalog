@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.4.10 — Low-power read-only terminal bridge, telemetry signals, discovery,
+/* X7 AI 0.5.0 — Feed, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -41,8 +41,12 @@ const udsDtc = require('./uds-dtc');
 const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
+const feedUi = require('./feed-ui');
+const feedAvatar = require('./feed-avatar');
+let zlibMod = null;
+try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.4.10';
+const APP_VERSION = '0.5.0';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -1251,6 +1255,45 @@ function pickIpv4FromIfaceList(list) {
     return null;
 }
 
+let topProcessCache = { ts: 0, prev: {}, rows: [] };
+function parseWifiSignal(text) {
+    const lines = String(text || '').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+        const m = /^\s*wlan0:\s+\S+\s+\S+\s+(-?\d+(?:\.\d+)?)\./.exec(lines[i]);
+        if (m) return Math.round(Number(m[1]));
+    }
+    return null;
+}
+function sampleTopProcesses(fsApi, procRoot, nowMs) {
+    if (!fsApi || typeof fsApi.readdirSync !== 'function') return topProcessCache.rows;
+    if (topProcessCache.ts && nowMs - topProcessCache.ts < 10000) return topProcessCache.rows;
+    let entries = [];
+    try { entries = fsApi.readdirSync(procRoot); } catch (e) { return topProcessCache.rows; }
+    const cur = {}, rows = [], elapsed = topProcessCache.ts ? (nowMs - topProcessCache.ts) / 1000 : 0;
+    for (let i = 0; i < entries.length && i < 900; i++) {
+        const pid = entries[i];
+        if (!/^\d+$/.test(pid)) continue;
+        try {
+            const stat = String(fsApi.readFileSync(posixJoin(procRoot, pid + '/stat'), 'utf8') || '');
+            const close = stat.lastIndexOf(')');
+            if (close < 0) continue;
+            const parts = stat.slice(close + 2).split(/\s+/);
+            const ticks = Number(parts[11]) + Number(parts[12]);
+            if (!isFinite(ticks)) continue;
+            let name = stat.slice(stat.indexOf('(') + 1, close);
+            try { name = String(fsApi.readFileSync(posixJoin(procRoot, pid + '/comm'), 'utf8') || name).trim() || name; } catch (e) {}
+            cur[pid] = ticks;
+            const prev = topProcessCache.prev[pid];
+            if (elapsed > 0 && typeof prev === 'number' && ticks >= prev) {
+                rows.push({ name: redactSecrets(name).slice(0, 24), cpuPct: Math.round(((ticks - prev) / 100 / elapsed) * 1000) / 10, pid: Number(pid) });
+            }
+        } catch (e) {}
+    }
+    rows.sort(function (a, b) { return b.cpuPct - a.cpuPct; });
+    topProcessCache = { ts: nowMs, prev: cur, rows: rows.length ? rows.slice(0, 5) : topProcessCache.rows };
+    return topProcessCache.rows;
+}
+
 function sampleSystemStats(deps) {
     const d = deps && typeof deps === 'object' ? deps : {};
     const fsApi = d.fs !== undefined ? d.fs : fs;
@@ -1524,6 +1567,11 @@ function sampleSystemStats(deps) {
         eventCount: (cap && typeof cap.eventCount === 'number') ? cap.eventCount : (cap && Array.isArray(cap.events) ? cap.events.length : 0)
     };
 
+    let wifiSignalDbm = null;
+    if (fsApi && typeof fsApi.readFileSync === 'function') {
+        try { wifiSignalDbm = parseWifiSignal(fsApi.readFileSync(posixJoin(procRoot, 'net/wireless'), 'utf8')); } catch (e) {}
+    }
+    const topProcesses = sampleTopProcesses(fsApi, procRoot, nowMs);
     const elapsedSample = Math.max(0, Date.now() - wallStart);
     return {
         ts: nowMs,
@@ -1550,12 +1598,14 @@ function sampleSystemStats(deps) {
             wlanBridgeIp: wlanBridgeIp,
             ifaces: ifaces,
             lease: leaseInfo,
+            wifiSignalDbm: wifiSignalDbm,
             _netDev: netDev
         },
         thermal: thermal,
         signals: sigSummary,
         relay: relayState,
-        capture: captureInfo
+        capture: captureInfo,
+        topProcesses: topProcesses
     };
 }
 
@@ -5973,7 +6023,10 @@ if (mgu && typeof mgu.run === 'function') {
                 actionLog: [],
                 captureState: null,
                 captureTimer: null,
-                keypad: createKeypadState('')
+                keypad: createKeypadState(''),
+                expandedFeedKey: '',
+                callBusy: false,
+                callStatus: ''
             };
 
             function logAction(entry) {
@@ -6240,9 +6293,7 @@ if (mgu && typeof mgu.run === 'function') {
                 } else if (state.activeView === 'terminal') {
                     const nextCpuDisp = (next.cpu && next.cpu.overallPct !== null) ? Math.round(next.cpu.overallPct) : null;
                     const nextMemDisp = (next.memory && next.memory.usedPct !== null) ? Math.round(next.memory.usedPct) : null;
-                    if (nextCpuDisp !== prevCpuDisp || nextMemDisp !== prevMemDisp) {
-                        requestRender();
-                    }
+requestRender();
                 }
             }
 
@@ -6259,14 +6310,14 @@ if (mgu && typeof mgu.run === 'function') {
                     ts: Math.floor(Date.now() / 1000)
                 }, MAX_LINES);
                 saveState(ctx.settings, state);
-                if (state.autoScroll) state.scrollY = state.maxScrollY;
+                state.scrollY = 0;
             }
 
             if (!state.lines.length) {
                 state.lines = appendLines([], {
                     id: null,
                     role: 'sys',
-                    text: 'X7 AI v' + APP_VERSION + ' ready (read only)',
+                    text: 'X7 AI v' + APP_VERSION + ' ready',
                     ts: Math.floor(Date.now() / 1000)
                 }, MAX_LINES);
             }
@@ -6296,6 +6347,38 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
+            let feedAvatarReady = false;
+            function ensureFeedAvatar() {
+                if (feedAvatarReady || !record || !zlibMod) return feedAvatarReady;
+                try {
+                    const rgba = zlibMod.gunzipSync(Buffer.from(feedAvatar.GZIP_B64, 'base64'));
+                    record.setImage(feedAvatar.SLOT, feedAvatar.W, feedAvatar.H, rgba);
+                    feedAvatarReady = true;
+                } catch (e) { log.info('x7ai feed avatar unavailable: ' + String(e && e.message || e)); }
+                return feedAvatarReady;
+            }
+            async function sendCallRequest() {
+                if (state.callBusy) return;
+                if (!state.token) { sysLine('Call request failed: relay pairing needed'); requestRender(); return; }
+                state.callBusy = true; state.callStatus = 'Sending request'; requestRender();
+                const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
+                let sent = false, setupNeeded = true;
+                for (let i = 0; i < order.length && !sent; i++) {
+                    try {
+                        const res = await httpJson('POST', order[i].url, '/x7call', {
+                            token: state.token,
+                            body: { source: 'x7_ai_feed', version: APP_VERSION, ts: Math.floor(Date.now() / 1000) },
+                            timeoutMs: 5000
+                        });
+                        sent = true; state.lastEndpoint = order[i].name;
+                        setupNeeded = !res.data || res.data.trigger_setup_needed !== false;
+                    } catch (e) {}
+                }
+                state.callBusy = false;
+                state.callStatus = sent ? 'Request sent' : 'Request failed';
+                sysLine(sent ? ('Call request sent to relay. Phone trigger setup ' + (setupNeeded ? 'needed before Muse opens automatically.' : 'is ready.')) : 'Call request failed: relay unreachable');
+                saveState(ctx.settings, state); requestRender();
+            }
             function syncActiveBackground() {
                 if (!record || !state.bg || state.bg.mode === 'default') return false;
                 const key = bgTheme.bgActiveKey(state.bg);
@@ -6464,9 +6547,10 @@ if (mgu && typeof mgu.run === 'function') {
                 function drawNavIcon(kind, cx, cy, color) {
                     const lw = 2.6;
                     if (kind === 'terminal') {
-                        cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
-                        cv.polyline([[cx - 7, cy - 4], [cx - 2, cy], [cx - 7, cy + 4]], 2.2, color);
-                        cv.line(cx + 1, cy + 4, cx + 7, cy + 4, 2.2, color);
+                        cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, lw, color);
+                        cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, color);
+                        cv.line(cx - 5, cy, cx + 5, cy, 2.2, color);
+                        cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, color);
                     } else if (kind === 'status') {
                         cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
                         cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
@@ -6509,7 +6593,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                     // No top brand mark (Alex Dec 23): Terminal is the first nav item.
                     const items = [
-                        ['navTerminal', 'terminal', 'Terminal', state.activeView === 'terminal'],
+                        ['navTerminal', 'terminal', 'Feed', state.activeView === 'terminal'],
                         ['navStatus', 'status', 'Stats', state.activeView === 'status'],
                         ['navSignals', 'signals', 'Signals', state.activeView === 'signals'],
                         ['navCapture', 'capture', 'Capture', state.activeView === 'capture'],
@@ -6603,168 +6687,161 @@ if (mgu && typeof mgu.run === 'function') {
                 };
 
                 if (state.activeView === 'terminal') {
-                    // 3-column luminance stepping: rail (#11141a) | session col (#191d26) | terminal (#1f2430)
                     const sideW = 324;
                     const termX = left + sideW;
-                    const termW = right - termX;
-                    const softPad = hasBg ? 12 : 0;
-                    const softGap = hasBg ? 14 : 0;
+                    const sx = left, sw = sideW, tx = termX, tw = right - termX;
+                    cv.fillRect(left, 0, sideW, fullH, hasBg ? ST.panelGlass : UI_THEME.listBg);
+                    cv.fillRect(termX, 0, 1600 - termX, fullH, hasBg ? ST.panelGlassStrong : UI_THEME.chatBg);
+                    cv.fillRect(termX, 0, 1, fullH, divCol);
 
-                    const sx = hasBg ? left + softPad : left;
-                    const sw = hasBg ? sideW - softPad - Math.round(softGap / 2) : sideW;
-                    const sy = hasBg ? panelY + 8 : 0;
-                    const sh = hasBg ? panelH - 12 : fullH;
-
-                    const tx = hasBg ? termX + Math.round(softGap / 2) : termX;
-                    const tw = hasBg ? (right - tx - 8) : (1600 - termX);
-                    const ty = hasBg ? panelY + 8 : 0;
-                    const th = hasBg ? panelH - 12 : fullH;
-
-                    if (!hasBg) {
-                        cv.fillRect(left, 0, sideW, fullH, UI_THEME.listBg);
-                        cv.fillRect(termX, 0, 1600 - termX, fullH, UI_THEME.chatBg);
-                        cv.fillRect(termX, 0, 1, fullH, divCol);
-                    } else {
-                        rr(sx, sy, sw, sh, 22, ST.panelGlass);
-                        cv.strokeRoundRect(sx, sy, sw, sh, 22, 1, ST.panelEdge);
-                        rr(tx, ty, tw, th, 22, ST.panelGlassStrong);
-                        cv.strokeRoundRect(tx, ty, tw, th, 22, 1, ST.panelEdge);
+                    txt('X7 AI', sx + 24, panelY + 42, 34, '#ffffff', true, 'left');
+                    txt('v' + APP_VERSION, sx + sw - 24, panelY + 36, 13, UI_THEME.muted, false, 'right');
+                    rr(sx + 24, panelY + 54, 18, 3, 2, '#22a2e8'); rr(sx + 46, panelY + 54, 18, 3, 2, '#1f44b8'); rr(sx + 68, panelY + 54, 18, 3, 2, '#d41f3a');
+                    let ry = panelY + 86;
+                    txt('COMPUTER', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
+                    txt('2s', sx + sw - 24, ry, 12, '#30d158', true, 'right'); ry += 28;
+                    const cpuPct = stats.cpu && stats.cpu.overallPct !== null ? stats.cpu.overallPct : null;
+                    const load1 = stats.cpu && Array.isArray(stats.cpu.loadAvg) && stats.cpu.loadAvg[0] !== null ? stats.cpu.loadAvg[0] : null;
+                    txt('CPU', sx + 24, ry, 16, '#e6edf3', false, 'left');
+                    txt(cpuPct === null ? 'n/a' : Math.round(cpuPct) + '%', sx + sw - 24, ry, 24, '#ffffff', true, 'right'); ry += 20;
+                    txt('load ' + (load1 === null ? 'n/a' : load1.toFixed(2)), sx + 24, ry, 13, UI_THEME.muted, false, 'left'); ry += 12;
+                    drawMeterBar(sx + 24, ry, sw - 48, 7, cpuPct); ry += 24;
+                    const cores = stats.cpu && Array.isArray(stats.cpu.coresPct) ? stats.cpu.coresPct.slice(0, 4) : [];
+                    for (let ci = 0; ci < 4; ci++) {
+                        const col = ci % 2, row = Math.floor(ci / 2);
+                        const cx0 = sx + 24 + col * ((sw - 48) / 2 + 8), cw = (sw - 64) / 2, cy0 = ry + row * 42;
+                        const pct = cores[ci] ? cores[ci].pct : null;
+                        txt('Core ' + (ci + 1), cx0, cy0, 13, UI_THEME.dim, false, 'left');
+                        txt(pct === null || pct === undefined ? 'n/a' : Math.round(pct) + '%', cx0 + cw, cy0, 13, '#ffffff', true, 'right');
+                        drawMeterBar(cx0, cy0 + 8, cw, 6, pct);
+                    }
+                    ry += 92;
+                    const mem = stats.memory || {};
+                    const ramText = mem.usedBytes !== null && mem.totalBytes ? ((mem.usedBytes / 1073741824).toFixed(1) + ' / ' + (mem.totalBytes / 1073741824).toFixed(1) + ' GB') : 'n/a';
+                    txt('RAM', sx + 24, ry, 15, '#e6edf3', false, 'left');
+                    txt(ramText, sx + sw - 24, ry, 15, '#ffffff', true, 'right'); ry += 10;
+                    drawMeterBar(sx + 24, ry, sw - 48, 7, mem.usedPct); ry += 28;
+                    const diskPct = stats.disk && stats.disk.root ? stats.disk.root.usePct : null;
+                    txt('Disk', sx + 24, ry, 15, '#e6edf3', false, 'left');
+                    txt(diskPct === null || diskPct === undefined ? 'n/a' : Math.round(diskPct) + '% full', sx + sw - 24, ry, 15, '#ffffff', true, 'right'); ry += 10;
+                    drawMeterBar(sx + 24, ry, sw - 48, 7, diskPct); ry += 30;
+                    const upSec = stats.system && stats.system.uptimeSec;
+                    const upText = upSec ? (upSec >= 3600 ? Math.floor(upSec / 3600) + 'h ' + Math.floor((upSec % 3600) / 60) + 'm' : Math.floor(upSec / 60) + 'm') : 'n/a';
+                    const wifiDbm = stats.network && stats.network.wifiSignalDbm;
+                    const ipText = stats.network && (stats.network.wlan0Ip || stats.network.wlanBridgeIp) || 'n/a';
+                    const infoRows = [['Uptime', upText], ['Wi-Fi', wifiDbm === null || wifiDbm === undefined ? 'n/a' : wifiDbm + ' dBm'], ['IP', ipText]];
+                    for (let ii = 0; ii < infoRows.length; ii++) {
+                        txt(infoRows[ii][0], sx + 24, ry, 14, UI_THEME.dim, false, 'left');
+                        txt(infoRows[ii][1], sx + sw - 24, ry, 14, '#ffffff', true, 'right'); ry += 24;
+                    }
+                    ry += 8;
+                    txt('TOP PROCESSES', sx + 24, ry, 12, UI_THEME.muted, true, 'left'); ry += 22;
+                    const tops = Array.isArray(stats.topProcesses) ? stats.topProcesses.slice(0, 3) : [];
+                    if (!tops.length) { txt('warming up', sx + 24, ry, 13, UI_THEME.muted, false, 'left'); ry += 20; }
+                    for (let ti = 0; ti < tops.length; ti++) {
+                        txt(tops[ti].name, sx + 24, ry, 14, UI_THEME.dim, false, 'left');
+                        txt(tops[ti].cpuPct.toFixed(1) + '%', sx + sw - 24, ry, 14, '#ffffff', true, 'right'); ry += 22;
                     }
 
-                    const hdrBottomY = panelY + HEADER_H;
-                    // Sidebar header (aligned edge-to-edge with terminal header)
-                    txt('R E A D  O N L Y', sx + 24, panelY + 30, 12, '#6eb8ff', true, 'left');
-                    txt('X7 AI', sx + 24, panelY + 67, UI_TYPE.title.size, '#ffffff', true, 'left');
-                    rr(sx + 24, hdrBottomY - 12, 42, 3, 2, SOFT_THEME.bmwBlue);
-                    cv.fillRect(sx, hdrBottomY, sw, 1, divCol);
+                    txt('Feed', tx + 28, panelY + 46, 34, '#ffffff', true, 'left');
+                    const avatarSize = 58, avatarX = tx + tw - 28 - avatarSize, avatarY = panelY + 8;
+                    txt('Muse', avatarX - 14, panelY + 30, 20, '#ffffff', true, 'right');
+                    const speedKmh = snap && typeof snap.speedKmh === 'number' ? snap.speedKmh : 0;
+                    const museStatus = state.callBusy ? 'Calling' : (scanBusy ? 'Thinking' : (state.lowPower || speedKmh > 0 ? 'Paused' : 'Idle'));
+                    txt(state.callStatus || museStatus, avatarX - 14, panelY + 54, 13, UI_THEME.muted, false, 'right');
+                    const phase = (Date.now() % 2400) / 2400;
+                    const ringCol = museStatus === 'Paused' ? '#5a6270' : (museStatus === 'Thinking' || museStatus === 'Calling' ? '#30d158' : '#64d2ff');
+                    const ringR = avatarSize / 2 + 2 + (museStatus === 'Paused' ? 0 : Math.sin(phase * Math.PI * 2) * 1.5);
+                    if (typeof cv.strokeCircle === 'function') cv.strokeCircle(avatarX + avatarSize / 2, avatarY + avatarSize / 2, ringR, 2, ringCol);
+                    else disc(avatarX + avatarSize / 2, avatarY + avatarSize / 2, ringR, ringCol);
+                    if (ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, avatarX, avatarY, avatarSize, avatarSize);
+                    else { disc(avatarX + avatarSize / 2, avatarY + avatarSize / 2, avatarSize / 2 - 3, '#24425e'); txt('M', avatarX + avatarSize / 2, avatarY + 38, 24, '#ffffff', true, 'center'); }
+                    disc(avatarX + avatarSize - 4, avatarY + avatarSize - 4, 10, '#30d158');
+                    if (typeof cv.polyline === 'function') cv.polyline([[avatarX + avatarSize - 9, avatarY + avatarSize - 8], [avatarX + avatarSize - 5, avatarY + avatarSize - 3], [avatarX + avatarSize + 1, avatarY + avatarSize - 7]], 2, '#ffffff');
+                    navBtn('feedCallMuse', avatarX - 8, avatarY - 4, avatarSize + 16, avatarSize + 12, function () { sendCallRequest(); }, 32);
 
-                    // Sidebar session summary
-                    const epName = state.lastEndpoint === 'lan' ? 'Home Wi-Fi' : (state.publicUrl ? 'Internet' : 'Home Wi-Fi');
-                    let ry = hdrBottomY + 26;
-                    txt('SESSION', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
-                    ry += 16;
-                    rr(sx + 18, ry, sw - 36, 76, 14, hasBg ? '#ffffff0d' : '#1f2430');
-                    cv.strokeRoundRect(sx + 18, ry, sw - 36, 76, 14, 1, divCol);
-                    disc(sx + 38, ry + 26, 5, pill.dot);
-                    txt(state.statusText, sx + 52, ry + 32, 17, '#e6ecf8', true, 'left');
-                    const lpSideLbl = state.lowPower ? 'LP ON' : 'LP OFF';
-                    txt(epName + '  \u00b7  ' + lpSideLbl + '  \u00b7  v' + APP_VERSION, sx + 34, ry + 58, 13, state.lowPower ? '#6eb8ff' : '#ffd60a', false, 'left');
-
-                    // Sidebar compact stats summary (mini CPU/RAM bars; taps open Stats view)
-                    ry += 100;
-                    const sideStatsStartY = ry;
-                    txt('STATS', sx + 24, ry, 12, UI_THEME.muted, true, 'left');
-                    txt(scanBusy ? 'SCANNING' : (state.connected ? 'LIVE' : 'WAIT'),
-                        sx + sw - 24, ry, 12, scanBusy ? '#2ea8ff' : (state.connected ? UI_THEME.liveDot : '#aeb6c4'), true, 'right');
-                    ry += 22;
-
-                    const sideCpuPct = (stats.cpu && stats.cpu.overallPct !== null) ? stats.cpu.overallPct : null;
-                    const sideCpuLbl = sideCpuPct !== null
-                        ? (Math.round(sideCpuPct) + '%')
-                        : (stats.cpu && stats.cpu.warming ? 'warm' : 'n/a');
-                    const sideRamPct = (stats.memory && stats.memory.usedPct !== null) ? stats.memory.usedPct : null;
-                    const sideRamLbl = sideRamPct !== null ? (Math.round(sideRamPct) + '%') : 'n/a';
-
-                    // Mini CPU bar
-                    txt('CPU', sx + 26, ry, 14, UI_THEME.dim, false, 'left');
-                    txt(sideCpuLbl, sx + sw - 26, ry, 14, '#e6ecf8', true, 'right');
-                    drawMeterBar(sx + 26, ry + 7, sw - 52, 6, sideCpuPct);
-                    ry += 32;
-
-                    // Mini RAM bar
-                    txt('RAM', sx + 26, ry, 14, UI_THEME.dim, false, 'left');
-                    txt(sideRamLbl, sx + sw - 26, ry, 14, '#e6ecf8', true, 'right');
-                    drawMeterBar(sx + 26, ry + 7, sw - 52, 6, sideRamPct);
-                    ry += 20;
-
-                    cv.fillRect(sx + 24, ry, sw - 48, 1, divCol);
-                    const quickStatus = [
-                        { label: 'Queue', val: '#' + (state.lastId || 0) },
-                        { label: 'Signals', val: snap.present.length + '/' + SNAPSHOT_KEYS.length },
-                        { label: 'Last cmd', val: state.lastCommand ? state.lastCommand.slice(0, 16) : 'none' }
-                    ];
-                    const rowH = 36;
-                    for (let qi = 0; qi < quickStatus.length; qi++) {
-                        const q = quickStatus[qi];
-                        const qy = ry + qi * rowH;
-                        if (qy + rowH > bottom - 12) break;
-                        txt(q.label, sx + 26, qy + 24, 14, UI_THEME.dim, false, 'left');
-                        txt(q.val, sx + sw - 26, qy + 24, 14, '#e6ecf8', true, 'right');
-                        if (qi < quickStatus.length - 1) {
-                            cv.fillRect(sx + 24, qy + rowH, sw - 48, 1, divCol);
+                    const bodyTop = panelY + 78, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
+                    const cards = feedUi.buildCards(state.lines);
+                    const cardX = tx + 24, cardW = tw - 48, railX2 = cardX + 18, contentX = cardX + 104;
+                    const layouts = [];
+                    let contentH = 8;
+                    for (let i = 0; i < cards.length; i++) {
+                        const card = cards[i], expanded = state.expandedFeedKey === card.key;
+                        const graphicW = card.graphic ? 210 : 0;
+                        const textW = cardW - (contentX - cardX) - 42 - graphicW;
+                        const bodyLines = feedUi.wrapWords(card.body, Math.max(28, Math.floor(textW / 9.2))).slice(0, expanded ? 8 : 3);
+                        let h = 34 + bodyLines.length * 24 + 18;
+                        let detailLines = [];
+                        if (expanded) {
+                            detailLines = card.details.concat(['RAW  ' + card.raw]);
+                            h += 22 + detailLines.length * 21 + 14;
                         }
+                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW });
+                        contentH += h + 12;
                     }
-                    const sideHintY = ry + quickStatus.length * rowH + 20;
-                    if (sideHintY < bottom - 10) {
-                        txt('Tap for full Stats', sx + 26, sideHintY, 13, '#6eb8ff', false, 'left');
-                    }
-                    navBtn('sideStatus', sx + 14, sideStatsStartY, sw - 28, Math.min((ry - sideStatsStartY) + quickStatus.length * rowH + 28, bottom - sideStatsStartY - 10), function () {
-                        navView(state, 'status');
-                        syncStatsTimer();
-                        refreshDiskCache(false);
-                        sampleCurrentStats(true);
-                        requestRender();
-                    }, 14);
-
-                    // Terminal panel header (aligned at hdrBottomY)
-                    txt('Terminal', tx + 28, panelY + 46, UI_TYPE.sectionTitle.size, '#ffffff', true, 'left');
-                    const lpHdrNote = state.lowPower ? 'LP 15s/60s latency' : 'fast 3s poll';
-                    txt('Mac mini relay  \u00b7  ' + lpHdrNote + '  \u00b7  ' + (state.connected ? 'streaming' : (state.pairNeeded ? 'pairing code needed' : 'read only bridge')),
-                        tx + 28, panelY + 72, UI_TYPE.sub.size, UI_THEME.muted, false, 'left');
-                    drawPill(tx + tw - 28, panelY + HEADER_H / 2);
-                    cv.fillRect(tx, hdrBottomY, tw, 1, divCol);
-
-                    // Terminal log body
-                    const footerH = 44;
-                    const bodyTop = hdrBottomY + 1;
-                    const bodyBottom = (hasBg ? ty + th : bottom) - footerH;
-                    const bodyH = Math.max(80, bodyBottom - bodyTop);
-                    const padX = 28;
-                    const padY = 18;
-                    const fontSize = 21;
-                    const lineH = 31;
-                    const approxCharW = 11.4;
-                    const maxChars = Math.max(24, Math.floor((tw - padX * 2 - 20) / approxCharW));
-                    const rows = buildWrappedRows(state.lines, maxChars);
-                    const contentH = padY * 2 + rows.length * lineH;
                     state.maxScrollY = Math.max(0, contentH - bodyH);
-                    if (state.autoScroll) state.scrollY = state.maxScrollY;
-                    else state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY));
-
+                    state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY || 0));
                     if (typeof cv.clip === 'function') cv.clip(tx, bodyTop, tw, bodyH);
-                    let y = bodyTop + padY + 21 - state.scrollY;
-                    for (let i = 0; i < rows.length; i++) {
-                        if (y >= bodyTop - lineH && y <= bodyBottom + lineH) {
-                            const row = rows[i];
-                            const pColor = ROLE_COLORS[row.role] || ROLE_COLORS.sys;
-                            const isBoldPrefix = !row.cont;
-                            let prefixW = row.prefix.length * 10.6;
-                            const mw = measureW(row.prefix, fontSize, isBoldPrefix);
-                            if (mw > 0) prefixW = Math.max(mw + 8, 52);
-                            txt(row.prefix, tx + padX, y, fontSize, pColor, isBoldPrefix, 'left');
-                            const textColor = row.role === 'sys' ? UI_THEME.muted : UI_THEME.text;
-                            txt(row.text, tx + padX + prefixW, y, fontSize, textColor, false, 'left');
+                    if (layouts.length > 1 && typeof cv.line === 'function') {
+                        for (let li = 0; li < layouts.length - 1; li++) {
+                            const a = layouts[li], b = layouts[li + 1];
+                            cv.line(railX2, bodyTop + a.y + 28 - state.scrollY, railX2, bodyTop + b.y + 28 - state.scrollY, 2, a.card.color + '88');
                         }
-                        y += lineH;
+                    }
+                    for (let i = 0; i < layouts.length; i++) {
+                        const L = layouts[i], card = L.card, y = bodyTop + L.y - state.scrollY;
+                        if (y + L.h < bodyTop || y > bodyBottom) continue;
+                        rr(cardX, y, cardW, L.h, 16, hasBg ? '#0a0f18b8' : '#232936');
+                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, y, cardW, L.h, 16, 1, '#ffffff22');
+                        disc(railX2, y + 28, 6, card.color);
+                        txt(card.time, cardX + 34, y + 34, 14, card.color, false, 'left');
+                        disc(contentX - 24, y + 28, 17, card.color + '33');
+                        if (card.icon === 'muse' && ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, contentX - 41, y + 11, 34, 34);
+                        else txt(card.source.slice(0, 1), contentX - 24, y + 34, 15, card.color, true, 'center');
+                        txt(card.category, contentX, y + 24, 12, card.color, true, 'left');
+                        txt(card.title, contentX, y + 50, 22, '#ffffff', true, 'left');
+                        txt(L.expanded ? '⌄' : '›', cardX + cardW - 24, y + 42, 24, UI_THEME.muted, false, 'center');
+                        let by = y + 76;
+                        for (let bi = 0; bi < L.bodyLines.length; bi++) {
+                            const segs = feedUi.segments(L.bodyLines[bi]);
+                            let bx = contentX;
+                            for (let si = 0; si < segs.length; si++) {
+                                const col = segs[si].kind === 'warn' ? '#ffb340' : (segs[si].kind === 'good' ? '#30d158' : (segs[si].kind === 'value' ? '#64d2ff' : '#c9d1d9'));
+                                txt(segs[si].text, bx, by, 17, col, segs[si].kind !== 'plain', 'left');
+                                bx += measureW(segs[si].text, 17, segs[si].kind !== 'plain');
+                            }
+                            by += 24;
+                        }
+                        if (card.graphic === 'wifi') {
+                            const gx = cardX + cardW - 238, gy = y + L.h - 58;
+                            txt('off/on', gx + 62, gy - 28, 12, '#ffb340', true, 'center');
+                            const mDb = /(-?\d+)\s*dBm/i.exec(card.body);
+                            if (mDb) txt(mDb[1] + ' dBm', gx + 178, gy - 34, 12, '#30d158', true, 'center');
+                            if (typeof cv.polyline === 'function') cv.polyline([[gx, gy], [gx + 38, gy - 8], [gx + 66, gy + 18], [gx + 96, gy - 24], [gx + 132, gy + 8], [gx + 164, gy - 28], [gx + 205, gy - 30]], 3, '#30d158');
+                            disc(gx + 66, gy + 18, 5, '#ffb340'); disc(gx + 164, gy - 28, 5, '#30d158');
+                        }
+                        if (L.expanded) {
+                            let dy = by + 8;
+                            txt('FULL DETAILS', contentX, dy, 12, card.color, true, 'left'); dy += 22;
+                            for (let di = 0; di < L.detailLines.length; di++) {
+                                const rawLine = L.detailLines[di].indexOf('RAW  ') === 0;
+                                txt(L.detailLines[di].slice(0, 118), contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
+                                dy += 21;
+                            }
+                        }
+                        (function (key) {
+                            navBtn('feedCard_' + key.replace(/[^A-Za-z0-9_-]/g, '_'), cardX, Math.max(bodyTop, y), cardW, Math.min(L.h, bodyBottom - Math.max(bodyTop, y)), function () {
+                                state.expandedFeedKey = state.expandedFeedKey === key ? '' : key;
+                                requestRender();
+                            }, 16);
+                        })(card.key);
                     }
                     if (typeof cv.noclip === 'function') cv.noclip();
-
-                    // Brief iOS scrollbar indicator
                     if (state.maxScrollY > 0 && Date.now() < state.scrollbarUntil) {
-                        const trackH = bodyH - 18;
-                        const barH = Math.max(28, Math.round(trackH * (bodyH / contentH)));
-                        const barY = bodyTop + 9 + Math.round((trackH - barH) * (state.scrollY / state.maxScrollY));
-                        rr(tx + tw - 12, barY, 5, barH, 3, UI_THEME.scrollbar);
+                        const trackH = bodyH - 18, barH = Math.max(28, Math.round(trackH * bodyH / contentH));
+                        const barY = bodyTop + 9 + Math.round((trackH - barH) * state.scrollY / state.maxScrollY);
+                        rr(tx + tw - 10, barY, 5, barH, 3, UI_THEME.scrollbar);
                     }
-
-                    // Footer bar (read only)
-                    cv.fillRect(tx, bodyBottom, tw, 1, divCol);
-                    const leftFoot = state.pairNeeded || (!state.connected && !state.disabled)
-                        ? 'READ ONLY  ·  tap to retry pair'
-                        : (state.disabled ? 'READ ONLY  ·  disabled on relay' : 'READ ONLY  ·  no keyboard');
-                    txt(leftFoot, tx + 28, bodyBottom + 28, 14, UI_THEME.muted, false, 'left');
-                    const rightFoot = 'v' + APP_VERSION + '  ·  ' + state.lines.length + '/' + MAX_LINES + (state.autoScroll ? '' : '  [scrolled]');
-                    txt(rightFoot, tx + tw - 28, bodyBottom + 28, 14, UI_THEME.muted, false, 'right');
 
                 } else if (state.activeView === 'status') {
                     // Messages-style dark glass Live Computer Stats panel (read-only, no controls)
@@ -7390,10 +7467,10 @@ if (mgu && typeof mgu.run === 'function') {
                     cv.strokeRoundRect(clearX, btnY, clearW, btnH, 18, 1, SOFT_THEME.cardEdge);
                     txt('Clear Log', clearX + clearW / 2, btnY + 24, 14, '#d6dce8', true, 'center');
                     navBtn('setClearLog', clearX, btnY, clearW, btnH, function () {
-                        state.lines = appendLines([], { id: null, role: 'sys', text: 'log cleared (read only)', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
+                        state.lines = appendLines([], { id: null, role: 'sys', text: 'Feed cleared', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
                         state.scrollY = 0;
                         saveState(ctx.settings, state);
-                        setNote('Terminal log cleared.');
+                        setNote('Feed cleared.');
                         requestRender();
                     }, 18);
 
@@ -8272,6 +8349,9 @@ if (typeof module !== 'undefined') {
         SNAPSHOT_KEYS,
         DASH,
         bgTheme,
+        feedUi,
+        parseWifiSignal,
+        sampleTopProcesses,
         makeTxtOpts,
         railLayout,
         relayPillState,

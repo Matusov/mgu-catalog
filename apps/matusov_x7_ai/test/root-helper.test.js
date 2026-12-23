@@ -521,12 +521,12 @@ test('0.1.1 root-client parses buffered response even when socket then resets', 
     });
 });
 
-test('0.4.5 left nav has no top X7 AI brand mark, Terminal first', function () {
+test('0.4.5 left nav has no top X7 AI brand mark, Feed first', function () {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(main.indexOf('Compact top X7 AI brand mark'), -1);
     assert.strictEqual(main.indexOf("txt('X7 AI', railX"), -1);
     assert.ok(main.indexOf('const itemStartY = panelY + 8;') >= 0);
-    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Terminal'");
+    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Feed'");
     assert.ok(itemsIdx > main.indexOf('No top brand mark'));
 });
 
@@ -611,7 +611,7 @@ test('0.1.4 parseRequestLine accepts auth, rejects other fields', function () {
 });
 
 
-test("0.4.10 token derives uidpath when ctx dataDir missing",function(){
+test("0.5.0 token derives uidpath when ctx dataDir missing",function(){
  const c=rootClient.tokenCandidates("",{cwd:"/nope",appDir:"/var/opt/public/oap/oap_12274/source",uid:12274});
  assert.ok(c.some(x=>x.source==="uidpath"||x.source==="dirname"&&x.dir==="/var/opt/public/oap/oap_12274/data"));
  assert.ok(c.some(x=>x.source==="dirname"));

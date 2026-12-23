@@ -1,11 +1,13 @@
-# X7 AI (`matusov_x7_ai`) v0.4.10
+# X7 AI (`matusov_x7_ai`) v0.5.0
 
 Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
 
-## What's New in 0.4.10
+## What's New in 0.5.0
 
-- Explicit `root_saved_log_download`: exact saved-log gzip path only, 32 KiB base64 chunks with whole-file/chunk SHA-256. Relay v29 validates and reassembles the archive on the Mac; no idle/background download.
-- 0.4.9 saved-log gzip search and root-scan parser fixes; helper 0.1.6.
+- Feed replaces Terminal: narrative cards, color timeline/source, tap expand full details/raw, Muse replies in chat, graphics only when needed.
+- Left computer panel: CPU/load, Core 1-4, RAM, disk, uptime, Wi-Fi/IP, top processes; Stats 2s, signals paused.
+- Exact animated Muse avatar; tap Muse sends authenticated relay v30 call request. Phone Shortcut trigger setup still needed, no fake call.
+- Preserves root helper 0.1.6, saved-log search/download, Faults, Coding.
 
 ## What's New in 0.4.6
 

@@ -1,12 +1,12 @@
 'use strict';
-/* signals-engine.js - X7 AI 0.4.10 read-only SOME/IP signal registry & decoders.
+/* signals-engine.js - X7 AI 0.5.0 read-only SOME/IP signal registry & decoders.
  *
  * Exact scaling/decoders adapted from AlexCluster+ (id7_cockpit_plus 0.9.84
  * app.json config.scaling & signals.js) and X7 Seats read-only status fields.
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
  */
 
-var SIGNAL_ENGINE_VERSION = '0.4.10';
+var SIGNAL_ENGINE_VERSION = '0.5.0';
 var SNAPSHOT_MAX_BYTES = 240 * 1024;
 var RAW_FIELD_MAX_CHARS = 180;
 
