@@ -16,8 +16,8 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.2.0');
-    assert.strictEqual(x7.APP_VERSION, '0.2.0');
+    assert.strictEqual(spec.version, '0.2.1');
+    assert.strictEqual(x7.APP_VERSION, '0.2.1');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -295,7 +295,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.2.0');
+    assert.strictEqual(byKey.version, 'X7 AI 0.2.1');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
     assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
 
@@ -343,7 +343,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.2.0');
+    assert.strictEqual(snap.version, '0.2.1');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -600,7 +600,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         }),
         '/etc/os-release': 'NAME="TestOS"\nVERSION="1.0"\n',
         '/proc/version': 'Linux version 4.14.0',
-        '/app/app.json': '{"id":"matusov_x7_ai","version":"0.2.0"}',
+        '/app/app.json': '{"id":"matusov_x7_ai","version":"0.2.1"}',
         '/app/x7ai.log': '2026-12-22 ok token=secretLogTok vin=5UXCW8C09L9B12345\n',
         '/proc/100/cmdline': 'node\0main.js\0--token=cmdSecret\0',
         '/proc/100/status': 'Name:\tnode\nUid:\t1000\t1000\nVmRSS:\t24500 kB\n',
@@ -683,7 +683,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.2.0');
+        assert.strictEqual(report.version, '0.2.1');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -707,9 +707,240 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         assert.strictEqual(report.logs.files.length, 1);
         assert.strictEqual(report.logs.tails.length, 1);
         assert.strictEqual(report.commands.items.length, 8);
+        assert.ok(report.keywordHits && report.keywordHits.available === true);
+        assert.ok(report.services && report.services.available === true);
         assert.ok(report.approxBytes <= x7.SCAN_MAX_REPORT_BYTES);
         assert.ok(x7.formatScanLines(report).length >= 3);
     });
+});
+
+// 8e2. Full-profile keyword hits, symlink guard, sensitive skip, services units, basic unchanged
+test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensitive/proc, collects services units', function () {
+    const dirs = {
+        '/root': ['a', 'symdir', 'proc', 'sys', 'dev', 'x7_token'],
+        '/root/a': ['b'],
+        '/root/a/b': ['c'],
+        '/root/a/b/c': ['seat_ctrl.conf', 'coding_map.xml', 'mgu_store.log', 'secret_seat.key', 'token=leak123_seat.txt'],
+        '/secret_target': ['coding_never_visit.txt'],
+        '/proc': ['1'],
+        '/sys': ['wifi_sys'],
+        '/dev': ['log_dev'],
+        '/etc/systemd': ['system'],
+        '/etc/systemd/system': ['mgu-uplink.service', 'seat-helper.timer', 'mgu-render.service', 'x7_token.service', 'link.service']
+    };
+    const links = {
+        '/root/symdir': true,
+        '/etc/systemd/system/link.service': true
+    };
+    const mkStat = function (isDir, isLink, size, mode) {
+        return {
+            isDirectory: function () { return isDir && !isLink; },
+            isFile: function () { return !isDir && !isLink; },
+            isSymbolicLink: function () { return isLink; },
+            size: size,
+            mode: mode,
+            mtimeMs: 1700000001000
+        };
+    };
+    let visitedSecretTarget = false;
+    const mockFs = {
+        readdirSync: function (p) {
+            if (p === '/secret_target') visitedSecretTarget = true;
+            if (p in dirs) return dirs[p].slice();
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        },
+        lstatSync: function (p) {
+            if (links[p]) return mkStat(true, true, 0, 0o777);
+            if (p in dirs) return mkStat(true, false, 0, 0o755);
+            return mkStat(false, false, 42, 0o644);
+        },
+        statSync: function () {
+            throw new Error('should prefer lstatSync to avoid following symlinks');
+        },
+        readFileSync: function () {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+    };
+    const mockCp = {
+        execFile: function (file, args, opts, cb) {
+            cb(null, file + ' ok', '');
+        }
+    };
+    const deps = {
+        fs: mockFs,
+        os: { hostname: function () { return 'x7'; }, networkInterfaces: function () { return {}; } },
+        process: { version: 'v8.17.0', env: {} },
+        child_process: mockCp
+    };
+
+    return Promise.all([
+        x7.runSystemScan({
+            profile: 'full',
+            appCwd: '',
+            fsRoots: ['/root'],
+            keywordRoots: ['/root'],
+            serviceRoots: ['/etc/systemd'],
+            logRoots: [],
+            deps: deps
+        }),
+        x7.runSystemScan({
+            profile: 'basic',
+            appCwd: '',
+            fsRoots: ['/root'],
+            logRoots: [],
+            deps: deps
+        })
+    ]).then(function (results) {
+        const full = results[0];
+        const basic = results[1];
+        assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
+        assert.strictEqual(full.version, '0.2.1');
+        assert.strictEqual(full.keywordHits.available, true);
+        assert.strictEqual(full.keywordHits.maxDepth, 5);
+        assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
+        assert.ok(full.keywordHits.countsByKeyword.coding >= 1);
+        assert.ok(full.keywordHits.countsByKeyword.log >= 1);
+        assert.ok(full.keywordHits.countsByKeyword.mgu >= 1);
+        assert.ok(full.keywordHits.countsByKeyword.store >= 1);
+        const kwJson = JSON.stringify(full.keywordHits);
+        assert.ok(kwJson.indexOf('seat_ctrl.conf') >= 0);
+        assert.ok(kwJson.indexOf('coding_map.xml') >= 0);
+        assert.ok(kwJson.indexOf('mgu_store.log') >= 0);
+        assert.strictEqual(kwJson.indexOf('coding_never_visit.txt'), -1);
+        assert.strictEqual(kwJson.indexOf('secret_seat.key'), -1, 'sensitive name must be skipped');
+        assert.strictEqual(kwJson.indexOf('x7_token'), -1, 'sensitive name must be skipped');
+        assert.strictEqual(kwJson.indexOf('leak123'), -1, 'secret in keyword path must be redacted');
+        assert.strictEqual(kwJson.indexOf('wifi_sys'), -1, '/sys must be skipped');
+        assert.strictEqual(kwJson.indexOf('log_dev'), -1, '/dev must be skipped');
+        assert.strictEqual(full.keywordHits.entries.some(function (e) { return e.type === 'link' && e.name === 'symdir'; }), false);
+
+        assert.ok(full.logs.files.some(function (f) { return f.path.indexOf('mgu_store.log') >= 0; }), 'keyword log-like file must be included in logs.files');
+        assert.strictEqual(full.services.available, true);
+        assert.ok(full.services.unitFiles.length >= 3);
+        const svcJson = JSON.stringify(full.services);
+        assert.ok(svcJson.indexOf('mgu-uplink.service') >= 0);
+        assert.ok(svcJson.indexOf('seat-helper.timer') >= 0);
+        assert.ok(svcJson.indexOf('mgu-render.service') >= 0);
+        assert.strictEqual(svcJson.indexOf('x7_token.service'), -1, 'sensitive unit name must be skipped');
+
+        const summary = x7.formatScanSummary(full);
+        assert.ok(summary.indexOf('kw=') >= 0);
+        assert.ok(summary.indexOf('svc=') >= 0);
+
+        // Basic profile stays lean and excludes full-only sections/commands
+        assert.strictEqual(basic.profile, 'basic');
+        assert.strictEqual(basic.version, '0.2.1');
+        assert.strictEqual(basic.keywordHits, undefined);
+        assert.strictEqual(basic.services, undefined);
+        assert.strictEqual(basic.commands.items.length, 4);
+        assert.strictEqual(basic.filesystem.maxEntries, 800);
+        assert.strictEqual(x7.formatScanSummary(basic).indexOf('kw='), -1);
+    });
+});
+
+// 8e3. Full-profile keywordHits caps entries per keyword at 100, counts all matches, sets truncated
+test('runSystemScan full keywordHits caps entries per keyword at 100 while counting all matches', function () {
+    const logFiles = [];
+    for (let i = 0; i < 150; i++) {
+        logFiles.push('entry_' + i + '.dat');
+    }
+    const dirs = {
+        '/root': ['systemd', 'seat_hit.conf'],
+        '/root/systemd': logFiles
+    };
+    const mkStat = function (isDir) {
+        return {
+            isDirectory: function () { return isDir; },
+            isFile: function () { return !isDir; },
+            isSymbolicLink: function () { return false; },
+            size: 10,
+            mode: isDir ? 0o755 : 0o644,
+            mtimeMs: 1700000001000
+        };
+    };
+    const deps = {
+        fs: {
+            readdirSync: function (p) {
+                if (p in dirs) return dirs[p].slice();
+                throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+            },
+            lstatSync: function (p) {
+                return mkStat(p in dirs);
+            },
+            readFileSync: function () {
+                throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+            }
+        },
+        os: { hostname: function () { return 'x7'; }, networkInterfaces: function () { return {}; } },
+        process: { version: 'v8.17.0', env: {} },
+        child_process: {
+            execFile: function (file, args, opts, cb) { cb(null, file + ' ok', ''); }
+        }
+    };
+
+    return x7.runSystemScan({
+        profile: 'full',
+        appCwd: '',
+        fsRoots: ['/root'],
+        keywordRoots: ['/root'],
+        serviceRoots: [],
+        logRoots: [],
+        deps: deps
+    }).then(function (full) {
+        const systemdEntries = full.keywordHits.entries.filter(function (e) {
+            return e.matches.indexOf('systemd') >= 0;
+        });
+        assert.strictEqual(systemdEntries.length, 100, 'systemd entries must be capped at 100');
+        assert.strictEqual(full.keywordHits.countsByKeyword.systemd, 151, 'countsByKeyword must count all 150 children + parent dir');
+        assert.strictEqual(full.keywordHits.countsByKeyword.seat, 1, 'other keyword hits must still be captured');
+        assert.strictEqual(full.keywordHits.truncated, true, 'keywordHits.truncated must be true when capped');
+        assert.strictEqual(full.truncated, true, 'report.truncated must be true when keywordHits is capped');
+    });
+});
+
+// 8f2. truncateScanReport preserves keywordHits/services/signals/commands over generic fs entries
+test('truncateScanReport preserves keywordHits and services over generic filesystem entries', function () {
+    const fsEntries = [];
+    for (let i = 0; i < 1200; i++) {
+        fsEntries.push({
+            root: '/usr',
+            path: '/usr/share/generic/file_' + i + '_' + new Array(160).join('a'),
+            name: 'file_' + i,
+            type: 'file',
+            size: 100,
+            mode: '0644'
+        });
+    }
+    const kwEntries = [];
+    for (let j = 0; j < 20; j++) {
+        kwEntries.push({ path: '/etc/seat_' + j, name: 'seat_' + j, type: 'file', matches: ['seat'] });
+    }
+    const unitFiles = [
+        { path: '/etc/systemd/system/mgu-uplink.service', name: 'mgu-uplink.service', type: 'file' }
+    ];
+    const report = {
+        kind: 'scan',
+        version: '0.2.1',
+        truncated: false,
+        identity: { envKeys: [] },
+        filesystem: { entries: fsEntries, contents: [], truncated: false },
+        keywordHits: { available: true, entries: kwEntries, countsByKeyword: { seat: 20 }, truncated: false },
+        services: { available: true, unitFiles: unitFiles, truncated: false },
+        proc: { entries: [], truncated: false },
+        network: { listening: [], truncated: false },
+        signals: { present: ['speed'], missing: [] },
+        logs: { files: [], tails: [], truncated: false },
+        commands: { items: [{ id: 'ps', stdout: 'pid 1', stderr: '', truncated: false }], truncated: false }
+    };
+    const trimmed = x7.truncateScanReport(report, 240 * 1024);
+    assert.strictEqual(trimmed.truncated, true);
+    assert.strictEqual(trimmed.filesystem.truncated, true);
+    assert.strictEqual(trimmed.keywordHits.entries.length, 20, 'keywordHits must be preserved');
+    assert.strictEqual(trimmed.keywordHits.truncated, false);
+    assert.strictEqual(trimmed.services.unitFiles.length, 1, 'services must be preserved');
+    assert.strictEqual(trimmed.commands.items.length, 1, 'commands must be preserved');
+    assert.deepStrictEqual(trimmed.signals.present, ['speed']);
+    assert.ok(Buffer.byteLength(JSON.stringify(trimmed), 'utf8') <= 240 * 1024);
 });
 
 // 8f. Size cap / truncation & cooperative timeout guard

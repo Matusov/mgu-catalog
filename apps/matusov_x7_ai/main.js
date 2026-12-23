@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.2.0 — Read-only terminal bridge & Node system scan for BMW iDrive 7.
+/* X7 AI 0.2.1 — Read-only terminal bridge & Node system scan for BMW iDrive 7.
  *
  * Minimal proven SOME/IP manifest only (Vehicle2, VehicleInformation,
  * Positioning, GPSData); read-only probe reports watched signals, and
@@ -40,7 +40,7 @@ let childProcessMod = null;
 try { childProcessMod = require('child_process'); } catch (e) { childProcessMod = null; }
 const bgTheme = require('./bg-theme');
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 const MAX_LINES = 50;
 const POLL_INTERVAL_MS = 3000;
 const DEFAULT_LAN_URL = 'http://192.168.1.58:8791';
@@ -61,6 +61,26 @@ const SCAN_EXEC_TIMEOUT_MS = 1500;
 const SCAN_EXEC_OUT_CAP = 4096;
 const SCAN_LOG_TAIL_CAP = 8192;
 const SCAN_FS_ROOTS = ['/', '/run', '/proc', '/sys/class/net', '/var/opt/public/oap'];
+const SCAN_KEYWORD_TERMS = [
+    'seat', 'coding', 'mgu', 'store', 'wifi', 'wlan', 'carplay', 'log',
+    'systemd', 'service', 'deploy', 'updater', 'uplink', 'render', 'vsomeip', 'someip'
+];
+const SCAN_KEYWORD_ROOTS = [
+    '/etc/systemd', '/run/systemd', '/lib/systemd', '/var/opt/public/oap',
+    '/etc', '/run', '/var', '/opt', '/usr', '/'
+];
+const SCAN_KEYWORD_SKIP_PREFIXES = ['/proc', '/sys', '/dev'];
+const SCAN_KEYWORD_MAX_DEPTH = 5;
+const SCAN_KEYWORD_MAX_VISITED = 15000;
+const SCAN_KEYWORD_MAX_ENTRIES = 700;
+const SCAN_KEYWORD_MAX_PER_KEYWORD = 100;
+const SCAN_SERVICE_ROOTS = ['/lib/systemd', '/etc/systemd', '/run/systemd'];
+const SCAN_SERVICE_MAX_DEPTH = 4;
+const SCAN_SERVICE_MAX_UNITS = 300;
+const SCAN_FULL_FS_MAX_ENTRIES = 1200;
+const SCAN_FULL_PROC_MAX_ENTRIES = 400;
+const SCAN_FULL_LISTEN_MAX = 300;
+const SCAN_FULL_LOG_FILES_MAX = 300;
 const LEASE_PATH = '/run/mgu-uplink/lease.json';
 const ALLOWED_VERSION_PATHS = ['/etc/os-release', '/proc/version'];
 const ALLOWED_LOG_PATHS = [
@@ -930,6 +950,42 @@ function safeFileMode(statObj) {
     return '0' + (statObj.mode & 0o777).toString(8);
 }
 
+function safeMtimeMs(statObj) {
+    if (!statObj || typeof statObj.mtimeMs !== 'number' || !isFinite(statObj.mtimeMs)) return null;
+    return Math.floor(statObj.mtimeMs);
+}
+
+function isKeywordSkippedPath(p) {
+    const s = String(p || '');
+    for (let i = 0; i < SCAN_KEYWORD_SKIP_PREFIXES.length; i++) {
+        const pref = SCAN_KEYWORD_SKIP_PREFIXES[i];
+        if (s === pref || s.indexOf(pref + '/') === 0) return true;
+    }
+    return false;
+}
+
+function isLogLikeName(name) {
+    return /\.log(\.\d+)?(\.gz)?$/i.test(String(name || ''));
+}
+
+function isSystemdUnitName(name) {
+    return /\.(service|socket|timer|target|mount|path|slice|scope)$/i.test(String(name || ''));
+}
+
+function matchScanKeywords(fullPath, name, keywords) {
+    const terms = Array.isArray(keywords) && keywords.length ? keywords : SCAN_KEYWORD_TERMS;
+    const fpLow = String(fullPath || '').toLowerCase();
+    const nmLow = String(name || '').toLowerCase();
+    const matched = [];
+    for (let i = 0; i < terms.length; i++) {
+        const kw = terms[i];
+        if (nmLow.indexOf(kw) >= 0 || fpLow.indexOf(kw) >= 0) {
+            matched.push(kw);
+        }
+    }
+    return matched;
+}
+
 function safeFileType(statObj) {
     if (!statObj) return 'other';
     try {
@@ -1108,6 +1164,19 @@ function truncateScanReport(report, maxBytes) {
     }
     out.truncated = true;
     const steps = [
+        // 1. Trim generic filesystem entries first to preserve keywordHits/services/signals/commands.
+        function () {
+            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 400) {
+                out.filesystem.entries = out.filesystem.entries.slice(0, 400);
+                out.filesystem.truncated = true;
+            }
+        },
+        function () {
+            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 0) {
+                out.filesystem.entries = [];
+                out.filesystem.truncated = true;
+            }
+        },
         function () {
             if (out.logs && Array.isArray(out.logs.tails)) {
                 for (let i = 0; i < out.logs.tails.length; i++) {
@@ -1118,6 +1187,54 @@ function truncateScanReport(report, maxBytes) {
                         out.logs.truncated = true;
                     }
                 }
+            }
+        },
+        function () {
+            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 150) {
+                out.proc.entries = out.proc.entries.slice(0, 150);
+                out.proc.truncated = true;
+            }
+            if (out.logs && Array.isArray(out.logs.files) && out.logs.files.length > 120) {
+                out.logs.files = out.logs.files.slice(0, 120);
+                out.logs.truncated = true;
+            }
+            if (out.network && Array.isArray(out.network.listening) && out.network.listening.length > 120) {
+                out.network.listening = out.network.listening.slice(0, 120);
+                out.network.truncated = true;
+            }
+        },
+        function () {
+            if (out.logs && Array.isArray(out.logs.tails)) {
+                for (let i = 0; i < out.logs.tails.length; i++) {
+                    const t = out.logs.tails[i];
+                    if (t && typeof t.tail === 'string' && t.tail.length > 256) {
+                        t.tail = t.tail.slice(t.tail.length - 256);
+                        t.truncated = true;
+                        out.logs.truncated = true;
+                    }
+                }
+            }
+            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 60) {
+                out.proc.entries = out.proc.entries.slice(0, 60);
+                out.proc.truncated = true;
+            }
+            if (out.identity && Array.isArray(out.identity.envKeys) && out.identity.envKeys.length > 40) {
+                out.identity.envKeys = out.identity.envKeys.slice(0, 40);
+                out.identity.truncated = true;
+            }
+        },
+        function () {
+            if (out.logs && Array.isArray(out.logs.tails)) {
+                out.logs.tails = [];
+                out.logs.truncated = true;
+            }
+            if (out.logs && Array.isArray(out.logs.files) && out.logs.files.length > 50) {
+                out.logs.files = out.logs.files.slice(0, 50);
+                out.logs.truncated = true;
+            }
+            if (out.network && Array.isArray(out.network.listening) && out.network.listening.length > 30) {
+                out.network.listening = out.network.listening.slice(0, 30);
+                out.network.truncated = true;
             }
         },
         function () {
@@ -1136,40 +1253,13 @@ function truncateScanReport(report, maxBytes) {
                     }
                 }
             }
-        },
-        function () {
-            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 500) {
-                out.filesystem.entries = out.filesystem.entries.slice(0, 500);
-                out.filesystem.truncated = true;
-            }
-        },
-        function () {
-            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 60) {
-                out.proc.entries = out.proc.entries.slice(0, 60);
+            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 20) {
+                out.proc.entries = out.proc.entries.slice(0, 20);
                 out.proc.truncated = true;
             }
+            if (out.filesystem) { out.filesystem.contents = []; out.filesystem.truncated = true; }
         },
         function () {
-            if (out.logs && Array.isArray(out.logs.files) && out.logs.files.length > 50) {
-                out.logs.files = out.logs.files.slice(0, 50);
-                out.logs.truncated = true;
-            }
-            if (out.logs && Array.isArray(out.logs.tails)) {
-                for (let i = 0; i < out.logs.tails.length; i++) {
-                    const t = out.logs.tails[i];
-                    if (t && typeof t.tail === 'string' && t.tail.length > 256) {
-                        t.tail = t.tail.slice(t.tail.length - 256);
-                        t.truncated = true;
-                        out.logs.truncated = true;
-                    }
-                }
-            }
-        },
-        function () {
-            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 100) {
-                out.filesystem.entries = out.filesystem.entries.slice(0, 100);
-                out.filesystem.truncated = true;
-            }
             if (out.commands && Array.isArray(out.commands.items)) {
                 for (let i = 0; i < out.commands.items.length; i++) {
                     const c = out.commands.items[i];
@@ -1180,34 +1270,36 @@ function truncateScanReport(report, maxBytes) {
                     }
                 }
             }
-        },
-        function () {
-            if (out.filesystem && Array.isArray(out.filesystem.entries) && out.filesystem.entries.length > 0) {
-                out.filesystem.entries = [];
-                out.filesystem.truncated = true;
-            }
-            if (out.proc && Array.isArray(out.proc.entries) && out.proc.entries.length > 10) {
-                out.proc.entries = out.proc.entries.slice(0, 10);
-                out.proc.truncated = true;
-            }
-            if (out.logs && Array.isArray(out.logs.tails)) {
-                out.logs.tails = [];
-                out.logs.truncated = true;
-            }
-            if (out.network && Array.isArray(out.network.listening) && out.network.listening.length > 20) {
-                out.network.listening = out.network.listening.slice(0, 20);
-                out.network.truncated = true;
-            }
-            if (out.identity && Array.isArray(out.identity.envKeys) && out.identity.envKeys.length > 20) {
-                out.identity.envKeys = out.identity.envKeys.slice(0, 20);
-                out.identity.truncated = true;
-            }
-        },
-        function () {
+            if (out.logs) { out.logs.files = []; out.logs.truncated = true; }
             if (out.proc) { out.proc.entries = []; out.proc.truncated = true; }
+        },
+        // Last resort only: trim keywordHits / services / commands if still above cap.
+        function () {
+            if (out.keywordHits && Array.isArray(out.keywordHits.entries) && out.keywordHits.entries.length > 350) {
+                out.keywordHits.entries = out.keywordHits.entries.slice(0, 350);
+                out.keywordHits.truncated = true;
+            }
+        },
+        function () {
+            if (out.keywordHits && Array.isArray(out.keywordHits.entries) && out.keywordHits.entries.length > 150) {
+                out.keywordHits.entries = out.keywordHits.entries.slice(0, 150);
+                out.keywordHits.truncated = true;
+            }
+            if (out.services && Array.isArray(out.services.unitFiles) && out.services.unitFiles.length > 150) {
+                out.services.unitFiles = out.services.unitFiles.slice(0, 150);
+                out.services.truncated = true;
+            }
+        },
+        function () {
+            if (out.keywordHits && Array.isArray(out.keywordHits.entries) && out.keywordHits.entries.length > 0) {
+                out.keywordHits.entries = [];
+                out.keywordHits.truncated = true;
+            }
+            if (out.services && Array.isArray(out.services.unitFiles) && out.services.unitFiles.length > 0) {
+                out.services.unitFiles = [];
+                out.services.truncated = true;
+            }
             if (out.commands) { out.commands.items = []; out.commands.truncated = true; }
-            if (out.logs) { out.logs.files = []; out.logs.tails = []; out.logs.truncated = true; }
-            if (out.filesystem) { out.filesystem.contents = []; out.filesystem.truncated = true; }
         }
     ];
     for (let i = 0; i < steps.length; i++) {
@@ -1239,10 +1331,10 @@ async function runSystemScan(options) {
 
     const isFull = profile === 'full';
     const fsMaxDepth = 2;
-    const fsMaxEntries = isFull ? 2000 : 800;
-    const procMaxEntries = isFull ? 200 : 80;
-    const listenMax = isFull ? 200 : 100;
-    const logFilesMax = isFull ? 300 : 100;
+    const fsMaxEntries = isFull ? SCAN_FULL_FS_MAX_ENTRIES : 800;
+    const procMaxEntries = isFull ? SCAN_FULL_PROC_MAX_ENTRIES : 80;
+    const listenMax = isFull ? SCAN_FULL_LISTEN_MAX : 100;
+    const logFilesMax = isFull ? SCAN_FULL_LOG_FILES_MAX : 100;
     const logTailCap = isFull ? SCAN_LOG_TAIL_CAP : 4096;
     const envKeysMax = 200;
 
@@ -1372,21 +1464,24 @@ async function runSystemScan(options) {
                 let type = 'other';
                 let size = null;
                 let mode = null;
+                let mtimeMs = null;
                 if (statFn) {
                     try {
                         const st = statFn(fullPath);
                         type = safeFileType(st);
                         size = (st && typeof st.size === 'number') ? st.size : null;
                         mode = safeFileMode(st);
+                        mtimeMs = safeMtimeMs(st);
                     } catch (e) {}
                 }
                 fsEntries.push({
-                    root: dirPath,
+                    root: redactSecrets(dirPath),
                     path: redactSecrets(fullPath),
                     name: redactSecrets(name),
                     type: type,
                     size: size,
-                    mode: mode
+                    mode: mode,
+                    mtimeMs: mtimeMs
                 });
                 if (type === 'dir' && depth < fsMaxDepth && !isProcRoot && fullPath !== '/proc') {
                     walkDir(fullPath, depth + 1);
@@ -1429,6 +1524,233 @@ async function runSystemScan(options) {
         errors: fsErrors,
         truncated: fsTruncated
     };
+
+    // 2b. Full-profile targeted keyword metadata scan & systemd services scan
+    const joinPath = function (dir, name) {
+        return (pathApi && typeof pathApi.join === 'function')
+            ? pathApi.join(dir, name)
+            : (dir === '/' ? '/' + name : dir + '/' + name);
+    };
+    const kwMaxDepth = isFull
+        ? ((typeof opts.keywordMaxDepth === 'number' && opts.keywordMaxDepth > 0) ? Math.min(SCAN_KEYWORD_MAX_DEPTH, opts.keywordMaxDepth) : SCAN_KEYWORD_MAX_DEPTH)
+        : 0;
+    const kwMaxVisited = isFull
+        ? ((typeof opts.keywordMaxVisited === 'number' && opts.keywordMaxVisited > 0) ? Math.min(SCAN_KEYWORD_MAX_VISITED, opts.keywordMaxVisited) : SCAN_KEYWORD_MAX_VISITED)
+        : 0;
+    const kwMaxEntries = SCAN_KEYWORD_MAX_ENTRIES;
+    const kwMaxPerKeyword = SCAN_KEYWORD_MAX_PER_KEYWORD;
+    const kwRoots = [];
+    if (isFull) {
+        const rawKwRoots = Array.isArray(opts.keywordRoots)
+            ? opts.keywordRoots.slice()
+            : (Array.isArray(opts.fsRoots) ? opts.fsRoots.slice() : SCAN_KEYWORD_ROOTS.slice());
+        if (appCwd && rawKwRoots.indexOf(appCwd) < 0) rawKwRoots.push(appCwd);
+        for (let kri = 0; kri < rawKwRoots.length; kri++) {
+            const kr = String(rawKwRoots[kri] || '');
+            if (kr && kwRoots.indexOf(kr) < 0 && !isKeywordSkippedPath(kr)) {
+                kwRoots.push(kr);
+            }
+        }
+    }
+    const kwCounts = Object.create(null);
+    const kwStoredCounts = Object.create(null);
+    const kwEntries = [];
+    const kwLogFiles = [];
+    const kwSeenPaths = Object.create(null);
+    const kwSeenLogPaths = Object.create(null);
+    let kwVisited = 0;
+    let kwSkippedSensitive = 0;
+    let kwTruncated = false;
+
+    if (isFull && !expired() && fsApi && typeof fsApi.readdirSync === 'function') {
+        const kwVisitedDirs = Object.create(null);
+        const lstatFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+            : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
+
+        const walkKw = function (rootLabel, dirPath, depth) {
+            if (expired() || kwVisited >= kwMaxVisited) { kwTruncated = true; return; }
+            if (isKeywordSkippedPath(dirPath)) return;
+            if (kwVisitedDirs[dirPath]) return;
+            kwVisitedDirs[dirPath] = true;
+            let names = [];
+            try {
+                names = fsApi.readdirSync(dirPath);
+            } catch (e) {
+                return;
+            }
+            if (!Array.isArray(names)) return;
+            for (let i = 0; i < names.length; i++) {
+                if (expired() || kwVisited >= kwMaxVisited) { kwTruncated = true; return; }
+                const name = String(names[i]);
+                if (isSensitiveName(name)) {
+                    kwSkippedSensitive++;
+                    continue;
+                }
+                const fullPath = joinPath(dirPath, name);
+                if (isKeywordSkippedPath(fullPath)) continue;
+                kwVisited++;
+
+                let type = 'other';
+                let size = null;
+                let mode = null;
+                let mtimeMs = null;
+                if (lstatFn) {
+                    try {
+                        const st = lstatFn(fullPath);
+                        type = safeFileType(st);
+                        size = (st && typeof st.size === 'number') ? st.size : null;
+                        mode = safeFileMode(st);
+                        mtimeMs = safeMtimeMs(st);
+                    } catch (e) {}
+                }
+
+                const matches = matchScanKeywords(fullPath, name, SCAN_KEYWORD_TERMS);
+                if (matches.length && !kwSeenPaths[fullPath]) {
+                    kwSeenPaths[fullPath] = true;
+                    let canStore = true;
+                    for (let mi = 0; mi < matches.length; mi++) {
+                        const mk = matches[mi];
+                        kwCounts[mk] = (kwCounts[mk] || 0) + 1;
+                        if ((kwStoredCounts[mk] || 0) >= kwMaxPerKeyword) {
+                            canStore = false;
+                        }
+                    }
+                    if (canStore && kwEntries.length < kwMaxEntries) {
+                        for (let mi = 0; mi < matches.length; mi++) {
+                            const mk = matches[mi];
+                            kwStoredCounts[mk] = (kwStoredCounts[mk] || 0) + 1;
+                        }
+                        kwEntries.push({
+                            root: redactSecrets(rootLabel),
+                            path: redactSecrets(fullPath),
+                            name: redactSecrets(name),
+                            type: type,
+                            size: size,
+                            mode: mode,
+                            mtimeMs: mtimeMs,
+                            matches: matches
+                        });
+                    } else {
+                        kwTruncated = true;
+                    }
+                }
+
+                if (type === 'file' && isLogLikeName(name) && !kwSeenLogPaths[fullPath]) {
+                    kwSeenLogPaths[fullPath] = true;
+                    if (kwLogFiles.length < logFilesMax) {
+                        kwLogFiles.push({
+                            path: redactSecrets(fullPath),
+                            size: size,
+                            mtimeMs: mtimeMs
+                        });
+                    }
+                }
+
+                // Do NOT follow symlinks (type === 'link') or skip prefixes
+                if (type === 'dir' && depth < kwMaxDepth) {
+                    walkKw(rootLabel, fullPath, depth + 1);
+                }
+            }
+        };
+
+        for (let ri = 0; ri < kwRoots.length; ri++) {
+            if (expired() || kwVisited >= kwMaxVisited) { kwTruncated = true; break; }
+            walkKw(kwRoots[ri], kwRoots[ri], 1);
+        }
+    }
+
+    const keywordHits = isFull ? {
+        available: !!(fsApi && typeof fsApi.readdirSync === 'function'),
+        keywords: SCAN_KEYWORD_TERMS.slice(),
+        roots: kwRoots.map(function (r) { return redactSecrets(r); }),
+        maxDepth: kwMaxDepth,
+        visited: kwVisited,
+        skippedSensitive: kwSkippedSensitive,
+        truncated: kwTruncated,
+        countsByKeyword: kwCounts,
+        entries: kwEntries
+    } : undefined;
+
+    const svcRoots = [];
+    if (isFull) {
+        const rawSvcRoots = Array.isArray(opts.serviceRoots)
+            ? opts.serviceRoots.slice()
+            : SCAN_SERVICE_ROOTS.slice();
+        for (let sri = 0; sri < rawSvcRoots.length; sri++) {
+            const sr = String(rawSvcRoots[sri] || '');
+            if (sr && svcRoots.indexOf(sr) < 0 && !isKeywordSkippedPath(sr)) svcRoots.push(sr);
+        }
+    }
+    const svcUnits = [];
+    let svcTruncated = false;
+    if (isFull && !expired() && fsApi && typeof fsApi.readdirSync === 'function') {
+        const svcVisitedDirs = Object.create(null);
+        const svcSeenUnits = Object.create(null);
+        const lstatFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+            : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
+
+        const walkSvc = function (rootLabel, dirPath, depth) {
+            if (expired() || svcUnits.length >= SCAN_SERVICE_MAX_UNITS) { svcTruncated = true; return; }
+            if (isKeywordSkippedPath(dirPath)) return;
+            if (svcVisitedDirs[dirPath]) return;
+            svcVisitedDirs[dirPath] = true;
+            let names = [];
+            try {
+                names = fsApi.readdirSync(dirPath);
+            } catch (e) {
+                return;
+            }
+            if (!Array.isArray(names)) return;
+            for (let i = 0; i < names.length; i++) {
+                if (expired() || svcUnits.length >= SCAN_SERVICE_MAX_UNITS) { svcTruncated = true; return; }
+                const name = String(names[i]);
+                if (isSensitiveName(name)) continue;
+                const fullPath = joinPath(dirPath, name);
+                if (isKeywordSkippedPath(fullPath)) continue;
+                let type = 'other';
+                let size = null;
+                let mode = null;
+                let mtimeMs = null;
+                if (lstatFn) {
+                    try {
+                        const st = lstatFn(fullPath);
+                        type = safeFileType(st);
+                        size = (st && typeof st.size === 'number') ? st.size : null;
+                        mode = safeFileMode(st);
+                        mtimeMs = safeMtimeMs(st);
+                    } catch (e) {}
+                }
+                if (type !== 'dir' && isSystemdUnitName(name) && !svcSeenUnits[fullPath]) {
+                    svcSeenUnits[fullPath] = true;
+                    svcUnits.push({
+                        root: redactSecrets(rootLabel),
+                        path: redactSecrets(fullPath),
+                        name: redactSecrets(name),
+                        type: type,
+                        size: size,
+                        mode: mode,
+                        mtimeMs: mtimeMs
+                    });
+                }
+                // Do NOT follow symlinks
+                if (type === 'dir' && depth < SCAN_SERVICE_MAX_DEPTH) {
+                    walkSvc(rootLabel, fullPath, depth + 1);
+                }
+            }
+        };
+
+        for (let si = 0; si < svcRoots.length; si++) {
+            if (expired() || svcUnits.length >= SCAN_SERVICE_MAX_UNITS) { svcTruncated = true; break; }
+            walkSvc(svcRoots[si], svcRoots[si], 1);
+        }
+    }
+
+    const services = isFull ? {
+        available: !!(fsApi && typeof fsApi.readdirSync === 'function'),
+        roots: svcRoots.map(function (r) { return redactSecrets(r); }),
+        unitFiles: svcUnits,
+        truncated: svcTruncated
+    } : undefined;
 
     // 3. Proc summary (/proc numeric dirs)
     const procEntries = [];
@@ -1509,15 +1831,24 @@ async function runSystemScan(options) {
         available: rawSnap.available
     };
 
-    // 6. Logs (metadata from capped roots + allowlisted tails capped at 8KB/4KB)
+    // 6. Logs (metadata from capped roots + keyword traversal log-like files + allowlisted tails capped at 8KB/4KB)
     const logFiles = [];
+    const seenLogFiles = Object.create(null);
+    const addLogFileMeta = function (entry) {
+        if (!entry || !entry.path) return;
+        if (seenLogFiles[entry.path]) return;
+        if (logFiles.length >= logFilesMax) { logsTruncated = true; return; }
+        seenLogFiles[entry.path] = true;
+        logFiles.push(entry);
+    };
     const logTails = [];
     let logsTruncated = false;
     if (!expired() && fsApi && typeof fsApi.readdirSync === 'function') {
         const logRoots = Array.isArray(opts.logRoots)
             ? opts.logRoots.slice()
             : ['/var/opt/public/oap', '/run'].concat(appCwd ? [appCwd] : []);
-        const statFn = typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null;
+        const statFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+            : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
         const scanLogDir = function (dirPath, depth) {
             if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; return; }
             let names = [];
@@ -1527,18 +1858,22 @@ async function runSystemScan(options) {
                 if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; return; }
                 const name = String(names[i]);
                 if (isSensitiveName(name)) continue;
-                const fp = pathApi && typeof pathApi.join === 'function'
-                    ? pathApi.join(dirPath, name)
-                    : (dirPath === '/' ? '/' + name : dirPath + '/' + name);
+                const fp = joinPath(dirPath, name);
                 let st = null;
-                if (statFn) { try { st = statFn(fp); } catch (e) {} }
-                if (st && typeof st.isDirectory === 'function' && st.isDirectory() && depth < 2) {
+                let type = 'other';
+                if (statFn) {
+                    try {
+                        st = statFn(fp);
+                        type = safeFileType(st);
+                    } catch (e) {}
+                }
+                if (type === 'dir' && depth < 2) {
                     scanLogDir(fp, depth + 1);
-                } else if (/\.log(\.\d+)?$/i.test(name)) {
-                    logFiles.push({
+                } else if (type !== 'dir' && isLogLikeName(name)) {
+                    addLogFileMeta({
                         path: redactSecrets(fp),
                         size: (st && typeof st.size === 'number') ? st.size : null,
-                        mtimeMs: (st && typeof st.mtimeMs === 'number') ? Math.floor(st.mtimeMs) : null
+                        mtimeMs: safeMtimeMs(st)
                     });
                 }
             }
@@ -1546,6 +1881,12 @@ async function runSystemScan(options) {
         for (let li = 0; li < logRoots.length; li++) {
             if (expired() || logFiles.length >= logFilesMax) { logsTruncated = true; break; }
             scanLogDir(logRoots[li], 1);
+        }
+    }
+    if (isFull && kwLogFiles.length) {
+        for (let kli = 0; kli < kwLogFiles.length; kli++) {
+            if (logFiles.length >= logFilesMax) { logsTruncated = true; break; }
+            addLogFileMeta(kwLogFiles[kli]);
         }
     }
     const tailPaths = ALLOWED_LOG_PATHS.slice();
@@ -1593,7 +1934,10 @@ async function runSystemScan(options) {
         ts: startMs,
         durationMs: Math.max(0, nowFn() - startMs),
         timedOut: timedOut,
-        truncated: timedOut || identity.truncated || filesystem.truncated || procSection.truncated || network.truncated || logs.truncated || commands.truncated,
+        truncated: timedOut || identity.truncated || filesystem.truncated ||
+            (keywordHits ? keywordHits.truncated : false) ||
+            (services ? services.truncated : false) ||
+            procSection.truncated || network.truncated || logs.truncated || commands.truncated,
         identity: identity,
         filesystem: filesystem,
         proc: procSection,
@@ -1602,6 +1946,8 @@ async function runSystemScan(options) {
         logs: logs,
         commands: commands
     };
+    if (keywordHits) report.keywordHits = keywordHits;
+    if (services) report.services = services;
 
     return truncateScanReport(report, maxReportBytes);
 }
@@ -1609,6 +1955,8 @@ async function runSystemScan(options) {
 function formatScanSummary(scan) {
     if (!scan || typeof scan !== 'object') return 'scan unavailable';
     const fsCount = (scan.filesystem && Array.isArray(scan.filesystem.entries)) ? scan.filesystem.entries.length : 0;
+    const kwCount = (scan.keywordHits && scan.keywordHits.available && Array.isArray(scan.keywordHits.entries)) ? scan.keywordHits.entries.length : null;
+    const svcCount = (scan.services && scan.services.available && Array.isArray(scan.services.unitFiles)) ? scan.services.unitFiles.length : null;
     const procCount = (scan.proc && Array.isArray(scan.proc.entries)) ? scan.proc.entries.length : 0;
     const listenCount = (scan.network && Array.isArray(scan.network.listening)) ? scan.network.listening.length : 0;
     const cmdOk = (scan.commands && Array.isArray(scan.commands.items))
@@ -1617,6 +1965,8 @@ function formatScanSummary(scan) {
     const cmdTotal = (scan.commands && Array.isArray(scan.commands.items)) ? scan.commands.items.length : 0;
     const kb = typeof scan.approxBytes === 'number' ? Math.max(1, Math.round(scan.approxBytes / 1024)) : 0;
     return 'scan ok (' + (scan.profile || 'basic') + '): fs=' + fsCount +
+        (kwCount !== null ? (' kw=' + kwCount) : '') +
+        (svcCount !== null ? (' svc=' + svcCount) : '') +
         ' proc=' + procCount +
         ' listen=' + listenCount +
         ' cmd=' + cmdOk + '/' + cmdTotal +
@@ -1630,6 +1980,15 @@ function formatScanLines(scan) {
     if (scan.identity && scan.identity.process) {
         const p = scan.identity.process;
         lines.push('node=' + (p.version || '?') + ' ' + (p.platform || '?') + '/' + (p.arch || '?') + ' pid=' + (p.pid || '?'));
+    }
+    if (scan.keywordHits && scan.keywordHits.available && Array.isArray(scan.keywordHits.entries)) {
+        const kwCounts = scan.keywordHits.countsByKeyword || {};
+        const topKeys = Object.keys(kwCounts)
+            .sort(function (a, b) { return (kwCounts[b] || 0) - (kwCounts[a] || 0); })
+            .slice(0, 5)
+            .map(function (k) { return k + ':' + kwCounts[k]; });
+        lines.push('kw=' + scan.keywordHits.entries.length + (topKeys.length ? (' (' + topKeys.join(',') + ')') : '') +
+            (scan.services && Array.isArray(scan.services.unitFiles) ? (' svc=' + scan.services.unitFiles.length) : ''));
     }
     if (scan.signals && Array.isArray(scan.signals.present)) {
         lines.push('signals=' + (scan.signals.present.length ? scan.signals.present.join(',') : 'none'));
@@ -3283,12 +3642,29 @@ if (typeof module !== 'undefined') {
         SCAN_EXEC_OUT_CAP,
         SCAN_LOG_TAIL_CAP,
         SCAN_FS_ROOTS,
+        SCAN_KEYWORD_TERMS,
+        SCAN_KEYWORD_ROOTS,
+        SCAN_KEYWORD_SKIP_PREFIXES,
+        SCAN_KEYWORD_MAX_DEPTH,
+        SCAN_KEYWORD_MAX_VISITED,
+        SCAN_KEYWORD_MAX_ENTRIES,
+        SCAN_SERVICE_ROOTS,
+        SCAN_SERVICE_MAX_DEPTH,
+        SCAN_SERVICE_MAX_UNITS,
+        SCAN_FULL_FS_MAX_ENTRIES,
+        SCAN_FULL_PROC_MAX_ENTRIES,
+        SCAN_FULL_LISTEN_MAX,
+        SCAN_FULL_LOG_FILES_MAX,
         LEASE_PATH,
         ALLOWED_VERSION_PATHS,
         ALLOWED_LOG_PATHS,
         ALLOWED_EXEC_COMMANDS,
         normalizeScanProfile,
         isSensitiveName,
+        isKeywordSkippedPath,
+        isLogLikeName,
+        isSystemdUnitName,
+        matchScanKeywords,
         redactSecrets,
         summarizeLease,
         readLeaseInfo,

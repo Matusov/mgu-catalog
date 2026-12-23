@@ -1,8 +1,8 @@
-# X7 AI (`matusov_x7_ai`) v0.2.0
+# X7 AI (`matusov_x7_ai`) v0.2.1
 
 Read-only terminal bridge and allowlisted Node system scan for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `patches/bmw-messages-kit.patch`).
 
-## Views (v0.2.0)
+## Views (v0.2.1)
 - **Terminal**: Primary view with a compact **Status** summary sidebar (no telemetry cards) and scrolling read-only log.
 - **Status**: BMW Messages-style dark glass panel replacing the removed Sensors view. Shows live state (`Live`/`Offline`), access mode (`Node read-only`), relay paired status and host only (never token), queue last id, last command, last result, present signals, WiFi/lease summary, version, and kill switch note.
 - **Settings**: Default/Color background wheel, darkness/blur sliders, LAN host selector, and 8-digit pairing keypad overlay.
@@ -12,14 +12,16 @@ Read-only terminal bridge and allowlisted Node system scan for BMW iDrive 7 (`mg
 - **No arbitrary relay commands**: relay `scan` commands only select an allowlisted profile (`basic` or `full`, default `basic`). Any arbitrary relay text or shell string is ignored.
 - **Allowlisted Node scan (`runSystemScan`)**:
   - Identity (`process`, `os`, summarized network interfaces, env key **names only**).
-  - Filesystem metadata (depth 2, capped up to 2000 entries across `/`, `/run`, `/proc`, `/sys/class/net`, `/var/opt/public/oap`, and app cwd). Skips sensitive names (secret/key/token/credential/auth/ssh). No contents read except allowlisted `lease.json` and small version files.
-  - `/proc` numeric PIDs (capped up to 200, `cmdline` and `Name`/`Uid`/`VmRSS` from `status`, redacted).
-  - Network: interfaces, listening `/proc/net/tcp` + `tcp6` ports, `/run/mgu-uplink/lease.json`.
+  - Filesystem metadata (depth 2, capped up to 1200 entries in `full` / 800 in `basic` across `/`, `/run`, `/proc`, `/sys/class/net`, `/var/opt/public/oap`, and app cwd). Skips sensitive names (secret/key/token/credential/auth/ssh). No contents read except allowlisted `lease.json` and small version files.
+  - Targeted `full` keyword metadata scan (`scan.keywordHits`, depth up to 5, visited cap 15000, entries capped 700, symlinks not followed via `lstat`, skips `/proc`/`/sys`/`/dev` and sensitive names) for `seat`, `coding`, `mgu`, `store`, `wifi`, `wlan`, `carplay`, `log`, `systemd`, `service`, `deploy`, `updater`, `uplink`, `render`, `vsomeip`, `someip` across `/etc/systemd`, `/run/systemd`, `/lib/systemd`, `/var/opt/public/oap`, app cwd, `/etc`, `/run`, `/var`, `/opt`, `/usr`, `/`.
+  - Targeted `full` systemd unit metadata scan (`scan.services`, capped 300 unit files from `/lib/systemd`, `/etc/systemd`, `/run/systemd`).
+  - `/proc` numeric PIDs (capped up to 400 in `full` / 80 in `basic`, `cmdline` and `Name`/`Uid`/`VmRSS` from `status`, redacted).
+  - Network: interfaces, listening `/proc/net/tcp` + `tcp6` ports (capped up to 300 in `full` / 100 in `basic`), `/run/mgu-uplink/lease.json`.
   - Signals: existing read-only snapshot summary.
-  - Logs: metadata from capped roots plus redacted tails (up to 8KB) for allowlisted log paths.
-  - `child_process.execFile` allowlist only (`shell: false`, 1500ms timeout, 4KB output cap each): `id`, `uname -a`, `df -h`, `mount`, `ps`, `ip addr`, `ss -tln`, `netstat -tln`. Missing modules/commands report `unavailable`.
+  - Logs: metadata from capped roots plus log-like files found in `full` keyword traversal (capped 300 in `full` / 100 in `basic`), and redacted tails (up to 8KB) for allowlisted log paths only.
+  - `child_process.execFile` allowlist only (`shell: false`, 1500ms timeout, 4KB output cap each): `id`, `uname -a`, `df -h`, `mount`, `ps`, `ip addr`, `ss -tln`, `netstat -tln` (`mount`/`ps`/`ss`/`netstat` in `full`). Missing modules/commands report `unavailable`.
   - Redaction (`redactSecrets`): redacts tokens, keys, passwords, secrets, Authorization/Bearer/Basic, JWTs, PEM blocks, 17-char VINs, long hex, and long base64 while preserving LAN IPs.
-  - Bounds: one scan at a time, 10s cooperative timeout guard, target JSON report `<= 240KB` with truncation flags.
+  - Bounds: one scan at a time, 10s cooperative timeout guard, target JSON report `<= 240KB` with truncation prioritizing `keywordHits`/`services`/`signals`/`commands` over generic filesystem entries.
 - **Separate token**: relay v22 uses `~/.config/bmw-msg-relay/x7_token` (`0600`), isolated from BMW Messages `token`.
 - **Kill switch**: create `~/.config/bmw-msg-relay/x7_disabled` to make all `/x7*` endpoints return `503`.
 - **Settings schema**: `app.json` uses `"settings": []` (matching `matusov_hello_probe` and `matusov_seats` on the pinned `clucraft/jellyfin-idrive` kit). Pairing uses the in-app **Settings > Pair Code** numeric keypad overlay (stored under `pairCode`, cleared automatically after pairing succeeds).
@@ -37,7 +39,7 @@ Read-only terminal bridge and allowlisted Node system scan for BMW iDrive 7 (`mg
    - On failure (`403`), it stops iterating, the keypad stays open, and shows `Wrong code`. On unreachable relay, the error lists all tried URLs.
    - On success, `pairCode` is cleared, the keypad closes, and `x7_token`, `x7_lan_url`, `x7_last_endpoint=lan`, and `public_url` are saved.
    - In **Settings**, tap the **LAN IP** row to cycle through candidate relay hosts and save the selection.
-5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.2.0`, falling back to the saved/default LAN URL `http://192.168.1.58:8791`.
+5. Once paired, the app polls every `3s` at `{publicUrl}/x7poll?since=<LAST_ID>&v=0.2.1`, falling back to the saved/default LAN URL `http://192.168.1.58:8791`.
 
 ## Relay v22 Command Examples (Placeholders Only)
 Set shell variables locally before running:
@@ -78,7 +80,7 @@ curl -sS -X POST -H "Authorization: Bearer $X7_TOKEN" \
 Poll queue manually:
 ```sh
 curl -sS -H "Authorization: Bearer $X7_TOKEN" \
-  "$X7_RELAY/x7poll?since=0&v=0.2.0"
+  "$X7_RELAY/x7poll?since=0&v=0.2.1"
 ```
 
 Disable / re-enable kill switch on Mac mini:
