@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.5.0 — Feed, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.5.2 — Feed, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -43,10 +43,11 @@ const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 const feedUi = require('./feed-ui');
 const feedAvatar = require('./feed-avatar');
+const anomalyEngine = require('./anomaly-engine');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -214,6 +215,8 @@ const SETTINGS_KEYS = {
     lowPower: 'x7_low_power',
     codingSelectedId: 'x7_coding_selected',
     codingPrepared: 'x7_coding_prepared',
+    anomalyGate: 'x7_anomaly_gate',
+    anomalyPending: 'x7_anomaly_pending',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
     bgDarkness: bgTheme.BG_SETTING_KEYS.darkness,
@@ -5808,6 +5811,16 @@ function loadState(settings) {
             codingPrepared = cpParsed;
         }
     } catch (e) { codingPrepared = {}; }
+    let anomalyGate = { lastAt: 0, day: '', count: 0 };
+    let anomalyPending = null;
+    try {
+        const agRaw = get(SETTINGS_KEYS.anomalyGate);
+        const ag = typeof agRaw === 'string' ? JSON.parse(agRaw) : agRaw;
+        if (ag && typeof ag === 'object') anomalyGate = { lastAt: Number(ag.lastAt) || 0, day: String(ag.day || ''), count: Number(ag.count) || 0 };
+        const apRaw = get(SETTINGS_KEYS.anomalyPending);
+        const ap = typeof apRaw === 'string' ? JSON.parse(apRaw) : apRaw;
+        if (ap && typeof ap === 'object' && ap.snapshot) anomalyPending = ap;
+    } catch (e) {}
     return {
         lines: lines,
         lastId: lastId,
@@ -5820,6 +5833,8 @@ function loadState(settings) {
         lowPower: lowPower,
         codingSelectedId: codingSelectedId,
         codingPrepared: codingPrepared,
+        anomalyGate: anomalyGate,
+        anomalyPending: anomalyPending,
         bg: bgTheme.loadBgSettings(settings)
     };
 }
@@ -5843,6 +5858,8 @@ function saveState(settings, state) {
         if (typeof state.lowPower === 'boolean') set(SETTINGS_KEYS.lowPower, state.lowPower ? 'true' : 'false');
         if (typeof state.codingSelectedId === 'string' && state.codingSelectedId) set(SETTINGS_KEYS.codingSelectedId, state.codingSelectedId);
         if (state.codingPrepared && typeof state.codingPrepared === 'object') set(SETTINGS_KEYS.codingPrepared, JSON.stringify(state.codingPrepared));
+        if (state.anomalyGate && typeof state.anomalyGate === 'object') set(SETTINGS_KEYS.anomalyGate, JSON.stringify(state.anomalyGate));
+        set(SETTINGS_KEYS.anomalyPending, state.anomalyPending ? JSON.stringify(state.anomalyPending) : '');
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
 }
@@ -6031,7 +6048,11 @@ if (mgu && typeof mgu.run === 'function') {
                 keypad: createKeypadState(''),
                 expandedFeedKey: '',
                 callBusy: false,
-                callStatus: ''
+                callStatus: '',
+                anomalyGate: saved.anomalyGate || { lastAt: 0, day: '', count: 0 },
+                anomalyPending: saved.anomalyPending || null,
+                anomalyBusy: false,
+                anomalyParked: null
             };
 
             function logAction(entry) {
@@ -6327,6 +6348,84 @@ requestRender();
                 }, MAX_LINES);
             }
 
+
+            async function postAnomalySnapshot(snapshot) {
+                if (!state.token || !snapshot) return null;
+                const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
+                for (let i = 0; i < order.length; i++) {
+                    try {
+                        const res = await httpJson('POST', order[i].url, '/x7anomaly', {
+                            token: state.token,
+                            body: { snapshot: snapshot, version: APP_VERSION },
+                            timeoutMs: 8000
+                        });
+                        state.lastEndpoint = order[i].name;
+                        return res && res.data ? res.data : { ok: true, alerts: [] };
+                    } catch (e) {}
+                }
+                return null;
+            }
+            async function flushAnomalyPending() {
+                if (!state.anomalyPending || state.anomalyBusy || !state.token) return;
+                const pending = state.anomalyPending;
+                const out = await postAnomalySnapshot(pending.snapshot);
+                if (!out) return;
+                state.anomalyPending = null;
+                saveState(ctx.settings, state);
+                const alerts = Array.isArray(out.alerts) ? out.alerts : [];
+                for (let i = 0; i < alerts.length; i++) {
+                    if (alerts[i] && alerts[i].text) sysLine('Anomaly watch: ' + alerts[i].text);
+                }
+                if (alerts.length && pageVisible) requestRender();
+            }
+            function maybeAnomalySnapshot(reason) {
+                if (state.anomalyBusy || !state.token) return;
+                const nowMs = Date.now();
+                const gate = anomalyEngine.gateDecision(state.anomalyGate, nowMs);
+                if (!gate.ok) return;
+                state.anomalyGate = gate.gate;
+                state.anomalyBusy = true;
+                saveState(ctx.settings, state);
+                activateSignalsWindow(state.signalActivity, 'anomaly:' + reason, 4000, nowMs);
+                setTimeout(safe('anomalySnapshot', async function () {
+                    try {
+                        if (v12Reader) {
+                            try { state.v12State = await v12Reader.pollIfDue(Date.now(), true); } catch (e) {}
+                        }
+                        let diskRoot = state.cachedDisk && state.cachedDisk.root ? state.cachedDisk.root : null;
+                        try {
+                            const df = await runAllowedExec({ child_process: childProcessMod }, 'df', SCAN_EXEC_TIMEOUT_MS);
+                            if (df && df.status === 'ok' && df.stdout) {
+                                const parsed = parseDfOutput(df.stdout);
+                                diskRoot = resolveDiskMount(parsed.byMount, '/');
+                                state.cachedDisk = { available: parsed.entries.length > 0, ts: Date.now(), root: diskRoot, varOpt: resolveDiskMount(parsed.byMount, '/var/opt'), mountCount: parsed.entries.length };
+                                state.cachedDiskTs = Date.now();
+                            }
+                        } catch (e) {}
+                        const snap = buildSnapshot(state.rawSignals, Date.now(), { fieldStore: state.fieldStore, fieldTs: state.fieldTs, v12: state.v12State, lowPower: state.lowPower });
+                        const stats = sampleSystemStats({ fs: fs, os: osMod, nowMs: Date.now(), prev: state.stats, disk: state.cachedDisk, skipSignals: true, leaseInfo: getCachedLease(), relay: state, capture: state.captureState });
+                        state.stats = stats;
+                        const faultCount = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.dtcCount === 'number' ? state.dtcScan.dtcCount : null;
+                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount });
+                        const out = await postAnomalySnapshot(anomalySnap);
+                        if (!out) {
+                            state.anomalyPending = { snapshot: anomalySnap };
+                            saveState(ctx.settings, state);
+                        } else {
+                            const alerts = Array.isArray(out.alerts) ? out.alerts : [];
+                            for (let i = 0; i < alerts.length; i++) {
+                                if (alerts[i] && alerts[i].text) sysLine('Anomaly watch: ' + alerts[i].text);
+                            }
+                            if (alerts.length && pageVisible) requestRender();
+                        }
+                    } catch (e) {
+                        log.info('x7ai anomaly snapshot failed: ' + String(e && e.message || e));
+                    } finally {
+                        state.anomalyBusy = false;
+                    }
+                }), 2500);
+            }
+
             // Lazy-ish cached background & settings asset uploads
             let bgUploadedKey = null;
             let bgColorTileReady = false;
@@ -6448,6 +6547,14 @@ requestRender();
                                 }
                                 if (def.key === 'vehicleCondition') {
                                     sleepGuard.update(val, tsNow);
+                                }
+                                if ((def.key === 'speed' && fieldName === 'statusCarSpeed2') || def.key === 'gear') {
+                                    const parkedNow = isVehicleParked({ rawSignals: state.rawSignals, sleepGuard: sleepGuard });
+                                    if (parkedNow !== null) {
+                                        const wasParked = state.anomalyParked;
+                                        state.anomalyParked = parkedNow;
+                                        if (wasParked === false && parkedNow === true) maybeAnomalySnapshot('park');
+                                    }
                                 }
                             } catch (e) {}
                         };
@@ -6632,6 +6739,7 @@ requestRender();
                             navBtn(it[0], railX, y, railW, itemH, function () {
                                 navView(state, viewId);
                                 syncStatsTimer();
+                                if (viewId === 'terminal') maybeAnomalySnapshot('feed');
                                 if (viewId === 'settings') ensureBgSettingsAssets();
                                 if (viewId === 'status' || viewId === 'faults') {
                                     refreshDiskCache(false);
@@ -8300,6 +8408,8 @@ requestRender();
                         requestRender();
                         stopPolling();
                         pollOnce();
+                        flushAnomalyPending().catch(function () {});
+                        if (state.activeView === 'terminal') maybeAnomalySnapshot('feed');
                     } else {
                         stopStatsTimer();
                         scheduleNextPoll();
@@ -8315,6 +8425,10 @@ requestRender();
             requestRender();
             syncStatsTimer();
             pollOnce();
+            setTimeout(safe('anomalyWake', function () {
+                flushAnomalyPending().catch(function () {});
+                maybeAnomalySnapshot('wake');
+            }), 3000);
         }
     });
 }
@@ -8366,6 +8480,7 @@ if (typeof module !== 'undefined') {
         DASH,
         bgTheme,
         feedUi,
+        anomalyEngine,
         parseWifiSignal,
         sampleTopProcesses,
         makeTxtOpts,

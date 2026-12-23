@@ -8,13 +8,15 @@ var SOURCE = {
     Messages: { category: 'MESSAGES', color: '#0a84ff', icon: 'messages' },
     Signals: { category: 'SIGNALS', color: '#64d2ff', icon: 'signals' },
     Faults: { category: 'FAULTS', color: '#ff453a', icon: 'faults' },
-    Discover: { category: 'DISCOVER', color: '#ffb340', icon: 'discover' }
+    Discover: { category: 'DISCOVER', color: '#ffb340', icon: 'discover' },
+    Anomaly: { category: 'ANOMALY WATCH', color: '#ffb340', icon: 'system' }
 };
 function clean(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
 function sourceFor(entry) {
     var role = entry && entry.role;
     var t = clean(entry && entry.text).toLowerCase();
     if (role === 'x7' || role === 'you') return 'Muse';
+    if (/anomaly watch/.test(t)) return 'Anomaly';
     if (/seat|smfah|smbfh|cargo fold/.test(t)) return 'Seats';
     if (/wi-?fi|wlan|uplink|connman|network|relay|paired|pairing|offline|connected/.test(t)) return 'Network';
     if (/fault|dtc|diagnostic trouble/.test(t)) return 'Faults';
@@ -26,6 +28,7 @@ function sourceFor(entry) {
 function titleFor(source, text) {
     var t = clean(text), low = t.toLowerCase();
     if (source === 'Muse') return 'Reply added to the chat';
+    if (source === 'Anomaly') return 'Something changed from normal';
     if (/capture.*(finished|complete|done)|events.*dropped/.test(low)) return 'Seat capture finished';
     if (/saved.log|log read|wi-?fi.*off|uplink/.test(low)) return 'Wi-Fi log read';
     if (/root.*(works|uid 0|probe.*ok)/.test(low)) return 'Root helper verified';
@@ -41,6 +44,7 @@ function titleFor(source, text) {
 function bodyFor(source, text) {
     var t = clean(text);
     if (source === 'Muse') return t;
+    if (source === 'Anomaly') return t.replace(/^anomaly watch:\s*/i, '');
     if (/ready \(read only\)/i.test(t)) return 'Feed is live. Replies, diagnostics, and system events will appear here newest first. Tap any card for full details and raw output.';
     return t;
 }
