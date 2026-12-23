@@ -111,4 +111,37 @@ function segments(line) {
     if (last < line.length) out.push({ text: line.slice(last), kind: 'plain' });
     return out.length ? out : [{ text: line, kind: 'plain' }];
 }
-module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, segments: segments, formatTime: formatTime };
+function wrapMeasured(text, maxWidth, measure) {
+    var limit = Math.max(40, Number(maxWidth) || 40);
+    var words = clean(text).split(' '), lines = [], cur = '';
+    function fits(v) { return measure(v) <= limit; }
+    for (var i = 0; i < words.length; i++) {
+        var w = words[i];
+        if (!w) continue;
+        while (!fits(w) && w.length > 1) {
+            if (cur) { lines.push(cur); cur = ''; }
+            var lo = 1, hi = w.length;
+            while (lo < hi) {
+                var mid = Math.ceil((lo + hi) / 2);
+                if (fits(w.slice(0, mid))) lo = mid; else hi = mid - 1;
+            }
+            lines.push(w.slice(0, lo)); w = w.slice(lo);
+        }
+        if (!cur) cur = w;
+        else if (fits(cur + ' ' + w)) cur += ' ' + w;
+        else { lines.push(cur); cur = w; }
+    }
+    if (cur || !lines.length) lines.push(cur);
+    return lines;
+}
+function fitText(text, maxWidth, measure) {
+    var t = clean(text), limit = Math.max(20, Number(maxWidth) || 20);
+    if (measure(t) <= limit) return t;
+    var lo = 0, hi = t.length;
+    while (lo < hi) {
+        var mid = Math.ceil((lo + hi) / 2);
+        if (measure(t.slice(0, mid).trim() + '…') <= limit) lo = mid; else hi = mid - 1;
+    }
+    return t.slice(0, lo).trim() + '…';
+}
+module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, wrapMeasured: wrapMeasured, fitText: fitText, segments: segments, formatTime: formatTime };

@@ -213,7 +213,7 @@ function createSpool(opts) {
             commandId: item.commandId,
             snapshot: item.snapshot,
             lines: item.lines || null,
-            version: item.version || '0.5.0'
+            version: item.version || '0.5.1'
         });
         var sz = byteLen(payload);
         if (sz > maxBytes) {

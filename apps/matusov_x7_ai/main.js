@@ -46,7 +46,7 @@ const feedAvatar = require('./feed-avatar');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -1258,11 +1258,16 @@ function pickIpv4FromIfaceList(list) {
 let topProcessCache = { ts: 0, prev: {}, rows: [] };
 function parseWifiSignal(text) {
     const lines = String(text || '').split(/\r?\n/);
+    let fallback = null;
     for (let i = 0; i < lines.length; i++) {
-        const m = /^\s*wlan0:\s+\S+\s+\S+\s+(-?\d+(?:\.\d+)?)\./.exec(lines[i]);
-        if (m) return Math.round(Number(m[1]));
+        const m = /^\s*(wlan\d+):\s+\S+\s+\S+\s+(-?\d+(?:\.\d+)?)\.?\s/.exec(lines[i]);
+        if (!m) continue;
+        const dbm = Math.round(Number(m[2]));
+        if (dbm < -100 || dbm > 0) continue;
+        if (m[1] === 'wlan0') return dbm;
+        if (fallback === null) fallback = dbm;
     }
-    return null;
+    return fallback;
 }
 function sampleTopProcesses(fsApi, procRoot, nowMs) {
     if (!fsApi || typeof fsApi.readdirSync !== 'function') return topProcessCache.rows;
@@ -6236,7 +6241,7 @@ if (mgu && typeof mgu.run === 'function') {
                         };
                     }
                     state.cachedDiskTs = doneTs;
-                    if (pageVisible && state.activeView === 'status') requestRender();
+                    if (pageVisible && (state.activeView === 'status' || state.activeView === 'terminal')) requestRender();
                 }).catch(function () {
                     state.cachedDiskTs = Date.now();
                 }).then(function () {
@@ -6285,9 +6290,9 @@ if (mgu && typeof mgu.run === 'function') {
                     sysLine(alRes.fired[ai].message);
                 }
                 if (!pageVisible) return;
-                if (state.activeView === 'status') {
+                if (state.activeView === 'status' || state.activeView === 'terminal') {
                     refreshDiskCache(false);
-                    requestRender();
+                    if (state.activeView === 'status') requestRender();
                 } else if (forceRender) {
                     requestRender();
                 } else if (state.activeView === 'terminal') {
@@ -6762,21 +6767,32 @@ requestRender();
 
                     const bodyTop = panelY + 78, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
                     const cards = feedUi.buildCards(state.lines);
-                    const cardX = tx + 24, cardW = tw - 48, railX2 = cardX + 18, contentX = cardX + 104;
+                    const cardX = tx + 24, cardW = tw - 48, railX2 = cardX + 18, contentX = cardX + 132;
                     const layouts = [];
                     let contentH = 8;
                     for (let i = 0; i < cards.length; i++) {
                         const card = cards[i], expanded = state.expandedFeedKey === card.key;
                         const graphicW = card.graphic ? 210 : 0;
-                        const textW = cardW - (contentX - cardX) - 42 - graphicW;
-                        const bodyLines = feedUi.wrapWords(card.body, Math.max(28, Math.floor(textW / 9.2))).slice(0, expanded ? 8 : 3);
+                        const textW = Math.max(120, cardW - (contentX - cardX) - 64 - graphicW);
+                        const measureBody = function (line) {
+                            const parts = feedUi.segments(line);
+                            let w = 0;
+                            for (let pi = 0; pi < parts.length; pi++) w += measureW(parts[pi].text, 17, parts[pi].kind !== 'plain');
+                            return w;
+                        };
+                        const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 8 : 3);
                         let h = 34 + bodyLines.length * 24 + 18;
                         let detailLines = [];
                         if (expanded) {
-                            detailLines = card.details.concat(['RAW  ' + card.raw]);
+                            const rawDetailLines = card.details.concat(['RAW  ' + card.raw]);
+                            for (let di2 = 0; di2 < rawDetailLines.length; di2++) {
+                                const isRaw = rawDetailLines[di2].indexOf('RAW  ') === 0;
+                                const wrapped = feedUi.wrapMeasured(rawDetailLines[di2], textW, function (line) { return measureW(line, isRaw ? 13 : 15, false); });
+                                for (let wi = 0; wi < wrapped.length; wi++) detailLines.push({ text: wrapped[wi], raw: isRaw });
+                            }
                             h += 22 + detailLines.length * 21 + 14;
                         }
-                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW });
+                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW });
                         contentH += h + 12;
                     }
                     state.maxScrollY = Math.max(0, contentH - bodyH);
@@ -6799,7 +6815,7 @@ requestRender();
                         if (card.icon === 'muse' && ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, contentX - 41, y + 11, 34, 34);
                         else txt(card.source.slice(0, 1), contentX - 24, y + 34, 15, card.color, true, 'center');
                         txt(card.category, contentX, y + 24, 12, card.color, true, 'left');
-                        txt(card.title, contentX, y + 50, 22, '#ffffff', true, 'left');
+                        txt(feedUi.fitText(card.title, L.textW || 600, function (line) { return measureW(line, 22, true); }), contentX, y + 50, 22, '#ffffff', true, 'left');
                         txt(L.expanded ? '⌄' : '›', cardX + cardW - 24, y + 42, 24, UI_THEME.muted, false, 'center');
                         let by = y + 76;
                         for (let bi = 0; bi < L.bodyLines.length; bi++) {
@@ -6824,8 +6840,8 @@ requestRender();
                             let dy = by + 8;
                             txt('FULL DETAILS', contentX, dy, 12, card.color, true, 'left'); dy += 22;
                             for (let di = 0; di < L.detailLines.length; di++) {
-                                const rawLine = L.detailLines[di].indexOf('RAW  ') === 0;
-                                txt(L.detailLines[di].slice(0, 118), contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
+                                const rawLine = !!L.detailLines[di].raw;
+                                txt(L.detailLines[di].text, contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
                                 dy += 21;
                             }
                         }

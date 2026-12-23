@@ -97,7 +97,7 @@ const SOFT_THEME = {
     sliderTrackBg: '#e2e8f2e0',
     settingsActiveFill: '#122848e0',
     settingsActiveEdge: '#2ea8ff55',
-    navActiveFill: '#0e74e8'
+    navActiveFill: '#ffffff24'
 };
 
 function clampNum(v, lo, hi, fallback) {

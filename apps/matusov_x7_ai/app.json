@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.5.0 Feed: narrative event cards with color timeline/source icons, tap expand full details/raw, Muse replies in chat, exact animated Muse avatar tap-to-call request, left computer cores/top processes at 2s, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.5.0",
+  "description": "X7 AI 0.5.1 Feed overflow fix: narrative event cards with color timeline/source icons, tap expand full details/raw, Muse replies in chat, exact animated Muse avatar tap-to-call request, left computer cores/top processes at 2s, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.5.1",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

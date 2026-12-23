@@ -1640,14 +1640,14 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.5.0 Feed: narrative event cards with color timeline/source icons, tap expand full details/raw, Muse replies in chat, exact animated Muse avatar tap-to-call request, left computer cores/top processes at 2s, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+      "description": "X7 AI 0.5.1 Feed overflow fix: narrative event cards with color timeline/source icons, tap expand full details/raw, Muse replies in chat, exact animated Muse avatar tap-to-call request, left computer cores/top processes at 2s, Live bottom nav. Low-power read-only telemetry, discovery, capture, faults, coding catalog, root helper and saved-log download preserved. Signals paused unless explicitly requested. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
       "author": "Matusov",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "artifact": {
-        "name": "matusov_x7_ai@0.5.0.tgz",
-        "size": 1193337,
-        "sha256": "fcec54e1ab97ea53ee75abc1817603651dda73f9a10e9f7bbbdf21ef59880b34",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928957163"
+        "name": "matusov_x7_ai@0.5.1.tgz",
+        "size": 1193942,
+        "sha256": "1eb722212833506ec59b9dfb1456217c7fe304e533c20c6600ef5d3a41a37d80",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/929188888"
       },
       "mguHmi": [
         "ID7"
