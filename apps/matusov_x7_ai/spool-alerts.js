@@ -1,5 +1,5 @@
 'use strict';
-/* spool-alerts.js - X7 AI 0.4.8 health alerts, offline report spool,
+/* spool-alerts.js - X7 AI 0.4.9 health alerts, offline report spool,
  * read-only coding catalog, and safety tiers.
  *
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
@@ -213,7 +213,7 @@ function createSpool(opts) {
             commandId: item.commandId,
             snapshot: item.snapshot,
             lines: item.lines || null,
-            version: item.version || '0.4.8'
+            version: item.version || '0.4.9'
         });
         var sz = byteLen(payload);
         if (sz > maxBytes) {

@@ -1,5 +1,5 @@
 'use strict';
-/* uds-v12.js - Read-only UDS 12V battery voltage reader for X7 AI 0.4.8.
+/* uds-v12.js - Read-only UDS 12V battery voltage reader for X7 AI 0.4.9.
  *
  * Strictly adapted from vendor readonly-diag.js / diag.js / condition.js /
  * dids.js and id7_cockpit_plus/app.json config.dids.dme.v12:

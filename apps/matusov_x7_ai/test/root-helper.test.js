@@ -53,7 +53,7 @@ test('root-helper parseCallerUid accepts only valid %i ending in -12274', functi
 test('root-helper parseRequestLine enforces strict enum, object shape, and 8192B cap', function () {
     assert.strictEqual(helper.parseRequestLine('{"op":"root_probe"}\n').ok, true);
     assert.strictEqual(helper.parseRequestLine('{"op":"root_scan","params":{"sections":["identity"]}}\n').ok, true);
-    ['fs_list', 'fs_read', 'fs_search', 'log_tail'].forEach(function (op) {
+    ['fs_list', 'fs_read', 'fs_search', 'log_tail', 'saved_log_search'].forEach(function (op) {
         assert.strictEqual(helper.parseRequestLine(JSON.stringify({ op: op, params: {} })).ok, true);
     });
     ['shell', 'exec', 'write', 'delete', 'kill', 'restart', 'install', 'coding_write', 'clear_dtc', '__proto__'].forEach(function (bad) {
@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.4', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.5', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -260,7 +260,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
             const entry12243 = s.oapMapping.data.entries.filter(function (e) { return e.uid === 12243; })[0];
             assert.strictEqual(entry12243.present, false);
             assert.strictEqual(s.vsomeip.data.someipInterfaces.interfaceCount, 1);
-            assert.strictEqual(s.ports.data.entries[0].port, 8377);
+            assert.strictEqual(s.ports.data.entries[0].port, 8377); assert.strictEqual(s.ports.data.entries[0].localPort, 8377); assert.strictEqual(s.processes.data.entries[0].name, 'node'); assert.strictEqual(s.processes.data.entries[0].uid, 12242);
             rmTree(tmp);
         }).catch(function (err) {
             rmTree(tmp);
@@ -292,7 +292,7 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
-    assert.strictEqual(comp.version, '0.1.4');
+    assert.strictEqual(comp.version, '0.1.5');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
     assert.deepStrictEqual(comp.mguHmi, ['ID7']);
     assert.strictEqual(comp.uninstallable, true);
@@ -420,7 +420,7 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
         '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.4.tgz")',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.5.tgz")',
         '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
@@ -437,11 +437,11 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    generate.add_local_tools(sources, merged, set())',
         '    assert "matusov-x7-ai-root" in merged',
         '    entry = merged["matusov-x7-ai-root"]',
-        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.4"',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.5"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.4.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.5.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
@@ -611,7 +611,7 @@ test('0.1.4 parseRequestLine accepts auth, rejects other fields', function () {
 });
 
 
-test("0.4.8 token derives uidpath when ctx dataDir missing",function(){
+test("0.4.9 token derives uidpath when ctx dataDir missing",function(){
  const c=rootClient.tokenCandidates("",{cwd:"/nope",appDir:"/var/opt/public/oap/oap_12274/source",uid:12274});
  assert.ok(c.some(x=>x.source==="uidpath"||x.source==="dirname"&&x.dir==="/var/opt/public/oap/oap_12274/data"));
  assert.ok(c.some(x=>x.source==="dirname"));
@@ -624,6 +624,34 @@ test("0.1.4 tokenDiag safe fields",function(){
  const ok=helper.parseRequestLine(JSON.stringify({op:"root_probe",authDiag:"uidpath:write-EACCES/root-helper-token"}));
  assert.strictEqual(ok.ok,true);assert.ok(ok.authDiag.indexOf("EACCES")>=0);
 });
+
+test("0.1.5 safeReadUtf8 reads proc pseudo-files with stat size 0", function(){
+ const data=Buffer.from("Name:\tnode\nUid:\t12274\nVmRSS:\t1024 kB\n");
+ const stub={statSync:function(){return{isFile:function(){return true;},size:0};},openSync:function(){return 7;},readSync:function(fd,buf,off,len,pos){const n=Math.max(0,Math.min(len,data.length-pos));data.copy(buf,off,pos,pos+n);return n;},closeSync:function(){}};
+ const r=helper.safeReadUtf8(stub,"/proc/1/status",4096); assert.strictEqual(r.ok,true); assert.ok(r.text.indexOf("node")>=0); assert.strictEqual(r.bytes,data.length);
+});
+test("0.1.5 collectVsomeip parses interfaces file larger than 512KB", function(){
+ const tmp=makeTempDir("x7vs_"); const etc=path.join(tmp,"etc"); fs.mkdirSync(etc);
+ const ifaces={}; for(let i=0;i<9000;i++) ifaces["de.bmw.Interface"+i]={padding:"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"};
+ ifaces["com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu"]={};
+ const fp=path.join(etc,"someip-interfaces.json"); fs.writeFileSync(fp,JSON.stringify({interfaces:ifaces}));
+ assert.ok(fs.statSync(fp).size>512*1024);
+ const r=helper.collectVsomeip({fs:fs,someipInterfacesPath:fp,etcDir:etc});
+ assert.strictEqual(r.data.someipInterfaces.error,null); assert.strictEqual(r.data.someipInterfaces.interfaceCount,9001); rmTree(tmp);
+});
+test("0.1.5 saved_log_search exact gzip path, context, caps, binary rejection", function(){
+ const zlib=require("zlib"); const tmp=makeTempDir("x7saved_"); const gz=path.join(tmp,"mgu-logs.txt.gz");
+ fs.writeFileSync(gz,zlib.gzipSync("boot ok\nDec 23 09:18:54 mgu-uplink wlan0 down error\nconnman wifi retry\nlast\n"));
+ const exact="/var/opt/mgu-updater/logs/mgu-logs-0004-20261223T141848Z.txt.gz";
+ const stub=Object.create(fs); stub.lstatSync=function(p){return fs.lstatSync(p===exact?gz:p);}; stub.realpathSync=function(p){return p===exact?exact:fs.realpathSync(p);}; stub.openSync=function(p,m){return fs.openSync(p===exact?gz:p,m);}; stub.createReadStream=function(p){return fs.createReadStream(p===exact?gz:p);};
+ return helper.runSavedLogSearch(stub,{path:exact,keywords:["wlan0","connman"],contextLines:1,limit:10},{}).then(function(r){
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.data.matches.length,2); assert.strictEqual(r.data.keywordCounts.wlan0,1); assert.strictEqual(r.data.matches[0].before[0].text,"boot ok"); assert.strictEqual(r.data.matches[0].after[0].text,"connman wifi retry");
+  return helper.runSavedLogSearch(stub,{path:"/var/opt/mgu-updater/logs/evil.gz",keywords:["wifi"]},{});
+ }).then(function(bad){ assert.strictEqual(bad.ok,false);
+  return helper.runSavedLogSearch(stub,{path:exact,mode:"lines",offsetLines:1,limit:2},{});
+ }).then(function(lines){ assert.strictEqual(lines.ok,true); assert.deepStrictEqual(lines.data.lines.map(x=>x.line),[2,3]); rmTree(tmp); });
+});
+
 
 (async function run() {
     for (let i = 0; i < tests.length; i++) {

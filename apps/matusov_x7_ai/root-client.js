@@ -61,7 +61,8 @@ var ROOT_ALLOWED_OPS = [
     'fs_list',
     'fs_read',
     'fs_search',
-    'log_tail'
+    'log_tail',
+    'saved_log_search'
 ];
 
 function formatRootError(err, socketPath) {

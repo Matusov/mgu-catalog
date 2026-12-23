@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.4 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.5 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -15,8 +15,9 @@ var pathMod = require('path');
 var os = require('os');
 var childProcess = require('child_process');
 var crypto = require('crypto');
+var zlib = require('zlib');
 
-var HELPER_VERSION = '0.1.4';
+var HELPER_VERSION = '0.1.5';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -35,6 +36,11 @@ var CPU_SAMPLE_MS = 250;
 var EXEC_TIMEOUT_MS = 3000;
 var EXEC_MAX_BUFFER = 65536;
 var CLK_TCK = 100;
+var SAVED_LOG_DIR = '/var/opt/mgu-updater/logs';
+var SAVED_LOG_COMPRESSED_CAP = 2 * 1024 * 1024;
+var SAVED_LOG_DECOMPRESSED_CAP = 8 * 1024 * 1024;
+var SAVED_LOG_MATCH_CAP = 80;
+var SAVED_LOG_LINE_CAP = 500;
 
 var ALLOWED_OPS = [
     'root_probe',
@@ -42,7 +48,8 @@ var ALLOWED_OPS = [
     'fs_list',
     'fs_read',
     'fs_search',
-    'log_tail'
+    'log_tail',
+    'saved_log_search'
 ];
 
 var EXEC_ALLOWLIST = {
@@ -127,6 +134,7 @@ var HELPER_CAPABILITIES = [
     'fs_read',
     'fs_search',
     'log_tail',
+    'saved_log_search',
     'read_only',
     'no_network',
     'no_writes',
@@ -478,17 +486,21 @@ function safeReadUtf8(fsApi, filePath, maxBytes) {
         var st = fsApi.statSync(filePath);
         if (!st || !st.isFile()) return { ok: false, error: 'not a file' };
         var cap = maxBytes || READ_CAP;
-        var toRead = Math.min(st.size, cap);
-        var buf = Buffer.alloc(toRead);
+        var buf = Buffer.alloc(cap);
         fd = fsApi.openSync(filePath, 'r');
-        var got = toRead > 0 ? fsApi.readSync(fd, buf, 0, toRead, 0) : 0;
+        var got = 0;
+        while (got < cap) {
+            var n = fsApi.readSync(fd, buf, got, cap - got, got);
+            if (!n) break;
+            got += n;
+        }
         var slice = buf.slice(0, got);
         return {
             ok: true,
             text: slice.toString('utf8'),
             bytes: got,
             size: st.size,
-            truncated: st.size > got
+            truncated: got >= cap && (st.size > got || st.size === 0)
         };
     } catch (e) {
         return { ok: false, error: String(e && e.code || e && e.message || e) };
@@ -731,62 +743,38 @@ function collectProcesses(deps, sampleMs) {
     var procRoot = deps.procRoot || '/proc';
     var waitMs = clampInt(sampleMs, 0, 500, CPU_SAMPLE_MS);
     var first = readProcessSnapshot(f, procRoot);
-    if (!first.ok) {
-        return Promise.resolve({ ok: false, error: first.error, truncated: false });
-    }
-    var sorted = first.entries.slice().sort(function (a, b) {
-        return (b.rssBytes || 0) - (a.rssBytes || 0);
-    });
-    var truncated = sorted.length > PROC_TOP_LIMIT;
-    var top = sorted.slice(0, PROC_TOP_LIMIT);
+    if (!first.ok) return Promise.resolve({ ok: false, error: first.error, truncated: false });
     var t0 = Date.now();
     function finalize(elapsedMs, secondTicks) {
-        var elapsedSec = elapsedMs > 0 ? (elapsedMs / 1000) : 0;
-        var out = [];
-        for (var i = 0; i < top.length; i++) {
-            var p = top[i];
+        var elapsedSec = elapsedMs > 0 ? elapsedMs / 1000 : 0;
+        var all = first.entries.map(function (p) {
             var cpuPct = null;
             if (elapsedSec > 0 && p._ticks !== null && secondTicks && secondTicks[p.pid] !== undefined) {
                 var dt = secondTicks[p.pid] - p._ticks;
-                if (dt >= 0) {
-                    cpuPct = Math.round(((dt / (CLK_TCK * elapsedSec)) * 100) * 10) / 10;
-                }
+                if (dt >= 0) cpuPct = Math.round(((dt / (CLK_TCK * elapsedSec)) * 100) * 10) / 10;
             }
-            out.push({
-                pid: p.pid,
-                ppid: p.ppid,
-                uid: p.uid,
-                rssBytes: p.rssBytes,
-                cpuPctOneCore: cpuPct,
-                name: p.name,
-                cmdline: p.cmdline,
-                cgroup: p.cgroup
-            });
-        }
-        return {
-            ok: true,
-            truncated: truncated,
-            data: {
-                totalScanned: first.entries.length,
-                returned: out.length,
-                sampleMs: Math.round(elapsedMs),
-                entries: out
-            }
-        };
+            return { pid:p.pid, ppid:p.ppid, uid:p.uid, rssBytes:p.rssBytes, cpuPctOneCore:cpuPct, name:p.name, cmdline:p.cmdline, cgroup:p.cgroup };
+        });
+        var byCpu = all.slice().sort(function(a,b){ return ((b.cpuPctOneCore||0)-(a.cpuPctOneCore||0)) || ((b.rssBytes||0)-(a.rssBytes||0)); });
+        var byRss = all.slice().sort(function(a,b){ return (b.rssBytes||0)-(a.rssBytes||0); });
+        var chosen = [], seen = {};
+        function take(list, n) { for (var i=0;i<list.length && chosen.length<n;i++) { if (!seen[list[i].pid]) { seen[list[i].pid]=1; chosen.push(list[i]); } } }
+        take(byCpu, Math.ceil(PROC_TOP_LIMIT/2));
+        take(byRss, PROC_TOP_LIMIT);
+        take(byCpu, PROC_TOP_LIMIT);
+        chosen.sort(function(a,b){ return ((b.cpuPctOneCore||0)-(a.cpuPctOneCore||0)) || ((b.rssBytes||0)-(a.rssBytes||0)); });
+        return { ok:true, truncated: all.length > chosen.length, data:{ totalScanned:all.length, returned:chosen.length, sampleMs:Math.round(elapsedMs), entries:chosen } };
     }
-    if (waitMs <= 0 || top.length === 0) {
-        return Promise.resolve(finalize(0, null));
-    }
+    if (waitMs <= 0 || first.entries.length === 0) return Promise.resolve(finalize(0, null));
     return new Promise(function (resolve) {
         var timer = setTimeout(function () {
             var ticks2 = {};
-            for (var i = 0; i < top.length; i++) {
-                var pidStr = String(top[i].pid);
-                var s2 = safeReadUtf8(f, pathMod.posix.join(procRoot, pidStr, 'stat'), 1024);
+            for (var i=0;i<first.entries.length;i++) {
+                var s2 = safeReadUtf8(f, pathMod.posix.join(procRoot, String(first.entries[i].pid), 'stat'), 1024);
                 var parsed = s2.ok ? parseProcStatTicks(s2.text) : null;
-                if (parsed) ticks2[top[i].pid] = parsed.ticks;
+                if (parsed) ticks2[first.entries[i].pid] = parsed.ticks;
             }
-            resolve(finalize(Date.now() - t0, ticks2));
+            resolve(finalize(Date.now()-t0, ticks2));
         }, waitMs);
         if (timer && typeof timer.unref === 'function') timer.unref();
     });
@@ -1121,6 +1109,7 @@ function collectPorts(deps) {
             proto: entry.proto,
             ip: entry.ip,
             port: entry.port,
+            localPort: entry.port,
             state: entry.state,
             inode: entry.inode,
             pid: inodeMap[entry.inode] || null
@@ -1260,7 +1249,7 @@ function collectVsomeip(deps) {
         var st = f.statSync(someipPath);
         meta.exists = true;
         meta.size = st.size;
-        var res = safeReadJson(f, someipPath, 512 * 1024);
+        var res = safeReadJson(f, someipPath, 8 * 1024 * 1024);
         if (res.ok && res.value) {
             var ifaces = [];
             if (Array.isArray(res.value)) {
@@ -1288,6 +1277,20 @@ function collectVsomeip(deps) {
             } else {
                 meta.interfaces = ifaces;
             }
+        } else if (res && res.ok === false && st.size > 8 * 1024 * 1024) {
+            var rawRes = safeReadUtf8(f, someipPath, 8 * 1024 * 1024);
+            var found = {}, list = [];
+            if (rawRes.ok) {
+                var re = /"name"\s*:\s*"([^"]{3,160})"/g, mm;
+                while ((mm = re.exec(rawRes.text)) !== null && list.length < 5000) {
+                    if (!found[mm[1]]) { found[mm[1]] = 1; list.push(mm[1]); }
+                }
+            }
+            meta.interfaceCount = list.length;
+            meta.interfaces = list.slice(0, 200);
+            meta.parsedVia = 'name-regex-truncated';
+            truncated = true;
+            meta.error = list.length ? null : (res.error || 'parse error');
         } else {
             meta.error = res.error || 'parse error';
         }
@@ -1695,6 +1698,87 @@ function runLogTail(f, params) {
     }
 }
 
+function isSavedLogPath(p) {
+    return typeof p === 'string' && /^\/var\/opt\/mgu-updater\/logs\/[A-Za-z0-9._-]+\.txt\.gz$/.test(p);
+}
+function cleanSavedLogLine(line) {
+    var s = String(line || ""); if (s.charCodeAt(s.length-1)===13) s=s.slice(0,-1);
+    var controls = 0;
+    for (var i=0;i<s.length;i++) { var c=s.charCodeAt(i); if ((c<32 && c!==9) || c===127) controls++; }
+    if (s.indexOf('\0') >= 0 || (s.length && controls / s.length > 0.05)) return null;
+    s = s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ');
+    return redactText(s).slice(0, SAVED_LOG_LINE_CAP);
+}
+function runSavedLogSearch(f, params, deps) {
+    var d = deps || {};
+    if (!isSavedLogPath(params.path)) return Promise.resolve({ ok:false, error:'saved_log_search path must match /var/opt/mgu-updater/logs/*.txt.gz', truncated:false });
+    var mode = params.mode === undefined ? 'search' : params.mode;
+    if (mode !== 'search' && mode !== 'lines') return Promise.resolve({ ok:false, error:'mode must be search or lines', truncated:false });
+    var kwv = { ok:true, keywords:[] };
+    if (mode === 'search') { kwv = validateKeywords(params.keywords || params.keyword); if (!kwv.ok) return Promise.resolve({ ok:false, error:kwv.error, truncated:false }); }
+    var contextLines = clampInt(params.contextLines, 0, 3, 1);
+    var limit = clampInt(params.limit, 1, SAVED_LOG_MATCH_CAP, 60);
+    var offsetLines = clampInt(params.offsetLines, 0, 1000000, 0);
+    var maxBytes = clampInt(params.maxBytes, 1024, SAVED_LOG_DECOMPRESSED_CAP, SAVED_LOG_DECOMPRESSED_CAP);
+    var st;
+    try {
+        st = f.lstatSync(params.path);
+        if (st.isSymbolicLink() || !st.isFile()) return Promise.resolve({ ok:false, error:'saved log is not a regular file', truncated:false });
+        if (st.size > SAVED_LOG_COMPRESSED_CAP) return Promise.resolve({ ok:false, error:'saved log compressed size exceeds cap', truncated:false });
+        var real = f.realpathSync(params.path);
+        if (!isSavedLogPath(real)) return Promise.resolve({ ok:false, error:'saved log resolved path denied', truncated:false });
+        var fd = f.openSync(real, 'r'); var magic = Buffer.alloc(2); var got = f.readSync(fd, magic, 0, 2, 0); f.closeSync(fd);
+        if (got !== 2 || magic[0] !== 0x1f || magic[1] !== 0x8b) return Promise.resolve({ ok:false, error:'saved log is not gzip', truncated:false });
+    } catch (e) { return Promise.resolve({ ok:false, error:redactText(String(e && e.code || e && e.message || e)).slice(0,120), truncated:false }); }
+    return new Promise(function(resolve) {
+        var input, gunzip;
+        try { input = (d.createReadStream || f.createReadStream).call(f, params.path); gunzip = (d.createGunzip || zlib.createGunzip)(); }
+        catch(e) { resolve({ ok:false, error:'gzip unavailable', truncated:false }); return; }
+        var done=false, pending="", lineNo=0, decompressed=0, truncated=false, binary=false;
+        var prev=[], matches=[], lines=[], counts={}, pendingContext=[];
+        kwv.keywords.forEach(function(k){ counts[k]=0; });
+        function finish(ok,error) {
+            if(done)return; done=true;
+            try{input.destroy();}catch(e){} try{gunzip.destroy();}catch(e){}
+            if(!ok){resolve({ok:false,error:error,truncated:truncated});return;}
+            resolve({ok:true,truncated:truncated,data:{path:params.path,mode:mode,compressedBytes:st.size,decompressedBytesScanned:decompressed,linesScanned:lineNo,keywords:kwv.keywords,keywordCounts:counts,matches:matches,lines:lines,returned:mode==='search'?matches.length:lines.length,truncated:truncated}});
+        }
+        function processLine(raw) {
+            lineNo++;
+            if(raw.length>8192){raw=raw.slice(0,8192);truncated=true;}
+            var clean=cleanSavedLogLine(raw);
+            if(clean===null){binary=true;finish(false,'saved log decompressed content is binary');return;}
+            if(mode==='lines') {
+                if(lineNo>offsetLines && lines.length<limit) lines.push({line:lineNo,text:clean});
+                if(lines.length>=limit && lineNo>offsetLines+limit) truncated=true;
+                return;
+            }
+            var low=clean.toLowerCase(), hits=[];
+            kwv.keywords.forEach(function(k){ if(low.indexOf(k)>=0){counts[k]++;hits.push(k);} });
+            // attach after-context to previous matches
+            pendingContext=pendingContext.filter(function(m){ if(m.after.length<contextLines)m.after.push({line:lineNo,text:clean}); return m.after.length<contextLines; });
+            if(hits.length && matches.length<limit) {
+                var m={line:lineNo,keywords:hits,text:clean,before:prev.slice(-contextLines),after:[]};
+                matches.push(m); if(contextLines)pendingContext.push(m);
+            } else if(hits.length) truncated=true;
+            prev.push({line:lineNo,text:clean}); if(prev.length>3)prev.shift();
+        }
+        gunzip.on('data',function(chunk){
+            if(done)return;
+            decompressed+=chunk.length;
+            if(decompressed>maxBytes){truncated=true;finish(true);return;}
+            pending+=chunk.toString('utf8');
+            var idx;
+            while((idx=pending.indexOf('\n'))>=0 && !done){var line=pending.slice(0,idx);pending=pending.slice(idx+1);processLine(line);}
+            if(pending.length>16384){processLine(pending.slice(0,8192));pending='';truncated=true;}
+        });
+        gunzip.on('end',function(){ if(pending && !done)processLine(pending); finish(true); });
+        gunzip.on('error',function(e){ finish(false,'gzip decompress failed: '+String(e&&e.code||e&&e.message||e).slice(0,80)); });
+        input.on('error',function(e){ finish(false,String(e&&e.code||e&&e.message||e).slice(0,80)); });
+        input.pipe(gunzip);
+    });
+}
+
 function handleRequest(req, deps) {
     var d = deps || {};
     var f = d.fs || fs;
@@ -1736,6 +1820,7 @@ function handleRequest(req, deps) {
     if (op === 'fs_read') return Promise.resolve(wrap(runFsRead(f, params)));
     if (op === 'fs_search') return Promise.resolve(wrap(runFsSearch(f, params)));
     if (op === 'log_tail') return Promise.resolve(wrap(runLogTail(f, params)));
+    if (op === 'saved_log_search') return runSavedLogSearch(f, params, d).then(wrap);
 
     // root_scan: bounded, section errors are never fatal
     var wanted = SCAN_DEFAULT_SECTIONS;
@@ -2025,6 +2110,9 @@ module.exports = {
     runFsRead: runFsRead,
     runFsSearch: runFsSearch,
     runLogTail: runLogTail,
+    runSavedLogSearch: runSavedLogSearch,
+    isSavedLogPath: isSavedLogPath,
+    safeReadUtf8: safeReadUtf8,
     collectOapMapping: collectOapMapping,
     collectStoreInstalled: collectStoreInstalled,
     collectPorts: collectPorts,
