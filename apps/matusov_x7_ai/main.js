@@ -1,29 +1,15 @@
 'use strict';
-/* X7 AI 0.3.0 — Read-only terminal bridge, discovery & capture tool for BMW iDrive 7.
+/* X7 AI 0.4.0 — Read-only terminal bridge, telemetry signals, discovery,
+ * capture, health alerts, offline spool, faults summary & read-only coding catalog
+ * for BMW iDrive 7.
  *
- * Minimal proven SOME/IP manifest only (Vehicle2, VehicleInformation,
- * Positioning, GPSData); read-only probe reports watched signals, and
- * allowlisted read-only Node scan reports host identity, filesystem metadata,
- * proc summary, network/lease info, signals, logs, and fixed execFile checks.
+ * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
+ * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
+ * read-only UDS 0x22 F442 via InternalTasu with VehicleCondition sleep guard.
  *
  * UI aligned to BMW Messages 8.34.7 standards:
- * - Flush-left 88px nav rail (railX=0) with X7 AI mark, Terminal / Status /
- *   Settings vector icon items, 3px vertical dark M gradient right edge, and
- *   dark rounded Live/Offline/Pair status pill.
- * - 3-column luminance stepping in Default mode (#11141a / #191d26 / #1f2430),
- *   soft dark-tinted floating glass panels over atmospheric Color mode.
- * - OFL Inter font registration (msg_med / msg_bold) via kit/fonts + kit/pack
- *   with clean kit font fallback.
- * - Terminal view: compact status summary sidebar + main glass terminal
- *   (you> blue, x7> green, sys> grey, auto-scroll, touch/knob scroll, read-only).
- * - Status view: Messages-style dark glass panel showing live relay state,
- *   access mode, relay host (no token), queue id, last command/result, signals,
- *   WiFi/lease info, version, and kill switch note.
- * - Settings view: BMW Messages-style glass card with Default/Color background
- *   tiles, interactive HSV color wheel, Darkness/Blur sliders, connection &
- *   pairing status, tappable Pair Code field with glass iOS-style numeric
- *   keypad overlay (8 digits, delete, Cancel, Pair), version, read-only badge,
- *   Retry Pair, and Clear Log.
+ * - Flush-left 88px nav rail with 7 views: Terminal, Stats, Signals, Capture,
+ *   Faults, Coding, Settings, plus M gradient right edge and Live/Offline/Pair pill.
  * - No text keyboard, no vehicle write commands, no seat/climate/door controls,
  *   no arbitrary relay shell commands.
  */
@@ -41,8 +27,12 @@ try { osMod = require('os'); } catch (e) { osMod = null; }
 let childProcessMod = null;
 try { childProcessMod = require('child_process'); } catch (e) { childProcessMod = null; }
 const bgTheme = require('./bg-theme');
+const signalsEngine = require('./signals-engine');
+const udsV12 = require('./uds-v12');
+const spoolAlerts = require('./spool-alerts');
+const panelsUi = require('./panels-ui');
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const MAX_LINES = 50;
 const POLL_INTERVAL_MS = 3000;
 const STATS_REFRESH_MS = 2000;
@@ -63,7 +53,7 @@ const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const VIEWS = ['terminal', 'status', 'settings'];
+const VIEWS = ['terminal', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
 const SCAN_PROFILES = ['basic', 'full'];
 const SCAN_TIMEOUT_MS = 10000;
 const SCAN_MAX_REPORT_BYTES = 240 * 1024;
@@ -129,7 +119,7 @@ const DISCOVER_OPS = [
     'capture_status'
 ];
 const DISCOVER_PRESETS = ['comfort', 'seat', 'coding', 'wifi', 'carplay', 'store', 'system'];
-const CAPTURE_PRESETS = ['seat', 'wifi', 'faults', 'all', 'custom'];
+const CAPTURE_PRESETS = ['seat', 'wifi', 'wifi474', 'faults', 'battery', 'trip', 'all', 'custom'];
 const DISCOVER_TIMEOUT_MS = 20000;
 const DISCOVER_MAX_REPORT_BYTES = SCAN_MAX_REPORT_BYTES;
 const DISCOVER_PATH_MAX_LEN = 256;
@@ -169,6 +159,7 @@ const SETTINGS_KEYS = {
     lanUrl: 'x7_lan_url',
     pairCode: 'pairCode',
     lastEndpoint: 'x7_last_endpoint',
+    alertsEnabled: 'x7_alerts_enabled',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
     bgDarkness: bgTheme.BG_SETTING_KEYS.darkness,
@@ -278,7 +269,7 @@ function navView(state, nextView) {
 function backAction(state) {
     if (state && state.keypad && state.keypad.open) return 'closeKeypad';
     const cur = validView(state && state.activeView);
-    if (cur === 'settings' || cur === 'status') return 'terminal';
+    if (cur !== 'terminal') return 'terminal';
     return 'exit';
 }
 
@@ -478,330 +469,26 @@ function computeKeypadLayout(left, right, panelY, panelH) {
     };
 }
 
-const SIGNAL_DEFS = [
-    {
-        key: 'speed',
-        iface: 'de.bmw.infotainment.vehicle.Vehicle2',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusCarSpeed2'],
-        optional: true,
-        scale: '1 = 1 km/h (speedVehicleCentreOfGravity; 65535 invalid)'
-    },
-    {
-        key: 'gear',
-        iface: 'de.bmw.infrastructure.VehicleInformation',
-        instances: ['1', 'Main_Instance'],
-        fields: ['statusGearboxDrive', 'DataPowerTrain2'],
-        optional: true,
-        scale: 'statusActualStageDrive: 1=P 2=R 3=N 4=D; statusGearSelectionDrive: 1=N 2=R 3=P 5..13=D'
-    },
-    {
-        key: 'gps',
-        iface: 'de.bmw.infotainment.navigation.positioning.Positioning',
-        instances: ['Main_Instance'],
-        fields: ['currentLocation'],
-        optional: true,
-        scale: 'Positioning lat/lon divided by 10^k to fit +/-90,+/-180; GPSData CAN: (0.001*raw - 2147483.648)/3600'
-    },
-    {
-        key: 'gpsCan',
-        iface: 'de.bmw.infotainment.GPSData',
-        instances: ['1', 'Main_Instance'],
-        fields: ['GPSPositionCAN'],
-        optional: true,
-        scale: 'GPSData CAN: (0.001*raw - 2147483.648)/3600; >=4294967293 or 2147483647 invalid',
-        snapshotGroup: 'gps'
-    }
-];
+const SIGNAL_DEFS = signalsEngine.SIGNAL_DEFS;
+const SNAPSHOT_KEYS = signalsEngine.SNAPSHOT_KEYS;
 
 function validRole(role) {
     const r = String(role || '').trim().toLowerCase();
     return (r === 'you' || r === 'x7' || r === 'sys') ? r : 'sys';
 }
 
-function cleanText(s) {
-    return String(s == null ? '' : s)
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n')
-        .replace(/[^\x20-\x7e\xa1-\xff\n]/g, '')
-        .replace(/[ \t]+/g, ' ')
-        .trim();
-}
-
-function toFiniteNumber(x) {
-    if (typeof x === 'number') return isFinite(x) ? x : null;
-    if (typeof x === 'string' && x.trim() !== '') {
-        const n = Number(x);
-        return isFinite(n) ? n : null;
-    }
-    return null;
-}
-
-function rawSummary(v, maxLen) {
-    const limit = maxLen || 180;
-    try {
-        const s = typeof v === 'string' ? v : JSON.stringify(v);
-        const c = cleanText(s);
-        return c.length <= limit ? c : c.slice(0, limit - 3) + '...';
-    } catch (e) {
-        return cleanText(String(v)).slice(0, limit);
-    }
-}
-
-function findNumericByKeys(v, keyRegex, depth) {
-    if (v == null || depth > 4) return null;
-    if (typeof v === 'number') return isFinite(v) ? v : null;
-    if (typeof v === 'object') {
-        const keys = Object.keys(v);
-        for (let i = 0; i < keys.length; i++) {
-            if (keyRegex.test(keys[i])) {
-                const n = toFiniteNumber(v[keys[i]]);
-                if (n !== null) return n;
-                if (v[keys[i]] && typeof v[keys[i]] === 'object') {
-                    const nested = findNumericByKeys(v[keys[i]], keyRegex, depth + 1);
-                    if (nested !== null) return nested;
-                }
-            }
-        }
-        for (let i = 0; i < keys.length; i++) {
-            if (v[keys[i]] && typeof v[keys[i]] === 'object') {
-                const nested = findNumericByKeys(v[keys[i]], keyRegex, depth + 1);
-                if (nested !== null) return nested;
-            }
-        }
-    }
-    return null;
-}
-
-function decodeSpeed(v) {
-    if (v == null) return null;
-    if (typeof v === 'object' && 'speedVehicleCentreOfGravity' in v) {
-        const n = toFiniteNumber(v.speedVehicleCentreOfGravity);
-        if (n === null || n === 65535 || n < 0 || n > 350) return null;
-        return n;
-    }
-    const n = typeof v === 'number'
-        ? (isFinite(v) ? v : null)
-        : findNumericByKeys(v, /speed/i, 0);
-    if (n === null || n === 65535 || n < 0 || n > 350) return null;
-    return n;
-}
-
-function decodeGear(v, depth) {
-    const d = depth || 0;
-    if (v == null || d > 4) return null;
-    if (typeof v === 'object') {
-        if ('statusActualStageDrive' in v) {
-            const x = v.statusActualStageDrive;
-            const st = { 1: 'P', 2: 'R', 3: 'N', 4: 'D', P: 'P', R: 'R', N: 'N', D: 'D' }[x];
-            if (st) return st;
-        }
-        if ('statusGearSelectionDrive' in v) {
-            const x = v.statusGearSelectionDrive;
-            let n = typeof x === 'number' ? x : { N: 1, R: 2, P: 3, NP: 4 }[x];
-            if (n === undefined && /^_\d$/.test(String(x))) n = 4 + Number(String(x).slice(1));
-            if (n === 1) return 'N';
-            if (n === 2) return 'R';
-            if (n === 3) return 'P';
-            if (n >= 5 && n <= 13) return 'D';
-            return null;
-        }
-        const keys = Object.keys(v);
-        for (let i = 0; i < keys.length; i++) {
-            const g = decodeGear(v[keys[i]], d + 1);
-            if (g) return g;
-        }
-        return null;
-    }
-    if (typeof v === 'string') {
-        const t = v.trim().toUpperCase();
-        if (/^[PRND]$/.test(t)) return t;
-        if (/^(PARK|PARKING|PARKED)$/.test(t)) return 'P';
-        if (t === 'REVERSE') return 'R';
-        if (t === 'NEUTRAL') return 'N';
-        if (t === 'DRIVE' || t === 'DRIVING') return 'D';
-    }
-    return null;
-}
-
-function parseCoordinates(v) {
-    const seen = [];
-    const queue = [v];
-    const scaled = function (x, max) {
-        if (x === null) return null;
-        const divs = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000];
-        for (let i = 0; i < divs.length; i++) {
-            const y = x / divs[i];
-            if (Math.abs(y) <= max) return y;
-        }
-        return null;
-    };
-    while (queue.length && seen.length < 16) {
-        const o = queue.shift();
-        if (!o || typeof o !== 'object' || seen.indexOf(o) >= 0) continue;
-        seen.push(o);
-        const lat = scaled(toFiniteNumber(o.latitude !== undefined ? o.latitude : (o.lat !== undefined ? o.lat : o.latitudeDeg)), 90);
-        const lon = scaled(toFiniteNumber(o.longitude !== undefined ? o.longitude : (o.lon !== undefined ? o.lon : (o.lng !== undefined ? o.lng : o.longitudeDeg))), 180);
-        if (lat !== null && lon !== null && !(lat === 0 && lon === 0)) return { lat: lat, lon: lon };
-        Object.keys(o).forEach(function (k) {
-            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
-        });
-    }
-    return null;
-}
-
-function parseHeadingDeg(v) {
-    const seen = [];
-    const queue = [v];
-    const keys = ['heading', 'headingDeg', 'bearing', 'course', 'direction'];
-    while (queue.length && seen.length < 16) {
-        const o = queue.shift();
-        if (!o || typeof o !== 'object' || seen.indexOf(o) >= 0) continue;
-        seen.push(o);
-        for (let i = 0; i < keys.length; i++) {
-            const h = toFiniteNumber(o[keys[i]]);
-            if (h !== null && h >= 0 && h <= 360) return h % 360;
-        }
-        Object.keys(o).forEach(function (k) {
-            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
-        });
-    }
-    return null;
-}
-
-function parseStreetName(v) {
-    const seen = [];
-    const queue = [v];
-    const keys = ['street', 'streetName', 'currentStreet', 'road', 'roadName', 'currentRoad', 'streetname'];
-    while (queue.length && seen.length < 16) {
-        const o = queue.shift();
-        if (!o || typeof o !== 'object' || seen.indexOf(o) >= 0) continue;
-        seen.push(o);
-        for (let i = 0; i < keys.length; i++) {
-            const raw = o[keys[i]];
-            if (typeof raw !== 'string') continue;
-            const s = cleanText(raw);
-            if (!s || s === '--' || s === '-' || s === '0' || s.length < 2) continue;
-            return s.slice(0, 80);
-        }
-        Object.keys(o).forEach(function (k) {
-            if (o[k] && typeof o[k] === 'object') queue.push(o[k]);
-        });
-    }
-    return '';
-}
-
-function parseGpsCanFix(v) {
-    if (!v || typeof v !== 'object') return null;
-    const la = toFiniteNumber(v.statusGPSLatitudeCAN);
-    const lo = toFiniteNumber(v.statusGPSLongitudeCAN);
-    if (la === null || lo === null) return null;
-    if (la >= 4294967293 || lo >= 4294967293 || la === 2147483647 || lo === 2147483647) return null;
-    const lat = (0.001 * la - 2147483.648) / 3600;
-    const lon = (0.001 * lo - 2147483.648) / 3600;
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return null;
-    return { lat: lat, lon: lon };
-}
-
-function decodeGps(posRaw, canRaw) {
-    const fix = posRaw != null ? parseCoordinates(posRaw) : null;
-    const headingDeg = posRaw != null ? parseHeadingDeg(posRaw) : null;
-    const street = posRaw != null ? parseStreetName(posRaw) : '';
-    if (fix) {
-        return {
-            lat: Number(fix.lat.toFixed(6)),
-            lon: Number(fix.lon.toFixed(6)),
-            headingDeg: headingDeg !== null ? Number(headingDeg.toFixed(1)) : null,
-            street: street || null,
-            source: 'positioning'
-        };
-    }
-    const canFix = canRaw != null ? parseGpsCanFix(canRaw) : null;
-    if (canFix) {
-        return {
-            lat: Number(canFix.lat.toFixed(6)),
-            lon: Number(canFix.lon.toFixed(6)),
-            headingDeg: null,
-            street: street || null,
-            source: 'gpsCan'
-        };
-    }
-    if (headingDeg !== null || street) {
-        return {
-            lat: null,
-            lon: null,
-            headingDeg: headingDeg !== null ? Number(headingDeg.toFixed(1)) : null,
-            street: street || null,
-            source: 'positioning'
-        };
-    }
-    return null;
-}
-
-const SNAPSHOT_KEYS = ['speed', 'gear', 'gps'];
-
-function buildSnapshot(rawSignals, nowMs) {
-    const src = rawSignals && typeof rawSignals === 'object' ? rawSignals : {};
-    const ts = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
-    const has = function (k) { return src[k] !== undefined && src[k] !== null; };
-
-    const present = [];
-    const missing = [];
-    const raw = {};
-    const scales = {};
-    const available = [];
-
-    for (let i = 0; i < SIGNAL_DEFS.length; i++) {
-        const d = SIGNAL_DEFS[i];
-        if (!d.snapshotGroup) scales[d.key] = d.scale;
-        available.push({
-            key: d.key,
-            iface: d.iface,
-            fields: d.fields.slice(),
-            present: has(d.key)
-        });
-    }
-
-    for (let i = 0; i < SNAPSHOT_KEYS.length; i++) {
-        const k = SNAPSHOT_KEYS[i];
-        const isPresent = (k === 'gps') ? (has('gps') || has('gpsCan')) : has(k);
-        if (isPresent) {
-            present.push(k);
-            raw[k] = k === 'gps'
-                ? rawSummary(has('gps') ? src.gps : src.gpsCan, 180)
-                : rawSummary(src[k], 180);
-        } else {
-            missing.push(k);
-        }
-    }
-
-    return {
-        ts: ts,
-        version: APP_VERSION,
-        readOnly: true,
-        speedKmh: has('speed') ? decodeSpeed(src.speed) : null,
-        gear: has('gear') ? decodeGear(src.gear) : null,
-        gps: (has('gps') || has('gpsCan')) ? decodeGps(src.gps, src.gpsCan) : null,
-        present: present,
-        missing: missing,
-        raw: raw,
-        scales: scales,
-        available: available
-    };
-}
-
-function formatSnapshotSummary(snap) {
-    if (!snap || typeof snap !== 'object') return 'probe snapshot unavailable';
-    const parts = [];
-    if (snap.speedKmh !== null && snap.speedKmh !== undefined) parts.push('spd=' + snap.speedKmh + 'km/h');
-    if (snap.gear) parts.push('gear=' + snap.gear);
-    if (snap.gps && snap.gps.lat !== null && snap.gps.lon !== null) {
-        parts.push('gps=' + snap.gps.lat + ',' + snap.gps.lon);
-    }
-    const pCount = Array.isArray(snap.present) ? snap.present.length : 0;
-    const total = pCount + (Array.isArray(snap.missing) ? snap.missing.length : 0);
-    return 'probe ok (' + pCount + '/' + total + '): ' + (parts.length ? parts.join(' ') : 'no decoded signals yet');
-}
+const cleanText = signalsEngine.cleanText;
+const toFiniteNumber = signalsEngine.toFiniteNumber;
+const rawSummary = signalsEngine.rawSummary;
+const decodeSpeed = signalsEngine.decodeSpeed;
+const decodeGear = signalsEngine.decodeGear;
+const parseCoordinates = signalsEngine.parseCoordinates;
+const parseHeadingDeg = signalsEngine.parseHeadingDeg;
+const parseStreetName = signalsEngine.parseStreetName;
+const parseGpsCanFix = signalsEngine.parseGpsCanFix;
+const decodeGps = signalsEngine.decodeGps;
+const buildSnapshot = signalsEngine.buildSnapshot;
+const formatSnapshotSummary = signalsEngine.formatSnapshotSummary;
 
 const DASH = '\u2014';
 
@@ -3444,6 +3131,204 @@ function discoverRead(fsApi, params) {
     }
 }
 
+function yieldSlice() {
+    return new Promise(function (resolve) { setTimeout(resolve, 0); });
+}
+
+async function searchNameInRootsAsync(fsApi, roots, keywords, maxDepth, maxEntries, visitedCap, expired, chunkSize) {
+    const statFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+        : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
+    const yieldEvery = (typeof chunkSize === 'number' && chunkSize > 0) ? chunkSize : 200;
+    const countsByKeyword = Object.create(null);
+    const entries = [];
+    const seen = Object.create(null);
+    const visitedDirs = Object.create(null);
+    const stack = [];
+    let visited = 0;
+    let skippedSensitive = 0;
+    let truncated = false;
+
+    for (let ri = roots.length - 1; ri >= 0; ri--) {
+        const r = roots[ri];
+        if (!isDeniedPath(r)) stack.push({ rootPath: r, dirPath: r, depth: 1 });
+    }
+
+    while (stack.length > 0) {
+        if (expired() || visited >= visitedCap) { truncated = true; break; }
+        const frame = stack.pop();
+        if (visitedDirs[frame.dirPath]) continue;
+        visitedDirs[frame.dirPath] = true;
+        let names = [];
+        try { names = fsApi.readdirSync(frame.dirPath); } catch (e) { continue; }
+        if (!Array.isArray(names)) continue;
+        for (let i = 0; i < names.length; i++) {
+            if (expired() || visited >= visitedCap) { truncated = true; break; }
+            const name = String(names[i]);
+            const fullPath = posixJoin(frame.dirPath, name);
+            if (shouldSkipPathForRoot(fullPath, frame.rootPath)) continue;
+            if (isDeniedSegment(name) || isDeniedPath(fullPath)) {
+                skippedSensitive++;
+                continue;
+            }
+            visited++;
+            let type = 'other';
+            let size = null;
+            let mode = null;
+            let mtimeMs = null;
+            if (statFn) {
+                try {
+                    const st = statFn(fullPath);
+                    type = safeFileType(st);
+                    size = (st && typeof st.size === 'number') ? st.size : null;
+                    mode = safeFileMode(st);
+                    mtimeMs = safeMtimeMs(st);
+                } catch (e) {}
+            }
+            const matches = matchScanKeywords(fullPath, name, keywords);
+            if (matches.length && !seen[fullPath]) {
+                seen[fullPath] = true;
+                for (let mi = 0; mi < matches.length; mi++) {
+                    const mk = matches[mi];
+                    countsByKeyword[mk] = (countsByKeyword[mk] || 0) + 1;
+                }
+                if (entries.length < maxEntries) {
+                    entries.push({
+                        path: redactSecrets(fullPath),
+                        name: redactSecrets(name),
+                        type: type,
+                        size: size,
+                        mode: mode,
+                        mtimeMs: mtimeMs,
+                        matches: matches
+                    });
+                } else {
+                    truncated = true;
+                }
+            }
+            if (type === 'dir' && frame.depth < maxDepth) {
+                stack.push({ rootPath: frame.rootPath, dirPath: fullPath, depth: frame.depth + 1 });
+            }
+            if (visited % yieldEvery === 0) await yieldSlice();
+        }
+    }
+
+    return {
+        keywords: keywords.slice(),
+        roots: roots.map(function (r) { return redactSecrets(r); }),
+        visited: visited,
+        skippedSensitive: skippedSensitive,
+        countsByKeyword: countsByKeyword,
+        entries: entries,
+        truncated: truncated
+    };
+}
+
+async function searchContentInRootsAsync(fsApi, roots, keywords, maxDepth, maxMatches, visitedCap, maxFileBytes, expired, chunkSize) {
+    const statFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
+        : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
+    const yieldEvery = (typeof chunkSize === 'number' && chunkSize > 0) ? chunkSize : 120;
+    const matches = [];
+    const visitedDirs = Object.create(null);
+    const stack = [];
+    let visited = 0;
+    let filesScanned = 0;
+    let skippedBinary = 0;
+    let skippedLarge = 0;
+    let skippedSensitive = 0;
+    let truncated = false;
+
+    const scanFile = function (fullPath) {
+        if (matches.length >= maxMatches || expired()) { truncated = true; return; }
+        let buf = null;
+        try {
+            const res = readBufferSlice(fsApi, fullPath, 0, maxFileBytes);
+            buf = res.buf;
+        } catch (e) { return; }
+        if (isBinaryBuffer(buf)) { skippedBinary++; return; }
+        filesScanned++;
+        const text = buf.toString('utf8');
+        const lines = text.split(/\r?\n/);
+        for (let li = 0; li < lines.length; li++) {
+            if (matches.length >= maxMatches || expired()) { truncated = true; return; }
+            const line = lines[li];
+            const low = line.toLowerCase();
+            for (let ki = 0; ki < keywords.length; ki++) {
+                const kw = keywords[ki];
+                const idx = low.indexOf(kw);
+                if (idx >= 0) {
+                    const start = Math.max(0, idx - 60);
+                    const rawSnip = line.slice(start, start + DISCOVER_MAX_SNIPPET_LEN).trim();
+                    matches.push({
+                        path: redactSecrets(fullPath),
+                        line: li + 1,
+                        keyword: kw,
+                        snippet: redactSecrets(rawSnip).slice(0, DISCOVER_MAX_SNIPPET_LEN)
+                    });
+                    break;
+                }
+            }
+        }
+    };
+
+    for (let ri = roots.length - 1; ri >= 0; ri--) {
+        const r = roots[ri];
+        if (!isDeniedPath(r)) stack.push({ rootPath: r, dirPath: r, depth: 1 });
+    }
+
+    while (stack.length > 0) {
+        if (expired() || visited >= visitedCap || matches.length >= maxMatches) { truncated = true; break; }
+        const frame = stack.pop();
+        if (visitedDirs[frame.dirPath]) continue;
+        visitedDirs[frame.dirPath] = true;
+        let names = [];
+        try { names = fsApi.readdirSync(frame.dirPath); } catch (e) { continue; }
+        if (!Array.isArray(names)) continue;
+        for (let i = 0; i < names.length; i++) {
+            if (expired() || visited >= visitedCap || matches.length >= maxMatches) { truncated = true; break; }
+            const name = String(names[i]);
+            const fullPath = posixJoin(frame.dirPath, name);
+            if (shouldSkipPathForRoot(fullPath, frame.rootPath)) continue;
+            if (isDeniedSegment(name) || isDeniedPath(fullPath)) {
+                skippedSensitive++;
+                continue;
+            }
+            visited++;
+            let type = 'other';
+            let size = null;
+            if (statFn) {
+                try {
+                    const st = statFn(fullPath);
+                    type = safeFileType(st);
+                    size = (st && typeof st.size === 'number') ? st.size : null;
+                } catch (e) {}
+            }
+            if (type === 'link') continue;
+            if (type === 'dir') {
+                if (frame.depth < maxDepth) stack.push({ rootPath: frame.rootPath, dirPath: fullPath, depth: frame.depth + 1 });
+            } else if (type === 'file') {
+                if (size !== null && size > maxFileBytes) {
+                    skippedLarge++;
+                    continue;
+                }
+                scanFile(fullPath);
+            }
+            if (visited % yieldEvery === 0) await yieldSlice();
+        }
+    }
+
+    return {
+        keywords: keywords.slice(),
+        roots: roots.map(function (r) { return redactSecrets(r); }),
+        visited: visited,
+        filesScanned: filesScanned,
+        skippedBinary: skippedBinary,
+        skippedLarge: skippedLarge,
+        skippedSensitive: skippedSensitive,
+        matches: matches,
+        truncated: truncated
+    };
+}
+
 function searchNameInRoots(fsApi, roots, keywords, maxDepth, maxEntries, visitedCap, expired) {
     const statFn = typeof fsApi.lstatSync === 'function' ? fsApi.lstatSync.bind(fsApi)
         : (typeof fsApi.statSync === 'function' ? fsApi.statSync.bind(fsApi) : null);
@@ -4386,7 +4271,8 @@ function truncateDiscoverReport(report, maxBytes) {
 function resolveCaptureConfig(params, deps, opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const fsApi = (deps && deps.fs !== undefined) ? deps.fs : fs;
-    const preset = params.preset;
+    const rawPreset = params.preset;
+    const preset = rawPreset === 'wifi474' ? 'wifi' : rawPreset;
     const watchPaths = Array.isArray(params.watchPaths) ? params.watchPaths.slice() : [];
     const logPaths = Array.isArray(params.logPaths) ? params.logPaths.slice() : [];
     const keywords = Array.isArray(params.keywords) ? params.keywords.slice() : [];
@@ -4416,6 +4302,11 @@ function resolveCaptureConfig(params, deps, opts) {
         procFilter.push('connman', 'uplink', 'wpa');
         addUnique(logPaths, posixJoin(uplinkDir, 'uplink.log'), 8);
         addUnique(logPaths, posixJoin(uplinkDir, 'mgu-uplink.log'), 8);
+    } else if (preset === 'battery') {
+        addUnique(watchPaths, posixJoin(uplinkDir, 'lease.json'), 16);
+        addUnique(logPaths, posixJoin(uplinkDir, 'uplink.log'), 8);
+    } else if (preset === 'trip') {
+        // Trip preset focuses on live signal stream diffs (speed/RPM/fuel/GPS)
     } else if (preset === 'faults') {
         if (!keywords.length) {
             for (let i = 0; i < CAPTURE_DEFAULT_FAULTS_KW.length; i++) keywords.push(CAPTURE_DEFAULT_FAULTS_KW[i]);
@@ -4431,7 +4322,7 @@ function resolveCaptureConfig(params, deps, opts) {
     }
 
     return {
-        preset: preset,
+        preset: rawPreset,
         durationSec: params.durationSec,
         intervalMs: params.intervalMs,
         keywords: keywords,
@@ -4450,6 +4341,11 @@ function summarizeCaptureSnapshot(snap) {
         signals: snap.signals ? {
             speedKmh: snap.signals.speedKmh,
             gear: snap.signals.gear,
+            rpm: snap.signals.rpm !== undefined ? snap.signals.rpm : null,
+            v12: snap.signals.v12 !== undefined ? snap.signals.v12 : null,
+            soc12Pct: snap.signals.soc12Pct !== undefined ? snap.signals.soc12Pct : null,
+            rangeKm: snap.signals.rangeKm !== undefined ? snap.signals.rangeKm : null,
+            condition: snap.signals.condition !== undefined ? snap.signals.condition : null,
             present: snap.signals.present
         } : null,
         procCount: snap.procs ? Object.keys(snap.procs).length : 0,
@@ -4467,14 +4363,22 @@ function collectCaptureSnapshot(config, deps, opts) {
     const osApi = (deps && deps.os !== undefined) ? deps.os : osMod;
     const nowMs = (typeof o.nowMs === 'number' && isFinite(o.nowMs)) ? o.nowMs : Date.now();
     const rawSignals = (typeof o.getRawSignals === 'function') ? o.getRawSignals() : (o.rawSignals || {});
+    const fieldStore = (typeof o.getFieldStore === 'function') ? o.getFieldStore() : (o.fieldStore || {});
+    const v12State = (typeof o.getV12 === 'function') ? o.getV12() : (o.v12 || null);
     const procRoot = (config && config.procRoot) || '/proc';
     const uplinkDir = (config && config.uplinkDir) || '/run/mgu-uplink';
     const noExpire = function () { return false; };
 
-    const fullSig = buildSnapshot(rawSignals, nowMs);
+    const fullSig = buildSnapshot(rawSignals, nowMs, { fieldStore: fieldStore, v12: v12State });
+    const dec = fullSig.decoded || {};
     const signals = {
         speedKmh: fullSig.speedKmh,
         gear: fullSig.gear,
+        rpm: dec.powertrain ? dec.powertrain.rpm : null,
+        v12: dec.electrical ? dec.electrical.v12 : null,
+        soc12Pct: dec.electrical ? dec.electrical.soc12Pct : null,
+        rangeKm: dec.fuelTrip ? dec.fuelTrip.rangeKm : null,
+        condition: dec.condition ? dec.condition.stateLabel : null,
         gps: fullSig.gps ? (fullSig.gps.lat + ',' + fullSig.gps.lon) : null,
         present: fullSig.present,
         rawHash: shortHash(JSON.stringify(fullSig.raw || {}))
@@ -4608,7 +4512,7 @@ function diffCaptureSnapshots(prevSnap, nextSnap, nowMs) {
     // 1. Signal changes
     const pSig = prevSnap.signals || {};
     const nSig = nextSnap.signals || {};
-    ['speedKmh', 'gear', 'gps'].forEach(function (field) {
+    ['speedKmh', 'gear', 'rpm', 'v12', 'soc12Pct', 'rangeKm', 'condition', 'gps'].forEach(function (field) {
         if (pSig[field] !== nSig[field]) {
             events.push({ ts: ts, type: 'signal_change', detail: { field: field, from: pSig[field] === undefined ? null : pSig[field], to: nSig[field] === undefined ? null : nSig[field] } });
         }
@@ -4877,7 +4781,11 @@ function tickCapture(capState, deps, opts) {
         const nextSnap = collectCaptureSnapshot(capState.config, deps, {
             nowMs: nowMs,
             getRawSignals: o.getRawSignals,
-            rawSignals: o.rawSignals
+            rawSignals: o.rawSignals,
+            getFieldStore: o.getFieldStore,
+            fieldStore: o.fieldStore,
+            getV12: o.getV12,
+            v12: o.v12
         });
         const diffEvts = diffCaptureSnapshots(capState.lastSnapshot, nextSnap, nowMs);
         for (let i = 0; i < diffEvts.length; i++) {
@@ -5042,13 +4950,13 @@ async function runDiscover(options) {
         } else if (op === 'search_name') {
             res = {
                 ok: true,
-                data: searchNameInRoots(fsApi, [params.path], params.keywords, params.depth, params.limit, params.visitedCap, expired)
+                data: await searchNameInRootsAsync(fsApi, [params.path], params.keywords, params.depth, params.limit, params.visitedCap, expired)
             };
             res.truncated = !!res.data.truncated;
         } else if (op === 'search_content') {
             res = {
                 ok: true,
-                data: searchContentInRoots(fsApi, [params.path], params.keywords, params.depth, params.limit, params.visitedCap, params.maxFileBytes, expired)
+                data: await searchContentInRootsAsync(fsApi, [params.path], params.keywords, params.depth, params.limit, params.visitedCap, params.maxFileBytes, expired)
             };
             res.truncated = !!res.data.truncated;
         } else if (op === 'log_tail') {
@@ -5076,7 +4984,7 @@ async function runDiscover(options) {
                 }
             };
         } else if (op === 'signals') {
-            res = { ok: true, truncated: false, data: buildSnapshot(rawSignals, nowFn()) };
+            res = { ok: true, truncated: false, data: buildSnapshot(rawSignals, nowFn(), { fieldStore: opts.fieldStore || {}, fieldTs: opts.fieldTs || {}, v12: opts.v12 || null }) };
         } else if (op === 'preset') {
             res = await discoverPreset(params.name, opts, expired);
         } else if (op === 'activity') {
@@ -5401,6 +5309,8 @@ function loadState(settings) {
     const lanUrl = normalizeLanUrl(get(SETTINGS_KEYS.lanUrl));
     const pairCode = typeof get(SETTINGS_KEYS.pairCode) === 'string' ? get(SETTINGS_KEYS.pairCode).trim() : '';
     const lastEndpoint = typeof get(SETTINGS_KEYS.lastEndpoint) === 'string' ? get(SETTINGS_KEYS.lastEndpoint).trim() : '';
+    const alertsRaw = get(SETTINGS_KEYS.alertsEnabled);
+    const alertsEnabled = (alertsRaw === 'false' || alertsRaw === false || alertsRaw === '0') ? false : true;
     return {
         lines: lines,
         lastId: lastId,
@@ -5409,6 +5319,7 @@ function loadState(settings) {
         lanUrl: lanUrl,
         pairCode: pairCode,
         lastEndpoint: lastEndpoint,
+        alertsEnabled: alertsEnabled,
         bg: bgTheme.loadBgSettings(settings)
     };
 }
@@ -5428,6 +5339,7 @@ function saveState(settings, state) {
             if (normLan) set(SETTINGS_KEYS.lanUrl, normLan);
         }
         if (state.lastEndpoint) set(SETTINGS_KEYS.lastEndpoint, state.lastEndpoint);
+        if (typeof state.alertsEnabled === 'boolean') set(SETTINGS_KEYS.alertsEnabled, state.alertsEnabled ? 'true' : 'false');
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
 }
@@ -5575,6 +5487,19 @@ if (mgu && typeof mgu.run === 'function') {
                 autoScroll: true,
                 scrollbarUntil: 0,
                 rawSignals: {},
+                fieldStore: {},
+                fieldTs: {},
+                v12State: { voltage: null, source: null, ts: null, reason: 'not_polled' },
+                alertsEnabled: saved.alertsEnabled !== false,
+                alertState: spoolAlerts.createAlertState(),
+                hadLease: false,
+                lastFaultLogLines: [],
+                lastScanSummary: '',
+                selectedCapturePreset: 'seat',
+                signalsScrollY: 0,
+                signalsMaxScrollY: 0,
+                codingScrollY: 0,
+                codingMaxScrollY: 0,
                 lastReportTs: null,
                 lastCommand: '',
                 lastResult: '',
@@ -5621,6 +5546,34 @@ if (mgu && typeof mgu.run === 'function') {
                 return { report: report, summary: summary };
             }
 
+            const sleepGuard = udsV12.createSleepGuard();
+            const spool = spoolAlerts.createSpool({ fs: fs, dataDir: ctx.dataDir || '' });
+            let v12Reader = null;
+
+            function shouldPollV12() {
+                if (state.activeView === 'signals' || state.activeView === 'faults') return true;
+                if (state.captureState && state.captureState.running && state.captureState.preset === 'battery') return true;
+                return false;
+            }
+
+            function recordFaultLinesFromCapture(cap) {
+                if (!cap || !Array.isArray(cap.events)) return;
+                const startIdx = Math.max(0, cap.events.length - 8);
+                for (let i = startIdx; i < cap.events.length; i++) {
+                    const ev = cap.events[i];
+                    if (!ev || ev.type !== 'log_append' || !ev.detail || !Array.isArray(ev.detail.lines)) continue;
+                    for (let li = 0; li < ev.detail.lines.length; li++) {
+                        const ln = String(ev.detail.lines[li] || '');
+                        if (/error|fault|fail|denied|timeout|crash/i.test(ln)) {
+                            if (state.lastFaultLogLines.indexOf(ln) < 0) {
+                                state.lastFaultLogLines.unshift(ln);
+                                if (state.lastFaultLogLines.length > 20) state.lastFaultLogLines.pop();
+                            }
+                        }
+                    }
+                }
+            }
+
             const captureCtx = {
                 getState: function () { return state.captureState; },
                 start: function (params, cmdId) {
@@ -5632,7 +5585,9 @@ if (mgu && typeof mgu.run === 'function') {
                     const nowMs = Date.now();
                     const baseline = collectCaptureSnapshot(config, deps, {
                         nowMs: nowMs,
-                        getRawSignals: function () { return state.rawSignals; }
+                        getRawSignals: function () { return state.rawSignals; },
+                        getFieldStore: function () { return state.fieldStore; },
+                        getV12: function () { return state.v12State; }
                     });
                     const cap = createCaptureState(config, baseline, nowMs, cmdId, fs);
                     state.captureState = cap;
@@ -5644,8 +5599,11 @@ if (mgu && typeof mgu.run === 'function') {
                         }
                         const tickRes = tickCapture(state.captureState, deps, {
                             nowMs: Date.now(),
-                            getRawSignals: function () { return state.rawSignals; }
+                            getRawSignals: function () { return state.rawSignals; },
+                            getFieldStore: function () { return state.fieldStore; },
+                            getV12: function () { return state.v12State; }
                         });
+                        if (tickRes.addedEvents > 0) recordFaultLinesFromCapture(state.captureState);
                         if (tickRes.shouldStop) {
                             const fin = finalizeCapture(tickRes.reason || 'timeout', state.captureState.commandId);
                             if (fin) {
@@ -5772,8 +5730,36 @@ if (mgu && typeof mgu.run === 'function') {
                     capture: state.captureState
                 });
                 state.stats = next;
-                if (state.activeView === 'status') {
-                    refreshDiskCache(false);
+                // Track lease loss and evaluate health alerts (cooldown prevents spam)
+                const hasLeaseNow = !!(leaseInfo && leaseInfo.available);
+                const leaseLost = state.hadLease && !hasLeaseNow;
+                if (hasLeaseNow) state.hadLease = true;
+                const snapNow = buildSnapshot(state.rawSignals, Date.now(), {
+                    fieldStore: state.fieldStore,
+                    fieldTs: state.fieldTs,
+                    v12: state.v12State
+                });
+                const elNow = (snapNow.decoded && snapNow.decoded.electrical) || {};
+                const alRes = spoolAlerts.evaluateHealthAlerts({
+                    soc12Pct: elNow.soc12Pct,
+                    v12: elNow.v12,
+                    diskRootPct: next.disk && next.disk.root ? next.disk.root.usePct : null,
+                    diskVarOptPct: next.disk && next.disk.varOpt ? next.disk.varOpt.usePct : null,
+                    load1: next.cpu && Array.isArray(next.cpu.loadAvg) ? next.cpu.loadAvg[0] : null,
+                    coreCount: next.cpu ? next.cpu.coreCount : null,
+                    thermalMaxC: next.thermal ? next.thermal.maxC : null,
+                    wifiLeaseLost: leaseLost
+                }, state.alertState, Date.now(), { enabled: state.alertsEnabled });
+                for (let ai = 0; ai < alRes.fired.length; ai++) {
+                    sysLine(alRes.fired[ai].message);
+                }
+                if (v12Reader && shouldPollV12()) {
+                    v12Reader.pollIfDue(Date.now(), true).then(function (r) {
+                        if (r) { state.v12State = r; requestRender(); }
+                    }).catch(function () {});
+                }
+                if (state.activeView === 'status' || state.activeView === 'signals' || state.activeView === 'faults' || state.activeView === 'capture') {
+                    if (state.activeView === 'status' || state.activeView === 'faults') refreshDiskCache(false);
                     requestRender();
                 } else if (forceRender) {
                     requestRender();
@@ -5871,7 +5857,21 @@ if (mgu && typeof mgu.run === 'function') {
                     def.fields.forEach(function (fieldName) {
                         handlers[fieldName] = function (val) {
                             try {
-                                if (val !== undefined && val !== null) state.rawSignals[targetKey] = val;
+                                if (val !== undefined && val !== null) {
+                                    const tsNow = Date.now();
+                                    if (!state.fieldStore[def.key]) state.fieldStore[def.key] = {};
+                                    if (!state.fieldTs[def.key]) state.fieldTs[def.key] = {};
+                                    state.fieldStore[def.key][fieldName] = val;
+                                    state.fieldTs[def.key][fieldName] = tsNow;
+                                    if (def.key === 'speed' && fieldName === 'statusCarSpeed2') {
+                                        state.rawSignals.speed = val;
+                                    } else if (def.key === 'gear' || def.key === 'gps' || def.key === 'gpsCan') {
+                                        state.rawSignals[targetKey] = val;
+                                    }
+                                    if (def.key === 'vehicleCondition') {
+                                        sleepGuard.update(val, tsNow);
+                                    }
+                                }
                             } catch (e) {}
                         };
                     });
@@ -5885,6 +5885,12 @@ if (mgu && typeof mgu.run === 'function') {
             } else {
                 log.info('x7ai signals API unavailable (read-only probes will report missing)');
             }
+            v12Reader = new udsV12.V12Reader({
+                signalsApi: signalsApi,
+                log: log,
+                sleepGuard: sleepGuard,
+                pollMs: udsV12.V12_MIN_POLL_MS
+            });
 
             let pageVisible = true;
             let pollBusy = false;
@@ -5961,29 +5967,38 @@ if (mgu && typeof mgu.run === 'function') {
 
                 // Vector nav icons (no font glyphs — car font lacks icon glyphs)
                 function drawNavIcon(kind, cx, cy, color) {
-                    const lw = 3.2;
+                    const lw = 2.6;
                     if (kind === 'terminal') {
-                        cv.strokeRoundRect(cx - 15, cy - 11, 30, 22, 5, lw, color);
-                        cv.polyline([[cx - 9, cy - 5], [cx - 3, cy], [cx - 9, cy + 5]], lw, color);
-                        cv.line(cx + 1, cy + 5, cx + 9, cy + 5, lw, color);
+                        cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
+                        cv.polyline([[cx - 7, cy - 4], [cx - 2, cy], [cx - 7, cy + 4]], 2.2, color);
+                        cv.line(cx + 1, cy + 4, cx + 7, cy + 4, 2.2, color);
                     } else if (kind === 'status') {
-                        cv.strokeRoundRect(cx - 15, cy - 11, 30, 22, 6, lw, color);
-                        cv.polyline([
-                            [cx - 10, cy + 1],
-                            [cx - 5, cy + 1],
-                            [cx - 2, cy - 6],
-                            [cx + 2, cy + 6],
-                            [cx + 5, cy + 1],
-                            [cx + 10, cy + 1]
-                        ], 2.6, color);
+                        cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
+                        cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
+                    } else if (kind === 'signals') {
+                        cv.line(cx - 8, cy + 7, cx - 8, cy + 2, 3.0, color);
+                        cv.line(cx - 2, cy + 7, cx - 2, cy - 3, 3.0, color);
+                        cv.line(cx + 4, cy + 7, cx + 4, cy - 7, 3.0, color);
+                        cv.line(cx + 10, cy + 7, cx + 10, cy - 1, 3.0, color);
+                    } else if (kind === 'capture') {
+                        cv.arc(cx, cy, 8, 10.5, 0, 360, color);
+                        disc(cx, cy, 4.2, color);
+                    } else if (kind === 'faults') {
+                        cv.polyline([[cx, cy - 9], [cx + 11, cy + 8], [cx - 11, cy + 8], [cx, cy - 9]], 2.2, color);
+                        cv.line(cx, cy - 3, cx, cy + 2, 2.2, color);
+                        disc(cx, cy + 5.5, 1.3, color);
+                    } else if (kind === 'coding') {
+                        cv.polyline([[cx - 5, cy - 6], [cx - 11, cy], [cx - 5, cy + 6]], 2.2, color);
+                        cv.polyline([[cx + 5, cy - 6], [cx + 11, cy], [cx + 5, cy + 6]], 2.2, color);
+                        cv.line(cx + 2, cy - 7, cx - 2, cy + 7, 2.0, color);
                     } else if (kind === 'settings') {
-                        cv.arc(cx, cy, 6, 9.5, 0, 360, color);
+                        cv.arc(cx, cy, 4.5, 7.5, 0, 360, color);
                         for (let a = 0; a < 8; a++) {
                             const th = a * Math.PI / 4;
-                            cv.line(cx + Math.sin(th) * 11, cy - Math.cos(th) * 11,
-                                    cx + Math.sin(th) * 15, cy - Math.cos(th) * 15, lw, color);
+                            cv.line(cx + Math.sin(th) * 8.5, cy - Math.cos(th) * 8.5,
+                                    cx + Math.sin(th) * 11.5, cy - Math.cos(th) * 11.5, 2.2, color);
                         }
-                        disc(cx, cy, 2.6, color);
+                        disc(cx, cy, 2.0, color);
                     }
                 }
 
@@ -5997,22 +6012,28 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.fillRect(railX + railW - 1, 0, 1, fullH, UI_THEME.divider);
                     }
 
-                    // Top X7 AI brand mark
-                    const bx = railX + 20, by = panelY + 14;
-                    rr(bx, by, 48, 42, 11, '#0d1320');
-                    cv.strokeRoundRect(bx, by, 48, 42, 11, 1.5, '#2ea8ff66');
-                    cv.polyline([[bx + 12, by + 14], [bx + 21, by + 21], [bx + 12, by + 28]], 2.8, '#3fb950');
-                    cv.line(bx + 25, by + 28, bx + 36, by + 28, 2.8, '#58a6ff');
-                    txt('X7 AI', railX + railW / 2, by + 60, 12, '#aeb6c4', true, 'center');
+                    // Compact top X7 AI brand mark (leaves room for 7 nav items at 520px height)
+                    const bx = railX + 24, by = panelY + 8;
+                    rr(bx, by, 40, 28, 8, '#0d1320');
+                    cv.strokeRoundRect(bx, by, 40, 28, 8, 1.2, '#2ea8ff66');
+                    cv.polyline([[bx + 10, by + 9], [bx + 17, by + 14], [bx + 10, by + 19]], 2.2, '#3fb950');
+                    cv.line(bx + 20, by + 19, bx + 30, by + 19, 2.2, '#58a6ff');
+                    txt('X7 AI', railX + railW / 2, by + 40, 10, '#aeb6c4', true, 'center');
 
                     const items = [
                         ['navTerminal', 'terminal', 'Terminal', state.activeView === 'terminal'],
                         ['navStatus', 'status', 'Stats', state.activeView === 'status'],
+                        ['navSignals', 'signals', 'Signals', state.activeView === 'signals'],
+                        ['navCapture', 'capture', 'Capture', state.activeView === 'capture'],
+                        ['navFaults', 'faults', 'Faults', state.activeView === 'faults'],
+                        ['navCoding', 'coding', 'Coding', state.activeView === 'coding'],
                         ['navSettings', 'settings', 'Settings', state.activeView === 'settings']
                     ];
-                    const itemStartY = by + 76;
-                    const itemStep = 102;
-                    const itemH = 90;
+                    const pillReserve = 34;
+                    const itemStartY = panelY + 52;
+                    const availRailH = Math.max(350, (panelY + panelH - pillReserve) - itemStartY);
+                    const itemStep = Math.min(64, Math.floor(availRailH / items.length));
+                    const itemH = Math.max(44, itemStep - 4);
                     for (let i = 0; i < items.length; i++) {
                         const it = items[i];
                         const y = itemStartY + i * itemStep;
@@ -6020,45 +6041,54 @@ if (mgu && typeof mgu.run === 'function') {
                         const col = active ? '#ffffff' : '#aeb6c4';
                         if (active) {
                             if (it[1] === 'settings' && hasBg) {
-                                rr(railX + 7, y, railW - 14, itemH, 18, ST.settingsActiveFill);
-                                cv.strokeRoundRect(railX + 7, y, railW - 14, itemH, 18, 1.5, ST.settingsActiveEdge);
+                                rr(railX + 6, y, railW - 12, itemH, 12, ST.settingsActiveFill);
+                                cv.strokeRoundRect(railX + 6, y, railW - 12, itemH, 12, 1.5, ST.settingsActiveEdge);
                             } else if (hasBg) {
-                                rr(railX + 8, y + 4, railW - 16, itemH - 8, 18, ST.navActiveFill);
+                                rr(railX + 7, y + 2, railW - 14, itemH - 4, 12, ST.navActiveFill);
                             } else {
-                                rr(railX + 7, y, railW - 14, itemH, 18, UI_THEME.activePill);
+                                rr(railX + 6, y, railW - 12, itemH, 12, UI_THEME.activePill);
                             }
                         }
-                        drawNavIcon(it[1], railX + railW / 2, y + 32, col);
-                        txt(it[2], railX + railW / 2, y + 73, UI_TYPE.railLabel.size, col, active, 'center');
+                        drawNavIcon(it[1], railX + railW / 2, y + Math.round(itemH * 0.37), col);
+                        txt(it[2], railX + railW / 2, y + Math.round(itemH * 0.82), 11, col, active, 'center');
                         (function (viewId) {
                             navBtn(it[0], railX, y, railW, itemH, function () {
                                 navView(state, viewId);
                                 if (viewId === 'settings') ensureBgSettingsAssets();
-                                if (viewId === 'status') {
+                                if (viewId === 'status' || viewId === 'faults') {
                                     refreshDiskCache(false);
                                     sampleCurrentStats(true);
                                 }
+                                if ((viewId === 'signals' || viewId === 'faults') && v12Reader) {
+                                    v12Reader.pollIfDue(Date.now(), true).then(function (r) {
+                                        if (r) { state.v12State = r; requestRender(); }
+                                    }).catch(function () {});
+                                }
                                 requestRender();
-                            }, 18);
+                            }, 12);
                         })(it[1]);
                     }
 
                     // Bottom Live/Offline/Pair pill (BMW Messages 8.31+ style)
-                    const pH = 28;
+                    const pH = 24;
                     const pW = Math.min(railW - 10, pill.width);
                     const pX = railX + Math.round((railW - pW) / 2);
-                    const pY = panelY + panelH - 12 - pH;
-                    rr(pX, pY, pW, pH, 14, hasBg ? '#070a10d4' : UI_THEME.livePillBg);
-                    cv.strokeRoundRect(pX, pY, pW, pH, 14, 1, UI_THEME.divider);
-                    const dotR = 4, gap = 6;
-                    const lw = measureW(pill.label, pill.fontSize, false);
+                    const pY = panelY + panelH - 8 - pH;
+                    rr(pX, pY, pW, pH, 12, hasBg ? '#070a10d4' : UI_THEME.livePillBg);
+                    cv.strokeRoundRect(pX, pY, pW, pH, 12, 1, UI_THEME.divider);
+                    const dotR = 3.5, gap = 5;
+                    const lw = measureW(pill.label, 12, false);
                     const gx = Math.round(railX + railW / 2 - (dotR * 2 + gap + lw) / 2);
                     disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
-                    txt(pill.label, gx + dotR * 2 + gap, pY + 19, pill.fontSize, '#e6ecf8', false, 'left');
+                    txt(pill.label, gx + dotR * 2 + gap, pY + 16, 12, '#e6ecf8', false, 'left');
                 }
 
-                // Live snapshot & cached lease/stats summary for Stats view and sidebar
-                const snap = buildSnapshot(state.rawSignals, Date.now());
+                // Live snapshot & cached lease/stats summary for views and sidebar
+                const snap = buildSnapshot(state.rawSignals, Date.now(), {
+                    fieldStore: state.fieldStore,
+                    fieldTs: state.fieldTs,
+                    v12: state.v12State
+                });
                 const leaseInfo = getCachedLease();
                 const stats = state.stats || sampleSystemStats({
                     fs: fs,
@@ -6484,6 +6514,122 @@ if (mgu && typeof mgu.run === 'function') {
                     txt('Kill switch: relay controlled',
                         innerX + innerW - 4, footY, 13, UI_THEME.muted, false, 'right');
 
+                } else if (state.activeView === 'signals') {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    const sigRes = panelsUi.renderSignalsPanel(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        snap: snap,
+                        nowMs: Date.now(),
+                        scrollY: state.signalsScrollY
+                    }, {
+                        txt: txt,
+                        rr: rr,
+                        drawPill: drawPill,
+                        pillWidth: pill.width,
+                        barColors: M_BAR_COLORS,
+                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
+                        cardEdge: SOFT_THEME.cardEdge,
+                        divCol: divCol
+                    });
+                    state.signalsMaxScrollY = sigRes.maxScrollY;
+                    state.signalsScrollY = sigRes.scrollY;
+
+                } else if (state.activeView === 'capture') {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    panelsUi.renderCapturePanel(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        captureState: state.captureState,
+                        spoolStatus: spool.status(),
+                        selectedPreset: state.selectedCapturePreset,
+                        nowMs: Date.now(),
+                        onSelectPreset: function (pKey) {
+                            state.selectedCapturePreset = pKey;
+                            requestRender();
+                        },
+                        onStartCapture: function (pKey) {
+                            const startRes = captureCtx.start({
+                                preset: pKey,
+                                durationSec: 300,
+                                intervalMs: 1000,
+                                keywords: [],
+                                logPaths: [],
+                                watchPaths: []
+                            }, null);
+                            if (startRes.ok) {
+                                sysLine('capture started (' + pKey + ' 300s)');
+                                if (pKey === 'battery' && v12Reader) {
+                                    v12Reader.pollIfDue(Date.now(), true).then(function (r) {
+                                        if (r) { state.v12State = r; requestRender(); }
+                                    }).catch(function () {});
+                                }
+                            } else {
+                                sysLine('capture start rejected: ' + (startRes.error || 'error'));
+                            }
+                            requestRender();
+                        },
+                        onStopCapture: function () {
+                            const fin = finalizeCapture('manual', state.captureState ? state.captureState.commandId : null);
+                            if (fin) {
+                                sendReport(fin.report.commandId, fin.report, [fin.summary]).catch(function () {});
+                            }
+                            requestRender();
+                        }
+                    }, {
+                        txt: txt,
+                        rr: rr,
+                        btn: navBtn,
+                        drawPill: drawPill,
+                        pillWidth: pill.width,
+                        barColors: M_BAR_COLORS,
+                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
+                        cardEdge: SOFT_THEME.cardEdge,
+                        divCol: divCol
+                    });
+
+                } else if (state.activeView === 'faults') {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    panelsUi.renderFaultsPanel(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        activeAlerts: state.alertState.active,
+                        faultLogLines: state.lastFaultLogLines,
+                        stats: stats,
+                        snap: snap,
+                        alertsEnabled: state.alertsEnabled,
+                        lastScanSummary: state.lastScanSummary
+                    }, {
+                        txt: txt,
+                        rr: rr,
+                        drawPill: drawPill,
+                        pillWidth: pill.width,
+                        barColors: M_BAR_COLORS,
+                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
+                        cardEdge: SOFT_THEME.cardEdge,
+                        divCol: divCol
+                    });
+
+                } else if (state.activeView === 'coding') {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    const codRes = panelsUi.renderCodingPanel(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        catalog: spoolAlerts.CODING_CATALOG,
+                        scrollY: state.codingScrollY
+                    }, {
+                        txt: txt,
+                        rr: rr,
+                        drawPill: drawPill,
+                        pillWidth: pill.width,
+                        barColors: M_BAR_COLORS,
+                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
+                        cardEdge: SOFT_THEME.cardEdge,
+                        divCol: divCol
+                    });
+                    state.codingMaxScrollY = codRes.maxScrollY;
+                    state.codingScrollY = codRes.scrollY;
+
                 } else {
                     // Settings view (matches BMW Messages 8.34.7 glass card style)
                     ensureBgSettingsAssets();
@@ -6571,12 +6717,13 @@ if (mgu && typeof mgu.run === 'function') {
                     const rw = L.rightPaneW;
                     txt('CONNECTION & APP', rx, L.cardY + 30, 13, '#6eb8ff', true, 'left');
 
+                    const spoolInfo = spool.status();
                     const connRows = [
                         ['Relay status', state.connected ? 'Live' : (state.disabled ? 'Disabled' : (state.pairNeeded ? 'Pair needed' : 'Offline')), pill.dot],
                         ['Pairing', state.token ? 'Paired (scoped token)' : (state.pairCode ? 'Code set, ready' : 'Code needed'), state.token ? UI_THEME.liveDot : UI_THEME.pairDot],
-                        ['Endpoint', state.lastEndpoint === 'lan' ? 'Home Wi-Fi (LAN)' : (state.publicUrl ? 'Internet (HTTPS)' : 'Home Wi-Fi (LAN)'), '#aeb6c4'],
-                        ['Mode', 'Read only (no keyboard)', '#58a6ff'],
-                        ['Version', 'X7 AI ' + APP_VERSION, '#e6edf3']
+                        ['Spool', spoolInfo.mode + ': ' + spoolInfo.count + '/' + spoolInfo.maxReports + (spoolInfo.dropped ? ' (drop ' + spoolInfo.dropped + ')' : ''), spoolInfo.count > 0 ? '#ffd60a' : UI_THEME.liveDot],
+                        ['Alerts', state.alertsEnabled ? 'Enabled (5m cooldown)' : 'Muted', state.alertsEnabled ? UI_THEME.liveDot : '#8e96a6'],
+                        ['Version', 'X7 AI ' + APP_VERSION + ' (Tier 0/1 RO)', '#e6edf3']
                     ];
                     const btnH = 36;
                     const btnY = L.cardY + L.cardH - 12 - btnH;
@@ -6656,14 +6803,26 @@ if (mgu && typeof mgu.run === 'function') {
                     }, 18);
 
                     const clearX = rx + btnW + 14;
-                    rr(clearX, btnY, 136, btnH, 18, '#1b2230d4');
-                    cv.strokeRoundRect(clearX, btnY, 136, btnH, 18, 1, SOFT_THEME.cardEdge);
-                    txt('Clear Log', clearX + 68, btnY + 24, 15, '#d6dce8', true, 'center');
-                    navBtn('setClearLog', clearX, btnY, 136, btnH, function () {
+                    rr(clearX, btnY, 120, btnH, 18, '#1b2230d4');
+                    cv.strokeRoundRect(clearX, btnY, 120, btnH, 18, 1, SOFT_THEME.cardEdge);
+                    txt('Clear Log', clearX + 60, btnY + 24, 14, '#d6dce8', true, 'center');
+                    navBtn('setClearLog', clearX, btnY, 120, btnH, function () {
                         state.lines = appendLines([], { id: null, role: 'sys', text: 'log cleared (read only)', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
                         state.scrollY = 0;
                         saveState(ctx.settings, state);
                         setNote('Terminal log cleared.');
+                        requestRender();
+                    }, 18);
+
+                    const alX = clearX + 132;
+                    const alW = Math.max(96, rw - (btnW + 14 + 132));
+                    rr(alX, btnY, alW, btnH, 18, state.alertsEnabled ? '#133923' : '#2c2222');
+                    cv.strokeRoundRect(alX, btnY, alW, btnH, 18, 1, state.alertsEnabled ? '#30d15888' : '#ff696166');
+                    txt(state.alertsEnabled ? 'Alerts: ON' : 'Alerts: OFF', alX + alW / 2, btnY + 24, 13, '#ffffff', true, 'center');
+                    navBtn('setToggleAlerts', alX, btnY, alW, btnH, function () {
+                        state.alertsEnabled = !state.alertsEnabled;
+                        saveState(ctx.settings, state);
+                        setNote('Health alerts ' + (state.alertsEnabled ? 'enabled' : 'muted'));
                         requestRender();
                     }, 18);
 
@@ -6827,7 +6986,7 @@ if (mgu && typeof mgu.run === 'function') {
                 }), 0);
             }
 
-            async function sendReport(commandId, snap, summaryLines) {
+            async function sendReportDirect(commandId, snap, summaryLines) {
                 if (!state.token) return false;
                 const body = { commandId: commandId, snapshot: snap, version: APP_VERSION };
                 if (Array.isArray(summaryLines) && summaryLines.length) {
@@ -6846,6 +7005,23 @@ if (mgu && typeof mgu.run === 'function') {
                         saveState(ctx.settings, state);
                         return true;
                     } catch (e) {}
+                }
+                return false;
+            }
+
+            async function sendReport(commandId, snap, summaryLines) {
+                const ok = await sendReportDirect(commandId, snap, summaryLines);
+                if (ok) return true;
+                if (state.token) {
+                    const enq = spool.enqueue({
+                        commandId: commandId,
+                        snapshot: snap,
+                        lines: summaryLines,
+                        version: APP_VERSION
+                    });
+                    if (enq.ok) {
+                        log.info('x7ai report spooled (' + enq.mode + '): cmd=' + commandId);
+                    }
                 }
                 return false;
             }
@@ -6976,6 +7152,15 @@ if (mgu && typeof mgu.run === 'function') {
                     if (!wasConnected) {
                         log.info('x7ai connected via ' + state.lastEndpoint);
                     }
+                    // Auto-flush offline spool when relay is reachable (non-blocking)
+                    if (spool.status().count > 0) {
+                        spool.flush(sendReportDirect, 5).then(function (fl) {
+                            if (fl && fl.flushed > 0) {
+                                sysLine('spool flushed ' + fl.flushed + ' report(s), ' + fl.remaining + ' left');
+                                requestRender();
+                            }
+                        }).catch(function () {});
+                    }
 
                     const items = Array.isArray(got.items) ? got.items : [];
                     if (items.length) {
@@ -7002,7 +7187,14 @@ if (mgu && typeof mgu.run === 'function') {
                             const prStart = Date.now();
                             state.activityText = 'running probe #' + pr.id;
                             requestRender();
-                            const snap = buildSnapshot(state.rawSignals, Date.now());
+                            if (v12Reader) {
+                                try { state.v12State = await v12Reader.pollIfDue(Date.now(), true); } catch (ve) {}
+                            }
+                            const snap = buildSnapshot(state.rawSignals, Date.now(), {
+                                fieldStore: state.fieldStore,
+                                fieldTs: state.fieldTs,
+                                v12: state.v12State
+                            });
                             const summary = formatSnapshotSummary(snap);
                             sysLine(summary);
                             const ok = await sendReport(pr.id, snap);
@@ -7041,6 +7233,7 @@ if (mgu && typeof mgu.run === 'function') {
                                     nowMs: Date.now()
                                 });
                                 const summary = formatScanSummary(scanReport);
+                                state.lastScanSummary = summary;
                                 const lines = formatScanLines(scanReport);
                                 state.cachedLease = scanReport.network && scanReport.network.lease ? scanReport.network.lease : state.cachedLease;
                                 state.cachedLeaseTs = Date.now();
@@ -7104,6 +7297,9 @@ if (mgu && typeof mgu.run === 'function') {
                                         params: dc.params,
                                         commandId: dc.id,
                                         rawSignals: state.rawSignals,
+                                        fieldStore: state.fieldStore,
+                                        fieldTs: state.fieldTs,
+                                        v12: state.v12State,
                                         appCwd: __dirname,
                                         actionLog: state.actionLog,
                                         lastCommand: state.lastCommand,
@@ -7240,6 +7436,32 @@ if (mgu && typeof mgu.run === 'function') {
                         return false;
                     }
 
+                    if (state.activeView === 'signals' || state.activeView === 'coding') {
+                        if (x < NAV_RAIL_W) return false;
+                        const maxKey = state.activeView === 'signals' ? 'signalsMaxScrollY' : 'codingMaxScrollY';
+                        const curKey = state.activeView === 'signals' ? 'signalsScrollY' : 'codingScrollY';
+                        if (phase === 1) {
+                            touchStartY = y;
+                            startScrollY = state[curKey];
+                            touchMoved = false;
+                            return false;
+                        }
+                        if (phase === 2 && touchStartY !== null) {
+                            const dy = y - touchStartY;
+                            if (Math.abs(dy) > 10) {
+                                touchMoved = true;
+                                state[curKey] = Math.min(state[maxKey], Math.max(0, startScrollY - dy));
+                                requestRender();
+                                return true;
+                            }
+                        }
+                        if (phase === 3) {
+                            touchStartY = null;
+                            return touchMoved;
+                        }
+                        return false;
+                    }
+
                     if (state.activeView !== 'terminal' || x < NAV_RAIL_W + 324) {
                         return false;
                     }
@@ -7277,6 +7499,16 @@ if (mgu && typeof mgu.run === 'function') {
             }
             if (typeof ctx.onScroll === 'function') {
                 ctx.onScroll(safe('onScroll', function (dy) {
+                    if (state.activeView === 'signals') {
+                        state.signalsScrollY = Math.min(state.signalsMaxScrollY, Math.max(0, state.signalsScrollY - dy));
+                        requestRender();
+                        return true;
+                    }
+                    if (state.activeView === 'coding') {
+                        state.codingScrollY = Math.min(state.codingMaxScrollY, Math.max(0, state.codingScrollY - dy));
+                        requestRender();
+                        return true;
+                    }
                     if (state.activeView !== 'terminal') return false;
                     const next = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
                     state.scrollY = next;
@@ -7446,7 +7678,13 @@ if (typeof module !== 'undefined') {
         discoverList,
         discoverRead,
         searchNameInRoots,
+        searchNameInRootsAsync,
         searchContentInRoots,
+        searchContentInRootsAsync,
+        signalsEngine,
+        udsV12,
+        spoolAlerts,
+        panelsUi,
         discoverLogTail,
         discoverProc,
         discoverProcDetail,

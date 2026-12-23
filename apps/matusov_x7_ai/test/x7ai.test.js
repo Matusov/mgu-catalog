@@ -17,8 +17,9 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.3.0');
-    assert.strictEqual(x7.APP_VERSION, '0.3.0');
+    assert.strictEqual(spec.version, '0.4.0');
+    assert.strictEqual(x7.APP_VERSION, '0.4.0');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.4.0');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, { 'mgu-render-id7-touch': '1.4.0' });
     assert.strictEqual(spec.screens[0].fill, true);
@@ -26,52 +27,65 @@ test('app.json metadata and read-only _optional signals', function () {
     assert.strictEqual(spec.screens[0].backArrow, false);
     assert.ok(Array.isArray(spec.settings));
 
-    const expectedManifest = {
-        'de.bmw.infotainment.vehicle.Vehicle2': { statusCarSpeed2: 'rs' },
-        'de.bmw.infrastructure.VehicleInformation': { statusGearboxDrive: 's', DataPowerTrain2: 's' },
-        'de.bmw.infotainment.navigation.positioning.Positioning': { _instances: 'Main_Instance', currentLocation: 'rs' },
-        'de.bmw.infotainment.GPSData': { GPSPositionCAN: 'rs' }
-    };
     const ifaces = Object.keys(spec.signals).sort();
-    assert.deepStrictEqual(ifaces, Object.keys(expectedManifest).sort());
+    assert.strictEqual(ifaces.length, 29, 'expected exact 29 read-only interfaces in 0.4.0 manifest');
     ifaces.forEach(function (iface) {
         const entry = spec.signals[iface];
         assert.ok(typeof entry._optional === 'string' && entry._optional.length > 0, iface + ' must be _optional');
-        assert.strictEqual(entry._methods, undefined, iface + ' must not declare write methods');
-        const actual = {};
         Object.keys(entry).forEach(function (k) {
-            if (k === '_optional') return;
-            actual[k] = entry[k];
             if (k[0] === '_') return;
             assert.ok(entry[k] === 'r' || entry[k] === 's' || entry[k] === 'rs',
-                iface + '.' + k + ' must be read-only, got ' + entry[k]);
+                iface + '.' + k + ' must be read-only (no w), got ' + entry[k]);
         });
-        assert.deepStrictEqual(actual, expectedManifest[iface], iface + ' fields/modes mismatch');
+        if (iface === 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu') {
+            assert.deepStrictEqual(entry._methods, ['sendTasuRequest']);
+            assert.deepStrictEqual(entry._broadcasts, ['sendTasuResponse']);
+        } else {
+            assert.strictEqual(entry._methods, undefined, iface + ' must not declare methods');
+            assert.strictEqual(entry._broadcasts, undefined, iface + ' must not declare broadcasts');
+        }
     });
 
+    // Banned interfaces & write fields must never appear
     const appJsonSrc = fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8');
-    const removedTokens = [
-        'statusEngineSpeed2',
-        'statusEngineTemperature',
-        'statusBattery2',
-        'statusTyrePressure',
-        'statusRangeTankStatus',
-        'ExteriorTemperature',
-        'de.bmw.infotainment.vehicle.CDS',
-        'de.bmw.infotainment.kombi.KombiIF',
-        'de.bmw.infotainment.vehicle.EnvironmentalInformation'
+    const bannedTokens = [
+        'SeatFunction',
+        'SeatTargetAdjustment',
+        'ControlPaDi',
+        'startSeatOperation',
+        'aliveSeatOperation',
+        'stopSeatOperation',
+        'seatAdjustmentDRR',
+        'seatAdjustmentPSR',
+        '"de.bmw.infotainment.vehicle.Vehicle"',
+        'de.bmw.infotainment.vehicle.Charging',
+        'Efficiencytainment',
+        'LSCDataSink',
+        'GuidanceEventList',
+        'GuidanceRenderedContent',
+        'AndroidAutoProjectedManager',
+        'setTargetPosition',
+        'controlSeatMemory'
     ];
-    removedTokens.forEach(function (tok) {
-        assert.strictEqual(appJsonSrc.indexOf(tok), -1, 'app.json must not contain ' + tok);
+    bannedTokens.forEach(function (tok) {
+        assert.strictEqual(appJsonSrc.indexOf(tok), -1, 'app.json must not contain banned token ' + tok);
     });
-    const sigDefStr = JSON.stringify(x7.SIGNAL_DEFS);
-    removedTokens.forEach(function (tok) {
-        assert.strictEqual(sigDefStr.indexOf(tok), -1, 'SIGNAL_DEFS must not contain ' + tok);
-    });
-    assert.deepStrictEqual(
-        x7.SIGNAL_DEFS.map(function (d) { return d.key; }),
-        ['speed', 'gear', 'gps', 'gpsCan']
-    );
+
+    // Exact Seats read-only entries
+    assert.strictEqual(spec.signals['com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl']._instances, 'Inst1');
+    assert.strictEqual(spec.signals['com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl'].seatProxySeatOperationStatus, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.misc.ComfortFunctionIuK']._instances, '1');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.misc.ComfortFunctionIuK'].statusSeatMassageRL, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.misc.ComfortFunctionIuK'].statusSeatMassageRR, 'rs');
+
+    // Exact EnvironmentalInformation, TPMS, KombiIF
+    assert.strictEqual(spec.signals['de.bmw.infrastructure.EnvironmentalInformation'].ExteriorTemperature, 's');
+    assert.strictEqual(spec.signals['de.bmw.infrastructure.EnvironmentalInformation'].UnitBN2020, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.vehicle.TPMS'].statusTyrePressure, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.vehicle.TPMS'].statusTyreTemperature, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.vehicle.TPMS'].statusTargetTyrePressure, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.KombiIF'].statusRangeTankStatus, 'rs');
+    assert.strictEqual(spec.signals['de.bmw.infotainment.KombiIF'].timeDateUTC, 'rs');
 
     const png = fs.readFileSync(path.join(__dirname, '..', 'icon.png'));
     const b64 = fs.readFileSync(path.join(__dirname, '..', 'icon.png.b64'), 'utf8');
@@ -121,18 +135,30 @@ test('BMW Messages palette, Inter font registration, and rail geometry', functio
 });
 
 // 3. View navigation state machine (Sensors removed -> redirects to Status)
-test('navView and backAction manage terminal, status, settings, sensors redirect, and keypad overlay', function () {
-    assert.deepStrictEqual(x7.VIEWS, ['terminal', 'status', 'settings']);
+test('navView and backAction manage terminal, status, signals, capture, faults, coding, settings, sensors redirect, and keypad overlay', function () {
+    assert.deepStrictEqual(x7.VIEWS, ['terminal', 'status', 'signals', 'capture', 'faults', 'coding', 'settings']);
     assert.strictEqual(x7.buildSensorCards, undefined, 'buildSensorCards must be removed');
     assert.strictEqual(x7.formatSensorValue, undefined, 'formatSensorValue must be removed');
     assert.strictEqual(x7.validView('sensors'), 'status');
     assert.strictEqual(x7.validView('SENSORS'), 'status');
+    assert.strictEqual(x7.validView('signals'), 'signals');
+    assert.strictEqual(x7.validView('capture'), 'capture');
+    assert.strictEqual(x7.validView('faults'), 'faults');
+    assert.strictEqual(x7.validView('coding'), 'coding');
     assert.strictEqual(x7.validView('unknown'), 'terminal');
 
     const st = { activeView: 'terminal' };
     assert.strictEqual(x7.backAction(st), 'exit');
     assert.strictEqual(x7.navView(st, 'status'), 'status');
     assert.strictEqual(st.activeView, 'status');
+    assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.strictEqual(x7.navView(st, 'signals'), 'signals');
+    assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.strictEqual(x7.navView(st, 'capture'), 'capture');
+    assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.strictEqual(x7.navView(st, 'faults'), 'faults');
+    assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.strictEqual(x7.navView(st, 'coding'), 'coding');
     assert.strictEqual(x7.backAction(st), 'terminal');
     assert.strictEqual(x7.navView(st, 'sensors'), 'status');
     assert.strictEqual(st.activeView, 'status');
@@ -149,6 +175,10 @@ test('navView and backAction manage terminal, status, settings, sensors redirect
     assert.strictEqual(mainSrc.indexOf('sideSensors'), -1, 'sideSensors must be removed');
     assert.strictEqual(mainSrc.indexOf("state.activeView === 'sensors'"), -1, 'sensors view branch must be removed');
     assert.ok(mainSrc.indexOf("state.activeView === 'status'") >= 0, 'status view branch must exist');
+    assert.ok(mainSrc.indexOf("state.activeView === 'signals'") >= 0, 'signals view branch must exist');
+    assert.ok(mainSrc.indexOf("state.activeView === 'capture'") >= 0, 'capture view branch must exist');
+    assert.ok(mainSrc.indexOf("state.activeView === 'faults'") >= 0, 'faults view branch must exist');
+    assert.ok(mainSrc.indexOf("state.activeView === 'coding'") >= 0, 'coding view branch must exist');
 });
 
 // 3b. Numeric keypad pure state machine & layout tests
@@ -296,7 +326,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.3.0');
+    assert.strictEqual(byKey.version, 'X7 AI 0.4.0');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
     assert.strictEqual(JSON.stringify(rows).indexOf(secretTok), -1, 'status rows must never contain token');
 
@@ -344,7 +374,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.3.0');
+    assert.strictEqual(snap.version, '0.4.0');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -352,17 +382,16 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     assert.deepStrictEqual(snap.present, []);
     assert.deepStrictEqual(snap.missing, ['speed', 'gear', 'gps']);
     assert.ok(snap.scales && snap.scales.speed && snap.scales.gear && snap.scales.gps);
-    assert.deepStrictEqual(snap.available, [
-        { key: 'speed', iface: 'de.bmw.infotainment.vehicle.Vehicle2', fields: ['statusCarSpeed2'], present: false },
-        { key: 'gear', iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'], present: false },
-        { key: 'gps', iface: 'de.bmw.infotainment.navigation.positioning.Positioning', fields: ['currentLocation'], present: false },
-        { key: 'gpsCan', iface: 'de.bmw.infotainment.GPSData', fields: ['GPSPositionCAN'], present: false }
-    ]);
+    assert.strictEqual(snap.available.length, x7.SIGNAL_DEFS.length);
+    assert.strictEqual(snap.available[0].key, 'speed');
+    assert.strictEqual(snap.available[0].present, false);
+    assert.strictEqual(snap.decoded.electrical.v12, null);
+    assert.strictEqual(snap.decoded.electrical.soc12Pct, null);
 });
 
-test('buildSnapshot decodes verified BMW speed/gear/GPS signals', function () {
+test('buildSnapshot decodes verified BMW speed (x0.015625)/gear/GPS signals', function () {
     const raw = {
-        speed: { speedVehicleCentreOfGravity: 42 },
+        speed: { speedVehicleCentreOfGravity: 2688 }, // 2688 * 0.015625 = 42.0 km/h
         gear: { statusActualStageDrive: 4 },
         gps: { latitude: 398912345, longitude: -749212345, heading: 185.4, streetName: 'Main St' }
     };
@@ -376,10 +405,12 @@ test('buildSnapshot decodes verified BMW speed/gear/GPS signals', function () {
     assert.strictEqual(snap.gps.street, 'Main St');
     assert.deepStrictEqual(snap.present, ['speed', 'gear', 'gps']);
     assert.deepStrictEqual(snap.missing, []);
-    assert.deepStrictEqual(
-        snap.available.map(function (a) { return [a.key, a.present]; }),
-        [['speed', true], ['gear', true], ['gps', true], ['gpsCan', false]]
-    );
+    const byKey = {};
+    snap.available.forEach(function (a) { byKey[a.key] = a.present; });
+    assert.strictEqual(byKey.speed, true);
+    assert.strictEqual(byKey.gear, true);
+    assert.strictEqual(byKey.gps, true);
+    assert.strictEqual(byKey.gpsCan, false);
     assert.ok(typeof snap.raw.speed === 'string');
     const summary = x7.formatSnapshotSummary(snap);
     assert.ok(summary.indexOf('spd=42km/h') >= 0);
@@ -390,9 +421,10 @@ test('buildSnapshot decodes verified BMW speed/gear/GPS signals', function () {
 
 test('decodeSpeed and decodeGear handle sentinels and DataPowerTrain2', function () {
     assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: 0 }), 0);
+    assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: 6400 }), 100);
     assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: 65535 }), null);
     assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: -5 }), null);
-    assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: 999 }), null);
+    assert.strictEqual(x7.decodeSpeed({ speedVehicleCentreOfGravity: 99999 }), null);
 
     assert.strictEqual(x7.decodeGear({ statusActualStageDrive: 1 }), 'P');
     assert.strictEqual(x7.decodeGear({ statusActualStageDrive: 2 }), 'R');
@@ -416,10 +448,12 @@ test('GPSData CAN fallback formula matches alexcluster-plus.patch', function () 
     assert.ok(Math.abs(snap.gps.lon - (-74.92)) < 0.0001);
     assert.deepStrictEqual(snap.present, ['gps']);
     assert.deepStrictEqual(snap.missing, ['speed', 'gear']);
-    assert.deepStrictEqual(
-        snap.available.map(function (a) { return [a.key, a.present]; }),
-        [['speed', false], ['gear', false], ['gps', false], ['gpsCan', true]]
-    );
+    const byKey = {};
+    snap.available.forEach(function (a) { byKey[a.key] = a.present; });
+    assert.strictEqual(byKey.speed, false);
+    assert.strictEqual(byKey.gear, false);
+    assert.strictEqual(byKey.gps, false);
+    assert.strictEqual(byKey.gpsCan, true);
     assert.strictEqual(x7.parseGpsCanFix({ statusGPSLatitudeCAN: 4294967295, statusGPSLongitudeCAN: lonRaw }), null);
     assert.strictEqual(x7.parseGpsCanFix({ statusGPSLatitudeCAN: 2147483647, statusGPSLongitudeCAN: lonRaw }), null);
 });
@@ -684,7 +718,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.3.0');
+        assert.strictEqual(report.version, '0.4.0');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -795,7 +829,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.3.0');
+        assert.strictEqual(full.version, '0.4.0');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -830,7 +864,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.3.0');
+        assert.strictEqual(basic.version, '0.4.0');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -921,7 +955,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.3.0',
+        version: '0.4.0',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1111,7 +1145,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.3.0');
+    assert.strictEqual(x7.APP_VERSION, '0.4.0');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1154,16 +1188,18 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
     assert.strictEqual(x7.validateDiscoverKeyword('seat.*').ok, false);
     assert.strictEqual(x7.validateDiscoverKeyword('seat;id').ok, false);
 
-    // Basic static guard against post-Node-8 APIs/syntax in main.js
-    const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    ['withFileTypes', 'rmSync', '.replaceAll(', '.flatMap(', 'Object.fromEntries(', 'Promise.allSettled('].forEach(function (tok) {
-        assert.strictEqual(src.indexOf(tok), -1, 'main.js must stay Node 8 compatible; found ' + tok);
+    // Basic static guard against post-Node-8 APIs/syntax across all root JS files
+    ['main.js', 'bg-theme.js', 'signals-engine.js', 'uds-v12.js', 'spool-alerts.js', 'panels-ui.js'].forEach(function (fn) {
+        const src = fs.readFileSync(path.join(__dirname, '..', fn), 'utf8');
+        ['withFileTypes', 'rmSync', '.replaceAll(', '.flatMap(', 'Object.fromEntries(', 'Promise.allSettled(', '?.', '??'].forEach(function (tok) {
+            assert.strictEqual(src.indexOf(tok), -1, fn + ' must stay Node 8 compatible; found ' + tok);
+        });
+        assert.strictEqual(/catch\s*\{/.test(src), false, fn + ': optional catch binding not allowed in Node 8');
     });
-    assert.strictEqual(/catch\s*\{/.test(src), false, 'optional catch binding not allowed in Node 8');
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.3.0');
+        assert.strictEqual(rep.version, '0.4.0');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1529,7 +1565,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.3.0');
+        assert.strictEqual(rep.version, '0.4.0');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1563,7 +1599,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.3.0',
+        version: '0.4.0',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1785,7 +1821,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.3.0');
+    assert.strictEqual(s1.system.version, '0.4.0');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1849,7 +1885,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.3.0');
+    assert.strictEqual(empty.system.version, '0.4.0');
 
     // UI wiring checks for Stats nav label and live refresh constants
     assert.strictEqual(x7.STATS_REFRESH_MS, 2000);
@@ -1858,6 +1894,383 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.ok(mainSrc.indexOf("['navStatus', 'status', 'Stats'") >= 0, 'nav label should be Stats');
     assert.ok(mainSrc.indexOf('Computer Stats') >= 0, 'Stats view heading should exist');
     assert.ok(mainSrc.indexOf('startStatsTimer') >= 0, 'stats refresh timer should exist');
+});
+
+// 20. 0.4.0 signals engine decoders, unknown raw preservation, and 240KB raw trim
+test('0.4.0 signals engine decodes Cockpit+ fields, preserves raw unknowns, and trims raw first', function () {
+    const se = x7.signalsEngine;
+    assert.strictEqual(se.decodeSpeed({ speedVehicleCentreOfGravity: 0 }), 0);
+    assert.strictEqual(se.decodeSpeed({ speedVehicleCentreOfGravity: 3200 }), 50);
+    assert.strictEqual(se.decodeSpeed({ speedVehicleCentreOfGravity: 5120 }), 80);
+    assert.strictEqual(se.decodeRpm({ actualValueRPMEngineCrankshaft: 3200 }), 800);
+    assert.strictEqual(se.decodeRpm({ actualValueRPMEngineCrankshaft: 65535 }), null);
+    assert.strictEqual(se.decodeStatusBattery2({ conditionBatteryChargingCondition: 82 }), 82);
+    assert.strictEqual(se.decodeStatusBattery2({ conditionBatteryChargingCondition: 255 }), null);
+    assert.deepStrictEqual(se.decodeEngineTemp({ temperatureEngineDrive: 138, temperatureEngineOilDrive: 148 }), { coolantC: 90, oilC: 100 });
+    assert.deepStrictEqual(se.decodeEngineTemp({ temperatureEngineDrive: 255, temperatureEngineOilDrive: 255 }), { coolantC: null, oilC: null });
+    assert.strictEqual(se.decodeAmbientTemp({ temperatureExterior: 120 }), 20);
+    assert.strictEqual(se.decodeCabinTemp({ temperatureInside: 155 }), 21.5);
+    assert.strictEqual(se.decodeCabinTemp({ temperatureInside: 255 }), null);
+    assert.strictEqual(se.decodePedal({ actualValueAngleAcceleratorPedal: 1000 }), 25);
+    assert.strictEqual(se.decodeTorque({ actualValueTorqueCrankshaft: 2447 }), 200);
+    assert.strictEqual(se.decodeBoost({ displayBoostPressure: 125 }), 1.25);
+    assert.strictEqual(se.decodeDriveMode({ actualValueModeDrivingExperience: 2 }), 'sport');
+    assert.strictEqual(se.decodeDriveMode({ actualValueModeDrivingExperience: 'ECO_PRO' }), 'eco');
+    assert.deepStrictEqual(se.decodeVehicleCondition({ statusConditionVehicle: 2 }), { code: 2, label: 'PARKEN_BN_IO', parked: true });
+    assert.deepStrictEqual(se.decodeVehicleCondition({ statusConditionVehicle: 10 }), { code: 10, label: 'DRIVING', parked: false });
+    assert.deepStrictEqual(se.decodeCallState({ aggregatedCallState: 2 }), { code: 2, label: 'Active' });
+
+    const tpms = se.decodeTpms(
+        { actualValuePressureTyreFLH: 340, actualValuePressureTyreFRH: 350, actualValuePressureTyreRLH: 380, actualValuePressureTyreRRH: 380 },
+        { actualValueTemperatureTyreFLH: 120, actualValueTemperatureTyreFRH: 122, actualValueTemperatureTyreRLH: 118, actualValueTemperatureTyreRRH: 118 },
+        { targetPressureTyreFLH: 340 }
+    );
+    assert.strictEqual(tpms.FL.pressurePsi, 34);
+    assert.ok(tpms.FL.pressureBar > 2.2 && tpms.FL.pressureBar < 2.5);
+    assert.ok(typeof tpms.FL.tempC === 'number');
+
+    const fieldStore = {
+        cds: {
+            statusEngineSpeed2: { actualValueRPMEngineCrankshaft: 4800 },
+            statusEngineTemperature: { temperatureEngineDrive: 138, temperatureEngineOilDrive: 145 },
+            statusBattery2: { conditionBatteryChargingCondition: 78 }
+        },
+        kombi: {
+            statusRangeTankStatus: { range: 512, mileageKilometre: 42000 },
+            statusBordcomputerTravelData: { wayPassed: 18.4, rideDurationHours: 0, rideDurationMinutes: 28 },
+            statusBordcomputerAverage: { consumptionAverage1BC1: 112, statusUnitOfMeasurementConsumptionBC: 1 }
+        },
+        seatProxy: {
+            seatProxySeatOperationStatus: { opaque: 'abc', rawNum: 77 }
+        },
+        seatMassage: {
+            statusSeatMassageRL: { mode: 1 },
+            statusSeatMassageRR: { mode: 0 }
+        },
+        tpms: {
+            statusTyrePressure: { actualValuePressureTyreFLH: 25, actualValuePressureTyreFRH: 25, actualValuePressureTyreRLH: 27, actualValuePressureTyreRRH: 27 }
+        }
+    };
+    const fieldTs = { cds: { statusEngineSpeed2: 9000 } };
+    const snap = se.buildSnapshot({ speed: { speedVehicleCentreOfGravity: 6400 } }, 12000, {
+        fieldStore: fieldStore,
+        fieldTs: fieldTs,
+        v12: { voltage: 14.1, source: 'DME F442', ts: 11000, reason: null }
+    });
+    assert.strictEqual(snap.speedKmh, 100);
+    assert.strictEqual(snap.decoded.powertrain.rpm, 1200);
+    assert.strictEqual(snap.decoded.electrical.v12, 14.1);
+    assert.strictEqual(snap.decoded.electrical.soc12Pct, 78);
+    assert.strictEqual(snap.decoded.fuelTrip.rangeKm, 512);
+    assert.strictEqual(snap.decoded.fuelTrip.odoKm, 42000);
+    assert.strictEqual(snap.decoded.fuelTrip.tripDistKm, 18.4);
+    assert.strictEqual(snap.decoded.fuelTrip.avgFuelL100, 11.2);
+    assert.strictEqual(snap.decoded.seats.raw, true, 'unknown seat fields must be labeled raw');
+    assert.strictEqual(snap.agesMs['de.bmw.infotainment.vehicle.CDS.statusEngineSpeed2'], 3000);
+
+    // 240KB raw trim keeps decoded intact
+    const bigStore = {};
+    for (let i = 0; i < 40; i++) {
+        bigStore['k' + i] = new Array(200).join('Z');
+    }
+    const bigSnap = se.buildSnapshot({ speed: { speedVehicleCentreOfGravity: 3200 } }, 5000, {
+        fieldStore: { kombi: bigStore },
+        maxBytes: 1800
+    });
+    assert.strictEqual(bigSnap.truncated, true);
+    assert.strictEqual(bigSnap.speedKmh, 50, 'decoded speed must survive raw trim');
+    assert.ok(bigSnap.approxBytes <= 1800 || Object.keys(bigSnap.rawFields).length === 0);
+});
+
+// 21. 0.4.0 UDS F442 request builder, allowlist guard, sleep guard, TASU frame & response parse
+test('0.4.0 UDS F442 request builder, allowlist guard, sleep guard, and response parser', function () {
+    const uds = x7.udsV12;
+    const cands = uds.buildV12Candidates();
+    assert.strictEqual(cands.length, 3);
+    assert.strictEqual(cands[0].ecu, 0x12);
+    assert.strictEqual(cands[0].sid, 0x22);
+    assert.deepStrictEqual(cands[0].data, [0xF4, 0x42]);
+    assert.strictEqual(cands[1].ecu, 0x07);
+    assert.strictEqual(cands[2].sid, 0x01);
+    assert.deepStrictEqual(cands[2].data, [0x42]);
+
+    const req = uds.buildTasuRequest(0x12, 0x22, [0xF4, 0x42]);
+    assert.strictEqual(req.sourceAddress, 0xF2);
+    assert.strictEqual(req.targetAddress, 0x12);
+    assert.strictEqual(req.serviceID, 0x22);
+    assert.strictEqual(req.udsDataLength, 2);
+
+    // Block all write/forbidden services & wrong DIDs & functional requests
+    [0x14, 0x2E, 0x27, 0x10, 0x11, 0x28, 0x2F, 0x31, 0x3E, 0x85].forEach(function (sid) {
+        assert.throws(function () { uds.checkReadOnlyRequest(0x12, sid, [0xF4, 0x42], false); });
+    });
+    assert.throws(function () { uds.checkReadOnlyRequest(0x12, 0x22, [0xF1, 0x90], false); });
+    assert.throws(function () { uds.checkReadOnlyRequest(0xDF, 0x22, [0xF4, 0x42], true); });
+    assert.throws(function () { uds.checkReadOnlyRequest(0x12, 0x01, [0x0C], false); });
+
+    // Parse positive DME 62 F4 42 reply (12.64V = 0x3160)
+    const frameBuf = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x62, 0xF4, 0x42, 0x31, 0x60];
+    const parsedFrame = uds.parseTasuFrame({ errorCode: 'NO_ERROR', udsResponse: frameBuf });
+    assert.strictEqual(parsedFrame.ok, true);
+    assert.strictEqual(parsedFrame.ecu, 0x12);
+    const v12 = uds.parseV12Reply(parsedFrame.uds, cands[0]);
+    assert.strictEqual(v12.ok, true);
+    assert.strictEqual(v12.voltage, 12.64);
+
+    // Parse OBD 01 42 positive reply (13.80V = 0x35E8)
+    const obdRes = uds.parseV12Reply([0x41, 0x42, 0x35, 0xE8], cands[2]);
+    assert.strictEqual(obdRes.ok, true);
+    assert.strictEqual(obdRes.voltage, 13.8);
+
+    // Parse NRC & transport reject
+    const nrcRes = uds.parseV12Reply([0x7F, 0x22, 0x31], cands[0]);
+    assert.strictEqual(nrcRes.ok, false);
+    assert.ok(nrcRes.reason.indexOf('NRC 0x31') >= 0);
+    const rejFrame = uds.parseTasuFrame({ udsResponse: [0x00, 0x00, 0x7F, 0x00, 0x21] });
+    assert.strictEqual(rejFrame.ok, false);
+
+    // Sleep guard
+    const sg = uds.createSleepGuard();
+    assert.strictEqual(sg.isLockedOrAsleep(), false);
+    sg.update({ statusConditionVehicle: 2 }, 1000);
+    assert.strictEqual(sg.isLockedOrAsleep(), true);
+    assert.strictEqual(sg.isParkedPastGrace(2000), false);
+    assert.strictEqual(sg.isParkedPastGrace(62000), true);
+    sg.update({ statusConditionVehicle: 10 }, 63000);
+    assert.strictEqual(sg.isLockedOrAsleep(), false);
+
+    // V12Reader degrades cleanly when TASU unavailable & honors sleep guard
+    const rUnavail = new uds.V12Reader({ signalsApi: null, sleepGuard: sg });
+    const rParked = new uds.V12Reader({
+        signalsApi: { proxy: function () { return Promise.resolve({}); }, on: function () {}, call: function () {} },
+        sleepGuard: uds.createSleepGuard()
+    });
+    rParked.sleepGuard.update({ statusConditionVehicle: 1 }, 1000);
+    assert.ok(rParked.pollMs >= 30000);
+
+    return Promise.all([rUnavail.readOnce(5000), rParked.readOnce(5000)]).then(function (rs) {
+        assert.strictEqual(rs[0].voltage, null);
+        assert.strictEqual(rs[0].reason, 'tasu_api_unavailable');
+        assert.strictEqual(rs[1].reason, 'sleep_guard_parked');
+        assert.strictEqual(rParked.stats.sleepSkipped, 1);
+    });
+});
+
+// 22. 0.4.0 health alerts thresholds, cooldown, and mute toggle
+test('0.4.0 health alerts thresholds, cooldown, and mute toggle', function () {
+    const sa = x7.spoolAlerts;
+    const st = sa.createAlertState();
+    const r1 = sa.evaluateHealthAlerts({
+        soc12Pct: 48,
+        v12: 11.4,
+        diskRootPct: 95,
+        load1: 6.2,
+        coreCount: 2,
+        thermalMaxC: 88,
+        wifiLeaseLost: true
+    }, st, 1000, { enabled: true });
+    assert.strictEqual(r1.active.length, 6);
+    assert.strictEqual(r1.fired.length, 6);
+
+    // Within cooldown -> no spam
+    const r2 = sa.evaluateHealthAlerts({
+        soc12Pct: 48,
+        v12: 11.4,
+        diskRootPct: 95
+    }, st, 1000 + 60000, { enabled: true });
+    assert.strictEqual(r2.active.length, 3);
+    assert.strictEqual(r2.fired.length, 0);
+
+    // After cooldown -> fires again
+    const r3 = sa.evaluateHealthAlerts({ v12: 11.3 }, st, 1000 + sa.ALERT_THRESHOLDS.cooldownMs + 1, { enabled: true });
+    assert.strictEqual(r3.fired.length, 1);
+
+    // Disabled -> clears active & fires nothing
+    const r4 = sa.evaluateHealthAlerts({ v12: 10.5 }, st, 999999, { enabled: false });
+    assert.strictEqual(r4.active.length, 0);
+    assert.strictEqual(r4.fired.length, 0);
+});
+
+// 23. 0.4.0 offline spool cap, drop oldest, disk atomic-ish write & flush with fake fs
+test('0.4.0 offline spool enforces caps, drops oldest, and flushes with fake fs', function () {
+    const sa = x7.spoolAlerts;
+    const files = {};
+    const fakeFs = {
+        existsSync: function () { return true; },
+        mkdirSync: function () {},
+        readdirSync: function () { return Object.keys(files); },
+        statSync: function (p) {
+            const k = path.basename(p);
+            if (!(k in files)) throw new Error('ENOENT');
+            return { size: Buffer.byteLength(files[k], 'utf8') };
+        },
+        readFileSync: function (p) {
+            const k = path.basename(p);
+            return files[k];
+        },
+        writeFileSync: function (p, content) {
+            files[path.basename(p)] = String(content);
+        },
+        renameSync: function (a, b) {
+            const ka = path.basename(a);
+            const kb = path.basename(b);
+            files[kb] = files[ka];
+            delete files[ka];
+        },
+        unlinkSync: function (p) {
+            delete files[path.basename(p)];
+        }
+    };
+
+    const sp = sa.createSpool({ fs: fakeFs, dataDir: '/fake', maxReports: 3, maxBytes: 1200 });
+    assert.strictEqual(sp.status().mode, 'disk');
+    for (let i = 1; i <= 5; i++) {
+        sp.enqueue({ commandId: i, snapshot: { n: i } });
+    }
+    const st = sp.status();
+    assert.strictEqual(st.count, 3);
+    assert.strictEqual(st.dropped, 2);
+
+    // Flush stops on failure without losing remaining
+    const sent = [];
+    return sp.flush(function (cmdId) {
+        if (sent.length === 1) return Promise.resolve(false);
+        sent.push(cmdId);
+        return Promise.resolve(true);
+    }, 5).then(function (f1) {
+        assert.strictEqual(f1.flushed, 1);
+        assert.strictEqual(f1.remaining, 2);
+        return sp.flush(function (cmdId) {
+            sent.push(cmdId);
+            return Promise.resolve(true);
+        }, 5);
+    }).then(function (f2) {
+        assert.strictEqual(f2.flushed, 2);
+        assert.strictEqual(f2.remaining, 0);
+        // Oldest 2 were dropped -> flushed 3,4,5
+        assert.deepStrictEqual(sent, [3, 4, 5]);
+        // Memory fallback when dataDir unavailable
+        const memSpool = sa.createSpool({ fs: null, dataDir: '' });
+        assert.strictEqual(memSpool.status().mode, 'memory');
+        assert.ok(memSpool.status().note.indexOf('memory') >= 0);
+    });
+});
+
+// 24. 0.4.0 capture battery, trip, and wifi474 alias presets
+test('0.4.0 capture presets include battery, trip, and wifi474 alias with signal diffs', function () {
+    assert.ok(x7.CAPTURE_PRESETS.indexOf('battery') >= 0);
+    assert.ok(x7.CAPTURE_PRESETS.indexOf('trip') >= 0);
+    assert.ok(x7.CAPTURE_PRESETS.indexOf('wifi474') >= 0);
+
+    const vBat = x7.validateDiscoverParams('capture_start', { preset: 'battery' });
+    assert.strictEqual(vBat.ok, true);
+    const vTrip = x7.validateDiscoverParams('capture_start', { preset: 'trip' });
+    assert.strictEqual(vTrip.ok, true);
+    const vW474 = x7.validateDiscoverParams('capture_start', { preset: 'wifi474' });
+    assert.strictEqual(vW474.ok, true);
+
+    const mockFs = { readdirSync: function () { return []; }, statSync: function () { throw new Error('ENOENT'); } };
+    const cfgBat = x7.resolveCaptureConfig(vBat.params, { fs: mockFs }, {});
+    assert.ok(cfgBat.watchPaths.indexOf('/run/mgu-uplink/lease.json') >= 0);
+    const cfgW474 = x7.resolveCaptureConfig(vW474.params, { fs: mockFs }, {});
+    assert.ok(cfgW474.procFilter.indexOf('connman') >= 0);
+    assert.ok(cfgW474.watchPaths.indexOf('/run/mgu-uplink/lease.json') >= 0);
+
+    const sA = x7.collectCaptureSnapshot(cfgBat, { fs: mockFs, os: { networkInterfaces: function () { return {}; } } }, {
+        nowMs: 1000,
+        rawSignals: { speed: { speedVehicleCentreOfGravity: 0 } },
+        fieldStore: { cds: { statusEngineSpeed2: { actualValueRPMEngineCrankshaft: 3200 }, statusBattery2: { conditionBatteryChargingCondition: 80 } } },
+        v12: { voltage: 12.6 }
+    });
+    const sB = x7.collectCaptureSnapshot(cfgBat, { fs: mockFs, os: { networkInterfaces: function () { return {}; } } }, {
+        nowMs: 2000,
+        rawSignals: { speed: { speedVehicleCentreOfGravity: 3200 } },
+        fieldStore: { cds: { statusEngineSpeed2: { actualValueRPMEngineCrankshaft: 4800 }, statusBattery2: { conditionBatteryChargingCondition: 78 } } },
+        v12: { voltage: 13.9 }
+    });
+    const diffs = x7.diffCaptureSnapshots(sA, sB, 2000);
+    const fields = diffs.filter(function (d) { return d.type === 'signal_change'; }).map(function (d) { return d.detail.field; });
+    assert.ok(fields.indexOf('speedKmh') >= 0);
+    assert.ok(fields.indexOf('rpm') >= 0);
+    assert.ok(fields.indexOf('v12') >= 0);
+    assert.ok(fields.indexOf('soc12Pct') >= 0);
+});
+
+// 25. 0.4.0 async chunked search smoke
+test('0.4.0 async chunked searchNameInRootsAsync finds matches', function () {
+    const tmp = makeTempDir('x7_async_');
+    try {
+        fs.writeFileSync(path.join(tmp, 'seat_test.conf'), 'ok');
+        fs.writeFileSync(path.join(tmp, 'other.txt'), 'nope');
+        return x7.searchNameInRootsAsync(fs, [tmp], ['seat'], 3, 50, 500, function () { return false; }, 1).then(function (res) {
+            assert.strictEqual(res.entries.length, 1);
+            assert.ok(res.entries[0].name === 'seat_test.conf');
+        });
+    } finally {
+        rmTree(tmp);
+    }
+});
+
+// 26. 0.4.0 panels render smoke (Signals, Capture, Faults, Coding at 1600x520 and 1600x600) + Coding no write buttons
+test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write buttons', function () {
+    const makeFakeCanvas = function () {
+        const texts = [];
+        const btns = [];
+        const cv = {
+            texts: texts,
+            btns: btns,
+            fillRect: function () {},
+            roundRect: function () {},
+            strokeRoundRect: function () {},
+            circle: function () {},
+            line: function () {},
+            polyline: function () {},
+            arc: function () {},
+            clip: function () {},
+            noclip: function () {},
+            text: function (s) { texts.push(String(s)); }
+        };
+        const helpers = {
+            txt: function (s) { texts.push(String(s)); },
+            rr: function () {},
+            btn: function (id) { btns.push(id); },
+            drawPill: function () {},
+            pillWidth: 78,
+            barColors: ['#22a2e8', '#1f44b8', '#d41f3a'],
+            cardBg: '#191d26',
+            cardEdge: '#2d3342',
+            divCol: '#2d3342'
+        };
+        return { cv: cv, helpers: helpers };
+    };
+
+    const sizes = [
+        { left: 88, right: 1600, panelY: 46, panelH: 474 }, // 1600x520
+        { left: 88, right: 1600, panelY: 46, panelH: 554 }  // 1600x600
+    ];
+    sizes.forEach(function (rect) {
+        const f1 = makeFakeCanvas();
+        x7.panelsUi.renderSignalsPanel(f1.cv, rect, { snap: x7.buildSnapshot({}, 1000), nowMs: 1000, scrollY: 0 }, f1.helpers);
+        assert.ok(f1.cv.texts.indexOf('Live Signals') >= 0);
+
+        const f2 = makeFakeCanvas();
+        x7.panelsUi.renderCapturePanel(f2.cv, rect, { captureState: null, spoolStatus: x7.spoolAlerts.createSpool({}).status(), selectedPreset: 'battery', nowMs: 1000 }, f2.helpers);
+        assert.ok(f2.cv.texts.indexOf('Event Capture') >= 0);
+        assert.ok(f2.cv.texts.indexOf('OFFLINE SPOOL') >= 0);
+        assert.ok(f2.cv.btns.indexOf('capPreset_battery') >= 0);
+        assert.ok(f2.cv.btns.indexOf('capPreset_trip') >= 0);
+
+        const f3 = makeFakeCanvas();
+        x7.panelsUi.renderFaultsPanel(f3.cv, rect, { activeAlerts: [], faultLogLines: [], stats: {}, snap: x7.buildSnapshot({}, 1000), alertsEnabled: true }, f3.helpers);
+        assert.ok(f3.cv.texts.some(function (t) { return t.indexOf('No fault fields yet, DTC Phase 2') >= 0; }));
+
+        const f4 = makeFakeCanvas();
+        x7.panelsUi.renderCodingPanel(f4.cv, rect, { catalog: x7.spoolAlerts.CODING_CATALOG, scrollY: 0 }, f4.helpers);
+        assert.ok(f4.cv.texts.some(function (t) { return t.indexOf('ENET laptop only') >= 0; }));
+        assert.strictEqual(f4.cv.btns.length, 0, 'Coding panel must not render any write/action buttons');
+        assert.strictEqual(f4.cv.texts.some(function (t) { return /^(Apply|Write|Code Now|Flash|Save Coding|Execute|Run Coding)$/i.test(t.trim()); }), false,
+            'Coding panel must not contain write button text');
+    });
 });
 
 function runAll(idx) {
