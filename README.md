@@ -61,6 +61,26 @@ catalog stays published. A stale date in `STATUS.md` means the refresh is broken
 
 To add a new upstream source, add it to `sources.json` in priority order.
 
+## Fast publish (own apps, skip Refresh)
+
+For first-party apps/tools, publish from the Mac mini without the full
+Actions Refresh (which stays daily for upstream feeds):
+
+```sh
+cd ~/mgu-catalog
+python3 fast_publish.py --id matusov_x7_ai --dry-run   # plan only
+python3 fast_publish.py --id matusov_x7_ai --id matusov_x7_ai_root
+```
+
+It builds only the named local component(s), patches the live catalog
+release, uploads only changed artifacts/icons and verifies size/sha256,
+pushes a dated backup branch first, commits source + `catalog.json` to
+`main` (no `STATUS.md`), uploads `catalog.json` last, and syncs the LAN
+catalog. Same id+version with different bytes is refused unless
+`--allow-replace-version` is passed (asset replacement is not atomic;
+bump the version instead). Generic mode:
+`--entry entry.json --artifact dist/<id>@<version>.tgz [--icon dist/<id>.png]`.
+
 ## Provenance and licensing
 
 This repo is only a list. Every app and tool belongs to its author and keeps its

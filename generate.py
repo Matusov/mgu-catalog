@@ -671,23 +671,10 @@ def add_priority_overrides(sources, merged):
             print(f"  override {cid} {version} built ({size} bytes)")
 
 
-def main():
-    with open(os.path.join(ROOT, "sources.json")) as fh:
-        sources = json.load(fh)
-    exclude_ids = set(sources.get("exclude_ids", []))
-    merged = merge_feeds(sources, exclude_ids)
-    add_priority_overrides(sources, merged)
-    if sources.get("noahbg"):
-        add_noahbg(sources, merged)
-    add_repo_tree_sources(sources, merged, exclude_ids)
-    add_local_tools(sources, merged, exclude_ids)
-    add_local_apps(sources, merged, exclude_ids)
-    components = [merged[cid] for cid in sorted(merged)]
-    # Duplicate guard (Dec 8 2026): no two components of the same kind may
-    # share a normalized title, and every requirement must resolve to this
-    # catalog or a default source. App/tool companion pairs sharing a
-    # title across kinds are fine.
+def validate_catalog(merged, exclude_ids):
+    """Catalog-wide guards shared by full Refresh and fast publish."""
     import re
+    components = [merged[cid] for cid in sorted(merged)]
     seen_titles = {}
     for comp in components:
         key = (comp["kind"], re.sub(r"[^\w]", "", comp.get("title", "").lower(), flags=re.UNICODE))
@@ -702,6 +689,47 @@ def main():
                 raise SystemExit(f"{comp['id']}: unresolvable requires {missing}")
     if len(components) < MIN_COMPONENTS:
         raise SystemExit(f"only {len(components)} components; refusing to publish")
+    return components
+
+
+def build_local_components(ids):
+    """Build only selected first-party apps/tools; no upstream feeds.
+
+    Used by fast_publish.py. Builds into a fresh dict (add_local_* abort
+    on id collision if handed the live merged catalog).
+    """
+    with open(os.path.join(ROOT, "sources.json")) as fh:
+        sources = json.load(fh)
+    wanted = list(ids)
+    filtered = {
+        "local_tools": [c for c in sources.get("local_tools", [])
+                        if c.get("id") in wanted],
+        "local_apps": [c for c in sources.get("local_apps", [])
+                       if c.get("id") in wanted],
+    }
+    found = {c["id"] for c in filtered["local_tools"] + filtered["local_apps"]}
+    missing = [i for i in wanted if i not in found]
+    if missing:
+        raise SystemExit(f"not local_apps/local_tools in sources.json: {missing}")
+    merged = {}
+    add_local_tools(filtered, merged, set())
+    add_local_apps(filtered, merged, set())
+    return [merged[i] for i in wanted]
+
+
+def main():
+    with open(os.path.join(ROOT, "sources.json")) as fh:
+        sources = json.load(fh)
+    exclude_ids = set(sources.get("exclude_ids", []))
+    merged = merge_feeds(sources, exclude_ids)
+    add_priority_overrides(sources, merged)
+    if sources.get("noahbg"):
+        add_noahbg(sources, merged)
+    add_repo_tree_sources(sources, merged, exclude_ids)
+    add_local_tools(sources, merged, exclude_ids)
+    add_local_apps(sources, merged, exclude_ids)
+    # Duplicate-title / requires / minimum-count guards (Dec 8 2026).
+    components = validate_catalog(merged, exclude_ids)
     catalog = {"schema": 2, "components": components}
     out = os.path.join(ROOT, "catalog.json")
     with open(out, "w") as fh:

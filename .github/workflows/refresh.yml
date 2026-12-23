@@ -8,14 +8,15 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: catalog-publish
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Generate catalog
         env:
           CATALOG_REPO: ${{ github.repository }}
@@ -45,7 +46,7 @@ jobs:
           if ! gh release view catalog >/dev/null 2>&1; then
             gh release create catalog --title "Catalog" --notes "Aggregated MGU Store catalog. In MGU Store, add Matusov/mgu-catalog as a source and pick Releases."
           fi
-          gh release upload catalog dist/*.tgz dist/*.png --clobber
+          python3 fast_publish.py upload-changed --repo "${{ github.repository }}" dist/*.tgz dist/*.png
       - name: Rewrite self-hosted URLs to asset API URLs
         env:
           GH_TOKEN: ${{ github.token }}
