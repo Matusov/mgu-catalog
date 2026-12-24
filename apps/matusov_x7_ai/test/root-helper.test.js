@@ -526,8 +526,9 @@ test('0.4.5 left nav has no top X7 AI brand mark, Feed first', function () {
     assert.strictEqual(main.indexOf('Compact top X7 AI brand mark'), -1);
     assert.strictEqual(main.indexOf("txt('X7 AI', railX"), -1);
     assert.ok(main.indexOf('const itemStartY = panelY + 8;') >= 0);
-    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Feed'");
+    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Feed', true]");
     assert.ok(itemsIdx > main.indexOf('No top brand mark'));
+    assert.ok(main.indexOf("['navMessages', 'messages', 'Messages', false]") > itemsIdx, 'Messages nav after Feed/Dash');
 });
 
 test('0.1.1 service unit CollectMode is in [Unit], recmgr lists template', function () {

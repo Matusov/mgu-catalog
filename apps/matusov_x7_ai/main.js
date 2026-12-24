@@ -46,10 +46,12 @@ const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
 const briefingUi = require('./briefing');
 const dashboardUi = require('./dashboard');
+let messagesApp = null;
+try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.3';
+const APP_VERSION = '0.6.4';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -96,7 +98,7 @@ const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const VIEWS = ['terminal', 'dashboard', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const VIEWS = ['terminal', 'dashboard', 'messages', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
 const SCAN_PROFILES = ['basic', 'full'];
 const SCAN_TIMEOUT_MS = 10000;
 const SCAN_MAX_REPORT_BYTES = 240 * 1024;
@@ -6705,6 +6707,104 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
+            // ---- Embedded BMW Messages view (0.6.4) ----
+            let msgHandlers = null;
+            let msgStarting = null;
+            function drawMessagesRail(cv, g) {
+                const railX = g.railX, railW = g.railW;
+                cv.fillRect(railX, 0, railW, g.fullH, UI_THEME.railBg);
+                if (typeof cv.gradientRect === 'function') cv.gradientRect(railX + railW - 3, 0, 3, g.fullH, M_EDGE_STOPS);
+                else cv.fillRect(railX + railW - 1, 0, 1, g.fullH, UI_THEME.divider);
+                const items = [
+                    ['navTerminal', 'terminal', 'Feed'],
+                    ['navDashboard', 'dashboard', 'Dash'],
+                    ['navMessages', 'messages', 'Messages']
+                ];
+                const itemStartY = g.panelY + 8;
+                const itemStep = 64, itemH = 60;
+                items.forEach(function (it, i) {
+                    const y = itemStartY + i * itemStep;
+                    const active = state.activeView === it[1];
+                    const col = active ? '#ffffff' : '#aeb6c4';
+                    if (active) g.rr(railX + 6, y, railW - 12, itemH, 12, UI_THEME.activePill);
+                    const cx = railX + railW / 2, cy = y + Math.round(itemH * 0.37);
+                    if (it[1] === 'terminal') {
+                        cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, 2.6, col);
+                        cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, col);
+                        cv.line(cx - 5, cy, cx + 5, cy, 2.2, col);
+                        cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, col);
+                    } else if (it[1] === 'dashboard') {
+                        cv.arc(cx, cy + 3, 10, 13, 180, 360, col);
+                        cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, col);
+                        g.disc(cx, cy + 3, 2.0, col);
+                    } else {
+                        cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, 2.6, col);
+                        cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, col);
+                        g.disc(cx - 6, cy - 1, 1.8, col); g.disc(cx, cy - 1, 1.8, col); g.disc(cx + 6, cy - 1, 1.8, col);
+                    }
+                    g.txt(it[2], cx, y + Math.round(itemH * 0.82), it[2].length > 6 ? 10 : 11, col, active, 'center');
+                    g.navBtn(it[0], railX, y, railW, itemH, function () { switchView(it[1]); });
+                });
+                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled);
+                const pH = 24, pW = Math.min(railW - 10, pill.width);
+                const pX = railX + Math.round((railW - pW) / 2);
+                const pY = g.panelY + g.panelH - 8 - pH;
+                g.rr(pX, pY, pW, pH, 12, UI_THEME.livePillBg);
+                cv.strokeRoundRect(pX, pY, pW, pH, 12, 1, UI_THEME.divider);
+                const lw = g.measureW(pill.label, 12, false);
+                const gx = Math.round(railX + railW / 2 - (7 + 5 + lw) / 2);
+                g.disc(gx + 3.5, pY + pH / 2, 3.5, pill.dot);
+                g.txt(pill.label, gx + 12, pY + 16, 12, '#e6ecf8', false, 'left');
+            }
+            function ensureMessages() {
+                if (msgHandlers) return Promise.resolve(msgHandlers);
+                if (msgStarting) return msgStarting;
+                if (!messagesApp || typeof messagesApp.startMessages !== 'function') return Promise.resolve(null);
+                msgStarting = messagesApp.startMessages(ctx, {
+                    isActive: function () { return state.activeView === 'messages' && pageVisible; },
+                    getToken: function () { return state.token || null; },
+                    getBases: function () {
+                        const lan = state.lanUrl || DEFAULT_LAN_URL;
+                        return [lan, state.publicUrl || lan];
+                    },
+                    getSpeed: function () { return decodeSpeed(state.rawSignals && state.rawSignals.speed); },
+                    drawRail: drawMessagesRail,
+                    onBack: function () { switchView('terminal'); }
+                }).then(function (h) {
+                    msgHandlers = h;
+                    if (state.activeView === 'messages' && pageVisible && h) h.activate();
+                    return h;
+                }).catch(function (e) {
+                    log.error('x7ai messages start failed: ' + String(e && e.message || e));
+                    msgStarting = null;
+                    return null;
+                });
+                return msgStarting;
+            }
+            function switchView(viewId) {
+                const wasMessages = state.activeView === 'messages';
+                navView(state, viewId);
+                if (wasMessages && state.activeView !== 'messages' && msgHandlers) msgHandlers.deactivate();
+                syncStatsTimer();
+                if (state.activeView === 'messages') {
+                    ensureMessages().then(function (h) {
+                        if (h && state.activeView === 'messages' && pageVisible) h.activate();
+                    });
+                }
+                if (viewId === 'terminal') maybeAnomalySnapshot('feed');
+                if (viewId === 'settings') ensureBgSettingsAssets();
+                if (viewId === 'status' || viewId === 'faults') {
+                    refreshDiskCache(false);
+                    sampleCurrentStats(true);
+                }
+                if (viewId === 'signals' && v12Reader && shouldPollV12()) {
+                    v12Reader.pollIfDue(Date.now(), true).then(function (r) {
+                        if (r) { state.v12State = r; requestRender(); }
+                    }).catch(function () {});
+                }
+                requestRender();
+            }
+
             function draw() {
                 const cv = ctx.canvas(1600, 520);
                 cvRef = cv;
@@ -6775,6 +6875,10 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.arc(cx, cy + 3, 10, 13, 180, 360, color);
                         cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, color);
                         disc(cx, cy + 3, 2.0, color);
+                    } else if (kind === 'messages') {
+                        cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, lw, color);
+                        cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, color);
+                        disc(cx - 6, cy - 1, 1.8, color); disc(cx, cy - 1, 1.8, color); disc(cx + 6, cy - 1, 1.8, color);
                     } else if (kind === 'status') {
                         cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
                         cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
@@ -6818,10 +6922,12 @@ if (mgu && typeof mgu.run === 'function') {
                     // No top brand mark (Alex Dec 23): Terminal is the first nav item.
                     const items = state.activeView === 'terminal' ? [
                         ['navTerminal', 'terminal', 'Feed', true],
-                        ['navDashboard', 'dashboard', 'Dash', false]
+                        ['navDashboard', 'dashboard', 'Dash', false],
+                        ['navMessages', 'messages', 'Messages', false]
                     ] : [
                         ['navTerminal', 'terminal', 'Feed', state.activeView === 'terminal'],
                         ['navDashboard', 'dashboard', 'Dash', state.activeView === 'dashboard'],
+                        ['navMessages', 'messages', 'Messages', state.activeView === 'messages'],
                         ['navStatus', 'status', 'Stats', state.activeView === 'status'],
                         ['navSignals', 'signals', 'Signals', state.activeView === 'signals'],
                         ['navCapture', 'capture', 'Capture', state.activeView === 'capture'],
@@ -6850,23 +6956,10 @@ if (mgu && typeof mgu.run === 'function') {
                             }
                         }
                         drawNavIcon(it[1], railX + railW / 2, y + Math.round(itemH * 0.37), col);
-                        txt(it[2], railX + railW / 2, y + Math.round(itemH * 0.82), 11, col, active, 'center');
+                        txt(it[2], railX + railW / 2, y + Math.round(itemH * 0.82), it[2].length > 6 ? 10 : 11, col, active, 'center');
                         (function (viewId) {
                             navBtn(it[0], railX, y, railW, itemH, function () {
-                                navView(state, viewId);
-                                syncStatsTimer();
-                                if (viewId === 'terminal') maybeAnomalySnapshot('feed');
-                                if (viewId === 'settings') ensureBgSettingsAssets();
-                                if (viewId === 'status' || viewId === 'faults') {
-                                    refreshDiskCache(false);
-                                    sampleCurrentStats(true);
-                                }
-                                if (viewId === 'signals' && v12Reader && shouldPollV12()) {
-                                    v12Reader.pollIfDue(Date.now(), true).then(function (r) {
-                                        if (r) { state.v12State = r; requestRender(); }
-                                    }).catch(function () {});
-                                }
-                                requestRender();
+                                switchView(viewId);
                             }, 12);
                         })(it[1]);
                     }
@@ -8006,6 +8099,11 @@ if (mgu && typeof mgu.run === 'function') {
             }
 
             function requestRender() {
+                if (state.activeView === 'messages') {
+                    if (msgHandlers) msgHandlers.requestRender();
+                    else ensureMessages();
+                    return;
+                }
                 if (!pageVisible || renderQueued) return;
                 renderQueued = true;
                 setTimeout(safe('render', function () {
@@ -8499,7 +8597,10 @@ if (mgu && typeof mgu.run === 'function') {
             let startScrollY = 0;
             let touchMoved = false;
             if (typeof ctx.onTouch === 'function') {
-                ctx.onTouch(safe('onTouch', function (phase, x, y) {
+                ctx.onTouch(safe('onTouch', function (phase, x, y, extra) {
+                    if (state.activeView === 'messages') {
+                        return msgHandlers ? msgHandlers.onTouch(phase, x, y, extra) : false;
+                    }
                     if (phase === 4) {
                         bgControlDrag = null;
                         touchStartY = null;
@@ -8618,6 +8719,9 @@ if (mgu && typeof mgu.run === 'function') {
             }
             if (typeof ctx.onScroll === 'function') {
                 ctx.onScroll(safe('onScroll', function (dy) {
+                    if (state.activeView === 'messages') {
+                        return msgHandlers ? msgHandlers.onScroll(dy) : false;
+                    }
                     if (state.activeView === 'signals') {
                         state.signalsScrollY = Math.min(state.signalsMaxScrollY, Math.max(0, state.signalsScrollY - dy));
                         requestRender();
@@ -8642,11 +8746,30 @@ if (mgu && typeof mgu.run === 'function') {
                     return true;
                 }));
             }
-            if (typeof ctx.onLayout === 'function') ctx.onLayout(safe('onLayout', requestRender));
+            if (typeof ctx.onLayout === 'function') ctx.onLayout(safe('onLayout', function () {
+                if (state.activeView === 'messages' && msgHandlers) msgHandlers.onLayout();
+                else requestRender();
+            }));
+            try {
+                if (ctx.controller && typeof ctx.controller.onInput === 'function') {
+                    ctx.controller.onInput(safe('onController', function (v) {
+                        if (state.activeView === 'messages' && msgHandlers) return msgHandlers.onController(v);
+                        return false;
+                    }));
+                }
+            } catch (e) {}
+            try {
+                if (ctx.onBack) ctx.onBack(safe('onBack', function () {
+                    if (state.activeView === 'messages' && msgHandlers) return msgHandlers.navBack();
+                    if (state.activeView !== 'terminal') { switchView('terminal'); return true; }
+                    return false;
+                }));
+            } catch (e) {}
             if (ctx.ui && typeof ctx.ui.onVisible === 'function') {
                 ctx.ui.onVisible(safe('onVisible', function (name, on) {
                     if (name !== 'MAIN') return;
                     pageVisible = !!on;
+                    if (msgHandlers) msgHandlers.setVisible(pageVisible);
                     if (pageVisible) {
                         state.autoScroll = true;
                         state.scrollY = state.maxScrollY || 0;
@@ -8664,7 +8787,10 @@ if (mgu && typeof mgu.run === 'function') {
             }
             if (ctx.ui && typeof ctx.ui.onFocus === 'function') {
                 ctx.ui.onFocus(safe('onFocus', function (name, on) {
-                    if (name === 'MAIN' && on && pageVisible) requestRender();
+                    if (name === 'MAIN' && on && pageVisible) {
+                        if (state.activeView === 'messages' && msgHandlers) msgHandlers.onFocus();
+                        else requestRender();
+                    }
                 }));
             }
 
@@ -8729,6 +8855,7 @@ if (typeof module !== 'undefined') {
         feedUi,
         anomalyEngine,
         dashboardUi,
+        messagesApp,
         parseWifiSignal,
         sampleTopProcesses,
         makeTxtOpts,
