@@ -104,7 +104,7 @@ function buildSnapshot(input) {
     var stats = o.stats || {}, mem = stats.memory || {}, cpu = stats.cpu || {}, net = stats.network || {};
     var diskRoot = o.diskRoot || (stats.disk && stats.disk.root) || null;
     function psi(c) { return tp[c] ? num(tp[c].pressurePsi) : null; }
-    return {
+    var out = {
         ts: Math.floor((o.nowMs || Date.now()) / 1000),
         reason: ['wake','park','feed'].indexOf(o.reason) >= 0 ? o.reason : 'feed',
         version: String(o.version || ''),
@@ -117,7 +117,14 @@ function buildSnapshot(input) {
         diskFreeMB: diskRoot ? parseAvailMB(diskRoot.avail) : null,
         wifi: net.wlan0Ip ? 'on' : (net.available ? 'off' : null),
         wifiDbm: num(net.wifiSignalDbm),
-        faultCount: num(o.faultCount)
+        faultCount: num(o.faultCount),
+        faultScanTs: num(o.faultScanTs)
     };
+    out.missing = [];
+    ['soc','v12','coolant','oil','ambient','cabin','rangeKm','odoKm','ramPct','load1','diskFreeMB','wifiDbm','faultCount'].forEach(function (k) {
+        if (out[k] === null) out.missing.push(k);
+    });
+    ['fl','fr','rl','rr'].forEach(function (k) { if (out.tpms[k] === null) out.missing.push('tpms_' + k); });
+    return out;
 }
 module.exports = { RULES: RULES, MIN_INTERVAL_MS: MIN_INTERVAL_MS, MAX_PER_DAY: MAX_PER_DAY, median: median, evaluate: evaluate, shouldAlert: shouldAlert, gateDecision: gateDecision, parseAvailMB: parseAvailMB, buildSnapshot: buildSnapshot };

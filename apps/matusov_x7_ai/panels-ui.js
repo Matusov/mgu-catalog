@@ -542,6 +542,10 @@ function renderFaultsPanel(cv, rect, data, helpers) {
         } else if (dtc && dtc.ok) {
             txt('No faults reported (' + dtc.ecuCount + ' ECUs answered).', c2 + 18, emptyY, 15, '#30d158', true, 'left');
             txt('Last scanned at ' + fmtTimeShort(dtc.ts) + '  \u00b7  Read-only 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');
+            var ecuList = Array.isArray(dtc.ecus) ? dtc.ecus : [];
+            for (var ei2 = 0; ei2 < ecuList.length && ei2 < 8; ei2++) {
+                txt(String(ecuList[ei2].addrHex || '') + ' ' + String(ecuList[ei2].name || 'ECU') + '  \u00b7  ' + (ecuList[ei2].count || 0) + ' DTCs', c2 + 18, emptyY + 58 + ei2 * 22, 12, '#aeb6c4', false, 'left');
+            }
         } else {
             txt('No faults scanned yet.', c2 + 18, emptyY, 15, '#e6ecf8', true, 'left');
             txt('Tap Scan Faults to send read-only UDS 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');

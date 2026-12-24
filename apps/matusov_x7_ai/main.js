@@ -47,7 +47,7 @@ const anomalyEngine = require('./anomaly-engine');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.4';
+const APP_VERSION = '0.5.5';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -67,7 +67,16 @@ const MINIMAL_SIGNAL_ALLOWLIST = {
     'gear.statusGearboxDrive': true,
     'gear.DataPowerTrain2': true,
     'vehicleCondition.VehicleCondition': true,
-    'vehicleCondition.vehicleConditionNoCrc': true
+    'vehicleCondition.vehicleConditionNoCrc': true,
+    // Anomaly snapshot fields: store notifications only (no polling),
+    // throttled by MINIMAL_SIGNAL_THROTTLE_MS, so park/wake snapshots
+    // are not null just because low-power dropped them while idle.
+    'cds.statusBattery2': true,
+    'cds.statusEngineTemperature': true,
+    'tpms.statusTyrePressure': true,
+    'climate2.statusTemperatureInside': true,
+    'envInfo.ExteriorTemperature': true,
+    'kombi.statusRangeTankStatus': true
 };
 const STATS_MAX_CORES = 16;
 const STATS_MAX_THERMAL_ZONES = 8;
@@ -218,6 +227,7 @@ const SETTINGS_KEYS = {
     codingPrepared: 'x7_coding_prepared',
     anomalyGate: 'x7_anomaly_gate',
     anomalyPending: 'x7_anomaly_pending',
+    dtcScan: 'x7_dtc_scan',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
     bgDarkness: bgTheme.BG_SETTING_KEYS.darkness,
@@ -5878,6 +5888,16 @@ function loadState(settings) {
         const ap = typeof apRaw === 'string' ? JSON.parse(apRaw) : apRaw;
         if (ap && typeof ap === 'object' && ap.snapshot) anomalyPending = ap;
     } catch (e) {}
+    let dtcScan = null;
+    try {
+        const dtcRaw = get(SETTINGS_KEYS.dtcScan);
+        const dtcParsed = typeof dtcRaw === 'string' ? JSON.parse(dtcRaw) : dtcRaw;
+        if (dtcParsed && typeof dtcParsed === 'object' && Array.isArray(dtcParsed.entries) && Array.isArray(dtcParsed.ecus)) {
+            dtcParsed.entries = dtcParsed.entries.slice(0, 200);
+            dtcParsed.ecus = dtcParsed.ecus.slice(0, 120);
+            dtcScan = dtcParsed;
+        }
+    } catch (e) { dtcScan = null; }
     return {
         lines: lines,
         lastId: lastId,
@@ -5892,6 +5912,7 @@ function loadState(settings) {
         codingPrepared: codingPrepared,
         anomalyGate: anomalyGate,
         anomalyPending: anomalyPending,
+        dtcScan: dtcScan,
         bg: bgTheme.loadBgSettings(settings)
     };
 }
@@ -5917,6 +5938,13 @@ function saveState(settings, state) {
         if (state.codingPrepared && typeof state.codingPrepared === 'object') set(SETTINGS_KEYS.codingPrepared, JSON.stringify(state.codingPrepared));
         if (state.anomalyGate && typeof state.anomalyGate === 'object') set(SETTINGS_KEYS.anomalyGate, JSON.stringify(state.anomalyGate));
         set(SETTINGS_KEYS.anomalyPending, state.anomalyPending ? JSON.stringify(state.anomalyPending) : '');
+        if (state.dtcScan && typeof state.dtcScan === 'object') {
+            const dtcCopy = Object.assign({}, state.dtcScan, {
+                entries: Array.isArray(state.dtcScan.entries) ? state.dtcScan.entries.slice(0, 200) : [],
+                ecus: Array.isArray(state.dtcScan.ecus) ? state.dtcScan.ecus.slice(0, 120) : []
+            });
+            set(SETTINGS_KEYS.dtcScan, JSON.stringify(dtcCopy));
+        }
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
 }
@@ -6081,7 +6109,7 @@ if (mgu && typeof mgu.run === 'function') {
                 signalsMaxScrollY: 0,
                 faultsScrollY: 0,
                 faultsMaxScrollY: 0,
-                dtcScan: null,
+                dtcScan: saved.dtcScan || null,
                 dtcScanning: false,
                 dtcReplyCount: 0,
                 codingScrollY: 0,
@@ -6440,7 +6468,7 @@ if (mgu && typeof mgu.run === 'function') {
                 state.anomalyGate = gate.gate;
                 state.anomalyBusy = true;
                 saveState(ctx.settings, state);
-                activateSignalsWindow(state.signalActivity, 'anomaly:' + reason, 4000, nowMs);
+                activateSignalsWindow(state.signalActivity, 'anomaly:' + reason, 15000, nowMs);
                 setTimeout(safe('anomalySnapshot', async function () {
                     try {
                         if (v12Reader) {
@@ -6459,8 +6487,9 @@ if (mgu && typeof mgu.run === 'function') {
                         const snap = buildSnapshot(state.rawSignals, Date.now(), { fieldStore: state.fieldStore, fieldTs: state.fieldTs, v12: state.v12State, lowPower: state.lowPower });
                         const stats = sampleSystemStats({ fs: fs, os: osMod, nowMs: Date.now(), prev: state.stats, disk: state.cachedDisk, skipSignals: true, leaseInfo: getCachedLease(), relay: state, capture: state.captureState });
                         state.stats = stats;
-                        const faultCount = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.dtcCount === 'number' ? state.dtcScan.dtcCount : null;
-                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount });
+                        const faultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
+                        const faultCount = faultFresh && typeof state.dtcScan.dtcCount === 'number' ? state.dtcScan.dtcCount : null;
+                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount, faultScanTs: faultFresh ? Math.floor(state.dtcScan.ts / 1000) : null });
                         const out = await postAnomalySnapshot(anomalySnap);
                         if (!out) {
                             state.anomalyPending = { snapshot: anomalySnap };
@@ -6477,7 +6506,7 @@ if (mgu && typeof mgu.run === 'function') {
                     } finally {
                         state.anomalyBusy = false;
                     }
-                }), 2500);
+                }), 8000);
             }
 
             // Lazy-ish cached background & settings asset uploads
@@ -7373,6 +7402,7 @@ if (mgu && typeof mgu.run === 'function') {
                             }).then(function (res) {
                                 state.dtcScanning = false;
                                 state.dtcScan = res;
+                                saveState(ctx.settings, state);
                                 state.faultsScrollY = 0;
                                 let summary = '';
                                 if (res && res.blocked) {
