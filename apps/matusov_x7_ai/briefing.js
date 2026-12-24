@@ -17,6 +17,42 @@ function easternParts(ms) {
     return { hour: d.getUTCHours(), minute: d.getUTCMinutes(), dow: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
 }
 function easternHour(ms) { return easternParts(ms).hour; }
+function dateLabel(ms) {
+    var p = easternParts(ms || Date.now());
+    if (p.month === 11 && p.day === 24) return 'Christmas Eve';
+    if (p.month === 11 && p.day === 25) return 'Christmas Day';
+    if (p.month === 0 && p.day === 1) return "New Year's Day";
+    var dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][p.dow];
+    var mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p.month];
+    return dow + ' ' + mon + ' ' + p.day;
+}
+/* Reference grid (Alex photo Dec 24, 1206x392): header, main row
+   Likely ~2/3 + Weather ~1/3, bottom row 3 equal mini cards, footer.
+   No extra rows. Feed newest sits below the grid. */
+function welcomeGridLayout(left, right, panelY, panelH) {
+    var x = left + 36, w = right - 24 - x, gap = 14;
+    var headerH = 82;
+    var footerH = 20;
+    var bottomH = 62;
+    var gridH = Math.max(300, panelH - 96);
+    var mainH = Math.max(168, gridH - headerH - bottomH - footerH - gap * 2);
+    var likelyW = Math.round((w - gap) * 0.665);
+    var weatherW = w - gap - likelyW;
+    var mainY = panelY + headerH;
+    var bottomY = mainY + mainH + gap;
+    var miniW = Math.floor((w - gap * 2) / 3);
+    return {
+        x: x, w: w, gap: gap, gridH: headerH + mainH + bottomH + footerH + gap * 2,
+        header: { x: x, y: panelY, w: w, h: headerH },
+        likely: { x: x, y: mainY, w: likelyW, h: mainH },
+        weather: { x: x + likelyW + gap, y: mainY, w: weatherW, h: mainH },
+        next: { x: x, y: bottomY, w: miniW, h: bottomH },
+        car: { x: x + miniW + gap, y: bottomY, w: miniW, h: bottomH },
+        home: { x: x + (miniW + gap) * 2, y: bottomY, w: w - (miniW + gap) * 2, h: bottomH },
+        footer: { x: x, y: bottomY + bottomH + 4, w: w, h: footerH },
+        feedTop: bottomY + bottomH + footerH + 8
+    };
+}
 function greeting(ms) {
     var h = easternHour(ms || Date.now());
     if (h < 5) return 'Up late, Alex';
@@ -501,6 +537,7 @@ function build(input) {
     return {
         title: greeting(nowMs) + ' — ' + move.text,
         greeting: greeting(nowMs),
+        dateLabel: dateLabel(nowMs),
         movement: move.key,
         movementText: move.text,
         time: time12(nowMs),
@@ -517,7 +554,7 @@ function build(input) {
         alert: alertLine, miniCards: miniCards
     };
 }
-module.exports = { greeting: greeting, movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
+module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: welcomeGridLayout, movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,
     routeInfo: routeInfo, time12: time12, homeLines: homeLines, calendarInfo: calendarInfo,
     structuredHome: structuredHome, routePlan: routePlan, carAlerts: carAlerts,

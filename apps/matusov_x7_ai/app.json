@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.6.0: destination prediction Home/Gym/Work/Calendar with confidence/reason/ranked alternates tap-to-switch, calendar primary (Maya dance drop-off ZZ Dance), current car GPS location/heading, dynamic relay OSM tile + OSRM route map from current location, welcome briefing graphical full card no computer stats, Dashboard fuel/trips, Feed newest bottom 12-hour Eastern. Real/labeled stale-missing only, no continuous tracking, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.6.0",
+  "description": "X7 AI 0.6.1: reference welcome grid layout (header, Likely+Weather, 3 bottom cards) with destination prediction Home/Gym/Work/Calendar with confidence/reason/ranked alternates tap-to-switch, calendar primary (Maya dance drop-off ZZ Dance), current car GPS location/heading, dynamic relay OSM tile + OSRM route map from current location, welcome briefing graphical full card no computer stats, Dashboard fuel/trips, Feed newest bottom 12-hour Eastern. Real/labeled stale-missing only, no continuous tracking, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.6.1",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [
