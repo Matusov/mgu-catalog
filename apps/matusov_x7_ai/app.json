@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.5.5: Feed 12-hour non-military Eastern time and always auto-scroll newest; anomaly snapshots keep battery/TPMS/cabin/temps/range notifications throttled with no polling, 15s signal window/8s settle, missing-field list, caps 1/30min 6/day unchanged; fault scanner read-only 19 02 0C persists last scan/ECU list across restarts, no clear. Preserves CPU 0.5s, no backlog drain, root helper read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.5.5",
+  "description": "X7 AI 0.5.6: welcome car/home briefing full card on open (car stats, leaving/parked, home lines from relay, honest missing fields), varied Feed card sizes, Feed 12-hour Eastern always auto-scroll newest; anomaly caps unchanged; fault scanner read-only persists, no clear. CPU 0.5s, no backlog drain, root helper read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.5.6",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

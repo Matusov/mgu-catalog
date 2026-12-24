@@ -6,7 +6,7 @@
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
  */
 
-var SIGNAL_ENGINE_VERSION = '0.5.5';
+var SIGNAL_ENGINE_VERSION = '0.5.6';
 var SNAPSHOT_MAX_BYTES = 240 * 1024;
 var RAW_FIELD_MAX_CHARS = 180;
 

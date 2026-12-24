@@ -44,10 +44,11 @@ const rootClient = require('./root-client');
 const feedUi = require('./feed-ui');
 const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
+const briefingUi = require('./briefing');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.5';
+const APP_VERSION = '0.5.6';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6956,7 +6957,26 @@ if (mgu && typeof mgu.run === 'function') {
                     if (typeof cv.polyline === 'function') cv.polyline([[avatarX + avatarSize - 9, avatarY + avatarSize - 8], [avatarX + avatarSize - 5, avatarY + avatarSize - 3], [avatarX + avatarSize + 1, avatarY + avatarSize - 7]], 2, '#ffffff');
                     navBtn('feedCallMuse', avatarX - 8, avatarY - 4, avatarSize + 16, avatarSize + 12, function () { sendCallRequest(); }, 32);
 
-                    const bodyTop = panelY + 78, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
+                    // Welcome briefing header (Alex Dec 24): pinned above
+                    // Feed, Feed below still always auto-scrolls newest.
+                    const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
+                    const brief = briefingUi.build({ snap: snap, stats: stats, briefing: state.briefing || null, nowMs: Date.now(), faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
+                    const briefX = tx + 24, briefW = tw - 48, briefY = panelY + 78;
+                    const briefHome = brief.home.slice(0, 3);
+                    const briefH = 118 + 34 + briefHome.length * 30 + (brief.missing.length ? 26 : 10);
+                    rr(briefX, briefY, briefW, briefH, 16, hasBg ? '#0a1420c8' : '#1d2738');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(briefX, briefY, briefW, briefH, 16, 1, '#64d2ff55');
+                    disc(briefX + 18, briefY + 26, 6, '#64d2ff');
+                    txt('WELCOME BRIEFING', briefX + 34, briefY + 22, 12, '#64d2ff', true, 'left');
+                    txt(feedUi.formatTime(Math.floor(Date.now() / 1000)), briefX + briefW - 24, briefY + 22, 13, UI_THEME.muted, false, 'right');
+                    txt(feedUi.fitText(brief.title, briefW - 80, function (line) { return measureW(line, 38, true); }), briefX + 34, briefY + 66, 38, '#ffffff', true, 'left');
+                    let briefLineY = briefY + 104;
+                    txt(feedUi.fitText('Car: ' + brief.car, briefW - 70, function (line) { return measureW(line, 16, false); }), briefX + 34, briefLineY, 19, '#e6edf3', false, 'left'); briefLineY += 34;
+                    for (let bhi = 0; bhi < briefHome.length; bhi++) {
+                        txt(feedUi.fitText('Home: ' + briefHome[bhi], briefW - 70, function (line) { return measureW(line, 16, false); }), briefX + 34, briefLineY, 18, '#c9d1d9', false, 'left'); briefLineY += 30;
+                    }
+                    if (brief.missing.length) txt('Not yet: ' + brief.missing.join(', '), briefX + 34, briefLineY, 13, '#ffb340', false, 'left');
+                    const bodyTop = briefY + briefH + 12, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
                     const cards = feedUi.buildCards(state.lines);
                     const cardX = tx + 24, cardW = tw - 48, railX2 = cardX + 18, contentX = cardX + 132;
                     const layouts = [];
@@ -6971,8 +6991,9 @@ if (mgu && typeof mgu.run === 'function') {
                             for (let pi = 0; pi < parts.length; pi++) w += measureW(parts[pi].text, 17, parts[pi].kind !== 'plain');
                             return w;
                         };
-                        const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 8 : 3);
-                        let h = 34 + bodyLines.length * 24 + 18;
+                        const bodyFont = card.source === 'Muse' ? 20 : (card.source === 'System' ? 15 : 17);
+                        const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 8 : (card.source === 'Muse' ? 4 : 3));
+                        let h = (card.source === 'Muse' ? 44 : 34) + bodyLines.length * (bodyFont + 7) + 18;
                         let detailLines = [];
                         if (expanded) {
                             const rawDetailLines = card.details.concat(['RAW  ' + card.raw]);
@@ -6983,7 +7004,7 @@ if (mgu && typeof mgu.run === 'function') {
                             }
                             h += 22 + detailLines.length * 21 + 14;
                         }
-                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW });
+                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW, bodyFont: bodyFont });
                         contentH += h + 12;
                     }
                     state.maxScrollY = Math.max(0, contentH - bodyH);
@@ -7018,10 +7039,10 @@ if (mgu && typeof mgu.run === 'function') {
                             let bx = contentX;
                             for (let si = 0; si < segs.length; si++) {
                                 const col = segs[si].kind === 'warn' ? '#ffb340' : (segs[si].kind === 'good' ? '#30d158' : (segs[si].kind === 'value' ? '#64d2ff' : '#c9d1d9'));
-                                txt(segs[si].text, bx, by, 17, col, segs[si].kind !== 'plain', 'left');
-                                bx += measureW(segs[si].text, 17, segs[si].kind !== 'plain');
+                                txt(segs[si].text, bx, by, L.bodyFont || 17, col, segs[si].kind !== 'plain', 'left');
+                                bx += measureW(segs[si].text, L.bodyFont || 17, segs[si].kind !== 'plain');
                             }
-                            by += 24;
+                            by += (L.bodyFont || 17) + 7;
                         }
                         if (card.graphic === 'wifi') {
                             const gx = cardX + cardW - 238, gy = y + L.h - 58;
@@ -8053,6 +8074,7 @@ if (mgu && typeof mgu.run === 'function') {
                     }
 
                     state.pollFailures = 0;
+                    if (got.briefing && typeof got.briefing === 'object') state.briefing = got.briefing;
                     const wasConnected = state.connected;
                     state.connected = true;
                     state.disabled = false;
