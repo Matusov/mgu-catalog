@@ -45,7 +45,7 @@ function bodyFor(source, text) {
     var t = clean(text);
     if (source === 'Muse') return t;
     if (source === 'Anomaly') return t.replace(/^anomaly watch:\s*/i, '');
-    if (/ready \(read only\)/i.test(t)) return 'Feed is live. Replies, diagnostics, and system events will appear here newest first. Tap any card for full details and raw output.';
+    if (/ready \(read only\)/i.test(t)) return 'Feed is live. Replies, diagnostics, and system events will appear here newest at bottom. Tap any card for full details and raw output.';
     return t;
 }
 function detailsFor(entry, source, body) {
@@ -72,11 +72,15 @@ function easternOffsetHours(ms) {
 }
 function formatTime(ts) {
     var n = Number(ts);
-    if (!isFinite(n) || n <= 0) return '--:--:--';
+    if (!isFinite(n) || n <= 0) return '--:-- --';
     var ms = n * 1000;
     var d = new Date(ms + easternOffsetHours(ms) * 3600000);
     function p(x) { return (x < 10 ? '0' : '') + x; }
-    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+    var h24 = d.getUTCHours();
+    var suffix = h24 >= 12 ? 'PM' : 'AM';
+    var h12 = h24 % 12;
+    if (h12 === 0) h12 = 12;
+    return h12 + ':' + p(d.getUTCMinutes()) + ' ' + suffix;
 }
 function cardFor(entry, index) {
     var source = sourceFor(entry);

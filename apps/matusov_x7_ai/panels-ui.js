@@ -397,13 +397,12 @@ function fmtTimeShort(tsMs) {
     if (typeof tsMs !== 'number' || !isFinite(tsMs) || tsMs <= 0) return DASH;
     try {
         var d = new Date(tsMs);
-        var hh = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCHours());
-        var mm = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCMinutes());
-        var ss = String(new Date(tsMs + easternOffsetHoursMs(tsMs)).getUTCSeconds());
-        if (hh.length < 2) hh = '0' + hh;
+        var ed = new Date(tsMs + easternOffsetHoursMs(tsMs));
+        var h24 = ed.getUTCHours();
+        var hh = h24 % 12; if (hh === 0) hh = 12;
+        var mm = String(ed.getUTCMinutes());
         if (mm.length < 2) mm = '0' + mm;
-        if (ss.length < 2) ss = '0' + ss;
-        return hh + ':' + mm + ':' + ss;
+        return hh + ':' + mm + ' ' + (h24 >= 12 ? 'PM' : 'AM');
     } catch (e) {
         return DASH;
     }

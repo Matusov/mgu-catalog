@@ -47,7 +47,7 @@ const anomalyEngine = require('./anomaly-engine');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.3';
+const APP_VERSION = '0.5.4';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6958,11 +6958,11 @@ if (mgu && typeof mgu.run === 'function') {
                         contentH += h + 12;
                     }
                     state.maxScrollY = Math.max(0, contentH - bodyH);
-                    if (state.autoScroll && !state.expandedFeedKey) {
-                        state.scrollY = state.maxScrollY;
-                    } else {
-                        state.scrollY = Math.min(state.maxScrollY, Math.max(0, state.scrollY || 0));
-                    }
+                    // Alex Dec 24: always show newest. Feed always
+                    // auto-scrolls to bottom on open/new message/render;
+                    // never stay scrolled away at older cards.
+                    state.autoScroll = true;
+                    state.scrollY = state.maxScrollY;
                     if (typeof cv.clip === 'function') cv.clip(tx, bodyTop, tw, bodyH);
                     if (layouts.length > 1 && typeof cv.line === 'function') {
                         for (let li = 0; li < layouts.length - 1; li++) {
@@ -8052,7 +8052,7 @@ if (mgu && typeof mgu.run === 'function') {
                         if (pageVisible) requestRender();
                         if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
-                        if (state.autoScroll) state.scrollY = state.maxScrollY;
+                        state.autoScroll = true; state.expandedFeedKey = ''; state.scrollY = state.maxScrollY;
                         const sayList = Array.isArray(applied.says) ? applied.says : [];
                         for (let syi = 0; syi < sayList.length; syi++) {
                             const sy = sayList[syi];
@@ -8413,7 +8413,7 @@ if (mgu && typeof mgu.run === 'function') {
                             touchMoved = true;
                             const next = Math.min(state.maxScrollY, Math.max(0, startScrollY - dy));
                             state.scrollY = next;
-                            state.autoScroll = (state.maxScrollY - next) < 12;
+                            state.autoScroll = true;
                             state.scrollbarUntil = Date.now() + 900;
                             requestRender();
                             return true;
@@ -8453,7 +8453,7 @@ if (mgu && typeof mgu.run === 'function') {
                     if (state.activeView !== 'terminal') return false;
                     const next = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
                     state.scrollY = next;
-                    state.autoScroll = (state.maxScrollY - next) < 12;
+                    state.autoScroll = true;
                     state.scrollbarUntil = Date.now() + 900;
                     requestRender();
                     return true;
@@ -8465,6 +8465,8 @@ if (mgu && typeof mgu.run === 'function') {
                     if (name !== 'MAIN') return;
                     pageVisible = !!on;
                     if (pageVisible) {
+                        state.autoScroll = true;
+                        state.scrollY = state.maxScrollY || 0;
                         syncStatsTimer();
                         requestRender();
                         stopPolling();
