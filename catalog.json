@@ -1640,14 +1640,14 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.6.2: reference welcome grid layout (header, Likely+Weather, 3 bottom cards) with destination prediction Home/Gym/Work/Calendar with confidence/reason/ranked alternates tap-to-switch, calendar primary (Maya dance drop-off ZZ Dance), current car GPS location/heading, dynamic relay OSM tile + OSRM route map from current location, welcome briefing graphical full card no computer stats, Dashboard fuel/trips, Feed newest bottom 12-hour Eastern. Real/labeled stale-missing only, no continuous tracking, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+      "description": "X7 AI 0.6.3: reference welcome grid layout (header, Likely+Weather, 3 bottom cards) with destination prediction Home/Gym/Work/Calendar with confidence/reason/ranked alternates tap-to-switch, calendar primary (Maya dance drop-off ZZ Dance), current car GPS location/heading, dynamic relay OSM tile + OSRM route map from current location, welcome briefing graphical full card no computer stats, Dashboard fuel/trips, Feed newest bottom 12-hour Eastern. Real/labeled stale-missing only, no continuous tracking, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
       "author": "Matusov",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "artifact": {
-        "name": "matusov_x7_ai@0.6.2.tgz",
-        "size": 1222624,
-        "sha256": "f90639db35b2916e0ecd308f2709e8d28fc19e50c86722cf35b6f36ab0b9ec0c",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/934897367"
+        "name": "matusov_x7_ai@0.6.3.tgz",
+        "size": 1224351,
+        "sha256": "3314046ac4eb5486e9b559cca1a875996c76b3c0835c3ed4ec4c429bf5ff8c97",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/934910691"
       },
       "mguHmi": [
         "ID7"

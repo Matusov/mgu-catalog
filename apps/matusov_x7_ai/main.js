@@ -49,7 +49,7 @@ const dashboardUi = require('./dashboard');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.2';
+const APP_VERSION = '0.6.3';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6920,14 +6920,16 @@ if (mgu && typeof mgu.run === 'function') {
                     // header, Likely+Weather main row, 3 equal bottom cards, footer.
                     // No computer side panel/stats in welcome. Feed newest below grid.
                     const tx = left, tw = right - left;
-                    cv.fillRect(left, 0, tw, fullH, hasBg ? ST.panelGlassStrong : '#070b12'); // sample bg, radial blue approximated by card glow
+                    cv.fillRect(left, 0, tw, fullH, hasBg ? ST.panelGlassStrong : '#070b12'); disc(left + tw * 0.72, 40, 340, '#1c488412'); disc(left + tw * 0.25, 10, 260, '#163a6c10');
                     const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
                     const brief = briefingUi.build({ snap: snap, dashboard: state.dashboard || null, briefing: state.briefing || null, nowMs: Date.now(), mapDestOverride: state.mapDestOverride || '', faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
                     const G = briefingUi.welcomeGridLayout(left, right, panelY, panelH);
                     const cardBg = '#111824', cardEdge = '#64d2ff33'; // sample nav/card #111824
                     const drawCard = function (b) {
-                        rr(b.x, b.y, b.w, b.h, 18, cardBg);
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, 18, 1, cardEdge);
+                        rr(b.x, b.y + 3, b.w, b.h, 16, '#00000066'); // soft shadow
+                        rr(b.x, b.y, b.w, b.h, 16, 'rgba(20,30,46,0.78)');
+                        cv.fillRect(b.x + 16, b.y + 1, b.w - 32, 1, '#ffffff18'); // top highlight
+                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, 16, 1, 'rgba(120,165,225,0.22)');
                     };
                     // Header: WELCOME, roundel+greeting, movement/date, time+icons
                     txt('WELCOME', G.header.x, G.header.y + 24, 15, '#64d2ff', true, 'left');
@@ -6996,14 +6998,14 @@ if (mgu && typeof mgu.run === 'function') {
                     // Ranked Home/Gym/Work/Calendar chips, bottom strip inside card
                     const ranked = brief.destination.ranked || [];
                     let rankX = L.x + 24;
-                    const rankY = L.y + L.h - 30;
+                    const rankY = L.y + L.h - 26;
                     for (let rki = 0; rki < ranked.length; rki++) {
                         const rk = ranked[rki], active = brief.mapKey === rk.key;
                         const label = rk.name.replace('Drop Maya at dance', 'Calendar') + ' ' + rk.confidence + '%';
                         const chipW = Math.min(190, 30 + measureW(label, 13, true));
                         if (rankX + chipW > L.x + L.w - 16) break;
-                        rr(rankX, rankY, chipW, 24, 12, active ? '#64d2ff' : '#ffffff14');
-                        txt(feedUi.fitText(label, chipW - 14, function (line) { return measureW(line, 13, true); }), rankX + chipW / 2, rankY + 17, 13, active ? '#081222' : '#ffffff', true, 'center');
+                        rr(rankX, rankY, chipW, 20, 10, active ? '#4da3ff' : 'rgba(255,255,255,0.06)');
+                        txt(feedUi.fitText(label, chipW - 14, function (line) { return measureW(line, 11, true); }), rankX + chipW / 2, rankY + 14, 11, active ? '#081222' : '#ffffff', true, 'center');
                         (function (key) { navBtn('mapDest-' + key, rankX, rankY - 2, chipW, 28, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, 12); })(rk.key);
                         rankX += chipW + 8;
                     }
@@ -7011,35 +7013,58 @@ if (mgu && typeof mgu.run === 'function') {
                     // Main right: Weather card
                     const W = G.weather;
                     drawCard(W);
-                    const wIcon = brief.weather.icon, wx = W.x + 24, wy = W.y + 18;
-                    if (wIcon === 'sun' || wIcon === 'partly') {
-                        disc(wx + 42, wy + 38, 26, '#ffd60a');
-                        if (typeof cv.polyline === 'function') {
-                            for (let ri = 0; ri < 8; ri++) {
-                                const ang = ri * Math.PI / 4;
-                                cv.polyline([[wx + 42 + Math.cos(ang) * 34, wy + 38 + Math.sin(ang) * 34], [wx + 42 + Math.cos(ang) * 46, wy + 38 + Math.sin(ang) * 46]], 4, '#ffd60a');
+                    const wIcon = brief.weather.icon, wx = W.x + 18, wy = W.y + 10;
+                    // Animated weather (Alex Dec 24): phase from existing 500ms
+                    // foreground stats tick, no new timer. Pause driving/hidden;
+                    // parked Feed animates, low CPU vector shapes only.
+                    const wxSpeed = typeof snap.speedKmh === 'number' ? snap.speedKmh : null;
+                    const wxAnim = pageVisible && state.activeView === 'terminal' && !(wxSpeed !== null && wxSpeed > 3);
+                    const ph = wxAnim ? (Date.now() % 2400) / 2400 : 0.35;
+                    const bob = Math.sin(ph * Math.PI * 2) * 3;
+                    const drawWeatherIcon = function (kind, cx, cy, sc, phase) {
+                        const bb = Math.sin(phase * Math.PI * 2) * 2 * sc;
+                        if (kind === 'sun' || kind === 'partly') {
+                            disc(cx - 18 * sc, cy - 12 * sc + bb, 17 * sc, '#ffd60a');
+                            if (typeof cv.polyline === 'function') for (let ri = 0; ri < 8; ri++) {
+                                const ang = ri * Math.PI / 4 + phase * 0.6;
+                                cv.polyline([[cx - 18 * sc + Math.cos(ang) * 22 * sc, cy - 12 * sc + bb + Math.sin(ang) * 22 * sc],[cx - 18 * sc + Math.cos(ang) * 30 * sc, cy - 12 * sc + bb + Math.sin(ang) * 30 * sc]], Math.max(2, 3 * sc), '#ffd60a');
                             }
                         }
-                    }
-                    if (wIcon !== 'sun') {
-                        disc(wx + 48, wy + 52, 26, '#c9d6e3');
-                        disc(wx + 80, wy + 42, 32, '#e6edf3');
-                        disc(wx + 110, wy + 54, 24, '#c9d6e3');
-                        rr(wx + 24, wy + 48, 108, 26, 13, '#dbe4ee');
-                    }
-                    if (wIcon === 'rain' || wIcon === 'storm') {
-                        if (typeof cv.polyline === 'function') {
-                            for (let di = 0; di < 4; di++) cv.polyline([[wx + 42 + di * 26, wy + 84], [wx + 32 + di * 26, wy + 106]], 4, '#64d2ff');
+                        if (kind !== 'sun') {
+                            disc(cx - 22 * sc, cy + 6 * sc + bb, 20 * sc, '#b9c9dc');
+                            disc(cx + 2 * sc, cy - 4 * sc + bb, 26 * sc, '#e8eff7');
+                            disc(cx + 26 * sc, cy + 8 * sc + bb, 18 * sc, '#c9d6e3');
+                            rr(cx - 42 * sc, cy + 2 * sc + bb, 86 * sc, 22 * sc, 11 * sc, '#dbe4ee');
                         }
-                    }
-                    if (wIcon === 'snow') {
-                        for (let si2 = 0; si2 < 5; si2++) disc(wx + 38 + si2 * 22, wy + 92 + (si2 % 2) * 12, 4, '#ffffff');
-                    }
+                        if ((kind === 'rain' || kind === 'storm') && typeof cv.polyline === 'function') {
+                            for (let di = 0; di < 4; di++) {
+                                const fall = ((phase + di * 0.23) % 1) * 22 * sc;
+                                const dx = cx - 28 * sc + di * 19 * sc;
+                                cv.polyline([[dx, cy + 30 * sc + fall],[dx - 7 * sc, cy + 46 * sc + fall]], Math.max(2, 3.5 * sc), '#4da3ff');
+                            }
+                        }
+                        if (kind === 'storm' && typeof cv.polyline === 'function' && phase < 0.72) {
+                            cv.polyline([[cx + 4 * sc, cy + 28 * sc],[cx - 6 * sc, cy + 50 * sc],[cx + 3 * sc, cy + 50 * sc],[cx - 4 * sc, cy + 68 * sc]], Math.max(2, 4 * sc), '#ffd60a');
+                        }
+                        if (kind === 'snow') for (let si2 = 0; si2 < 6; si2++) {
+                            const fall2 = ((phase + si2 * 0.17) % 1) * 26 * sc;
+                            disc(cx - 32 * sc + si2 * 13 * sc + Math.sin(phase * 6 + si2) * 3 * sc, cy + 32 * sc + fall2, Math.max(2, 3.5 * sc), '#ffffff');
+                        }
+                        if (kind === 'fog' && typeof cv.polyline === 'function') for (let fi = 0; fi < 3; fi++)
+                            cv.polyline([[cx - 34 * sc, cy + (30 + fi * 12) * sc],[cx + 34 * sc, cy + (30 + fi * 12) * sc]], Math.max(2, 3 * sc), '#8b9bb4');
+                    };
+                    drawWeatherIcon(wIcon, wx + 58, wy + 42 + bob * 0.4, 1, ph);
                     txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', W.x + 168, W.y + 72, 46, '#ffffff', true, 'left');
                     txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' · feels ' + brief.weather.feelsF + '°' : '') + (brief.weather.windMph !== null ? ' · wind ' + brief.weather.windMph + ' mph' : ''), W.w - 174, function (line) { return measureW(line, 17, false); }), W.x + 150, W.y + 100, 17, '#c9d1d9', false, 'left');
                     txt('NEXT 6 HOURS', W.x + 24, W.y + 124, 13, '#ffb340', true, 'left');
                     const hourly3 = (brief.weather.hourly || []).slice(0, 3);
-                    txt(feedUi.fitText(hourly3.length ? hourly3.map(function (h) { return h.time + ' ' + (h.tempF === null ? '--' : h.tempF + '°') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : ''); }).join('   ') : 'Hourly weather loading', W.w - 48, function (line) { return measureW(line, 16, true); }), W.x + 24, W.y + 144, 16, '#ffffff', true, 'left');
+                    if (!hourly3.length) txt('Hourly weather loading', W.x + 24, W.y + 144, 15, '#ffffff', true, 'left');
+                    hourly3.forEach(function (h, hi) {
+                        const hx = W.x + 24 + hi * Math.floor((W.w - 48) / 3);
+                        const hKind = h.code === null ? wIcon : (h.code <= 1 ? 'sun' : (h.code === 2 ? 'partly' : (h.code >= 95 ? 'storm' : (h.code >= 71 && h.code <= 86 ? 'snow' : (h.code >= 51 ? 'rain' : 'cloud')))));
+                        drawWeatherIcon(hKind, hx + 14, W.y + 136, 0.32, (ph + hi * 0.2) % 1);
+                        txt(h.time + ' ' + (h.tempF === null ? '--' : h.tempF + '°') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : ''), hx + 34, W.y + 144, 14, '#ffffff', true, 'left');
+                    });
                     const alertText = brief.miniCards[1].body || '';
                     if (alertText) {
                         rr(W.x + 24, W.y + W.h - 38, W.w - 48, 28, 14, '#ffb34026');
@@ -7047,18 +7072,17 @@ if (mgu && typeof mgu.run === 'function') {
                     }
 
                     // Bottom row: 3 equal mini cards NEXT / CAR CHECK / HOME-FAMILY
+                    const dyn = brief.bottomCards || brief.miniCards;
                     const bottomCards = [
-                        { box: G.next, card: brief.miniCards[0], icon: '▦' },
-                        { box: G.car, card: brief.miniCards[3], icon: '▭' },
-                        { box: G.home, card: brief.miniCards[4], icon: '⌂' }
-                    ];
+                        { box: G.next, card: dyn[0] }, { box: G.car, card: dyn[1] }, { box: G.home, card: dyn[2] }
+                    ].filter(function (x) { return x.card; });
                     for (let bci = 0; bci < bottomCards.length; bci++) {
                         const bc = bottomCards[bci], b = bc.box, mc = bc.card;
                         drawCard(b);
                         const mcCol = mc.level === 'bad' ? '#ff453a' : (mc.level === 'warn' ? '#ffb340' : '#30d158');
                         disc(b.x + 20, b.y + 18, 5, mcCol);
                         txt(mc.label, b.x + 32, b.y + 23, 12, mcCol, true, 'left');
-                        txt(bc.icon, b.x + b.w - 22, b.y + 23, 15, '#aeb6c4', false, 'center');
+                        disc(b.x + b.w - 20, b.y + 18, 7, '#ffffff10'); txt((mc.icon || '•').slice(0,1).toUpperCase(), b.x + b.w - 20, b.y + 23, 11, '#8b9bb4', true, 'center');
                         txt(feedUi.fitText(mc.title, b.w - 32, function (line) { return measureW(line, 16, true); }), b.x + 16, b.y + 43, 16, '#ffffff', true, 'left');
                         if (mc.body) txt(feedUi.fitText(mc.body, b.w - 32, function (line) { return measureW(line, 13, false); }), b.x + 16, b.y + 57, 13, '#aeb6c4', false, 'left');
                     }
