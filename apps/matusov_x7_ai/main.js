@@ -49,7 +49,7 @@ const dashboardUi = require('./dashboard');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.7';
+const APP_VERSION = '0.5.8';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6963,25 +6963,79 @@ if (mgu && typeof mgu.run === 'function') {
                     if (typeof cv.polyline === 'function') cv.polyline([[avatarX + avatarSize - 9, avatarY + avatarSize - 8], [avatarX + avatarSize - 5, avatarY + avatarSize - 3], [avatarX + avatarSize + 1, avatarY + avatarSize - 7]], 2, '#ffffff');
                     navBtn('feedCallMuse', avatarX - 8, avatarY - 4, avatarSize + 16, avatarSize + 12, function () { sendCallRequest(); }, 32);
 
-                    // Welcome briefing header (Alex Dec 24): pinned above
-                    // Feed, Feed below still always auto-scrolls newest.
+                    // Welcome briefing v2 (Alex Dec 24): 2x bigger graphical
+                    // full card, smart time-based destination/weather/route.
+                    // NO computer stats here; those stay in Dash/Stats.
                     const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
-                    const brief = briefingUi.build({ snap: snap, stats: stats, briefing: state.briefing || null, nowMs: Date.now(), faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
+                    const brief = briefingUi.build({ snap: snap, briefing: state.briefing || null, nowMs: Date.now(), faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
                     const briefX = tx + 24, briefW = tw - 48, briefY = panelY + 78;
-                    const briefHome = brief.home.slice(0, 3);
-                    const briefH = 118 + 34 + briefHome.length * 30 + (brief.missing.length ? 26 : 10);
-                    rr(briefX, briefY, briefW, briefH, 16, hasBg ? '#0a1420c8' : '#1d2738');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(briefX, briefY, briefW, briefH, 16, 1, '#64d2ff55');
-                    disc(briefX + 18, briefY + 26, 6, '#64d2ff');
-                    txt('WELCOME BRIEFING', briefX + 34, briefY + 22, 12, '#64d2ff', true, 'left');
-                    txt(feedUi.formatTime(Math.floor(Date.now() / 1000)), briefX + briefW - 24, briefY + 22, 13, UI_THEME.muted, false, 'right');
-                    txt(feedUi.fitText(brief.title, briefW - 80, function (line) { return measureW(line, 38, true); }), briefX + 34, briefY + 66, 38, '#ffffff', true, 'left');
-                    let briefLineY = briefY + 104;
-                    txt(feedUi.fitText('Car: ' + brief.car, briefW - 70, function (line) { return measureW(line, 16, false); }), briefX + 34, briefLineY, 19, '#e6edf3', false, 'left'); briefLineY += 34;
-                    for (let bhi = 0; bhi < briefHome.length; bhi++) {
-                        txt(feedUi.fitText('Home: ' + briefHome[bhi], briefW - 70, function (line) { return measureW(line, 16, false); }), briefX + 34, briefLineY, 18, '#c9d1d9', false, 'left'); briefLineY += 30;
+                    const briefH = Math.max(300, Math.min(430, panelH - 150));
+                    rr(briefX, briefY, briefW, briefH, 24, hasBg ? '#081222d8' : '#16233a');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(briefX, briefY, briefW, briefH, 24, 1, '#64d2ff66');
+                    // graphical backdrop: soft sun/moon disc + route arc
+                    disc(briefX + briefW - 150, briefY + 92, 74, '#64d2ff22');
+                    disc(briefX + briefW - 150, briefY + 92, 50, '#64d2ff33');
+                    if (typeof cv.polyline === 'function') cv.polyline([[briefX + 44, briefY + briefH - 72], [briefX + briefW * 0.34, briefY + briefH - 118], [briefX + briefW * 0.62, briefY + briefH - 62], [briefX + briefW - 120, briefY + briefH - 104]], 4, '#30d15888');
+                    disc(briefX + 44, briefY + briefH - 72, 9, '#64d2ff');
+                    disc(briefX + briefW - 120, briefY + briefH - 104, 11, '#30d158');
+                    txt('WELCOME', briefX + 36, briefY + 38, 15, '#64d2ff', true, 'left');
+                    txt(brief.time, briefX + briefW - 36, briefY + 44, 30, '#ffffff', true, 'right');
+                    txt(feedUi.fitText(brief.greeting, briefW - 360, function (line) { return measureW(line, 56, true); }), briefX + 36, briefY + 100, 56, '#ffffff', true, 'left');
+                    txt(brief.movementText, briefX + 38, briefY + 132, 22, '#aeb6c4', false, 'left');
+                    // destination block
+                    const destY = briefY + 168;
+                    txt(feedUi.fitText(brief.destination.headline, briefW - 430, function (line) { return measureW(line, 40, true); }), briefX + 36, destY, 40, '#30d158', true, 'left');
+                    txt(brief.destination.sub, briefX + 38, destY + 34, 20, '#c9d1d9', false, 'left');
+                    if (brief.route) {
+                        txt(brief.route.minutes + ' min', briefX + 36, destY + 92, 52, '#ffffff', true, 'left');
+                        txt((brief.route.miles !== null ? brief.route.miles + ' mi · ' : '') + brief.route.label, briefX + 38, destY + 122, 17, '#ffb340', false, 'left');
+                    } else {
+                        txt('Route time loading', briefX + 36, destY + 92, 34, '#aeb6c4', true, 'left');
+                        txt('Typical route time, not live traffic', briefX + 38, destY + 122, 17, '#ffb340', false, 'left');
                     }
-                    if (brief.missing.length) txt('Not yet: ' + brief.missing.join(', '), briefX + 34, briefLineY, 13, '#ffb340', false, 'left');
+                    // weather graphical block right
+                    const wx = briefX + briefW - 360, wy = briefY + 150;
+                    const wIcon = brief.weather.icon;
+                    if (wIcon === 'sun' || wIcon === 'partly') {
+                        disc(wx + 52, wy + 42, 30, '#ffd60a');
+                        if (typeof cv.polyline === 'function') {
+                            for (let ri = 0; ri < 8; ri++) {
+                                const ang = ri * Math.PI / 4;
+                                cv.polyline([[wx + 52 + Math.cos(ang) * 40, wy + 42 + Math.sin(ang) * 40], [wx + 52 + Math.cos(ang) * 54, wy + 42 + Math.sin(ang) * 54]], 4, '#ffd60a');
+                            }
+                        }
+                    }
+                    if (wIcon !== 'sun') {
+                        disc(wx + 62, wy + 62, 30, '#e6edf3');
+                        disc(wx + 96, wy + 52, 36, '#ffffff');
+                        disc(wx + 128, wy + 64, 28, '#dbe4ee');
+                        rr(wx + 34, wy + 58, 122, 30, 15, '#e6edf3');
+                    }
+                    if (wIcon === 'rain' || wIcon === 'storm') {
+                        if (typeof cv.polyline === 'function') {
+                            for (let di = 0; di < 4; di++) cv.polyline([[wx + 52 + di * 28, wy + 98], [wx + 42 + di * 28, wy + 122]], 4, '#64d2ff');
+                        }
+                    }
+                    if (wIcon === 'snow') {
+                        for (let si2 = 0; si2 < 5; si2++) disc(wx + 48 + si2 * 24, wy + 106 + (si2 % 2) * 14, 4, '#ffffff');
+                    }
+                    txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', wx + 172, wy + 78, 58, '#ffffff', true, 'left');
+                    txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' · feels ' + brief.weather.feelsF + '°' : '') + (brief.weather.windMph !== null ? ' · wind ' + brief.weather.windMph + ' mph' : ''), 340, function (line) { return measureW(line, 19, false); }), wx + 6, wy + 150, 19, '#c9d1d9', false, 'left');
+                    // car essentials chips (no computer stats)
+                    let chipX = briefX + 36;
+                    const chipY = briefY + briefH - 46;
+                    for (let ci2 = 0; ci2 < brief.chips.length && ci2 < 5; ci2++) {
+                        const chip = brief.chips[ci2];
+                        const chipText = chip.label + ' ' + chip.value;
+                        const chipW = Math.round(measureW(chipText, 18, true)) + 34;
+                        if (chipX + chipW > briefX + briefW - 30) break;
+                        rr(chipX, chipY - 26, chipW, 38, 19, '#ffffff18');
+                        txt(chipText, chipX + chipW / 2, chipY, 18, '#ffffff', true, 'center');
+                        chipX += chipW + 12;
+                    }
+                    const briefHome = brief.home.slice(0, 2);
+                    if (briefHome.length) txt(feedUi.fitText(briefHome.join('  ·  '), briefW - 420, function (line) { return measureW(line, 18, false); }), briefX + briefW - 36, chipY, 18, '#aeb6c4', false, 'right');
+                    else if (brief.missing.length) txt('Not yet: ' + brief.missing.join(', '), briefX + briefW - 36, chipY, 15, '#ffb340', false, 'right');
                     const bodyTop = briefY + briefH + 12, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
                     const cards = feedUi.buildCards(state.lines);
                     const cardX = tx + 24, cardW = tw - 48, railX2 = cardX + 18, contentX = cardX + 132;
