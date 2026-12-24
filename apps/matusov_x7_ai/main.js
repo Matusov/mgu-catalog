@@ -49,7 +49,7 @@ const dashboardUi = require('./dashboard');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.1';
+const APP_VERSION = '0.6.2';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6920,11 +6920,11 @@ if (mgu && typeof mgu.run === 'function') {
                     // header, Likely+Weather main row, 3 equal bottom cards, footer.
                     // No computer side panel/stats in welcome. Feed newest below grid.
                     const tx = left, tw = right - left;
-                    cv.fillRect(left, 0, tw, fullH, hasBg ? ST.panelGlassStrong : '#0a1220');
+                    cv.fillRect(left, 0, tw, fullH, hasBg ? ST.panelGlassStrong : '#070b12'); // sample bg, radial blue approximated by card glow
                     const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
                     const brief = briefingUi.build({ snap: snap, dashboard: state.dashboard || null, briefing: state.briefing || null, nowMs: Date.now(), mapDestOverride: state.mapDestOverride || '', faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
                     const G = briefingUi.welcomeGridLayout(left, right, panelY, panelH);
-                    const cardBg = '#16233a', cardEdge = '#64d2ff44';
+                    const cardBg = '#111824', cardEdge = '#64d2ff33'; // sample nav/card #111824
                     const drawCard = function (b) {
                         rr(b.x, b.y, b.w, b.h, 18, cardBg);
                         if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, 18, 1, cardEdge);
@@ -6941,7 +6941,7 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.arc(roundelX, roundY, 0, 16, 180, 270, '#2e7fc2');
                     }
                     txt('BMW', roundelX, roundelY - 17, 8, '#ffffff', true, 'center');
-                    txt(brief.greeting, G.header.x + 58, G.header.y + 52, 40, '#ffffff', true, 'left');
+                    txt(brief.greeting, G.header.x + 58, G.header.y + 52, 32, '#ffffff', true, 'left');
                     txt(brief.movementText + ' · ' + brief.dateLabel, G.header.x + 60, G.header.y + 72, 17, '#aeb6c4', false, 'left');
                     txt(brief.time, G.header.x + G.header.w, G.header.y + 36, 36, '#ffffff', true, 'right');
                     // LTE bars + weather glyphs, Muse avatar tap-to-call small
@@ -6959,9 +6959,9 @@ if (mgu && typeof mgu.run === 'function') {
                     const L = G.likely;
                     drawCard(L);
                     const destName = (brief.destination.headline || '').replace(/^(Likely next:|Maybe next:|If heading to work:)\s*/i, '');
-                    txt(feedUi.fitText('LIKELY NEXT: ' + destName.toUpperCase(), L.w * 0.48, function (line) { return measureW(line, 15, true); }), L.x + 24, L.y + 32, 15, '#64d2ff', true, 'left');
+                    txt(feedUi.fitText('LIKELY NEXT: ' + destName.toUpperCase(), L.w * 0.56, function (line) { return measureW(line, 15, true); }), L.x + 24, L.y + 32, 15, '#64d2ff', true, 'left');
                     if (brief.route) {
-                        txt(brief.route.minutes + ' min', L.x + 24, L.y + 76, 48, '#ffffff', true, 'left');
+                        txt(brief.route.minutes + ' min', L.x + 22, L.y + 76, 46, '#ffffff', true, 'left');
                         txt((brief.route.miles !== null ? brief.route.miles + ' mi · ' : '') + 'Typical route, not live traffic', L.x + 26, L.y + 96, 16, '#c9d1d9', false, 'left');
                     } else {
                         txt('Route loading', L.x + 24, L.y + 82, 36, '#ffffff', true, 'left');
@@ -6979,7 +6979,7 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(feedUi.fitText(brief.routePlan ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now · Arrive ~') : 'Route loading', L.w * 0.46 - 120, function (line) { return measureW(line, 16, true); }), L.x + 140, planY + 14, 16, '#ffffff', true, 'left');
                     txt(feedUi.fitText(brief.miniCards[2].body || '', L.w * 0.46 - 120, function (line) { return measureW(line, 13, false); }), L.x + 140, planY + 32, 13, '#aeb6c4', false, 'left');
                     // Dynamic map right half inside card
-                    const mapX = L.x + Math.round(L.w * 0.52), mapY = L.y + 6, mapW = L.w - Math.round(L.w * 0.52) - 6, mapH = L.h - 40;
+                    const mapX = L.x + Math.round(L.w * 0.38), mapY = L.y, mapW = L.w - Math.round(L.w * 0.38), mapH = L.h - 34; // sample map inset left 38%, mask fade baked in relay RGBA
                     rr(mapX, mapY, mapW, mapH, 14, '#0a1626');
                     if (ensureRouteMap() && typeof cv.image === 'function') {
                         cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
@@ -7035,7 +7035,7 @@ if (mgu && typeof mgu.run === 'function') {
                     if (wIcon === 'snow') {
                         for (let si2 = 0; si2 < 5; si2++) disc(wx + 38 + si2 * 22, wy + 92 + (si2 % 2) * 12, 4, '#ffffff');
                     }
-                    txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', W.x + 168, W.y + 72, 54, '#ffffff', true, 'left');
+                    txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', W.x + 168, W.y + 72, 46, '#ffffff', true, 'left');
                     txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' · feels ' + brief.weather.feelsF + '°' : '') + (brief.weather.windMph !== null ? ' · wind ' + brief.weather.windMph + ' mph' : ''), W.w - 174, function (line) { return measureW(line, 17, false); }), W.x + 150, W.y + 100, 17, '#c9d1d9', false, 'left');
                     txt('NEXT 6 HOURS', W.x + 24, W.y + 124, 13, '#ffb340', true, 'left');
                     const hourly3 = (brief.weather.hourly || []).slice(0, 3);

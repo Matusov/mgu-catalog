@@ -30,25 +30,25 @@ function dateLabel(ms) {
    Likely ~2/3 + Weather ~1/3, bottom row 3 equal mini cards, footer.
    No extra rows. Feed newest sits below the grid. */
 function welcomeGridLayout(left, right, panelY, panelH) {
-    var x = left + 36, w = right - 24 - x, gap = 14;
+    var x = left + 18, w = right - 18 - x, gap = 14; // full-bleed, sample padding only
     var headerH = 82;
     var footerH = 20;
-    var bottomH = 62;
-    var gridH = Math.max(300, panelH - 96);
+    var bottomH = 78;
+    var gridH = Math.max(300, panelH - 12); // fill remaining height exactly, no empty top/bottom
     var mainH = Math.max(168, gridH - headerH - bottomH - footerH - gap * 2);
-    var likelyW = Math.round((w - gap) * 0.665);
+    var likelyW = Math.round((w - gap) * (1.95 / 2.95)); // sample hero grid 1.95fr/1fr
     var weatherW = w - gap - likelyW;
     var mainY = panelY + headerH;
     var bottomY = mainY + mainH + gap;
-    var miniW = Math.floor((w - gap * 2) / 3);
+    var miniUnit = (w - gap * 2) / 3.2; var miniW = Math.floor(miniUnit); var miniW2 = Math.floor(miniUnit * 1.1); // sample bottom 1fr/1.1fr/1.1fr
     return {
         x: x, w: w, gap: gap, gridH: headerH + mainH + bottomH + footerH + gap * 2,
         header: { x: x, y: panelY, w: w, h: headerH },
         likely: { x: x, y: mainY, w: likelyW, h: mainH },
         weather: { x: x + likelyW + gap, y: mainY, w: weatherW, h: mainH },
         next: { x: x, y: bottomY, w: miniW, h: bottomH },
-        car: { x: x + miniW + gap, y: bottomY, w: miniW, h: bottomH },
-        home: { x: x + (miniW + gap) * 2, y: bottomY, w: w - (miniW + gap) * 2, h: bottomH },
+        car: { x: x + miniW + gap, y: bottomY, w: miniW2, h: bottomH },
+        home: { x: x + miniW + miniW2 + gap * 2, y: bottomY, w: w - miniW - miniW2 - gap * 2, h: bottomH },
         footer: { x: x, y: bottomY + bottomH + 4, w: w, h: footerH },
         feedTop: bottomY + bottomH + footerH + 8
     };
