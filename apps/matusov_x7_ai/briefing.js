@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI welcome briefing v3 richer valuable info (Alex Dec 24): smart time-based, graphical,
+/* X7 AI welcome briefing v4 dynamic map + destination prediction (Alex Dec 24): smart time-based, graphical,
    NO computer stats (CPU/load/RAM stay in Dash/Stats). Pure helpers,
    Node 8 compatible. No fake data: destination is labeled likely/if,
    route time is OSRM typical route time, not live traffic. */
@@ -35,28 +35,187 @@ function destination(ms) {
     var p = easternParts(ms || Date.now());
     var weekend = p.dow === 0 || p.dow === 6;
     if (weekend && p.hour >= 5 && p.hour < 12) {
-        return { key: 'plymouth', name: 'Plymouth Meeting', kind: 'work',
+        return { key: 'work', name: 'Work', kind: 'work',
             headline: 'If heading to work: Plymouth Meeting',
             sub: 'Weekend morning, once in a while' };
     }
     if (!weekend && p.hour >= 15 && p.hour < 21) {
-        return { key: 'gym', name: 'Life Time gym', kind: 'gym',
+        return { key: 'gym', name: 'Gym', kind: 'gym',
             headline: 'Likely next: Life Time gym',
             sub: 'After work routine' };
     }
     if (!weekend && p.hour >= 5 && p.hour < 11) {
-        return { key: 'plymouth', name: 'Plymouth Meeting', kind: 'work',
+        return { key: 'work', name: 'Work', kind: 'work',
             headline: 'Likely next: Plymouth Meeting',
             sub: 'Weekday morning, if heading to work' };
     }
     if (weekend) {
-        return { key: 'gym', name: 'Life Time gym', kind: 'gym',
+        return { key: 'gym', name: 'Gym', kind: 'gym',
             headline: 'Maybe: Life Time gym',
             sub: 'Weekend, no set routine' };
     }
     return { key: 'home', name: 'Home', kind: 'home',
         headline: 'Heading home?', sub: 'Evening wind-down' };
 }
+
+/* Destination prediction engine (Alex Dec 24): anticipate where he is
+   going. Scores gym/plymouth/home from routine time/day, calendar next
+   event location/title, learned relay trip patterns (park endpoints by
+   trip miles/time bucket, local relay only, no continuous GPS), current
+   gear/speed/heading if present, and weather. Always likely/if with
+   confidence + reason + alternate; never asserted as fact. */
+/* Alex Dec 24: prediction candidates exactly Home, Gym, Work, Calendar. */
+var DEST_META = {
+    home: { key: 'home', name: 'Home', kind: 'home' },
+    gym: { key: 'gym', name: 'Gym', kind: 'gym' },
+    work: { key: 'work', name: 'Work', kind: 'work' },
+    calendar: { key: 'calendar', name: 'Calendar', kind: 'calendar' }
+};
+
+/* Known places, approximate area points only (no exact home address).
+   ZZ Dance verified Dec 24, 2026: 2091 Springdale Rd Ste 5, Cherry Hill. */
+var PLACES = {
+    home: { lat: 39.889, lon: -74.934, label: 'Home area, Evesham' },
+    gym: { lat: 39.927732, lon: -74.964923, label: 'Life Time Mount Laurel' },
+    work: { lat: 40.102, lon: -75.275, label: 'Plymouth Meeting' },
+    calendar: { lat: 39.918346, lon: -74.964339, label: 'ZZ Dance, Cherry Hill' }
+};
+function haversineMi(a, b) {
+    var R = 3958.8, dLat = (b.lat - a.lat) * Math.PI / 180, dLon = (b.lon - a.lon) * Math.PI / 180;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function bearingDeg(a, b) {
+    var y = Math.sin((b.lon - a.lon) * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180);
+    var x = Math.cos(a.lat * Math.PI / 180) * Math.sin(b.lat * Math.PI / 180) -
+        Math.sin(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+        Math.cos((b.lon - a.lon) * Math.PI / 180);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function currentLocation(snap) {
+    var g = snap && snap.gps ? snap.gps : null;
+    if (!g && snap && snap.decoded) g = snap.decoded.gps;
+    if (!g || num(g.lat) === null || num(g.lon) === null) return null;
+    var distances = {}, nearest = null, nearestMi = null;
+    ['home', 'gym', 'work', 'calendar'].forEach(function (k) {
+        distances[k] = Math.round(haversineMi(g, PLACES[k]) * 10) / 10;
+        if (nearestMi === null || distances[k] < nearestMi) { nearestMi = distances[k]; nearest = k; }
+    });
+    var at = nearestMi !== null && nearestMi <= 0.5 ? nearest : null;
+    return { lat: num(g.lat), lon: num(g.lon), headingDeg: num(g.headingDeg),
+        source: clean(g.source) || 'car GPS', distancesMi: distances,
+        nearest: nearest, nearestMi: nearestMi, at: at,
+        label: at ? 'At ' + PLACES[at].label : 'Near ' + PLACES[nearest].label + ' (' + nearestMi + ' mi)',
+        sourceLabel: 'Location: ' + (clean(g.source) || 'car GPS') };
+}
+
+function predictDestination(input) {
+    var o = input || {}, nowMs = o.nowMs || Date.now();
+    var p = easternParts(nowMs), weekend = p.dow === 0 || p.dow === 6;
+    var scores = { home: 0, gym: 0, work: 0, calendar: 0 }, reasons = { home: [], gym: [], work: [], calendar: [] };
+    function add(k, pts, why) { scores[k] += pts; if (why) reasons[k].push(why); }
+    // Routine (Alex Dec 24)
+    if (!weekend && p.hour >= 15 && p.hour < 21) add('gym', 55, 'after work, Life Time Mount Laurel routine');
+    if (!weekend && p.hour >= 5 && p.hour < 11) add('work', 50, 'weekday morning, Plymouth Meeting work routine');
+    if (weekend && p.hour >= 5 && p.hour < 12) add('work', 32, 'weekend morning, Plymouth Meeting once in a while');
+    if (weekend && p.hour >= 9 && p.hour < 18) add('gym', 24, 'weekend daytime');
+    if (p.hour >= 21 || p.hour < 5) add('home', 48, 'late evening');
+    if (!weekend && p.hour >= 11 && p.hour < 15) { add('home', 18, 'midday'); add('gym', 12, 'midday'); }
+    if (weekend && p.hour >= 18) add('home', 34, 'weekend evening');
+    // Calendar candidate: next event, location from briefing/calendar
+    var cal = o.calendar || null, next = cal && cal.next ? cal.next : null;
+    var calName = 'Calendar';
+    if (next) {
+        calName = clean(next.title) || 'Calendar';
+        var _t = calName.toLowerCase();
+        if (/maya/.test(_t) && /dance/.test(_t)) calName = 'Drop Maya at dance';
+        else if (/drop.?off/.test(_t)) calName = 'Drop-off: ' + calName;
+        else if (/pick.?up/.test(_t)) calName = 'Pickup: ' + calName;
+        var mins = next.startTs ? Math.round((next.startTs - nowMs / 1000) / 60) : null;
+        var loc = clean(next.location);
+        if (mins !== null && mins >= -30 && mins <= 120) add('calendar', 82, 'next event ' + (mins <= 0 ? 'now' : 'in ' + mins + ' min') + (loc ? ' at ' + loc : ''));
+        else if (mins !== null && mins > 120 && mins <= 360) add('calendar', 45, 'next event in ' + Math.round(mins / 6) / 10 + 'h' + (loc ? ' at ' + loc : ''));
+        else if (loc) add('calendar', 14, 'calendar location: ' + loc);
+        if (loc && /life ?time|gym/.test(loc.toLowerCase())) add('gym', 18, 'calendar location is the gym');
+        if (loc && /plymouth|office|work/.test(loc.toLowerCase())) add('work', 18, 'calendar location is work');
+    }
+    // Learned relay patterns: hints {gym:{count,byHour:{17:3}},...}
+    var hints = (o.briefing && o.briefing.predictionHints) || o.predictionHints || {};
+    ['home', 'gym', 'work', 'calendar'].forEach(function (k) {
+        var h = hints[k]; if (!h) return;
+        var byHour = h.byHour || {};
+        var near = (num(byHour[p.hour]) || 0) + (num(byHour[p.hour - 1]) || 0) + (num(byHour[p.hour + 1]) || 0);
+        if (near > 0) add(k, Math.min(30, near * 6), 'learned from ' + near + ' past trip(s) around this time');
+        else if (num(h.count) > 0) add(k, Math.min(8, num(h.count)), 'seen in past trips');
+    });
+    // Recent trips today: already drove far this morning -> evening gym/home likelier
+    var trips = o.trips || null;
+    if (trips && num(trips.todayMi) !== null && num(trips.todayMi) > 50 && p.hour >= 15) {
+        add('gym', 8, 'already drove ' + trips.todayMi + ' mi today'); add('home', 8, 'already drove today');
+    }
+    // Current movement / heading (only if real signal present)
+    var snap = o.snap || {}, speed = num(snap.speedKmh);
+    var heading = num(snap.headingDeg);
+    if (heading === null && snap.decoded) heading = num(snap.decoded.headingDeg);
+    if (speed !== null && speed > 3 && heading !== null) {
+        // From Evesham area: Plymouth Meeting is NW (~305°), Life Time
+        // Mount Laurel is NW too but short; home direction unknown.
+        if (heading >= 270 && heading <= 340) { add('work', 14, 'heading northwest toward Plymouth Meeting'); add('gym', 8, 'heading northwest'); }
+        else if (heading >= 90 && heading <= 200) add('home', 10, 'heading back toward home area');
+    }
+    // Current location (car GPS if available; no continuous tracking)
+    var loc = currentLocation(snap);
+    if (loc) {
+        if (loc.at && loc.at !== 'home') {
+            scores[loc.at] = 0; reasons[loc.at] = [];
+            add('home', 46, 'currently at ' + PLACES[loc.at].label + ', next likely home');
+            add('calendar', 18, 'currently at ' + PLACES[loc.at].label);
+        } else if (loc.at === 'home') {
+            scores.home = Math.min(scores.home, 6);
+            if (!weekend && p.hour >= 5 && p.hour < 11) add('work', 22, 'leaving home in the morning');
+            if (!weekend && p.hour >= 15 && p.hour < 21) add('gym', 22, 'leaving home after work');
+            reasons.home.push('currently home area');
+        }
+        var speed2 = num(snap.speedKmh);
+        if (speed2 !== null && speed2 > 8 && loc.headingDeg !== null) {
+            ['home', 'gym', 'work', 'calendar'].forEach(function (k) {
+                var diff = Math.abs(((bearingDeg(loc, PLACES[k]) - loc.headingDeg + 540) % 360) - 180);
+                if (diff < 35 && loc.distancesMi[k] > 0.5) add(k, Math.round(26 - diff * 0.4), 'heading toward ' + PLACES[k].label);
+            });
+        }
+    }
+    // Weather: heavy rain slightly lowers gym odds, never overrides routine
+    var w = o.weather || weatherInfo(o.briefing);
+    if (w && (w.icon === 'storm' || (num(w.precip) !== null && num(w.precip) > 2))) {
+        scores.gym = Math.max(0, scores.gym - 8);
+        if (scores.gym > 0) reasons.gym.push('despite heavy rain');
+    }
+    var ranked = ['home', 'gym', 'work', 'calendar'].sort(function (a, b) { return scores[b] - scores[a]; });
+    var top = ranked[0], second = ranked[1];
+    var total = Math.max(1, scores.home + scores.gym + scores.work + scores.calendar);
+    var confidence = Math.round(Math.min(88, Math.max(30, 38 + (scores[top] - scores[second]) * 0.55 + scores[top] / total * 18)));
+    var meta = DEST_META[top], altMeta = DEST_META[second];
+    var displayName = top === 'calendar' ? calName : meta.name;
+    var headline = (confidence >= 65 ? 'Likely next: ' : 'Maybe next: ') + displayName;
+    if (top === 'work' && weekend && p.hour < 12 && confidence < 65) headline = 'If heading to work: Plymouth Meeting';
+    if (top === 'home') headline = confidence >= 65 ? 'Likely next: Home' : 'Heading home?';
+    return { key: top, name: displayName, kind: meta.kind, headline: headline,
+        sub: reasons[top].slice(0, 2).join(' · ') || 'routine guess',
+        confidence: confidence, reason: reasons[top].join(' · '),
+        scores: scores,
+        alternate: { key: second, name: second === 'calendar' ? calName : altMeta.name,
+            confidence: Math.round(scores[second] / total * 100),
+            reason: reasons[second].slice(0, 1).join('') },
+        location: loc,
+        ranked: ranked.map(function (k) {
+            return { key: k, name: k === 'calendar' ? calName : DEST_META[k].name,
+                confidence: Math.round(scores[k] / total * 100),
+                reason: reasons[k].slice(0, 1).join('') };
+        }) };
+}
+
 function movement(snap) {
     var gear = snap && typeof snap.gear === 'string' ? snap.gear.toUpperCase() : null;
     var speed = num(snap && snap.speedKmh);
@@ -114,11 +273,14 @@ function weatherInfo(briefing) {
 }
 function routeInfo(briefing, destKey) {
     var routes = (briefing && briefing.routes) || {};
-    var r = routes[destKey] || null;
+    var r = routes[destKey] || (destKey === 'work' ? routes.plymouth : null) || null;
     if (!r || num(r.minutes) === null) return null;
     return { minutes: Math.round(num(r.minutes)),
         miles: num(r.miles) === null ? null : Math.round(num(r.miles) * 10) / 10,
-        label: clean(r.label) || 'Typical route time, not live traffic' };
+        label: clean(r.label) || 'Typical route time, not live traffic',
+        points: Array.isArray(r.points) ? r.points.slice(0, 200) : [],
+        map: (r.map && typeof r.map === 'object') ? r.map : null,
+        attribution: clean(r.attribution) || '© OpenStreetMap contributors · OSRM' };
 }
 function homeLines(briefing, nowMs) {
     var b = briefing || {};
@@ -297,16 +459,17 @@ function build(input) {
     var move = movement(o.snap);
     var car = carEssentials(o);
     var home = homeLines(o.briefing, nowMs);
-    var dest = destination(nowMs);
+    var dest = predictDestination({ nowMs: nowMs, snap: o.snap, briefing: o.briefing, calendar: calendarInfo(o.briefing, nowMs), weather: weatherInfo(o.briefing), trips: tripSummary(o.dashboard, nowMs) });
     var weather = weatherInfo(o.briefing);
-    var route = routeInfo(o.briefing, dest.key);
+    var mapKey = (o.mapDestOverride && DEST_META[o.mapDestOverride]) ? o.mapDestOverride : dest.key;
+    var route = routeInfo(o.briefing, mapKey);
     var calendar = calendarInfo(o.briefing, nowMs);
     var structured = structuredHome(o.briefing, nowMs);
     var plan = routePlan(route, o.snap, calendar, nowMs);
     var carInfo = carAlerts(o, plan);
     var trips = tripSummary(o.dashboard, nowMs);
     var family = familyInfo(nowMs);
-    var gym = dest.key === 'gym' ? gymHours(nowMs) : null;
+    var gym = mapKey === 'gym' ? gymHours(nowMs) : null;
     var alertLine = weather.alert || fieldText(o.briefing && o.briefing.alert);
     var miniCards = [
         { key: 'next', label: 'NEXT', title: calendar.text || 'No calendar seeded yet',
@@ -341,7 +504,7 @@ function build(input) {
         movement: move.key,
         movementText: move.text,
         time: time12(nowMs),
-        destination: dest,
+        destination: dest, mapKey: mapKey,
         weather: weather,
         route: route,
         chips: car.chips,
@@ -354,7 +517,7 @@ function build(input) {
         alert: alertLine, miniCards: miniCards
     };
 }
-module.exports = { greeting: greeting, movement: movement, carLine: carLine,
+module.exports = { greeting: greeting, movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,
     routeInfo: routeInfo, time12: time12, homeLines: homeLines, calendarInfo: calendarInfo,
     structuredHome: structuredHome, routePlan: routePlan, carAlerts: carAlerts,

@@ -49,7 +49,7 @@ const dashboardUi = require('./dashboard');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.9';
+const APP_VERSION = '0.6.0';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6134,6 +6134,9 @@ if (mgu && typeof mgu.run === 'function') {
                 captureTimer: null,
                 keypad: createKeypadState(''),
                 expandedFeedKey: '',
+                mapDestOverride: '',
+                mapImageId: '',
+                mapImageDest: '',
                 callBusy: false,
                 callStatus: '',
                 anomalyGate: saved.anomalyGate || { lastAt: 0, day: '', count: 0 },
@@ -6545,6 +6548,26 @@ if (mgu && typeof mgu.run === 'function') {
                     feedAvatarReady = true;
                 } catch (e) { log.info('x7ai feed avatar unavailable: ' + String(e && e.message || e)); }
                 return feedAvatarReady;
+            }
+            const MAP_SLOT = 9350;
+            let mapImageReady = false;
+            function ensureRouteMap() {
+                // Dynamic map: relay renders OSM tiles + OSRM route for the
+                // predicted/tapped destination from current location; image
+                // arrives only when mapId changes. Polyline fallback in UI.
+                try {
+                    const routes = state.briefing && state.briefing.routes ? state.briefing.routes : {};
+                    const dest = state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
+                    const route = routes[dest] || (dest === 'work' ? routes.plymouth : null);
+                    const map = route && route.map ? route.map : null;
+                    if (!map || !record || !zlibMod) return mapImageReady && state.mapImageDest === dest;
+                    if (map.imageGzipB64 && map.id !== state.mapImageId) {
+                        const rgba = zlibMod.gunzipSync(Buffer.from(map.imageGzipB64, 'base64'));
+                        record.setImage(MAP_SLOT, map.w, map.h, rgba);
+                        state.mapImageId = map.id; state.mapImageDest = dest; mapImageReady = true;
+                    }
+                    return mapImageReady && state.mapImageDest === dest;
+                } catch (e) { log.info('x7ai route map unavailable: ' + String(e && e.message || e)); return false; }
             }
             async function sendCallRequest() {
                 if (state.callBusy) return;
@@ -6967,9 +6990,9 @@ if (mgu && typeof mgu.run === 'function') {
                     // full card, smart time-based destination/weather/route.
                     // NO computer stats here; those stay in Dash/Stats.
                     const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
-                    const brief = briefingUi.build({ snap: snap, dashboard: state.dashboard || null, briefing: state.briefing || null, nowMs: Date.now(), faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
+                    const brief = briefingUi.build({ snap: snap, dashboard: state.dashboard || null, briefing: state.briefing || null, nowMs: Date.now(), mapDestOverride: state.mapDestOverride || '', faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
                     const briefX = tx + 24, briefW = tw - 48, briefY = panelY + 78;
-                    const briefH = Math.max(300, Math.min(430, panelH - 150));
+                    const briefH = Math.max(330, Math.min(450, panelH - 130));
                     rr(briefX, briefY, briefW, briefH, 24, hasBg ? '#081222d8' : '#16233a');
                     if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(briefX, briefY, briefW, briefH, 24, 1, '#64d2ff66');
                     // graphical backdrop: soft sun/moon disc + route arc
@@ -6984,14 +7007,45 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(brief.movementText, briefX + 38, briefY + 116, 20, '#aeb6c4', false, 'left');
                     // destination block
                     const destY = briefY + 142;
-                    txt(feedUi.fitText(brief.destination.headline, briefW - 430, function (line) { return measureW(line, 34, true); }), briefX + 36, destY, 34, '#30d158', true, 'left');
+                    txt(feedUi.fitText(brief.destination.headline, 430, function (line) { return measureW(line, 34, true); }), briefX + 36, destY, 34, '#30d158', true, 'left');
                     txt(brief.destination.sub, briefX + 38, destY + 28, 18, '#c9d1d9', false, 'left');
+                    txt((brief.destination.confidence || 0) + '% · ' + feedUi.fitText(brief.destination.reason || brief.destination.sub || '', 430, function (line) { return measureW(line, 15, false); }), briefX + 38, destY + 50, 15, '#64d2ff', false, 'left');
+                    if (brief.destination.location) txt(feedUi.fitText(brief.destination.location.label + ' · ' + brief.destination.location.sourceLabel, 430, function (line) { return measureW(line, 14, false); }), briefX + 38, destY + 70, 14, '#aeb6c4', false, 'left');
                     if (brief.route) {
-                        txt(brief.route.minutes + ' min', briefX + 36, destY + 76, 44, '#ffffff', true, 'left');
-                        txt((brief.route.miles !== null ? brief.route.miles + ' mi · ' : '') + brief.route.label, briefX + 38, destY + 100, 16, '#ffb340', false, 'left');
+                        txt(brief.route.minutes + ' min', briefX + 36, destY + 112, 44, '#ffffff', true, 'left');
+                        txt((brief.route.miles !== null ? brief.route.miles + ' mi · ' : '') + 'ETA ' + (brief.routePlan ? brief.routePlan.arrive : ''), briefX + 38, destY + 134, 16, '#ffb340', false, 'left');
                     } else {
-                        txt('Route time loading', briefX + 36, destY + 76, 30, '#aeb6c4', true, 'left');
-                        txt('Typical route time, not live traffic', briefX + 38, destY + 100, 16, '#ffb340', false, 'left');
+                        txt('Route loading', briefX + 36, destY + 112, 30, '#aeb6c4', true, 'left');
+                        txt(brief.mapKey === 'calendar' ? 'Calendar location needed for map' : 'Typical route, not live traffic', briefX + 38, destY + 134, 16, '#ffb340', false, 'left');
+                    }
+                    // Dynamic map (relay OSM tiles + OSRM route from current
+                    // location; polyline fallback while image loads)
+                    const mapX = briefX + 470, mapY = briefY + 118, mapW = Math.max(220, briefW - 470 - 380), mapH = 132;
+                    rr(mapX, mapY, mapW, mapH, 16, '#0a1626');
+                    if (ensureRouteMap() && typeof cv.image === 'function') {
+                        cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
+                    } else if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
+                        const pts = brief.route.points.map(function (pt) { return [mapX + 14 + pt[0] * (mapW - 28), mapY + 12 + pt[1] * (mapH - 24)]; });
+                        cv.polyline(pts, 5, '#40aaff');
+                        disc(pts[0][0], pts[0][1], 8, '#40aaff'); disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 8, '#30d158');
+                        txt('Map loading…', mapX + mapW / 2, mapY + mapH - 12, 13, '#aeb6c4', false, 'center');
+                    } else {
+                        txt(brief.mapKey === 'calendar' ? 'Location needed' : 'Map loading…', mapX + mapW / 2, mapY + mapH / 2, 16, '#aeb6c4', false, 'center');
+                    }
+                    txt('© OpenStreetMap · OSRM', mapX + mapW - 8, mapY + mapH - 8, 11, '#ffffffaa', false, 'right');
+                    if (brief.route) { rr(mapX + mapW - 92, mapY + 10, 82, 28, 14, '#ffffff'); txt('ETA ' + (brief.routePlan ? brief.routePlan.arrive.replace(/\s?[AP]M/, '') : brief.route.minutes + 'm'), mapX + mapW - 51, mapY + 29, 15, '#111111', true, 'center'); }
+                    // Ranked Home/Gym/Work/Calendar, tap alternate switches map
+                    const ranked = brief.destination.ranked || [];
+                    let rankX = briefX + 36;
+                    for (let rki = 0; rki < ranked.length; rki++) {
+                        const rk = ranked[rki], active = brief.mapKey === rk.key;
+                        const label = rk.name + ' ' + rk.confidence + '%';
+                        const chipW = Math.min(210, 34 + measureW(label, 15, true));
+                        if (rankX + chipW > briefX + briefW - 380) break;
+                        rr(rankX, briefY + 252, chipW, 30, 15, active ? '#64d2ff' : '#ffffff18');
+                        txt(feedUi.fitText(label, chipW - 16, function (line) { return measureW(line, 15, true); }), rankX + chipW / 2, briefY + 272, 15, active ? '#081222' : '#ffffff', true, 'center');
+                        (function (key) { navBtn('mapDest-' + key, rankX, briefY + 250, chipW, 34, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, 15); })(rk.key);
+                        rankX += chipW + 8;
                     }
                     // weather graphical block right
                     const wx = briefX + briefW - 360, wy = briefY + 124;
@@ -7023,7 +7077,7 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' · feels ' + brief.weather.feelsF + '°' : '') + (brief.weather.windMph !== null ? ' · wind ' + brief.weather.windMph + ' mph' : ''), 340, function (line) { return measureW(line, 19, false); }), wx + 6, wy + 128, 18, '#c9d1d9', false, 'left');
 
                     // v3 valuable mini-cards: next/weather/route/car/home
-                    const miniY = briefY + 274, miniGap = 10;
+                    const miniY = briefY + 292, miniGap = 10;
                     const miniCols = [0.32, 0.34, 0.34];
                     let miniX = briefX + 28;
                     for (let mi = 0; mi < brief.miniCards.length; mi++) {
@@ -8119,8 +8173,14 @@ if (mgu && typeof mgu.run === 'function') {
                     let lastErr = null;
                     for (let i = 0; i < order.length; i++) {
                         try {
+                            const pollSnap = buildSnapshot(state.rawSignals, Date.now(), { fieldStore: state.fieldStore, fieldTs: state.fieldTs, v12: state.v12State, lowPower: state.lowPower });
+                            const pollDest = state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), snap: pollSnap, briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
+                            const pollLoc = briefingUi.currentLocation(pollSnap);
                             const path = '/x7poll?since=' + encodeURIComponent(String(state.lastId)) +
-                                '&v=' + encodeURIComponent(APP_VERSION);
+                                '&v=' + encodeURIComponent(APP_VERSION) +
+                                '&mapDest=' + encodeURIComponent(pollDest) +
+                                '&mapId=' + encodeURIComponent(state.mapImageDest === pollDest ? state.mapImageId : '') +
+                                (pollLoc ? '&lat=' + pollLoc.lat.toFixed(3) + '&lon=' + pollLoc.lon.toFixed(3) : '');
                             const res = await httpJson('GET', order[i].url, path, {
                                 token: state.token,
                                 timeoutMs: 3500
