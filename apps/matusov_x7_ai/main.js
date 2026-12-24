@@ -45,10 +45,11 @@ const feedUi = require('./feed-ui');
 const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
 const briefingUi = require('./briefing');
+const dashboardUi = require('./dashboard');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.5.6';
+const APP_VERSION = '0.5.7';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -95,7 +96,7 @@ const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const VIEWS = ['terminal', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const VIEWS = ['terminal', 'dashboard', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
 const SCAN_PROFILES = ['basic', 'full'];
 const SCAN_TIMEOUT_MS = 10000;
 const SCAN_MAX_REPORT_BYTES = 240 * 1024;
@@ -698,7 +699,7 @@ function computePollIntervalMs(opts) {
 function shouldRunStatsTick(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     if (o.pageVisible !== true) return false;
-    return o.activeView === 'status' || o.activeView === 'terminal';
+    return o.activeView === 'status' || o.activeView === 'terminal' || o.activeView === 'dashboard';
 }
 
 function computeStatsIntervalMs(opts) {
@@ -6747,6 +6748,10 @@ if (mgu && typeof mgu.run === 'function') {
                         cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, color);
                         cv.line(cx - 5, cy, cx + 5, cy, 2.2, color);
                         cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, color);
+                    } else if (kind === 'dashboard') {
+                        cv.arc(cx, cy + 3, 10, 13, 180, 360, color);
+                        cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, color);
+                        disc(cx, cy + 3, 2.0, color);
                     } else if (kind === 'status') {
                         cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
                         cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
@@ -6790,6 +6795,7 @@ if (mgu && typeof mgu.run === 'function') {
                     // No top brand mark (Alex Dec 23): Terminal is the first nav item.
                     const items = [
                         ['navTerminal', 'terminal', 'Feed', state.activeView === 'terminal'],
+                        ['navDashboard', 'dashboard', 'Dash', state.activeView === 'dashboard'],
                         ['navStatus', 'status', 'Stats', state.activeView === 'status'],
                         ['navSignals', 'signals', 'Signals', state.activeView === 'signals'],
                         ['navCapture', 'capture', 'Capture', state.activeView === 'capture'],
@@ -7314,6 +7320,18 @@ if (mgu && typeof mgu.run === 'function') {
                         innerX + 4, footY, 13, UI_THEME.muted, false, 'left');
                     txt('Kill switch: relay controlled',
                         innerX + innerW - 4, footY, 13, UI_THEME.muted, false, 'right');
+
+                } else if (state.activeView === 'dashboard') {
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    const dashFaultFresh = !!(state.dtcScan && state.dtcScan.ts && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000);
+                    dashboardUi.render(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, {
+                        snap: snap, stats: stats, dashboard: state.dashboard || null,
+                        faultFresh: dashFaultFresh, faultCount: dashFaultFresh ? state.dtcScan.dtcCount : null
+                    }, {
+                        txt: txt, rr: rr,
+                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
+                        cardEdge: SOFT_THEME.cardEdge
+                    });
 
                 } else if (state.activeView === 'signals') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
@@ -8075,6 +8093,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                     state.pollFailures = 0;
                     if (got.briefing && typeof got.briefing === 'object') state.briefing = got.briefing;
+                    if (got.dashboard && typeof got.dashboard === 'object') state.dashboard = got.dashboard;
                     const wasConnected = state.connected;
                     state.connected = true;
                     state.disabled = false;
@@ -8597,6 +8616,7 @@ if (typeof module !== 'undefined') {
         bgTheme,
         feedUi,
         anomalyEngine,
+        dashboardUi,
         parseWifiSignal,
         sampleTopProcesses,
         makeTxtOpts,

@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.5.6: welcome car/home briefing full card on open (car stats, leaving/parked, home lines from relay, honest missing fields), varied Feed card sizes, Feed 12-hour Eastern always auto-scroll newest; anomaly caps unchanged; fault scanner read-only persists, no clear. CPU 0.5s, no backlog drain, root helper read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.5.6",
+  "description": "X7 AI 0.5.7: car Dashboard view (fuel range/tank sensor unit-unverified, trip computer, recent trips from park/wake snapshots, consumption mpg, head-unit/car stats, TPMS/12V/faults fresh), welcome briefing full card, Feed varied sizes newest bottom 12-hour Eastern. No continuous polling, anomaly caps unchanged, fault scanner read-only no clear, root helper read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.5.7",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

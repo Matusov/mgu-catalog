@@ -6,7 +6,7 @@
  * Strict Node 8 syntax only (no optional chaining, no object spread, no optional catch binding).
  */
 
-var SIGNAL_ENGINE_VERSION = '0.5.6';
+var SIGNAL_ENGINE_VERSION = '0.5.7';
 var SNAPSHOT_MAX_BYTES = 240 * 1024;
 var RAW_FIELD_MAX_CHARS = 180;
 
@@ -737,12 +737,15 @@ function bcToL100(rawVal, unitVal) {
 }
 
 function decodeKombiRange(v) {
-    if (!v || typeof v !== 'object') return { rangeKm: null, odoKm: null };
+    if (!v || typeof v !== 'object') return { rangeKm: null, odoKm: null, fuelLevelRaw: null };
     var r = toFiniteNumber(v.range);
     var m = toFiniteNumber(v.mileageKilometre);
+    var fl = toFiniteNumber(v.fluidLevelFuelTank);
     return {
         rangeKm: (r !== null && r >= 0 && r < 4095) ? r : null,
-        odoKm: (m !== null && m >= 0 && m < 16777215) ? m : null
+        odoKm: (m !== null && m >= 0 && m < 16777215) ? m : null,
+        /* Raw tank sensor value; unit unverified (not % or gallons). */
+        fuelLevelRaw: (fl !== null && fl >= 0 && fl < 1000) ? fl : null
     };
 }
 
@@ -1154,6 +1157,7 @@ function buildSnapshot(rawSignals, nowMs, opts) {
         fuelTrip: {
             rangeKm: kombiRange.rangeKm,
             odoKm: kombiRange.odoKm,
+            fuelLevelRaw: kombiRange.fuelLevelRaw,
             tripDistKm: kombiTravel.tripDistKm,
             tripMinutes: kombiTravel.tripMinutes,
             avgFuelL100: kombiAvg.avgFuelL100,
