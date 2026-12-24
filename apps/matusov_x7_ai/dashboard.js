@@ -72,7 +72,7 @@ function build(input){
   var missing=[];
   if(num(ft.rangeKm)===null)missing.push('range');
   if(num(ft.odoKm)===null)missing.push('odometer');
-  if(num(ft.fuelLevelRaw)===null)missing.push('tank sensor');
+  /* Tank raw unit unverified: never shown, never listed as missing. */
   if(!trips.length)missing.push('trip history (builds from park/wake snapshots)');
   return {
     rangeKm:num(ft.rangeKm),odoKm:num(ft.odoKm),fuelLevelRaw:num(ft.fuelLevelRaw),
@@ -84,7 +84,10 @@ function build(input){
     coolantC:num(tp.coolantC),oilC:num(tp.oilC),ambientC:num(tp.ambientC),
     soc:num(el.soc12Pct),v12:num(el.v12),
     tpms:['FL','FR','RL','RR'].map(function(c){return tpms[c]?num(tpms[c].pressurePsi):null;}),
-    faultCount:o.faultFresh?num(o.faultCount):null,gear:snap.gear||null,speedKmh:num(snap.speedKmh)
+    faultCount:o.faultFresh?num(o.faultCount):null,gear:snap.gear||null,speedKmh:num(snap.speedKmh),
+    lastTripText:(typeof relay.lastTripText==='string'&&relay.lastTripText)?relay.lastTripText:
+      ((typeof relay.lastTrip==='string'&&relay.lastTrip)?relay.lastTrip:''),
+    yesterdayText:(typeof relay.yesterdayText==='string'&&relay.yesterdayText)?relay.yesterdayText:''
   };
 }
 function render(cv,rect,data,helpers){
@@ -94,8 +97,8 @@ function render(cv,rect,data,helpers){
   txt('Car Dashboard',x+2,y+62,34,'#ffffff',true,'left');
   var cols=['#22a2e8','#1f44b8','#d41f3a'];
   for(var i=0;i<3;i++)rr(x+2+i*50,y+72,44,4,2,cols[i]);
-  txt('fuel · trips · stats',x+w,y+54,14,'#aeb6c4',false,'right');
-  var top=y+92,H=rect.panelH-110;
+  txt('fuel \u00b7 trips \u00b7 stats',x+w,y+54,14,'#aeb6c4',false,'right');
+  var top=y+92,H=Math.max(240,rect.panelH-110);
   function card(cx,cy,cw,ch,title){
     rr(cx,cy,cw,ch,18,helpers.cardBg);cv.strokeRoundRect(cx,cy,cw,ch,18,1,helpers.cardEdge);
     txt(title,cx+20,cy+26,12,'#6eb8ff',true,'left');
@@ -104,53 +107,68 @@ function render(cv,rect,data,helpers){
     txt(label,cx+20,cy,14,'#8e96a6',false,'left');
     txt(val,cx+cw-20,cy,15,color||'#e6ecf8',true,'right');
   }
-  /* Hero fuel card, left, tall */
-  var heroW=Math.floor(w*0.38),heroH=Math.floor(H*0.58);
-  card(x,top,heroW,heroH,'FUEL / RANGE');
-  txt(b.rangeKm===null?'—':String(Math.round(mi(b.rangeKm))),x+24,top+108,72,'#ffffff',true,'left');
-  txt('miles of range',x+26,top+136,16,'#aeb6c4',false,'left');
-  var ry=top+172;
-  row(x,ry,heroW,'Odometer',fmtMi(b.odoKm));ry+=30;
-  row(x,ry,heroW,'Tank sensor',b.fuelLevelRaw===null?'Not yet':String(b.fuelLevelRaw)+' (unit unverified)');ry+=30;
-  row(x,ry,heroW,'Avg consumption',b.mpg===null?'Not yet':b.mpg.toFixed(1)+' mpg');ry+=30;
-  row(x,ry,heroW,'Range use est.',b.rangePerMileEst===null?'building…':b.rangePerMileEst.toFixed(2)+' range-mi / mi');
-  /* Trip computer card under hero */
-  var tcY=top+heroH+14,tcH=H-heroH-14;
-  card(x,tcY,heroW,tcH,'TRIP COMPUTER (CAR)');
-  ry=tcY+58;
-  row(x,ry,heroW,'Trip distance',fmtMi(b.tripDistKm));ry+=30;
-  row(x,ry,heroW,'Trip time',fmtDur(b.tripMinutes));ry+=30;
-  row(x,ry,heroW,'Avg speed',b.avgSpeedKmh===null?'—':Math.round(b.avgSpeedKmh*0.621)+' mph');
-  /* Trips list, right top, wide */
-  var rx=x+heroW+16,rw=w-heroW-16,tripsH=Math.floor(H*0.58);
+  function f(c){return c===null?'\u2014':Math.round(c*9/5+32)+'\u00b0F';}
+  /* Left: tall fuel/range card (0.6.5 preview layout; rows sized to fit,
+     no clipping into the card below because there is no card below). */
+  var heroW=Math.floor(w*0.38);
+  card(x,top,heroW,H,'FUEL / RANGE');
+  var rangeMi=b.rangeKm===null?null:Math.round(mi(b.rangeKm));
+  txt(rangeMi===null?'\u2014':String(rangeMi),x+24,top+104,68,'#ffffff',true,'left');
+  txt('mi of range',x+24+(rangeMi===null?52:String(rangeMi).length*40+14),top+104,16,'#aeb6c4',false,'left');
+  /* Honest bar: range against a labeled 400 mi scale, not tank percent. */
+  var barY=top+124,barW=heroW-48;
+  rr(x+24,barY,barW,12,6,'#232a38');
+  if(rangeMi!==null&&rangeMi>0)rr(x+24,barY,Math.max(12,Math.min(barW,Math.round(barW*rangeMi/400))),12,6,'#4da3ff');
+  txt('range scale 400 mi',x+24,barY+30,11,'#6e7681',false,'left');
+  var heroRows=[
+    ['Odometer',fmtMi(b.odoKm)],
+    ['Avg consumption',b.mpg===null?'Not yet':b.mpg.toFixed(1)+' mpg'],
+    ['Range use est.',b.rangePerMileEst===null?'building\u2026':b.rangePerMileEst.toFixed(2)+' range-mi / mi'],
+    ['Tank level','\u2014 (sensor unit unverified, hidden raw)'],
+    ['Faults',b.faultCount===null?'scan not fresh':String(b.faultCount)],
+    ['12V',(b.soc===null?'\u2014':Math.round(b.soc)+'%')+(b.v12!==null?' \u00b7 '+b.v12.toFixed(1)+'V':'')]
+  ];
+  var rowsTop=top+178,rowStep=Math.max(24,Math.min(36,Math.floor((H-178-16)/heroRows.length)));
+  for(var hi=0;hi<heroRows.length;hi++){
+    var hry=rowsTop+hi*rowStep;
+    if(hry>top+H-14)break;
+    row(x,hry,heroW,heroRows[hi][0],heroRows[hi][1]);
+  }
+  /* Right top: recent trips, honest empty state. */
+  var rx=x+heroW+16,rw=w-heroW-16,tripsH=Math.floor(H*0.52);
   card(rx,top,rw,tripsH,'RECENT TRIPS');
   if(!b.trips.length){
-    txt('No trip segments yet.',rx+20,top+66,17,'#e6ecf8',false,'left');
-    txt('Trips build from park/wake snapshots — no continuous polling.',rx+20,top+94,14,'#8e96a6',false,'left');
+    txt('No trip segments yet.',rx+20,top+64,17,'#e6ecf8',false,'left');
+    txt('Trips build from park/wake snapshots \u2014 no continuous polling.',rx+20,top+92,14,'#8e96a6',false,'left');
+    var extra=[b.lastTripText,b.yesterdayText].filter(Boolean).join(' \u00b7 ');
+    txt(extra?('Last trip / yesterday: '+extra):'Last trip / yesterday: shown here when relay has it (not invented).',
+      rx+20,top+120,14,'#8e96a6',false,'left');
   }else{
-    ry=top+62;
-    for(var ti=0;ti<b.trips.length&&ry<top+tripsH-16;ti++){
+    var ry=top+60;
+    for(var ti=0;ti<b.trips.length&&ry<top+tripsH-14;ti++){
       var t=b.trips[ti];
-      txt(fmtTime12(t.startTs)+' → '+fmtTime12(t.endTs),rx+20,ry,15,'#e6ecf8',true,'left');
-      var detail=(t.distMi!==null&&t.distMi!==undefined?Number(t.distMi).toFixed(1)+' mi':'—')+' · '+fmtDur(t.durationMin)+(t.avgMph?' · avg '+Math.round(t.avgMph)+' mph':'');
+      txt(fmtTime12(t.startTs)+' \u2192 '+fmtTime12(t.endTs),rx+20,ry,15,'#e6ecf8',true,'left');
+      var detail=(t.distMi!==null&&t.distMi!==undefined?Number(t.distMi).toFixed(1)+' mi':'\u2014')+' \u00b7 '+fmtDur(t.durationMin)+(t.avgMph?' \u00b7 avg '+Math.round(t.avgMph)+' mph':'');
       txt(detail,rx+rw-20,ry,15,'#aeb6c4',false,'right');
-      ry+=30;
+      ry+=28;
     }
   }
-  /* Stats strip bottom right */
+  /* Right bottom: trip computer + head unit, rows fit the card. */
   var sy=top+tripsH+14,sh=H-tripsH-14;
-  card(rx,sy,rw,sh,'CAR / HEAD UNIT');
-  var half=Math.floor(rw/2);ry=sy+56;
-  row(rx,ry,half,'CPU / load',(b.cpuPct===null?'—':Math.round(b.cpuPct)+'%')+' / '+(b.load1===null?'—':b.load1.toFixed(2)));
-  row(rx+half,ry,half,'RAM',b.ramPct===null?'—':Math.round(b.ramPct)+'%');ry+=28;
-  row(rx,ry,half,'Wi-Fi',(b.wifi||'—')+(b.wifiDbm!==null?' '+Math.round(b.wifiDbm)+' dBm':''));
-  row(rx+half,ry,half,'Gear / speed',(b.gear||'—')+(b.speedKmh?' '+Math.round(b.speedKmh*0.621)+' mph':''));ry+=28;
-  function f(c){return c===null?'—':Math.round(c*9/5+32)+'°F';}
-  row(rx,ry,half,'Coolant / oil',f(b.coolantC)+' / '+f(b.oilC));
-  row(rx+half,ry,half,'Outside',f(b.ambientC));ry+=28;
-  row(rx,ry,half,'12V',(b.soc===null?'—':Math.round(b.soc)+'%')+(b.v12!==null?' · '+b.v12.toFixed(1)+'V':''));
-  row(rx+half,ry,half,'Faults',b.faultCount===null?'scan not fresh':String(b.faultCount));ry+=28;
-  txt('TPMS  '+b.tpms.map(function(p){return p===null?'—':p.toFixed(0);}).join(' / ')+' psi',rx+20,ry,14,'#aeb6c4',false,'left');
+  card(rx,sy,rw,sh,'TRIP COMPUTER + HEAD UNIT');
+  var statRows=[
+    ['Trip distance / time / avg speed',fmtMi(b.tripDistKm)+' / '+fmtDur(b.tripMinutes)+' / '+(b.avgSpeedKmh===null?'\u2014':Math.round(b.avgSpeedKmh*0.621)+' mph')],
+    ['Coolant / oil',f(b.coolantC)+' / '+f(b.oilC)],
+    ['Outside / gear / speed',f(b.ambientC)+' / '+(b.gear||'\u2014')+(b.speedKmh?' '+Math.round(b.speedKmh*0.621)+' mph':'')],
+    ['CPU load / RAM / Wi-Fi',(b.load1===null?'\u2014':b.load1.toFixed(2))+' / '+(b.ramPct===null?'\u2014':Math.round(b.ramPct)+'%')+' / '+(b.wifi||'\u2014')+(b.wifiDbm!==null?' '+Math.round(b.wifiDbm)+' dBm':'')],
+    ['TPMS',b.tpms.map(function(p){return p===null?'\u2014':p.toFixed(0);}).join(' / ')+' psi'+(b.faultCount===null?' \u00b7 scan not fresh':'')]
+  ];
+  var sTop=sy+54,sStep=Math.max(22,Math.min(30,Math.floor((sh-54-12)/statRows.length)));
+  for(var si=0;si<statRows.length;si++){
+    var sry=sTop+si*sStep;
+    if(sry>sy+sh-12)break;
+    row(rx,sry,rw,statRows[si][0],statRows[si][1]);
+  }
   if(b.missing.length)txt('Not yet: '+b.missing.join(', '),x+w,rect.panelY+rect.panelH-10,12,'#8e96a6',false,'right');
   return {maxScrollY:0,scrollY:0,built:b};
 }

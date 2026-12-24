@@ -412,7 +412,7 @@ function routePlan(route, snap, calendar, nowMs) {
     if (calendar && calendar.next && calendar.next.startTs &&
         calendar.next.startTs * 1000 > (nowMs || Date.now())) {
         var leaveMs = calendar.next.startTs * 1000 - (route.minutes + 10) * 60000;
-        leaveBy = 'Leave by ' + time12(leaveMs) + ' for next event (+10 buffer)';
+        leaveBy = 'Leave by ' + time12(leaveMs) + ' (+10 buffer)';
     } else {
         leaveBy = 'Leave now, arrive about ' + time12(arriveMs);
     }
@@ -495,6 +495,30 @@ function familyInfo(nowMs) {
    urgency/context/time, top 3 fill sample bottom grid. Warnings first,
    then leave-by/calendar, weather alert, fuel, gym, package, grades,
    trash, trip, home, countdown. Real data only, stale labeled. */
+
+/* Bottom-card dedupe (0.6.5): no duplicate weather/package/topic cards.
+   Exact title/body repeats always drop; same-topic ok-level cards drop
+   the lower-scored one (warnings always stay, even same topic). */
+var CARD_TOPIC = { car: 'car', fuel: 'car', next: 'plan', leave: 'plan',
+    home: 'home', family: 'home', weather: 'weather', alert: 'weather' };
+function cardTopic(c) { return CARD_TOPIC[c.key] || c.key; }
+function normCardText(t) { return clean(t).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function dedupeCards(cards, limit) {
+    var out = [], seenKey = {}, seenTitle = {}, seenTopicOk = {};
+    (cards || []).forEach(function (c) {
+        if (!c || out.length >= (limit || 3)) return;
+        var title = normCardText(c.title);
+        if (seenKey[c.key] || (title && seenTitle[title])) return;
+        var topic = cardTopic(c);
+        if (c.level === 'ok' && seenTopicOk[topic]) return;
+        seenKey[c.key] = 1;
+        if (title) seenTitle[title] = 1;
+        if (c.level === 'ok') seenTopicOk[topic] = 1;
+        out.push(c);
+    });
+    return out;
+}
+
 function dynamicCards(ctx) {
     var pool = [];
     function add(key,label,title,body,level,score,icon){ if(title) pool.push({key:key,label:label,title:title,body:body||'',level:level||'ok',score:score,icon:icon||'dot'}); }
@@ -506,7 +530,7 @@ function dynamicCards(ctx) {
     if(cal.next){ var mins=cal.next.startTs?Math.round((cal.next.startTs-ctx.nowMs/1000)/60):null;
       add('next','NEXT',cal.text,cal.stale?'Calendar may be stale':'From calendar briefing',cal.stale?'warn':'ok',mins!==null&&mins<=180?94:78,'calendar'); }
     if(plan) add('leave','LEAVE BY',plan.leaveBy,[plan.enough,plan.fuelGal!==null?'Est '+plan.fuelGal+' gal':''].filter(Boolean).join(' · '),'ok',ctx.mapKey==='calendar'?90:72,'route');
-    if(ctx.alert) add('alert','WEATHER ALERT',ctx.alert,[w.sunrise?'Sunrise '+w.sunrise:'',w.sunset?'Sunset '+w.sunset:''].filter(Boolean).join(' · '),'warn',86,'weather');
+    // Weather alert already shows as pill in weather card; no duplicate bottom weather card (0.6.5).
     if(ctx.gym) add('gym','GYM',ctx.gym.text,'Life Time Mount Laurel · regular hours','ok',76,'gym');
     st.items.forEach(function(i){
       var score=i.key==='package'?74:(i.key==='grades'?66:(i.key==='reminders'?64:58));
@@ -520,9 +544,7 @@ function dynamicCards(ctx) {
     var bucket=Math.floor(ctx.nowMs/900000);
     pool.forEach(function(c,i){ if(c.score<85) c.score += ((bucket+i)%3)*2; });
     pool.sort(function(a,b){return b.score-a.score;});
-    var out=[], seen={};
-    pool.forEach(function(c){ if(out.length<3 && !seen[c.key]){seen[c.key]=1;out.push(c);} });
-    return out;
+    return dedupeCards(pool, 3);
 }
 
 function build(input) {
@@ -594,4 +616,4 @@ module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: 
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,
     routeInfo: routeInfo, time12: time12, homeLines: homeLines, calendarInfo: calendarInfo,
     structuredHome: structuredHome, routePlan: routePlan, carAlerts: carAlerts,
-    tripSummary: tripSummary, gymHours: gymHours, dynamicCards: dynamicCards, build: build };
+    tripSummary: tripSummary, gymHours: gymHours, dynamicCards: dynamicCards, dedupeCards: dedupeCards, build: build };

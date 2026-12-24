@@ -243,6 +243,7 @@ const dns = require('dns');
 const net = require('net');
 const bgTheme = require('./messages-bg-theme');
 const reactionIcons = require('./reaction-icons');
+const tapback = require('./tapback');
 let bgImages = {};
 try { bgImages = require('./bg-images') || {}; } catch (e) { bgImages = {}; }
 let bgJpeg = null;
@@ -637,6 +638,39 @@ function relayGet(base, path, token, timeoutMs, maxBytes) {
     });
 }
 
+/* Tapback POST (0.6.5): JSON body, bearer token, same endpoint order
+   as GETs. Only ever called with a validated exact-GUID request. */
+function relayPost(base, path, token, body, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+        const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/.exec(base + path);
+        if (!m) return reject(new Error('bad relay address'));
+        const isHttps = m[1] === 'https';
+        const lib = isHttps ? https : http;
+        const payload = JSON.stringify(body || {});
+        const req = lib.request({
+            method: 'POST', host: m[2], port: Number(m[3]) || (isHttps ? 443 : 80),
+            path: (m[4] || '/') + (m[5] ? '?' + m[5] : ''), lookup: relayLookup,
+            headers: Object.assign({ 'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(payload) },
+                token ? { Authorization: 'Bearer ' + token } : {})
+        }, function (res) {
+            let buf = '';
+            res.setEncoding('utf8');
+            res.on('data', function (d) { buf += d; if (buf.length > 65536) req.abort(); });
+            res.on('end', function () {
+                let v = null;
+                try { v = JSON.parse(buf); } catch (e) {}
+                if (res.statusCode >= 200 && res.statusCode < 300) resolve(v || { ok: true });
+                else reject(new Error('HTTP ' + res.statusCode));
+            });
+        });
+        const tmo = timeoutMs || 8000;
+        req.setTimeout(tmo, function () { req.abort(); reject(new Error('timeout ' + Math.round(tmo / 1000) + 's')); });
+        req.on('error', reject);
+        req.end(payload);
+    });
+}
+
 // Binary media fetch (8.28 / 8.30): relay v18 ?bin=1&gz=1 returns
 // gzip RGB (x-media-enc=rgb-gz) or gzip RGBA (rgba-gz); v17 returns raw
 // RGBA with x-media-w/h/kind/duration headers; older relays ignore bin/gz
@@ -943,6 +977,13 @@ function normalize(data) {
         // carry avatar_id null and draw initials. participant_avatars
         // stays aligned with participants; entries are ids or null.
         c.avatar_id = (typeof c.avatar_id === 'string' && c.avatar_id) ? c.avatar_id : null;
+        /* Exact tapback target ids (0.6.5): preserved verbatim or null,
+           never synthesized from chat name/id. */
+        c.chatGuid = (typeof c.chatGuid === 'string' && c.chatGuid) ? c.chatGuid
+            : ((typeof c.chat_guid === 'string' && c.chat_guid) ? c.chat_guid
+            : ((typeof c.guid === 'string' && c.guid) ? c.guid : null));
+        c.chatRef = (typeof c.chatRef === 'string' && c.chatRef) ? c.chatRef
+            : ((typeof c.chat_ref === 'string' && c.chat_ref) ? c.chat_ref : null);
         c.participants = Array.isArray(c.participants)
             ? c.participants.map(function (p) { return clean(p); })
             : [];
@@ -956,7 +997,13 @@ function normalize(data) {
             return { who: clean(m.who) || 'Unknown', what: msgWhat, when: m.when,
                      from_me: !!m.from_me, delivered: !!m.delivered, service: clean(m.service || ''),
                      photo_id: m.photo_id || null, video_id: m.video_id || null,
-                     msg_id: m.msg_id || null, reactions: normalizeReactions(m.reactions) };
+                     msg_id: m.msg_id || null, reactions: normalizeReactions(m.reactions),
+                     messageGuid: (typeof m.messageGuid === 'string' && m.messageGuid) ? m.messageGuid
+                         : ((typeof m.message_guid === 'string' && m.message_guid) ? m.message_guid
+                         : ((typeof m.guid === 'string' && m.guid) ? m.guid : null)),
+                     partIndex: (m.partIndex !== undefined && m.partIndex !== null) ? m.partIndex
+                         : ((m.part_index !== undefined && m.part_index !== null) ? m.part_index : null),
+                     chat_ref: m.chat_ref || null, tapback_supported: m.tapback_supported };
         });
         const lastRaw = c.messages[c.messages.length - 1] || {};
         c.preview = normalizeReactionPreview(c.preview || lastRaw.what || '', lastRaw);
@@ -1588,7 +1635,7 @@ let record = null, pngMod = null;
 try { record = require('./kit/record'); } catch (e) { /* local test */ }
 try { pngMod = require('./kit/png'); } catch (e) { pngMod = null; }
 
-// Embedded in X7 AI (0.6.4): exact BMW Messages 8.35.0 view, host-gated.
+// Embedded in X7 AI (0.6.5): exact BMW Messages 8.35.0 view + tapback picker, host-gated.
 // host: { isActive(), getToken(), getBases(), getSpeed(), drawRail(cv, geom),
 //         onBack() }  X7 AI owns nav rail + ctx handlers; this module only
 // renders/polls/touches while the Messages view is active.
@@ -1640,7 +1687,7 @@ async function startMessages(ctx, host) {
                 selectAnimAt: 0, threadAnimAt: 0, swipeAnimAt: 0, selPillY: null,
                 inertia: null, scrollVel: 0, scrollVelAt: 0,
                 bg: Object.assign({}, bgTheme.BG_DEFAULTS),
-                knobFocus: 'left', expandedReactions: {}
+                knobFocus: 'left', expandedReactions: {}, tapbackPicker: null, tapbackBridgeHealthy: false
             };
             const bgQueue = bgTheme.createBgJobQueue();
             let activeBgRaw = null;
@@ -2449,7 +2496,7 @@ async function startMessages(ctx, host) {
             // buttons must not register (kit hit-test = first match, so
             // they used to steal Close/Play taps).
             function btn(id, x, y, w, h, fn, opts) {
-                if (!FS || state.viewer || state.settings) return;
+                if (!FS || state.viewer || state.settings || state.tapbackPicker) return;
                 if (w > 8 && h > 8) FS.button(cvRef, id, x, y, w, h, fn, opts || { r: 16, slop: 0 });
             }
             // Nav/settings/viewer controls register even while viewer or
@@ -2468,6 +2515,7 @@ async function startMessages(ctx, host) {
                     state.paired = !!token;
                     if (!token) { state.relayOk = false; relayBusy = false; return; }
                     const data = await relayTry('/messages', token);
+                    state.tapbackBridgeHealthy = tapback.bridgeHealthy(data);
                     const sig = JSON.stringify(data.conversations || data.messages || []);
                     const changed = sig !== state._sig;
                     state._sig = sig;
@@ -2512,6 +2560,51 @@ async function startMessages(ctx, host) {
                 relayBusy = false;
                 if (state._changed !== false || prevRelayOk !== state.relayOk) requestRender(); state._changed = undefined;
             }
+            /* Tapback picker (0.6.5): tap a bubble to open. Disabled
+               with 'Reactions not enabled yet' until the relay payload
+               reports the bridge healthy AND the message carries an
+               exact chat/message GUID + part index. No optimistic
+               badge: success only closes the picker and re-polls; the
+               badge appears when the relay payload shows it back. */
+            function openTapbackPicker(convId, msg) {
+                const conv = convById(state.conversations, convId);
+                if (!conv || !msg) return;
+                const picker = tapback.pickerState(conv, msg, state.tapbackBridgeHealthy,
+                    function (when) { return fmtWhen(when, Date.now()); });
+                picker.busy = false; picker.error = '';
+                const urls = extractUrls(msg.what || '');
+                picker.url = urls.length ? urls[0] : null;
+                state.tapbackPicker = picker;
+                requestRender();
+            }
+            async function sendTapback(kind) {
+                const picker = state.tapbackPicker;
+                if (!picker || !picker.enabled || picker.busy) return;
+                const body = tapback.buildRequest(picker.target, kind,
+                    tapback.makeIdempotencyKey(Date.now()));
+                if (!body) { picker.error = 'No exact target; nothing sent.'; requestRender(); return; }
+                const token = hostToken();
+                if (!token) { picker.error = 'Not paired; nothing sent.'; requestRender(); return; }
+                picker.busy = true; picker.error = ''; requestRender();
+                const order = endpointOrder(state.lastEndpoint);
+                let sent = false, lastErr = null;
+                for (let i = 0; i < order.length && !sent; i++) {
+                    try {
+                        await relayPost(endpointBase(order[i]), '/tapback', token, body, 8000);
+                        rememberEndpoint(order[i]); sent = true;
+                    } catch (e) { lastErr = e; }
+                }
+                picker.busy = false;
+                if (sent) {
+                    state.tapbackPicker = null;
+                    setNote(kind === 'remove' ? 'Reaction removal requested' : 'Reaction requested');
+                    fetchRelay();
+                } else {
+                    picker.error = 'Reaction not sent (' + String(lastErr && lastErr.message || 'relay error') + ')';
+                    log.info('x7ai tapback not sent: ' + picker.error);
+                    requestRender();
+                }
+            }
             function selectById(id, anchor) {
                 const idx = indexOfId(state.conversations, id);
                 if (idx >= 0) select(idx, anchor);
@@ -2526,6 +2619,7 @@ async function startMessages(ctx, host) {
                     state.inertia = null; startAnim(260);
                 }
                 state.selected = idx;
+                state.tapbackPicker = null;
                 state.selectedId = state.conversations[state.selected].id;
                 state.scrollY = 0; state.pendingFresh = 0; // open at newest
                 const sc = state.conversations[state.selected];
@@ -3099,12 +3193,19 @@ async function startMessages(ctx, host) {
                                         txtOn(target, timeTxt, px + 22, py + b.ph - 20, UI_TYPE.photoTime.size, '#ffffff', UI_TYPE.photoTime.bold);
                                     }
                                     drawReactionBadge(target, m, b.rBadge, px, py, b.pw);
+                                    discOn(target, px + b.pw - 30, py + b.ph - 30, 20, '#000000a6');
+                                    txtOn(target, '\u2764', px + b.pw - 30, py + b.ph - 22, 17, '#ffffff', true, 'center');
                                     if (b.rExpanded && b.rDetailH) drawReactionDetail(target, m, px, py + b.ph + 8, b.pw);
                                     if (showDelivered)
                                         txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
                                 });
                                 if (b.rBadge && b.rBadge.count) paneBtns.push({ id: 'react' + (m.msg_id || m.when), x: reactionBadgeX(m, b.rBadge, px, b.pw), y: Math.max(py - 28, availTop), w: b.rBadge.width, h: 46, fn: function () { const k = m.msg_id || m.when; state.expandedReactions[k] = !state.expandedReactions[k]; requestRender(); }, opts: { r: 23, slop: 0 } });
                                 const clipY = Math.max(py, availTop), clipH = Math.min(py + b.ph, availBottom) - clipY;
+                                paneBtns.push({
+                                    id: 'tapbackPhoto' + (m.msg_id || m.when), x: px + b.pw - 52, y: py + b.ph - 52, w: 44, h: 44,
+                                    fn: function () { openTapbackPicker(c.id, m); },
+                                    opts: { r: 22, slop: 0 }
+                                });
                                 paneBtns.push({
                                     id: 'media' + thumbId, x: px, y: clipY, w: b.pw, h: clipH,
                                     fn: function () {
@@ -3138,12 +3239,11 @@ async function startMessages(ctx, host) {
                                         txtOn(target, 'Delivered', innerX + innerW, my + b.bh + 19, UI_TYPE.delivered.size, '#8e96a6', UI_TYPE.delivered.bold, 'right');
                                 });
                                 if (b.rBadge && b.rBadge.count && !(m.photo_id || m.video_id)) paneBtns.push({ id: 'react' + (m.msg_id || m.when), x: reactionBadgeX(m, b.rBadge, x, bw), y: Math.max(by - 28, availTop), w: b.rBadge.width, h: 46, fn: function () { const k = m.msg_id || m.when; state.expandedReactions[k] = !state.expandedReactions[k]; requestRender(); }, opts: { r: 20, slop: 0 } });
-                                const urls = b.urls || extractUrls(m.what);
                                 const lClipY = Math.max(by, availTop);
-                                if (urls.length) paneBtns.push({
-                                    id: 'link' + m.when + urls[0].length, x: x, y: lClipY, w: bw,
-                                    h: Math.min(by + b.bh - nameH, availBottom) - lClipY,
-                                    fn: function () { openViewer('link', null, urls[0]); },
+                                const lClipH = Math.min(by + b.bh - nameH, availBottom) - lClipY;
+                                if (lClipH > 12) paneBtns.push({
+                                    id: 'tapback' + (m.msg_id || m.when), x: x, y: lClipY, w: bw, h: lClipH,
+                                    fn: function () { openTapbackPicker(c.id, m); },
                                     opts: { r: 22, slop: 0 }
                                 });
                             }
@@ -3176,6 +3276,29 @@ async function startMessages(ctx, host) {
                         paintThreadPane(cv);
                     }
                     paneBtns.forEach(function (bDef) { btn(bDef.id, bDef.x, bDef.y, bDef.w, bDef.h, bDef.fn, bDef.opts); });
+                }
+                if (state.tapbackPicker) {
+                    ensureReactionIcons();
+                    const picker = state.tapbackPicker;
+                    tapback.renderPicker(cv, { x: cpX, y: panelY, w: cpW, h: panelH }, picker, {
+                        txt: txt, rr: rr, disc: disc,
+                        btn: function (id, bx, by2, bw2, bh2, fn) { navBtn(id, bx, by2, bw2, bh2, fn); },
+                        iconSlot: function (k) {
+                            return reactionIconsReady ? REACTION_SLOT_BASE + (k.type - 2000) : null;
+                        },
+                        onClose: function () { state.tapbackPicker = null; requestRender(); },
+                        onPick: function (kind) { sendTapback(kind); }
+                    });
+                    if (picker.url) {
+                        const linkY = panelY + panelH - 52;
+                        rr(cpX + cpW / 2 - 90, linkY, 180, 38, 19, '#2a3242');
+                        txt('Open link', cpX + cpW / 2, linkY + 25, 15, '#ffffff', true, 'center');
+                        navBtn('tapbackOpenLink', cpX + cpW / 2 - 90, linkY, 180, 38, function () {
+                            const url = picker.url;
+                            state.tapbackPicker = null;
+                            openViewer('link', null, url);
+                        });
+                    }
                 }
                 }
                 if (state.viewer) {
@@ -3758,5 +3881,5 @@ function getPerfStats() {
     };
 }
 if (typeof module !== 'undefined') {
-    module.exports = { startMessages, clean, trunc, wrap, fmtWhen, normalize, normalizeReactionPreview, normalizeReactions, reactionBadge, reactionSig, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeEmbeddedJpeg, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
+    module.exports = { startMessages, clean, trunc, wrap, fmtWhen, normalize, tapback, normalizeReactionPreview, normalizeReactions, reactionBadge, reactionSig, isPlaceholderMediaCaption, shouldShowCaptionBubble, keepSelection, createRenderQueue, threadLayout, endpointOrder, photoPrefetchIds, avatarPrefetchIds, groupMembers, avatarInitials, groupAvatarSpots, classifyPane, shouldRouteScrollToThread, areaKey, createAreaTracker, textWidth, bubbleSize, photoAspect, cropPhotoRgba, dragGesture, anchorScrollPx, needsTimeSeparator, convById, rowIdAtPoint, tapRowAllowed, anchoredListScrollPx, indexOfId, extractUrls, parkedOk, extractSpeed, mediaThumbId, easeOutCubic, animProgress, inertiaStep, videoTimeAt, nextVideoFrameTime, fmtDur, clampZoom, pinchZoom, zoomPanAt, clampPan, navBackAction, mediaPreloadIds, parseMediaBody, railLayout, refreshIconGeometry, hasGzip, gzParam, expandRgbToRgba, thumbFailedRecently, shouldUpgradeViewer, createLruMap, createSlotLru, createScheduler, getPerfStats, PHOTO_SLOT_BASE, PHOTO_RING_SIZE, AVATAR_SLOT_BASE, AVATAR_RING_SIZE, MEDIA_SLOT_BASE, MEDIA_RING_SIZE, PHOTO_NEG_CAP, AVATAR_NEG_CAP, MEDIA_NEG_CAP, CLEAN_CACHE_MAX, TEXT_WIDTH_CACHE_MAX, TRUNC_CACHE_MAX, WRAP_CACHE_MAX, FMT_WHEN_CACHE_MAX, ROW_CACHE_MAX, BUBBLE_CACHE_MAX, BLOCK_CACHE_MAX, THREAD_PANE_CACHE_MAX, FRAME_BUDGET_MS, POLL_INTERVAL_MS, MEDIA_PRELOAD_LIMIT, MEDIA_PRELOAD_DELAY_MS, VIDEO_FRAME_MAX, VIDEO_MIN_STEP_SEC, VIDEO_MAX_STEP_SEC, VIDEO_MAX_CONSEC_FAILS, UI_THEME, UI_TYPE, makeTxtOpts, HEADER_H, LIST_BOTTOM_PAD, LIST_FADE_H, CHAT_BOTTOM_PAD, relayPillState, emptyStateText, bgTheme, BG_RAW_W, BG_RAW_H, bundledRawDims, decodeEmbeddedJpeg, decodeRawRgbaGzB64, createBgJobQueue: bgTheme.createBgJobQueue, BG_QUEUE_TICK_MS: bgTheme.BG_QUEUE_TICK_MS };
 }

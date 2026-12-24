@@ -17,9 +17,9 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.6.4');
-    assert.strictEqual(x7.APP_VERSION, '0.6.4');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.4');
+    assert.strictEqual(spec.version, '0.6.5');
+    assert.strictEqual(x7.APP_VERSION, '0.6.5');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.5');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, {
         'mgu-render-id7-touch': '1.4.0',
@@ -329,7 +329,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.6.4');
+    assert.strictEqual(byKey.version, 'X7 AI 0.6.5');
     assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
     assert.strictEqual(byKey.rootHelper, 'on-demand');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
@@ -379,7 +379,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.6.4');
+    assert.strictEqual(snap.version, '0.6.5');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -723,7 +723,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.6.4');
+        assert.strictEqual(report.version, '0.6.5');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -834,7 +834,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.6.4');
+        assert.strictEqual(full.version, '0.6.5');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -869,7 +869,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.6.4');
+        assert.strictEqual(basic.version, '0.6.5');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -960,7 +960,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.6.4',
+        version: '0.6.5',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1150,7 +1150,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.4');
+    assert.strictEqual(x7.APP_VERSION, '0.6.5');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1206,7 +1206,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.6.4');
+        assert.strictEqual(rep.version, '0.6.5');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1572,7 +1572,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.6.4');
+        assert.strictEqual(rep.version, '0.6.5');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1606,7 +1606,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.6.4',
+        version: '0.6.5',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1828,7 +1828,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.6.4');
+    assert.strictEqual(s1.system.version, '0.6.5');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1903,7 +1903,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.6.4');
+    assert.strictEqual(empty.system.version, '0.6.5');
 
     // UI wiring checks for Stats nav label and live refresh constants
     assert.strictEqual(x7.STATS_REFRESH_MS, 500);
@@ -2302,7 +2302,7 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
 
 // 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
 test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.4');
+    assert.strictEqual(x7.APP_VERSION, '0.6.5');
     assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
     assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
     assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
@@ -2728,7 +2728,7 @@ test('0.4.5 root discover ops validate strictly and route only when explicitly r
     return x7.runDiscover({ op: 'root_fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name' }, rootClient: mockRoot })
         .then(function (rep) {
             assert.strictEqual(rep.ok, true);
-            assert.strictEqual(rep.version, '0.6.4');
+            assert.strictEqual(rep.version, '0.6.5');
             assert.deepStrictEqual(calls, [{ helperOp: 'fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name', depth: 4, visitedCap: 8000, limit: 100, maxFileBytes: 65536 } }]);
             assert.ok(x7.formatDiscoverSummary(rep).indexOf('0 matches') >= 0);
             return x7.runDiscover({ op: 'root_fs_read', params: { path: '/etc/shadow' }, rootClient: mockRoot });
@@ -2797,11 +2797,11 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     assert.strictEqual(ae.parseAvailMB('104M'), 104);
     assert.strictEqual(ae.parseAvailMB('7.6G'), 7782.4);
     const snap = ae.buildSnapshot({
-        reason: 'park', version: '0.5.3', nowMs: t0, faultCount: 3,
+        reason: 'park', version: '0.6.5', nowMs: t0, faultCount: 3, prevFaultCount: 3, faultScanTs: Math.floor(t0/1000),
         snapshot: { speedKmh: 0, gear: 'P', decoded: {
             electrical: { soc12Pct: 62, v12: 12.4 },
             temps: { coolantC: 102, oilC: 108, ambientC: 8, cabinC: 20 },
-            fuelTrip: { rangeKm: 292, odoKm: 121241 },
+            fuelTrip: { rangeKm: 292, odoKm: 121241, fuelLevelRaw: 30, tripDistKm: 12, tripMinutes: 25, avgFuelL100: 12.1, avgSpeedKmh: 40 },
             tpms: { FL: { pressurePsi: 33 }, FR: { pressurePsi: 37 }, RL: { pressurePsi: 38 }, RR: { pressurePsi: 39 } }
         } },
         stats: { memory: { usedPct: 70 }, cpu: { loadAvg: [5.6, 5, 4] }, network: { wlan0Ip: '192.168.1.155', wifiSignalDbm: -54, available: true }, disk: { root: { avail: '104M' } } }
@@ -2813,7 +2813,7 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     assert.ok(ae.evaluate(hist, snap).some(function (a) { return a.key === 'tpms_fl'; }));
     assert.strictEqual(ae.evaluate(hist.slice(0, 3), { soc: 40 }).length, 0);
     assert.deepStrictEqual(snap.missing, []);
-    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.4', nowMs: t0, snapshot: {}, stats: {} });
+    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.5', nowMs: t0, snapshot: {}, stats: {} });
     assert.ok(sparse.missing.indexOf('soc') >= 0 && sparse.missing.indexOf('tpms_fl') >= 0 && sparse.missing.indexOf('diskFreeMB') >= 0);
     const mainSrc2 = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc2.indexOf("'cds.statusBattery2': true") >= 0);
@@ -3017,7 +3017,7 @@ test('0.6.3 destination prediction Home Gym Work Calendar dynamic map', function
         snap: { gear: 'D', speedKmh: 60, gps: { lat: 39.95, lon: -75.05, headingDeg: 305, source: 'positioning' } } });
     assert.strictEqual(heading.key, 'work');
     const mainSrc = fs2.readFileSync(path2.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('Dynamic map right half inside card') >= 0);
+    assert.ok(mainSrc.indexOf('Dynamic map inset inside card') >= 0);
     assert.ok(mainSrc.indexOf('mapDest-') >= 0);
     assert.ok(mainSrc.indexOf('© OpenStreetMap · OSRM') >= 0);
 });
@@ -3069,7 +3069,7 @@ test('0.6.3 dynamic insightful cards + animated weather', function () {
     assert.ok(mainSrc.indexOf('bottomCards') >= 0);
 });
 
-test('0.6.4 embedded BMW Messages view', function () {
+test('0.6.5 embedded BMW Messages view', function () {
     assert.strictEqual(x7.validView('messages'), 'messages');
     const st = { activeView: 'terminal' };
     assert.strictEqual(x7.navView(st, 'messages'), 'messages');
@@ -3089,4 +3089,173 @@ test('0.6.4 embedded BMW Messages view', function () {
     assert.ok(msgSrc.indexOf('hostActive()') >= 0, 'gated by active view');
     assert.ok(msgSrc.indexOf('drawReactionBadge') >= 0, 'tapback badges');
     assert.ok(msgSrc.indexOf('expandedReactions') >= 0, 'who reacted');
+});
+
+test('0.6.5 tapback picker, fault polish, anomaly fields, welcome/dash polish', function () {
+    const tapback = require('../tapback');
+    const conv = { id: 'c1', who: 'Dana', chatGuid: 'iMessage;+;chat12345678' };
+    const msg = { who: 'Dana', what: 'See you at 5', when: 1766570000,
+        messageGuid: '123E4567-E89B-12D3-A456-426614174000', partIndex: 0, reactions: [] };
+    // Disabled until bridge healthy, even with exact GUIDs
+    let picker = tapback.pickerState(conv, msg, false, function () { return '9:15 AM'; });
+    assert.strictEqual(picker.enabled, false);
+    assert.strictEqual(picker.reason, 'Reactions not enabled yet');
+    assert.strictEqual(picker.sender, 'Dana');
+    assert.strictEqual(picker.snippet, 'See you at 5');
+    assert.strictEqual(picker.timeText, '9:15 AM');
+    // Disabled without GUID/part even when healthy
+    assert.strictEqual(tapback.pickerState(conv, { who: 'Dana', what: 'x', when: 1 }, true).enabled, false);
+    assert.strictEqual(tapback.pickerState({ who: 'Dana' }, msg, true).enabled, false);
+    assert.strictEqual(tapback.pickerState(conv,
+        Object.assign({}, msg, { partIndex: null }), true).enabled, false);
+    // Enabled: six standard + remove, exact POST contract
+    picker = tapback.pickerState(conv, msg, true, function () { return '9:15 AM'; });
+    assert.strictEqual(picker.enabled, true);
+    assert.deepStrictEqual(tapback.KINDS.map(function (k) { return k.kind; }),
+        ['love', 'like', 'dislike', 'laugh', 'emphasize', 'question']);
+    assert.deepStrictEqual(tapback.buildRequest(picker.target, 'love', 'tb-test-1'), {
+        chatGuid: 'iMessage;+;chat12345678',
+        messageGuid: '123E4567-E89B-12D3-A456-426614174000',
+        partIndex: 0, kind: 'love', idempotencyKey: 'tb-test-1'
+    });
+    assert.strictEqual(tapback.buildRequest(picker.target, 'remove', 'k').kind, 'remove');
+    assert.strictEqual(tapback.buildRequest(picker.target, 'bogus', 'k'), null);
+    assert.strictEqual(tapback.buildRequest(null, 'love', 'k'), null);
+    assert.strictEqual(tapback.bridgeHealthy({ tapbackBridgeHealthy: true }), true);
+    assert.strictEqual(tapback.bridgeHealthy({ tapback: { healthy: true } }), true);
+    assert.strictEqual(tapback.bridgeHealthy({}), false);
+    assert.strictEqual(tapback.bridgeHealthy(null), false);
+    // Picker render: disabled registers no kind buttons; enabled registers all + remove
+    function renderPicker(p) {
+        const texts = [], btns = [];
+        const cv = { fillRect: function () {}, roundRect: function () {},
+            strokeRoundRect: function () {}, circle: function () {} };
+        tapback.renderPicker(cv, { x: 0, y: 0, w: 900, h: 466 }, p, {
+            txt: function (t) { texts.push(String(t)); }, rr: function () {},
+            disc: function () {}, btn: function (id) { btns.push(id); },
+            onClose: function () {}, onPick: function () {}
+        });
+        return { texts: texts, btns: btns };
+    }
+    const dis = renderPicker(tapback.pickerState(conv, msg, false));
+    assert.ok(dis.texts.indexOf('Reactions not enabled yet') >= 0);
+    assert.strictEqual(dis.btns.filter(function (b) { return b.indexOf('tapback-') === 0; }).length, 0);
+    const en = renderPicker(picker);
+    assert.strictEqual(en.btns.filter(function (b) { return b.indexOf('tapback-') === 0; }).length, 7);
+    assert.ok(en.texts.some(function (t) { return t.indexOf('Dana') >= 0; }));
+    // Normalize preserves GUIDs; no optimistic badge in messages source
+    const norm = x7.messagesApp.normalize({ conversations: [{
+        id: 'c1', who: 'Dana', chatGuid: conv.chatGuid, when: 2,
+        messages: [Object.assign({}, msg, { when: 2 })]
+    }] });
+    assert.strictEqual(norm[0].chatGuid, conv.chatGuid);
+    assert.strictEqual(norm[0].messages[0].messageGuid, msg.messageGuid);
+    assert.strictEqual(norm[0].messages[0].partIndex, 0);
+    const msgSrc = fs.readFileSync(path.join(__dirname, '..', 'messages-app.js'), 'utf8');
+    assert.ok(msgSrc.indexOf("'/tapback'") >= 0, 'POST tapback endpoint');
+    assert.ok(msgSrc.indexOf('No optimistic') >= 0);
+    assert.ok(msgSrc.indexOf('openTapbackPicker(c.id, m)') >= 0, 'tap bubble opens picker');
+    assert.ok(msgSrc.indexOf('state.tapbackBridgeHealthy = tapback.bridgeHealthy(data)') >= 0);
+
+    // Fault polish helpers
+    const panels = x7.panelsUi;
+    const nowMs = Date.UTC(2026, 11, 24, 14, 15);
+    const dtc = { ok: true, ts: nowMs - 2 * 3600000, ecuCount: 12, answeredEcuCount: 8,
+        dtcCount: 1, ecus: [], entries: [{ ecuHex: '0x12', ecuName: 'DME engine',
+            code: '123456', label: 'ACTIVE', status: 0x01, statusHex: '0x01', sev: 'crit' }] };
+    assert.ok(/scanned 2h ago, may be stale/.test(panels.faultAgeLabel(dtc, nowMs)));
+    assert.strictEqual(panels.ecuAnsweredTotal(dtc).label, '8/12 ECUs answered');
+    assert.strictEqual(panels.statusMeaning(dtc.entries[0]), 'fault present now (0x01)');
+    const summary = panels.buildFaultSummary(dtc, nowMs);
+    assert.ok(/Fault summary: DTC scan 1 DTCs, 8\/12 ECUs answered, scanned 2h ago, may be stale/.test(summary), summary);
+    assert.ok(/123456 ACTIVE fault present now/.test(summary));
+    // Fault panel renders stale + answered/total + meaning + copy button
+    const texts = [], btns = [], handlers = {};
+    const cv2 = { fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {},
+        circle: function () {}, clip: function () {}, noclip: function () {} };
+    panels.renderFaultsPanel(cv2, { left: 88, right: 1600, panelY: 46, panelH: 554 }, {
+        activeAlerts: [], faultLogLines: [], stats: {}, snap: {}, alertsEnabled: true,
+        dtcScan: dtc, dtcScanning: false, nowMs: nowMs, scrollY: 0,
+        onCopySummary: function (s2) { handlers.copied = s2; }
+    }, { txt: function (t) { texts.push(String(t)); }, rr: function () {},
+        btn: function (id, _x, _y, _w, _h, fn) { btns.push(id); handlers[id] = fn; },
+        drawPill: function () {}, pillWidth: 78, barColors: ['#22a2e8', '#1f44b8', '#d41f3a'],
+        cardBg: '#191d26', cardEdge: '#2d3342', divCol: '#2d3342' });
+    assert.ok(texts.some(function (t) { return t.indexOf('8/12 ECUs answered') >= 0; }), texts.join(' | '));
+    assert.ok(texts.some(function (t) { return t.indexOf('may be stale') >= 0; }));
+    assert.ok(texts.some(function (t) { return t.indexOf('fault present now (0x01)') >= 0; }));
+    assert.ok(btns.indexOf('faultsCopyFeed') >= 0);
+    handlers.faultsCopyFeed();
+    assert.strictEqual(handlers.copied, summary);
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainSrc.indexOf('onCopySummary') >= 0 && mainSrc.indexOf('Fault summary copied to Feed') >= 0);
+
+    // Anomaly missing covers every emitted field; prevFaultCount wiring; caps unchanged
+    const ae = x7.anomalyEngine;
+    assert.strictEqual(ae.MIN_INTERVAL_MS, 30 * 60 * 1000);
+    assert.strictEqual(ae.MAX_PER_DAY, 6);
+    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.5', nowMs: nowMs, snapshot: {}, stats: {} });
+    ae.EMITTED_FIELDS.forEach(function (k) {
+        if (k === 'version') return;
+        assert.ok(sparse.missing.indexOf(k) >= 0, 'missing must include ' + k + ': ' + sparse.missing.join(','));
+    });
+    ['fuelLevelRaw', 'tripDistKm', 'tripMinutes', 'avgFuelL100', 'avgSpeedKmh',
+     'speedKmh', 'gear', 'wifi', 'faultScanTs', 'prevFaultCount'].forEach(function (k) {
+        assert.ok(sparse.missing.indexOf(k) >= 0, k);
+    });
+    const wired = ae.buildSnapshot({ reason: 'park', version: '0.6.5', nowMs: nowMs,
+        faultCount: 5, previousSnapshot: { faultCount: 2 }, snapshot: {}, stats: {} });
+    assert.strictEqual(wired.prevFaultCount, 2);
+    assert.ok(ae.evaluate([], wired).some(function (a) { return a.key === 'faults'; }));
+    assert.ok(ae.evaluate([{ faultCount: 1 }], { faultCount: 4 }).some(function (a) { return a.key === 'faults'; }),
+        'history fallback prevFaultCount');
+    assert.ok(mainSrc.indexOf('prevFaultCount: prevFaultCount') >= 0);
+    assert.ok(mainSrc.indexOf('anomalyPrevFaultCount') >= 0);
+
+    // Welcome dedupe + 6h weather two rows + map inset + icons/roundel + footer version
+    const briefing = require('../briefing');
+    const deduped = briefing.dedupeCards([
+        { key: 'car', label: 'CAR CHECK', title: 'TPMS ok', body: '', level: 'ok', score: 55 },
+        { key: 'fuel', label: 'FUEL', title: '165 mi range', body: '', level: 'ok', score: 48 },
+        { key: 'next', label: 'NEXT', title: 'Christmas Eve', body: '', level: 'ok', score: 78 },
+        { key: 'leave', label: 'LEAVE BY', title: 'Leave now', body: '', level: 'ok', score: 72 },
+        { key: 'package', label: 'PACKAGE', title: 'LEGO out', body: '', level: 'ok', score: 74 }
+    ], 3);
+    assert.deepStrictEqual(deduped.map(function (c) { return c.key; }), ['car', 'next', 'package']);
+    const b = briefing.build({ nowMs: Date.UTC(2026, 11, 24, 14, 15),
+        snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 265, odoKm: 121280, avgFuelL100: 11 },
+            tpms: { FL: { pressurePsi: 34 }, FR: { pressurePsi: 34 }, RL: { pressurePsi: 33 }, RR: { pressurePsi: 34 } } } },
+        briefing: { ts: Date.UTC(2026, 11, 24, 14, 0) / 1000, package: 'LEGO out', alert: 'Flood Watch',
+            weather: { tempF: 64, code: 95, label: 'Heavy rain', hourly: [9, 10, 11, 12, 13, 14].map(function (h) {
+                return { time: h + ' AM', tempF: 64, rainPct: 90, code: 95 }; }) },
+            routes: { work: { minutes: 50, miles: 31.7 } } }, faultFresh: true, faultCount: 0 });
+    assert.strictEqual(b.bottomCards.length, 3);
+    assert.strictEqual(new Set(b.bottomCards.map(function (c) { return c.key; })).size, 3);
+    assert.ok(!b.bottomCards.some(function (c) { return c.key === 'alert' || c.key === 'weather'; }),
+        'no duplicate weather bottom card');
+    assert.strictEqual(b.weather.hourly.length, 6);
+    assert.ok(mainSrc.indexOf('hourly6.forEach') >= 0 && mainSrc.indexOf('Math.floor(hi / 3)') >= 0, '6h weather two rows');
+    assert.ok(mainSrc.indexOf('Dynamic map inset inside card') >= 0);
+    assert.ok(mainSrc.indexOf("cv.polyline(pts, 3, '#40aaff')") >= 0, 'thinner route');
+    assert.ok(mainSrc.indexOf('Real BMW roundel') >= 0 && mainSrc.indexOf('Real status icons') >= 0);
+    assert.ok(mainSrc.indexOf('drawMiniIcon') >= 0);
+    assert.ok(mainSrc.indexOf("'Feed newest below \u00b7 X7 AI ' + APP_VERSION") >= 0, 'version footer');
+
+    // Dashboard: raw tank hidden, empty trips honest, rows inside cards
+    const dash = require('../dashboard');
+    const dTexts = [];
+    const dCv = { fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {} };
+    const dRes = dash.render(dCv, { left: 88, right: 1600, panelY: 46, panelH: 466 }, {
+        snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 265, odoKm: 121280, fuelLevelRaw: 30, avgFuelL100: 12 },
+            electrical: {}, temps: {}, tpms: {} } },
+        stats: {}, dashboard: null, faultFresh: false, faultCount: null
+    }, { txt: function (t) { dTexts.push(String(t)); }, rr: function () {},
+        cardBg: '#191d26', cardEdge: '#2d3342' });
+    assert.ok(dTexts.some(function (t) { return t.indexOf('hidden raw') >= 0; }));
+    assert.ok(!dTexts.some(function (t) { return /(^| )30( |$)/.test(t) && t.indexOf('Tank') >= 0; }),
+        'raw tank value must not render: ' + dTexts.join(' | '));
+    assert.ok(!dTexts.some(function (t) { return t.indexOf('unit unverified)') >= 0 && t.indexOf('30') >= 0; }));
+    assert.ok(dTexts.some(function (t) { return t === 'No trip segments yet.'; }));
+    assert.ok(dTexts.some(function (t) { return t.indexOf('not invented') >= 0; }));
+    assert.ok(dRes.built.missing.join(' ').indexOf('tank') < 0);
 });

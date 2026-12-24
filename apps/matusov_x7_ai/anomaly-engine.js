@@ -66,8 +66,14 @@ function evaluate(hist, snap) {
     if (s.wifi === 'off' && h.length && h[h.length - 1].wifi === 'off') {
         out.push({ key: 'wifi', severity: 'warn', text: 'Wi-Fi off two snapshots in a row. Saved-log trick may be needed.' });
     }
-    if (num(s.faultCount) !== null && num(s.prevFaultCount) !== null && s.faultCount > s.prevFaultCount) {
-        out.push({ key: 'faults', severity: 'warn', text: 'Fault count rose ' + s.prevFaultCount + ' to ' + s.faultCount + '.' });
+    var prevFaultCount = num(s.prevFaultCount);
+    if (prevFaultCount === null) {
+        for (var hi = h.length - 1; hi >= 0; hi--) {
+            if (h[hi] && num(h[hi].faultCount) !== null) { prevFaultCount = h[hi].faultCount; break; }
+        }
+    }
+    if (num(s.faultCount) !== null && prevFaultCount !== null && s.faultCount > prevFaultCount) {
+        out.push({ key: 'faults', severity: 'warn', text: 'Fault count rose ' + prevFaultCount + ' to ' + s.faultCount + '.' });
     }
     return out;
 }
@@ -98,8 +104,17 @@ function parseAvailMB(v) {
     var mult = u === 'K' ? 1 / 1024 : u === 'M' ? 1 : u === 'G' ? 1024 : u === 'T' ? 1024 * 1024 : u === 'P' ? 1024 * 1024 * 1024 : 1 / (1024 * 1024);
     return Math.round(n * mult * 10) / 10;
 }
+/* Every scalar field buildSnapshot emits; missing[] must cover all of
+   these (plus tpms_<corner>) so missing really means missing. */
+var EMITTED_FIELDS = ['version', 'soc', 'v12', 'coolant', 'oil', 'ambient', 'cabin',
+    'rangeKm', 'odoKm', 'fuelLevelRaw', 'tripDistKm', 'tripMinutes', 'avgFuelL100',
+    'avgSpeedKmh', 'speedKmh', 'gear', 'ramPct', 'load1', 'diskFreeMB', 'wifi',
+    'wifiDbm', 'faultCount', 'prevFaultCount', 'faultScanTs'];
 function buildSnapshot(input) {
     var o = input || {}, snap = o.snapshot || {}, d = snap.decoded || {};
+    var prevSnap = o.previousSnapshot || o.prevSnapshot || null;
+    var prevFaultCount = num(o.prevFaultCount);
+    if (prevFaultCount === null && prevSnap) prevFaultCount = num(prevSnap.faultCount);
     var el = d.electrical || {}, temps = d.temps || {}, fuel = d.fuelTrip || {}, tp = d.tpms || {};
     var stats = o.stats || {}, mem = stats.memory || {}, cpu = stats.cpu || {}, net = stats.network || {};
     var diskRoot = o.diskRoot || (stats.disk && stats.disk.root) || null;
@@ -121,13 +136,14 @@ function buildSnapshot(input) {
         wifi: net.wlan0Ip ? 'on' : (net.available ? 'off' : null),
         wifiDbm: num(net.wifiSignalDbm),
         faultCount: num(o.faultCount),
+        prevFaultCount: prevFaultCount,
         faultScanTs: num(o.faultScanTs)
     };
     out.missing = [];
-    ['soc','v12','coolant','oil','ambient','cabin','rangeKm','odoKm','ramPct','load1','diskFreeMB','wifiDbm','faultCount'].forEach(function (k) {
-        if (out[k] === null) out.missing.push(k);
+    EMITTED_FIELDS.forEach(function (k) {
+        if (out[k] === null || out[k] === undefined || out[k] === '') out.missing.push(k);
     });
     ['fl','fr','rl','rr'].forEach(function (k) { if (out.tpms[k] === null) out.missing.push('tpms_' + k); });
     return out;
 }
-module.exports = { RULES: RULES, MIN_INTERVAL_MS: MIN_INTERVAL_MS, MAX_PER_DAY: MAX_PER_DAY, median: median, evaluate: evaluate, shouldAlert: shouldAlert, gateDecision: gateDecision, parseAvailMB: parseAvailMB, buildSnapshot: buildSnapshot };
+module.exports = { RULES: RULES, MIN_INTERVAL_MS: MIN_INTERVAL_MS, MAX_PER_DAY: MAX_PER_DAY, EMITTED_FIELDS: EMITTED_FIELDS, median: median, evaluate: evaluate, shouldAlert: shouldAlert, gateDecision: gateDecision, parseAvailMB: parseAvailMB, buildSnapshot: buildSnapshot };

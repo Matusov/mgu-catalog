@@ -46,12 +46,13 @@ const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
 const briefingUi = require('./briefing');
 const dashboardUi = require('./dashboard');
+const tapbackUi = require('./tapback');
 let messagesApp = null;
 try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.4';
+const APP_VERSION = '0.6.5';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -231,6 +232,7 @@ const SETTINGS_KEYS = {
     codingPrepared: 'x7_coding_prepared',
     anomalyGate: 'x7_anomaly_gate',
     anomalyPending: 'x7_anomaly_pending',
+    anomalyPrevFaultCount: 'x7_anomaly_prev_fault_count',
     dtcScan: 'x7_dtc_scan',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
@@ -5884,6 +5886,7 @@ function loadState(settings) {
     } catch (e) { codingPrepared = {}; }
     let anomalyGate = { lastAt: 0, day: '', count: 0 };
     let anomalyPending = null;
+    let anomalyPrevFaultCount = null;
     try {
         const agRaw = get(SETTINGS_KEYS.anomalyGate);
         const ag = typeof agRaw === 'string' ? JSON.parse(agRaw) : agRaw;
@@ -5891,6 +5894,9 @@ function loadState(settings) {
         const apRaw = get(SETTINGS_KEYS.anomalyPending);
         const ap = typeof apRaw === 'string' ? JSON.parse(apRaw) : apRaw;
         if (ap && typeof ap === 'object' && ap.snapshot) anomalyPending = ap;
+        const pfRaw = get(SETTINGS_KEYS.anomalyPrevFaultCount);
+        const pfNum = pfRaw === null || pfRaw === undefined || pfRaw === '' ? NaN : Number(pfRaw);
+        if (isFinite(pfNum)) anomalyPrevFaultCount = pfNum;
     } catch (e) {}
     let dtcScan = null;
     try {
@@ -5916,6 +5922,7 @@ function loadState(settings) {
         codingPrepared: codingPrepared,
         anomalyGate: anomalyGate,
         anomalyPending: anomalyPending,
+        anomalyPrevFaultCount: anomalyPrevFaultCount,
         dtcScan: dtcScan,
         bg: bgTheme.loadBgSettings(settings)
     };
@@ -5942,6 +5949,9 @@ function saveState(settings, state) {
         if (state.codingPrepared && typeof state.codingPrepared === 'object') set(SETTINGS_KEYS.codingPrepared, JSON.stringify(state.codingPrepared));
         if (state.anomalyGate && typeof state.anomalyGate === 'object') set(SETTINGS_KEYS.anomalyGate, JSON.stringify(state.anomalyGate));
         set(SETTINGS_KEYS.anomalyPending, state.anomalyPending ? JSON.stringify(state.anomalyPending) : '');
+        if (typeof state.anomalyPrevFaultCount === 'number' && isFinite(state.anomalyPrevFaultCount)) {
+            set(SETTINGS_KEYS.anomalyPrevFaultCount, String(state.anomalyPrevFaultCount));
+        }
         if (state.dtcScan && typeof state.dtcScan === 'object') {
             const dtcCopy = Object.assign({}, state.dtcScan, {
                 entries: Array.isArray(state.dtcScan.entries) ? state.dtcScan.entries.slice(0, 200) : [],
@@ -6143,6 +6153,7 @@ if (mgu && typeof mgu.run === 'function') {
                 callStatus: '',
                 anomalyGate: saved.anomalyGate || { lastAt: 0, day: '', count: 0 },
                 anomalyPending: saved.anomalyPending || null,
+                anomalyPrevFaultCount: (typeof saved.anomalyPrevFaultCount === 'number' ? saved.anomalyPrevFaultCount : null),
                 anomalyBusy: false,
                 anomalyParked: null
             };
@@ -6460,6 +6471,9 @@ if (mgu && typeof mgu.run === 'function') {
                 const out = await postAnomalySnapshot(pending.snapshot);
                 if (!out) return;
                 state.anomalyPending = null;
+                if (pending.snapshot && typeof pending.snapshot.faultCount === 'number') {
+                    state.anomalyPrevFaultCount = pending.snapshot.faultCount;
+                }
                 saveState(ctx.settings, state);
                 const alerts = Array.isArray(out.alerts) ? out.alerts : [];
                 for (let i = 0; i < alerts.length; i++) {
@@ -6496,7 +6510,13 @@ if (mgu && typeof mgu.run === 'function') {
                         state.stats = stats;
                         const faultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
                         const faultCount = faultFresh && typeof state.dtcScan.dtcCount === 'number' ? state.dtcScan.dtcCount : null;
-                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount, faultScanTs: faultFresh ? Math.floor(state.dtcScan.ts / 1000) : null });
+                        const prevFaultCount = (typeof state.anomalyPrevFaultCount === 'number' ? state.anomalyPrevFaultCount
+                            : (state.anomalyPending && state.anomalyPending.snapshot ? state.anomalyPending.snapshot.faultCount : null));
+                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount, prevFaultCount: prevFaultCount, faultScanTs: faultFresh ? Math.floor(state.dtcScan.ts / 1000) : null });
+                        if (typeof anomalySnap.faultCount === 'number') {
+                            state.anomalyPrevFaultCount = anomalySnap.faultCount;
+                            saveState(ctx.settings, state);
+                        }
                         const out = await postAnomalySnapshot(anomalySnap);
                         if (!out) {
                             state.anomalyPending = { snapshot: anomalySnap };
@@ -6707,7 +6727,7 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
-            // ---- Embedded BMW Messages view (0.6.4) ----
+            // ---- Embedded BMW Messages view (0.6.5 tapback picker) ----
             let msgHandlers = null;
             let msgStarting = null;
             function drawMessagesRail(cv, g) {
@@ -7026,25 +7046,36 @@ if (mgu && typeof mgu.run === 'function') {
                     };
                     // Header: WELCOME, roundel+greeting, movement/date, time+icons
                     txt('WELCOME', G.header.x, G.header.y + 24, 15, '#64d2ff', true, 'left');
+                    /* Real BMW roundel: silver outer ring, black letter
+                       ring (B/M/W across the top), blue/white quadrants. */
                     const roundelX = G.header.x + 24, roundelY = G.header.y + 52;
-                    disc(roundelX, roundelY, 23, '#e6edf3');
-                    disc(roundelX, roundelY, 19, '#111111');
+                    disc(roundelX, roundelY, 23, '#c8ccd2');
+                    disc(roundelX, roundelY, 21.5, '#0a0a0c');
                     if (typeof cv.arc === 'function') {
-                        cv.arc(roundelX, roundelY, 0, 16, 270, 360, '#ffffff');
-                        cv.arc(roundelX, roundelY, 0, 16, 90, 180, '#ffffff');
-                        cv.arc(roundelX, roundelY, 0, 16, 0, 90, '#2e7fc2');
-                        cv.arc(roundelX, roundY, 0, 16, 180, 270, '#2e7fc2');
+                        cv.arc(roundelX, roundelY, 0, 14.5, 270, 360, '#f2f4f6');
+                        cv.arc(roundelX, roundelY, 0, 14.5, 90, 180, '#f2f4f6');
+                        cv.arc(roundelX, roundelY, 0, 14.5, 0, 90, '#2e7fc2');
+                        cv.arc(roundelX, roundelY, 0, 14.5, 180, 270, '#2e7fc2');
+                        cv.arc(roundelX, roundelY, 14.5, 15.5, 0, 360, '#c8ccd2');
                     }
-                    txt('BMW', roundelX, roundelY - 17, 8, '#ffffff', true, 'center');
+                    txt('B', roundelX - 12, roundelY - 13, 8, '#e6edf3', true, 'center');
+                    txt('M', roundelX, roundelY - 17, 8, '#e6edf3', true, 'center');
+                    txt('W', roundelX + 12, roundelY - 13, 8, '#e6edf3', true, 'center');
                     txt(brief.greeting, G.header.x + 58, G.header.y + 52, 32, '#ffffff', true, 'left');
                     txt(brief.movementText + ' · ' + brief.dateLabel, G.header.x + 60, G.header.y + 72, 17, '#aeb6c4', false, 'left');
                     txt(brief.time, G.header.x + G.header.w, G.header.y + 36, 36, '#ffffff', true, 'right');
-                    // LTE bars + weather glyphs, Muse avatar tap-to-call small
+                    /* Real status icons: signal bars, LTE, Wi-Fi arcs
+                       (lit only when relay connected), Muse avatar. */
                     const iconY = G.header.y + 58;
-                    for (let bi2 = 0; bi2 < 4; bi2++) cv.fillRect(G.header.x + G.header.w - 150 + bi2 * 7, iconY + 10 - bi2 * 3, 4, 4 + bi2 * 3, '#aeb6c4');
-                    txt('LTE', G.header.x + G.header.w - 116, iconY + 14, 14, '#aeb6c4', false, 'left');
-                    disc(G.header.x + G.header.w - 62, iconY + 8, 9, '#aeb6c4');
-                    disc(G.header.x + G.header.w - 48, iconY + 10, 7, '#dbe4ee');
+                    const iconCol = state.connected ? '#e6edf3' : '#5a6270';
+                    for (let bi2 = 0; bi2 < 4; bi2++) cv.fillRect(G.header.x + G.header.w - 158 + bi2 * 7, iconY + 12 - bi2 * 3, 4, 3 + bi2 * 3, bi2 < 3 || state.connected ? iconCol : '#3a4250');
+                    txt('LTE', G.header.x + G.header.w - 124, iconY + 15, 13, iconCol, true, 'left');
+                    if (typeof cv.arc === 'function') {
+                        const wifiCx = G.header.x + G.header.w - 72, wifiCy = iconY + 14;
+                        cv.arc(wifiCx, wifiCy, 11, 13, 225, 315, iconCol);
+                        cv.arc(wifiCx, wifiCy, 6.5, 8.5, 225, 315, iconCol);
+                        disc(wifiCx, wifiCy - 1, 2.2, iconCol);
+                    }
                     const avatarSize = 34, avatarX = G.header.x + G.header.w - 34, avatarY = iconY - 4;
                     if (ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, avatarX, avatarY, avatarSize, avatarSize);
                     else { disc(avatarX + 17, avatarY + 17, 16, '#24425e'); txt('M', avatarX + 17, avatarY + 23, 16, '#ffffff', true, 'center'); }
@@ -7063,25 +7094,29 @@ if (mgu && typeof mgu.run === 'function') {
                         txt(brief.mapKey === 'calendar' ? 'Calendar location needed' : 'Typical route, not live traffic', L.x + 26, L.y + 96, 16, '#c9d1d9', false, 'left');
                     }
                     const reason = brief.destination.reason || brief.destination.sub || '';
-                    const reasonW = Math.min(L.w * 0.46, 30 + measureW(reason, 14, false));
+                    const reasonW = Math.min(L.w * 0.40, 30 + measureW(reason, 14, false));
                     rr(L.x + 24, L.y + 104, reasonW, 24, 12, '#64d2ff22');
                     txt(feedUi.fitText(reason, reasonW - 20, function (line) { return measureW(line, 14, false); }), L.x + 36, L.y + 121, 14, '#9fd8f5', false, 'left');
                     // Route Plan pill + leave/arrive, above ranked chips
-                    const planY = L.y + L.h - 58;
+                    const planY = L.y + L.h - 74;
                     rr(L.x + 24, planY, 104, 28, 14, '#ffffff14');
                     if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(L.x + 24, planY, 104, 28, 14, 1, '#64d2ff66');
                     txt('ROUTE PLAN', L.x + 76, planY + 19, 12, '#9fd8f5', true, 'center');
-                    txt(feedUi.fitText(brief.routePlan ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now · Arrive ~') : 'Route loading', L.w * 0.46 - 120, function (line) { return measureW(line, 16, true); }), L.x + 140, planY + 14, 16, '#ffffff', true, 'left');
-                    txt(feedUi.fitText(brief.miniCards[2].body || '', L.w * 0.46 - 120, function (line) { return measureW(line, 13, false); }), L.x + 140, planY + 32, 13, '#aeb6c4', false, 'left');
-                    // Dynamic map right half inside card
-                    const mapX = L.x + Math.round(L.w * 0.38), mapY = L.y, mapW = L.w - Math.round(L.w * 0.38), mapH = L.h - 34; // sample map inset left 38%, mask fade baked in relay RGBA
+                    txt(feedUi.fitText(brief.routePlan ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now · Arrive ~') : 'Route loading', L.w * 0.44 - 152, function (line) { return measureW(line, 16, true); }), L.x + 140, planY + 14, 16, '#ffffff', true, 'left');
+                    txt(feedUi.fitText(brief.miniCards[2].body || '', L.w * 0.44 - 152, function (line) { return measureW(line, 13, false); }), L.x + 140, planY + 32, 13, '#aeb6c4', false, 'left');
+                    /* Dynamic map inset inside card (0.6.5): margin on
+                       all sides, never flush/overlapping the text column
+                       or ranked chips; thinner route polyline. */
+                    const mapX = L.x + Math.round(L.w * 0.47), mapY = L.y + 14,
+                        mapW = L.w - Math.round(L.w * 0.47) - 14, mapH = L.h - 62;
                     rr(mapX, mapY, mapW, mapH, 14, '#0a1626');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(mapX, mapY, mapW, mapH, 14, 1, '#64d2ff2e');
                     if (ensureRouteMap() && typeof cv.image === 'function') {
                         cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
                     } else if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
                         const pts = brief.route.points.map(function (pt) { return [mapX + 14 + pt[0] * (mapW - 28), mapY + 12 + pt[1] * (mapH - 24)]; });
-                        cv.polyline(pts, 5, '#40aaff');
-                        disc(pts[0][0], pts[0][1], 8, '#40aaff'); disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 8, '#ffffff');
+                        cv.polyline(pts, 3, '#40aaff');
+                        disc(pts[0][0], pts[0][1], 6, '#ffffff'); disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 6, '#30d158');
                         txt('Map loading…', mapX + mapW / 2, mapY + mapH - 12, 13, '#aeb6c4', false, 'center');
                     } else {
                         txt(brief.mapKey === 'calendar' ? 'Location needed' : 'Map loading…', mapX + mapW / 2, mapY + mapH / 2, 16, '#aeb6c4', false, 'center');
@@ -7094,7 +7129,7 @@ if (mgu && typeof mgu.run === 'function') {
                     const rankY = L.y + L.h - 26;
                     for (let rki = 0; rki < ranked.length; rki++) {
                         const rk = ranked[rki], active = brief.mapKey === rk.key;
-                        const label = rk.name.replace('Drop Maya at dance', 'Calendar') + ' ' + rk.confidence + '%';
+                        const label = (rk.key === 'calendar' ? 'Calendar' : rk.name) + ' ' + rk.confidence + '%';
                         const chipW = Math.min(190, 30 + measureW(label, 13, true));
                         if (rankX + chipW > L.x + L.w - 16) break;
                         rr(rankX, rankY, chipW, 20, 10, active ? '#4da3ff' : 'rgba(255,255,255,0.06)');
@@ -7148,15 +7183,17 @@ if (mgu && typeof mgu.run === 'function') {
                     };
                     drawWeatherIcon(wIcon, wx + 58, wy + 42 + bob * 0.4, 1, ph);
                     txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', W.x + 168, W.y + 72, 46, '#ffffff', true, 'left');
-                    txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' · feels ' + brief.weather.feelsF + '°' : '') + (brief.weather.windMph !== null ? ' · wind ' + brief.weather.windMph + ' mph' : ''), W.w - 174, function (line) { return measureW(line, 17, false); }), W.x + 150, W.y + 100, 17, '#c9d1d9', false, 'left');
-                    txt('NEXT 6 HOURS', W.x + 24, W.y + 124, 13, '#ffb340', true, 'left');
-                    const hourly3 = (brief.weather.hourly || []).slice(0, 3);
-                    if (!hourly3.length) txt('Hourly weather loading', W.x + 24, W.y + 144, 15, '#ffffff', true, 'left');
-                    hourly3.forEach(function (h, hi) {
-                        const hx = W.x + 24 + hi * Math.floor((W.w - 48) / 3);
+                    txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' \u00b7 feels ' + brief.weather.feelsF + '\u00b0' : '') + (brief.weather.windMph !== null ? ' \u00b7 wind ' + brief.weather.windMph + ' mph' : ''), W.w - 48, function (line) { return measureW(line, 16, false); }), W.x + 24, W.y + 100, 16, '#c9d1d9', false, 'left');
+                    txt('NEXT 6 HOURS', W.x + 24, W.y + 118, 13, '#ffb340', true, 'left');
+                    const hourly6 = (brief.weather.hourly || []).slice(0, 6);
+                    if (!hourly6.length) txt('Hourly weather loading', W.x + 24, W.y + 140, 15, '#ffffff', true, 'left');
+                    hourly6.forEach(function (h, hi) {
+                        const hCol = hi % 3, hRow = Math.floor(hi / 3);
+                        const hx = W.x + 24 + hCol * Math.floor((W.w - 48) / 3);
+                        const hy = W.y + 132 + hRow * 30;
                         const hKind = h.code === null ? wIcon : (h.code <= 1 ? 'sun' : (h.code === 2 ? 'partly' : (h.code >= 95 ? 'storm' : (h.code >= 71 && h.code <= 86 ? 'snow' : (h.code >= 51 ? 'rain' : 'cloud')))));
-                        drawWeatherIcon(hKind, hx + 14, W.y + 136, 0.32, (ph + hi * 0.2) % 1);
-                        txt(h.time + ' ' + (h.tempF === null ? '--' : h.tempF + '°') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : ''), hx + 34, W.y + 144, 14, '#ffffff', true, 'left');
+                        drawWeatherIcon(hKind, hx + 13, hy, 0.30, (ph + hi * 0.2) % 1);
+                        txt(h.time + ' ' + (h.tempF === null ? '--' : h.tempF + '\u00b0') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : ''), hx + 32, hy + 6, 14, '#ffffff', true, 'left');
                     });
                     const alertText = brief.miniCards[1].body || '';
                     if (alertText) {
@@ -7164,6 +7201,43 @@ if (mgu && typeof mgu.run === 'function') {
                         txt(feedUi.fitText('⚠ ' + alertText, W.w - 72, function (line) { return measureW(line, 13, true); }), W.x + 36, W.y + W.h - 19, 13, '#ffb340', true, 'left');
                     }
 
+                    /* Real vector mini icons for bottom cards (no letter placeholders). */
+                    const drawMiniIcon = function (kind, cx, cy, col) {
+                        const k = String(kind || '');
+                        if (k === 'calendar' || k === 'next') {
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 9, cy - 8, 18, 16, 3, 1.8, col);
+                            cv.fillRect(cx - 9, cy - 3, 18, 1.6, col);
+                            disc(cx - 4, cy + 3, 1.6, col); disc(cx + 3, cy + 3, 1.6, col);
+                        } else if (k === 'car') {
+                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 11, cy + 4], [cx - 7, cy - 4], [cx + 5, cy - 4], [cx + 11, cy + 4]], 2, col);
+                            cv.fillRect(cx - 12, cy + 4, 24, 2.4, col);
+                            disc(cx - 7, cy + 8, 2.6, col); disc(cx + 7, cy + 8, 2.6, col);
+                        } else if (k === 'home' || k === 'family') {
+                            if (typeof cv.polyline === 'function') {
+                                cv.polyline([[cx - 10, cy + 1], [cx, cy - 9], [cx + 10, cy + 1]], 2.2, col);
+                                cv.polyline([[cx - 7, cy - 2], [cx - 7, cy + 9], [cx + 7, cy + 9], [cx + 7, cy - 2]], 2, col);
+                            }
+                        } else if (k === 'package') {
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 9, cy - 8, 18, 16, 2, 1.8, col);
+                            cv.fillRect(cx - 1, cy - 8, 2, 16, col); cv.fillRect(cx - 9, cy - 2, 18, 1.6, col);
+                        } else if (k === 'fuel') {
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 8, cy - 10, 13, 19, 2, 1.8, col);
+                            cv.fillRect(cx - 5, cy - 6, 7, 5, col);
+                            if (typeof cv.polyline === 'function') cv.polyline([[cx + 5, cy - 4], [cx + 10, cy], [cx + 10, cy + 7]], 2, col);
+                        } else if (k === 'route' || k === 'leave' || k === 'trip') {
+                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 9, cy + 8], [cx - 2, cy - 2], [cx + 4, cy + 3], [cx + 9, cy - 8]], 2.4, col);
+                            disc(cx - 9, cy + 8, 3, col); disc(cx + 9, cy - 8, 3, '#30d158');
+                        } else if (k === 'gym') {
+                            cv.fillRect(cx - 11, cy - 1.5, 22, 3, col);
+                            cv.fillRect(cx - 11, cy - 7, 4, 14, col); cv.fillRect(cx + 7, cy - 7, 4, 14, col);
+                        } else if (k === 'grades') {
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 8, cy - 10, 16, 20, 2, 1.8, col);
+                            cv.fillRect(cx - 4, cy - 4, 8, 1.8, col); cv.fillRect(cx - 4, cy + 1, 8, 1.8, col); cv.fillRect(cx - 4, cy + 6, 5, 1.8, col);
+                        } else {
+                            disc(cx - 4, cy + 2, 6, col); disc(cx + 4, cy - 1, 7, col);
+                            rr(cx - 11, cy + 1, 22, 7, 3.5, col);
+                        }
+                    };
                     // Bottom row: 3 equal mini cards NEXT / CAR CHECK / HOME-FAMILY
                     const dyn = brief.bottomCards || brief.miniCards;
                     const bottomCards = [
@@ -7175,9 +7249,9 @@ if (mgu && typeof mgu.run === 'function') {
                         const mcCol = mc.level === 'bad' ? '#ff453a' : (mc.level === 'warn' ? '#ffb340' : '#30d158');
                         disc(b.x + 20, b.y + 18, 5, mcCol);
                         txt(mc.label, b.x + 32, b.y + 23, 12, mcCol, true, 'left');
-                        disc(b.x + b.w - 20, b.y + 18, 7, '#ffffff10'); txt((mc.icon || '•').slice(0,1).toUpperCase(), b.x + b.w - 20, b.y + 23, 11, '#8b9bb4', true, 'center');
+                        drawMiniIcon(mc.icon || mc.key, b.x + b.w - 22, b.y + 19, '#8b9bb4');
                         txt(feedUi.fitText(mc.title, b.w - 32, function (line) { return measureW(line, 16, true); }), b.x + 16, b.y + 43, 16, '#ffffff', true, 'left');
-                        if (mc.body) txt(feedUi.fitText(mc.body, b.w - 32, function (line) { return measureW(line, 13, false); }), b.x + 16, b.y + 57, 13, '#aeb6c4', false, 'left');
+                        if (mc.body) txt(feedUi.fitText(mc.body, b.w - 32, function (line) { return measureW(line, 13, false); }), b.x + 16, Math.min(b.y + 62, b.y + b.h - 12), 13, '#aeb6c4', false, 'left');
                     }
                     txt('Feed newest below · X7 AI ' + APP_VERSION, G.footer.x, G.footer.y + 14, 13, '#8b949e', false, 'left');
                     if (brief.missing.length) txt('Not yet: ' + brief.missing.join(', '), G.footer.x + G.footer.w, G.footer.y + 14, 12, '#ffb340', false, 'right');
@@ -7623,7 +7697,13 @@ if (mgu && typeof mgu.run === 'function') {
                         dtcScan: state.dtcScan,
                         dtcScanning: state.dtcScanning,
                         dtcReplyCount: state.dtcReplyCount,
+                        nowMs: Date.now(),
                         scrollY: state.faultsScrollY,
+                        onCopySummary: function (summary) {
+                            sysLine(summary);
+                            setNote('Fault summary copied to Feed');
+                            requestRender();
+                        },
                         onScanFaults: function () {
                             if (state.dtcScanning || dtcScanner.inFlight) return;
                             const startTs = Date.now();
@@ -8855,6 +8935,7 @@ if (typeof module !== 'undefined') {
         feedUi,
         anomalyEngine,
         dashboardUi,
+        tapbackUi,
         messagesApp,
         parseWifiSignal,
         sampleTopProcesses,

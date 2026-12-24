@@ -393,6 +393,61 @@ function easternOffsetHoursMs(ms) {
     }
     return (ms >= nthSundayUtc(2, 2, 7) && ms < nthSundayUtc(10, 1, 6)) ? -4 * 3600000 : -5 * 3600000;
 }
+/* Fault polish (0.6.5): stale-age label, ECU answered/total, status-byte
+   meaning, copy-summary-to-Feed text. Pure helpers, exported for tests. */
+var FAULT_STALE_MS = 30 * 60 * 1000;
+function faultAgeLabel(dtc, nowMs) {
+    if (!dtc || typeof dtc.ts !== 'number' || !isFinite(dtc.ts) || dtc.ts <= 0) return '';
+    var ageMs = Math.max(0, (nowMs || Date.now()) - dtc.ts);
+    var mins = Math.floor(ageMs / 60000);
+    var age = mins < 1 ? 'just now' : (mins < 60 ? mins + 'm ago'
+        : (mins < 48 * 60 ? Math.round(mins / 6) / 10 + 'h ago'
+            : Math.round(mins / 144) / 10 + 'd ago'));
+    return 'scanned ' + age + (ageMs >= FAULT_STALE_MS ? ', may be stale' : '');
+}
+function ecuAnsweredTotal(dtc) {
+    if (!dtc) return { answered: 0, total: 0, label: '' };
+    var ecus = Array.isArray(dtc.ecus) ? dtc.ecus : [];
+    var answered = typeof dtc.answeredEcuCount === 'number' ? dtc.answeredEcuCount
+        : (ecus.length ? ecus.length : (Number(dtc.ecuCount) || 0));
+    var total = Number(dtc.ecuTotal || dtc.totalEcus || dtc.ecuCountTotal) || 0;
+    if (!total) total = Math.max(answered, Number(dtc.ecuCount) || 0);
+    if (total < answered) total = answered;
+    return { answered: answered, total: total,
+        label: total > answered ? (answered + '/' + total + ' ECUs answered')
+            : (answered + ' ECUs answered') };
+}
+var STATUS_MEANING = {
+    'ACTIVE': 'fault present now',
+    'WARNING LAMP': 'warning lamp requested',
+    'PENDING': 'detected, not yet confirmed',
+    'STORED': 'confirmed and stored',
+    'HISTORY': 'not currently active'
+};
+function statusMeaning(entry) {
+    var e = entry || {};
+    var meaning = STATUS_MEANING[String(e.label || '').toUpperCase()] || 'status meaning unknown';
+    var hex = e.statusHex || (typeof e.status === 'number'
+        ? '0x' + (e.status < 16 ? '0' : '') + e.status.toString(16).toUpperCase() : '');
+    return meaning + (hex ? ' (' + hex + ')' : '');
+}
+function buildFaultSummary(dtc, nowMs) {
+    if (!dtc) return 'Fault summary: no DTC scan yet. Manual read-only scan only (19 02 0C), no clear.';
+    if (dtc.blocked) return 'Fault summary: DTC scan blocked (' + String(dtc.error || 'sleep guard') + '). Nothing sent.';
+    if (!dtc.ok) return 'Fault summary: DTC scan did not complete (' + String(dtc.error || 'error') + ').';
+    var at = ecuAnsweredTotal(dtc);
+    var age = faultAgeLabel(dtc, nowMs);
+    var head = 'Fault summary: DTC scan ' + (dtc.dtcCount || 0) + ' DTCs, ' + at.label +
+        (age ? ', ' + age : '') + '.';
+    var entries = Array.isArray(dtc.entries) ? dtc.entries : [];
+    if (!entries.length) return head + ' No faults reported.';
+    var top = entries.slice(0, 5).map(function (e) {
+        return String(e.ecuHex || '') + ' ' + String(e.ecuName || 'ECU') + ' ' +
+            String(e.code || '') + ' ' + String(e.label || '') + ' ' + statusMeaning(e);
+    }).join('; ');
+    return head + ' ' + top + (entries.length > 5 ? '; +' + (entries.length - 5) + ' more' : '') + '.';
+}
+
 function fmtTimeShort(tsMs) {
     if (typeof tsMs !== 'number' || !isFinite(tsMs) || tsMs <= 0) return DASH;
     try {
@@ -424,10 +479,12 @@ function renderFaultsPanel(cv, rect, data, helpers) {
     var rr = helpers.rr;
     var btn = helpers.btn;
 
+    var ecuAT = ecuAnsweredTotal(dtc);
+    var ageLabel = faultAgeLabel(dtc, data.nowMs);
     var hdrMeta = scanning
         ? ('scanning... (' + replyCount + ' ECUs)')
         : (dtc && dtc.ok
-            ? (dtc.dtcCount + ' DTCs  \u00b7  ' + dtc.ecuCount + ' ECUs')
+            ? (dtc.dtcCount + ' DTCs  \u00b7  ' + ecuAT.label + (ageLabel ? '  \u00b7  ' + ageLabel : ''))
             : (alerts.length ? (alerts.length + ' active alert' + (alerts.length === 1 ? '' : 's')) : 'manual scan only'));
 
     var hdr = drawPanelHeader(
@@ -452,7 +509,9 @@ function renderFaultsPanel(cv, rect, data, helpers) {
 
     var scanBtnX = c1 + 18;
     var scanBtnY = topY + 38;
-    var scanBtnW = leftW - 36;
+    var scanBtnW = Math.floor((leftW - 36 - 10) * 0.60);
+    var copyBtnX = scanBtnX + scanBtnW + 10;
+    var copyBtnW = leftW - 36 - scanBtnW - 10;
     var scanBtnH = 42;
     var btnFill = scanning ? '#1b4f82' : '#123866';
     var btnEdge = scanning ? '#58b4ffaa' : '#2ea8ffaa';
@@ -462,6 +521,16 @@ function renderFaultsPanel(cv, rect, data, helpers) {
     if (typeof btn === 'function' && !scanning) {
         btn('faultsScan', scanBtnX, scanBtnY, scanBtnW, scanBtnH, function () {
             if (typeof data.onScanFaults === 'function') data.onScanFaults();
+        }, 14);
+    }
+    // Copy summary to Feed: local Feed card only, nothing sent anywhere.
+    var canCopy = !!(dtc && !scanning);
+    rr(copyBtnX, scanBtnY, copyBtnW, scanBtnH, 14, canCopy ? '#1b2230' : '#141922');
+    cv.strokeRoundRect(copyBtnX, scanBtnY, copyBtnW, scanBtnH, 14, 1.2, canCopy ? '#64d2ff88' : cardEdge);
+    txt('Copy to Feed', copyBtnX + copyBtnW / 2, scanBtnY + 27, 15, canCopy ? '#ffffff' : '#6e7681', true, 'center');
+    if (typeof btn === 'function' && canCopy) {
+        btn('faultsCopyFeed', copyBtnX, scanBtnY, copyBtnW, scanBtnH, function () {
+            if (typeof data.onCopySummary === 'function') data.onCopySummary(buildFaultSummary(dtc, data.nowMs));
         }, 14);
     }
 
@@ -474,7 +543,7 @@ function renderFaultsPanel(cv, rect, data, helpers) {
         scanNote = 'Error: ' + String(dtc.error).slice(0, 46);
         scanNoteCol = '#ff6961';
     } else if (dtc && dtc.ok) {
-        scanNote = 'Last scan ' + fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' DTCs / ' + dtc.ecuCount + ' ECUs';
+        scanNote = 'Last scan ' + fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' DTCs  \u00b7  ' + ecuAT.label + (ageLabel ? '  \u00b7  ' + ageLabel : '');
         scanNoteCol = dtc.dtcCount > 0 ? '#ffd60a' : '#30d158';
     }
     txt(scanNote, c1 + 18, topY + 102, 12, scanNoteCol, false, 'left');
@@ -508,7 +577,7 @@ function renderFaultsPanel(cv, rect, data, helpers) {
 
     // Right column: Cached DTC results list (scrollable)
     var dtcMeta = dtc && dtc.ok
-        ? (fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' total')
+        ? (fmtTimeShort(dtc.ts) + '  \u00b7  ' + dtc.dtcCount + ' DTCs  \u00b7  ' + ecuAT.label + (ageLabel ? '  \u00b7  ' + ageLabel : ''))
         : (scanning ? 'listening...' : 'not scanned');
     drawCard(cv, helpers, c2, topY, rightW, availH, 'DTC RESULTS (CACHED)', dtcMeta, cardBg, cardEdge);
 
@@ -523,7 +592,7 @@ function renderFaultsPanel(cv, rect, data, helpers) {
 
     var clipTop = rHdrY + 22;
     var clipH = Math.max(80, (topY + availH - 10) - clipTop);
-    var rowH = 38;
+    var rowH = 46;
     var contentH = entries.length * rowH + 8;
     var maxScrollY = Math.max(0, contentH - clipH);
     var scrollY = Math.min(maxScrollY, Math.max(0, Number(data.scrollY) || 0));
@@ -540,8 +609,8 @@ function renderFaultsPanel(cv, rect, data, helpers) {
             txt('Scan did not complete.', c2 + 18, emptyY, 15, '#ff6961', true, 'left');
             txt(String(dtc.error).slice(0, 62), c2 + 18, emptyY + 26, 13, '#aeb6c4', false, 'left');
         } else if (dtc && dtc.ok) {
-            txt('No faults reported (' + dtc.ecuCount + ' ECUs answered).', c2 + 18, emptyY, 15, '#30d158', true, 'left');
-            txt('Last scanned at ' + fmtTimeShort(dtc.ts) + '  \u00b7  Read-only 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');
+            txt('No faults reported (' + ecuAT.label + ').', c2 + 18, emptyY, 15, '#30d158', true, 'left');
+            txt('Last scanned at ' + fmtTimeShort(dtc.ts) + (ageLabel ? '  \u00b7  ' + ageLabel : '') + '  \u00b7  Read-only 19 02 0C.', c2 + 18, emptyY + 26, 13, '#8e96a6', false, 'left');
             var ecuList = Array.isArray(dtc.ecus) ? dtc.ecus : [];
             for (var ei2 = 0; ei2 < ecuList.length && ei2 < 8; ei2++) {
                 txt(String(ecuList[ei2].addrHex || '') + ' ' + String(ecuList[ei2].name || 'ECU') + '  \u00b7  ' + (ecuList[ei2].count || 0) + ' DTCs', c2 + 18, emptyY + 58 + ei2 * 22, 12, '#aeb6c4', false, 'left');
@@ -567,9 +636,10 @@ function renderFaultsPanel(cv, rect, data, helpers) {
             if (ry + rowH < clipTop || ry > clipTop + clipH) continue;
             var sevCol = e.sev === 'crit' ? '#ff6961' : (e.sev === 'warn' ? '#ffd60a' : '#aeb6c4');
             var ecuText = (e.ecuHex || '0x--') + ' ' + String(e.ecuName || 'ECU');
-            txt(ecuText.slice(0, 26), cEcu, ry + 24, 13, '#e6ecf8', true, 'left');
-            txt(String(e.code || DASH), cCode, ry + 24, 13, '#ffffff', true, 'left');
-            txt(String(e.label || DASH), cStat, ry + 24, 12, sevCol, true, 'left');
+            txt(ecuText.slice(0, 26), cEcu, ry + 20, 13, '#e6ecf8', true, 'left');
+            txt(String(e.code || DASH), cCode, ry + 20, 13, '#ffffff', true, 'left');
+            txt(String(e.label || DASH), cStat, ry + 20, 12, sevCol, true, 'left');
+            txt(statusMeaning(e), cStat, ry + 38, 11, '#8e96a6', false, 'left');
             if (i < entries.length - 1) cv.fillRect(c2 + 18, ry + rowH, rightW - 36, 1, divCol);
         }
         if (typeof cv.noclip === 'function') cv.noclip();
@@ -750,5 +820,10 @@ module.exports = {
     renderSignalsPanel,
     renderCapturePanel,
     renderFaultsPanel,
-    renderCodingPanel
+    renderCodingPanel,
+    FAULT_STALE_MS: FAULT_STALE_MS,
+    faultAgeLabel: faultAgeLabel,
+    ecuAnsweredTotal: ecuAnsweredTotal,
+    statusMeaning: statusMeaning,
+    buildFaultSummary: buildFaultSummary
 };
