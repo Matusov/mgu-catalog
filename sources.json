@@ -210,7 +210,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 21 2026: AlexCluster+ 0.9.84. Performance cleanup 1-6 only (no visual change, no module split): changed-layer dirty-key gating & upload skipping for all cluster/HUD/map layers + 2s slot conf cache, timer consolidation (4 animation timers -> 1 shared 33ms loop, heading watchdog folded into slowTimer, nav idle timer stops when not routing, parked/locked/disabled polling paused + .unref()), LRU text-width & glyph caches (bmw_font.js), image/logo/radio/chunk cache byte+entry caps & LRU eviction (media_tracker.js, messages_tracker.js), dead code removal, and frame budget guard skipping stale intermediate frames. Preserves 0.9.83 stock speed line/gap, compass even labels + M line, BC one-press, ETA/street pill, Hybrid calls, Messages widget Jacob sanitized, radio, and map exactly. Same app id id7_cockpit_plus, settings preserved. Pinned upstream Cockpit+ 0.9.29 commit 8459ae5."
+      "note": "Dec 25 2026: AlexCluster+ 0.9.85. Upstream Cockpit+ v0.10.6 radio code ported: TunerFmAmDab currentStationFmDabAm watch + feedTunerStation native albumCoverPicture/pictureSlideShow/stationIconPicture/stationLogo art, no internet for native; internet FM song/station art fallback only when native empty. Preserves Messages 3-person card/popup, compass, Hybrid calls, map/HUD. Companion tools pinned cluster-render 2.9.11/waze-on-cluster 2.9.8/cockpit-fullview 1.1.0. Pinned upstream base 0.9.29 commit 8459ae5, radio code from v0.10.6 490712e."
     },
     {
       "id": "mgu_ai_terminal",
@@ -266,5 +266,68 @@
       "kit_commit": "f594ab61f417698146ca4214bbf6d1bf056ed2d1",
       "kit_patch": "patches/bmw-messages-kit.patch"
     }
-  ]
+  ],
+  "pinned_components": [
+    {
+      "id": "cluster-render",
+      "kind": "tool",
+      "title": "Cluster renderer",
+      "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
+      "version": "2.9.11",
+      "artifact": {
+        "name": "cluster-render@2.9.11.tgz",
+        "size": 1153721,
+        "sha256": "11b08de92f527d017c45f917707e31513981607206b488419074d23da6691a6f",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cluster-render@2.9.11.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.4.0"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ]
+    },
+    {
+      "id": "cockpit-fullview",
+      "kind": "tool",
+      "title": "Cockpit+ FullView Companion",
+      "description": "Configures waze-on-cluster for pure 1632x720 FullView CarPlay/AMAP/Baidu map projection alongside Cockpit+ by disabling overlapping C++ speed/guidance/trip pods cleanly and reversibly",
+      "author": "Hyperionism",
+      "version": "1.1.0",
+      "artifact": {
+        "name": "cockpit-fullview@1.1.0.tgz",
+        "size": 4645,
+        "sha256": "761b3c35447b626ef9ecf37db236086d2ab7d682c2a0d879667eeb3c0798e5f1",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cockpit-fullview@1.1.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
+      "id": "waze-on-cluster",
+      "kind": "tool",
+      "title": "Maps on cluster",
+      "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
+      "version": "2.9.8",
+      "artifact": {
+        "name": "waze-on-cluster@2.9.8.tgz",
+        "size": 4193868,
+        "sha256": "d7f7b7e085ed49191bb568ebf6c25458ce9ac0d6c60838b82b9f1a4e08004255",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/waze-on-cluster@2.9.8.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.8.35",
+        "cluster-render": "2.9.11"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    }
+  ],
+  "pinned_components_note": "Dec 25 2026: pin Cockpit companion tools to tested v0.9.29 set (cluster-render 2.9.11, waze-on-cluster 2.9.8, cockpit-fullview 1.1.0) so upstream 0.10.6 tools do not pair untested with AlexCluster+ 0.9.85. generate.py apply_pinned_components replaces feed entries after merge."
 }

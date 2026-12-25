@@ -717,11 +717,20 @@ def build_local_components(ids):
     return [merged[i] for i in wanted]
 
 
+def apply_pinned_components(sources, merged):
+    """Replace feed entries with pinned tested versions (sources.json)."""
+    for entry in sources.get("pinned_components", []):
+        cid = entry["id"]
+        print(f"pin {cid} {entry['version']} (feed had {merged.get(cid, {}).get('version')})")
+        merged[cid] = json.loads(json.dumps(entry))
+
+
 def main():
     with open(os.path.join(ROOT, "sources.json")) as fh:
         sources = json.load(fh)
     exclude_ids = set(sources.get("exclude_ids", []))
     merged = merge_feeds(sources, exclude_ids)
+    apply_pinned_components(sources, merged)
     add_priority_overrides(sources, merged)
     if sources.get("noahbg"):
         add_noahbg(sources, merged)
