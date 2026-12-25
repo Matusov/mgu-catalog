@@ -808,12 +808,12 @@
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "2.9.11",
+      "version": "2.9.12",
       "artifact": {
-        "name": "cluster-render@2.9.11.tgz",
-        "size": 1153721,
-        "sha256": "11b08de92f527d017c45f917707e31513981607206b488419074d23da6691a6f",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cluster-render@2.9.11.tgz"
+        "name": "cluster-render@2.9.12.tgz",
+        "size": 1172873,
+        "sha256": "654852993e8ed02279b84d686120e866073a3a8ba5f2876bf577ddfa9bc31b95",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/941675941"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -822,137 +822,7 @@
       "mguHmi": [
         "ID7",
         "ID8"
-      ],
-      "texts": {
-        "ar": {
-          "title": "عارض لوحة العدادات",
-          "description": "يرسم طبقات جميع التطبيقات على لوحة العدادات وشاشة HUD، مع مشاركة خانات العرض وحصة رفع واحدة"
-        },
-        "cs": {
-          "title": "Renderer přístrojového štítu",
-          "description": "Kreslí vrstvy všech aplikací na přístrojový štít a HUD a sdílí přitom pozice na displeji a jeden společný rozpočet nahrávání"
-        },
-        "da": {
-          "title": "Instrumentpanel-renderer",
-          "description": "Tegner alle apps' lag på instrumentpanelet og HUD'en og deler visningspladserne og ét fælles uploadbudget"
-        },
-        "de": {
-          "title": "Kombi-Renderer",
-          "description": "Zeichnet die Ebenen aller Apps im Kombiinstrument und im HUD und teilt dabei die Anzeigeplätze und ein gemeinsames Upload-Budget auf"
-        },
-        "el": {
-          "title": "Μηχανή απόδοσης πίνακα οργάνων",
-          "description": "Σχεδιάζει τα επίπεδα όλων των εφαρμογών στον πίνακα οργάνων και στο HUD, μοιράζοντας τις θέσεις της οθόνης και ένα κοινό όριο μεταφόρτωσης"
-        },
-        "es-US": {
-          "title": "Renderizador del tablero",
-          "description": "Dibuja las capas de todas las apps en el tablero de instrumentos y el HUD, compartiendo los espacios de pantalla y un único presupuesto de carga"
-        },
-        "es": {
-          "title": "Renderizador del cuadro",
-          "description": "Dibuja las capas de todas las apps en el cuadro de instrumentos y el HUD, compartiendo los espacios de pantalla y un único presupuesto de carga"
-        },
-        "fi": {
-          "title": "Mittariston piirtäjä",
-          "description": "Piirtää kaikkien sovellusten tasot mittaristoon ja HUD-näyttöön ja jakaa näyttöpaikat ja yhteisen latausbudjetin"
-        },
-        "fr-CA": {
-          "title": "Rendu du combiné",
-          "description": "Dessine les calques de toutes les apps sur le combiné d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
-        },
-        "fr": {
-          "title": "Rendu du combiné",
-          "description": "Dessine les calques de toutes les apps sur le combiné d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
-        },
-        "he": {
-          "title": "מנוע התצוגה של לוח המחוונים",
-          "description": "מצייר את השכבות של כל האפליקציות בלוח המחוונים וב-HUD, תוך שיתוף משבצות התצוגה ומכסת העלאה אחת"
-        },
-        "hu": {
-          "title": "Műszerfal-megjelenítő",
-          "description": "Minden alkalmazás rétegeit megjeleníti a műszerfalon és a HUD-on, közösen használva a megjelenítési helyeket és egyetlen feltöltési keretet"
-        },
-        "id": {
-          "title": "Perender panel instrumen",
-          "description": "Menggambar lapisan setiap aplikasi di panel instrumen dan HUD, berbagi slot layar dan satu kuota unggahan"
-        },
-        "it": {
-          "title": "Renderer del quadro",
-          "description": "Disegna i livelli di tutte le app sul quadro strumenti e sull'HUD, condividendo gli slot di visualizzazione e un unico budget di trasferimento"
-        },
-        "ja": {
-          "title": "メーターレンダラー",
-          "description": "すべてのアプリのレイヤーをメーターとHUDに描画し、表示スロットと共通のアップロード枠を共有します"
-        },
-        "ko": {
-          "title": "계기판 렌더러",
-          "description": "모든 앱의 레이어를 계기판과 HUD에 그리며, 디스플레이 슬롯과 하나의 업로드 예산을 공유합니다"
-        },
-        "nb": {
-          "title": "Instrumentpanel-renderer",
-          "description": "Tegner alle appers lag i instrumentpanelet og på HUD-en og deler visningsplassene og ett felles opplastingsbudsjett"
-        },
-        "nl": {
-          "title": "Instrumentpaneel-renderer",
-          "description": "Tekent de lagen van alle apps op het instrumentpaneel en de HUD en verdeelt de weergaveplaatsen en één gedeeld uploadbudget"
-        },
-        "pl": {
-          "title": "Renderer zestawu wskaźników",
-          "description": "Rysuje warstwy wszystkich aplikacji na zestawie wskaźników i wyświetlaczu HUD, dzieląc miejsca na ekranie i jeden wspólny budżet przesyłania"
-        },
-        "pt-BR": {
-          "title": "Renderizador do painel",
-          "description": "Desenha as camadas de todos os apps no painel de instrumentos e no HUD, compartilhando as posições da tela e um único orçamento de envio"
-        },
-        "pt": {
-          "title": "Renderizador do quadrante",
-          "description": "Desenha as camadas de todas as apps no quadrante de instrumentos e no HUD, partilhando as posições do ecrã e um único orçamento de carregamento"
-        },
-        "ro": {
-          "title": "Randare bord",
-          "description": "Desenează straturile tuturor aplicațiilor pe bordul digital și pe HUD, împărțind pozițiile de afișare și un singur buget de transfer"
-        },
-        "ru": {
-          "title": "Рендерер приборной панели",
-          "description": "Отрисовывает слои всех приложений на приборной панели и HUD, распределяя места на экране и общий лимит загрузки"
-        },
-        "sk": {
-          "title": "Vykresľovanie prístrojovej dosky",
-          "description": "Vykresľuje vrstvy všetkých aplikácií na prístrojovej doske a HUD, so spoločnými zobrazovacími pozíciami a jedným spoločným limitom prenosu"
-        },
-        "sl": {
-          "title": "Izris na armaturi",
-          "description": "Izriše plasti vseh aplikacij na armaturni plošči in HUD ter si deli mesta prikaza in en skupni proračun prenosa"
-        },
-        "sv": {
-          "title": "Kombiinstrumentets renderare",
-          "description": "Ritar alla appars lager i kombiinstrumentet och på HUD:en och delar på visningsplatserna och en gemensam uppladdningsbudget"
-        },
-        "th": {
-          "title": "ตัวเรนเดอร์หน้าปัด",
-          "description": "วาดเลเยอร์ของทุกแอปบนหน้าปัดและ HUD โดยใช้ช่องแสดงผลและโควตาการอัปโหลดร่วมกัน"
-        },
-        "tr": {
-          "title": "Gösterge oluşturucu",
-          "description": "Tüm uygulamaların katmanlarını gösterge panelinde ve HUD'da çizer; ekran yuvalarını ve tek bir aktarım bütçesini paylaşır"
-        },
-        "uk": {
-          "title": "Рендерер панелі приладів",
-          "description": "Відображає шари всіх програм на панелі приладів і HUD, розподіляючи місця на екрані та спільний ліміт завантаження"
-        },
-        "vi": {
-          "title": "Trình hiển thị bảng đồng hồ",
-          "description": "Vẽ các lớp của mọi ứng dụng trên bảng đồng hồ và HUD, dùng chung các vị trí hiển thị và một hạn mức tải lên"
-        },
-        "zh-CN": {
-          "title": "仪表盘渲染器",
-          "description": "在仪表盘和 HUD 上绘制所有应用的图层，共享显示槽位和同一上传额度"
-        },
-        "zh-TW": {
-          "title": "儀表板繪製器",
-          "description": "在儀表板與 HUD 上繪製所有應用程式的圖層，共用顯示欄位與同一份上傳額度"
-        }
-      }
+      ]
     },
     {
       "id": "cluster_3d",
