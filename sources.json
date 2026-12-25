@@ -210,7 +210,7 @@
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 25 2026: AlexCluster+ 0.9.85. Upstream Cockpit+ v0.10.6 radio code ported: TunerFmAmDab currentStationFmDabAm watch + feedTunerStation native albumCoverPicture/pictureSlideShow/stationIconPicture/stationLogo art, no internet for native; internet FM song/station art fallback only when native empty. Preserves Messages 3-person card/popup, compass, Hybrid calls, map/HUD. Companion tools pinned cluster-render 2.9.11/waze-on-cluster 2.9.8/cockpit-fullview 1.1.0. Pinned upstream base 0.9.29 commit 8459ae5, radio code from v0.10.6 490712e."
+      "note": "Dec 25 2026: AlexCluster+ 0.9.86 lean native-only radio art. Internet FM station/song art removed (iTunes/Deezer/MusicBrainz/radio-browser/favicon + dark logo decoder), backed up as branch backup-2026-12-25-alexcluster-0.9.85-internet-fm-art / tag alexcluster-0.9.85-internet-fm-art-backup. Native TunerFmAmDab art only; internet:true kept for Messages relay. Preserves Messages card/popup, compass, Hybrid calls, map/HUD. Companion tools pinned cluster-render 2.9.11/waze-on-cluster 2.9.8/cockpit-fullview 1.1.0."
     },
     {
       "id": "mgu_ai_terminal",
@@ -329,5 +329,5 @@
       ]
     }
   ],
-  "pinned_components_note": "Dec 25 2026: pin Cockpit companion tools to tested v0.9.29 set (cluster-render 2.9.11, waze-on-cluster 2.9.8, cockpit-fullview 1.1.0) so upstream 0.10.6 tools do not pair untested with AlexCluster+ 0.9.85. generate.py apply_pinned_components replaces feed entries after merge."
+  "pinned_components_note": "Dec 25 2026: pin Cockpit companion tools to tested v0.9.29 set (cluster-render 2.9.11, waze-on-cluster 2.9.8, cockpit-fullview 1.1.0) so upstream 0.10.6 tools do not pair untested with AlexCluster+ 0.9.86."
 }
