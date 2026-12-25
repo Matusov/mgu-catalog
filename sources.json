@@ -206,11 +206,11 @@
     {
       "id": "id7_cockpit_plus",
       "repo": "Hyperionism/idrive7-cockpit-plus",
-      "commit": "8459ae5f1b70a024cd96aac607f3f5432899b3e4",
+      "commit": "490712ec2450aa985e317c1595baf2d244ce3d83",
       "patch": "patches/alexcluster-plus.patch",
       "title": "AlexCluster+",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "note": "Dec 25 2026: AlexCluster+ 0.9.86 lean native-only radio art. Internet FM station/song art removed (iTunes/Deezer/MusicBrainz/radio-browser/favicon + dark logo decoder), backed up as branch backup-2026-12-25-alexcluster-0.9.85-internet-fm-art / tag alexcluster-0.9.85-internet-fm-art-backup. Native TunerFmAmDab art only; internet:true kept for Messages relay. Preserves Messages card/popup, compass, Hybrid calls, map/HUD. Companion tools pinned cluster-render 2.9.11/waze-on-cluster 2.9.8/cockpit-fullview 1.1.0."
+      "note": "Dec 25 2026: AlexCluster+ 0.10.7 rebased on upstream Cockpit+ v0.10.6 (Alex approved processing upstream clone). Upstream FM/radio/media/menu/HUD/memory/call-recovery exactly; reapplied only Messages card + iOS notification pill queue (messages/email/calendar/package/grade/weather/car, relay v46 /notifications), Hybrid/Native/Always Keep call modes, compass, layout defaults, internet:true. Mean and lean; diag/perf/vision upstream extras audited on-demand/inactive. Backup 0.9.86 branch backup-2026-12-25-alexcluster-0.9.86-pre-0.10.6-rebase tag alexcluster-0.9.86-pre-rebase-backup. Companion tools updated to upstream v0.10.6 set cluster-render 2.9.12/waze-on-cluster 2.9.15/cockpit-fullview 1.2.24 (app requires them)."
     },
     {
       "id": "mgu_ai_terminal",
@@ -273,12 +273,12 @@
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "2.9.11",
+      "version": "2.9.12",
       "artifact": {
-        "name": "cluster-render@2.9.11.tgz",
-        "size": 1153721,
-        "sha256": "11b08de92f527d017c45f917707e31513981607206b488419074d23da6691a6f",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cluster-render@2.9.11.tgz"
+        "name": "cluster-render@2.9.12.tgz",
+        "size": 1172873,
+        "sha256": "654852993e8ed02279b84d686120e866073a3a8ba5f2876bf577ddfa9bc31b95",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/cluster-render@2.9.12.tgz"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -295,12 +295,12 @@
       "title": "Cockpit+ FullView Companion",
       "description": "Configures waze-on-cluster for pure 1632x720 FullView CarPlay/AMAP/Baidu map projection alongside Cockpit+ by disabling overlapping C++ speed/guidance/trip pods cleanly and reversibly",
       "author": "Hyperionism",
-      "version": "1.1.0",
+      "version": "1.2.24",
       "artifact": {
-        "name": "cockpit-fullview@1.1.0.tgz",
-        "size": 4645,
-        "sha256": "761b3c35447b626ef9ecf37db236086d2ab7d682c2a0d879667eeb3c0798e5f1",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cockpit-fullview@1.1.0.tgz"
+        "name": "cockpit-fullview@1.2.24.tgz",
+        "size": 6480281,
+        "sha256": "bd09d3212daf66d45cdc4623820c90e89445357d4f478b6c51008b6cdfba1409",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/cockpit-fullview@1.2.24.tgz"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -312,16 +312,16 @@
       "kind": "tool",
       "title": "Maps on cluster",
       "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
-      "version": "2.9.8",
+      "version": "2.9.15",
       "artifact": {
-        "name": "waze-on-cluster@2.9.8.tgz",
-        "size": 4193868,
-        "sha256": "d7f7b7e085ed49191bb568ebf6c25458ce9ac0d6c60838b82b9f1a4e08004255",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/waze-on-cluster@2.9.8.tgz"
+        "name": "waze-on-cluster@2.9.15.tgz",
+        "size": 4268402,
+        "sha256": "d9b7199ae5ae19c178bb72313e3b38a2bd74dda4db537ed5793221713ff7ac4b",
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/waze-on-cluster@2.9.15.tgz"
       },
       "requires": {
         "mgu-deploy": "0.8.35",
-        "cluster-render": "2.9.11"
+        "cluster-render": "2.9.12"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -329,5 +329,5 @@
       ]
     }
   ],
-  "pinned_components_note": "Dec 25 2026: pin Cockpit companion tools to tested v0.9.29 set (cluster-render 2.9.11, waze-on-cluster 2.9.8, cockpit-fullview 1.1.0) so upstream 0.10.6 tools do not pair untested with AlexCluster+ 0.9.86."
+  "pinned_components_note": "Dec 25 2026: companion tools pinned to upstream Cockpit+ v0.10.6 set (cluster-render 2.9.12, waze-on-cluster 2.9.15, cockpit-fullview 1.2.24) required by AlexCluster+ 0.10.7 rebase."
 }
