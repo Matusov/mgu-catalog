@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.6.5: tapback picker in Messages view (six standard + remove, exact GUID target, disabled 'Reactions not enabled yet' until relay bridge healthy, no optimistic badge), fault polish (stale label, ECU answered/total, status meaning, copy summary to Feed), anomaly missing fields + prevFaultCount, welcome/Dash polish (dedupe bottom cards, 6h weather two rows, map inset, status icons/roundel, Dash clipping/raw tank hidden). Feed newest bottom, Dashboard fuel/trips, real/labeled stale-missing only, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
-  "version": "0.6.5",
+  "description": "X7 AI 0.6.6: Tapback reply removed (Messages read-only, reaction badges/who-reacted kept, direct link taps restored), new Dash dashboard fuel/trips, welcome grid/dynamic map/weather, fault polish, anomaly fields. Feed newest bottom, real/labeled stale-missing only, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+  "version": "0.6.6",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

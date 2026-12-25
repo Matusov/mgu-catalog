@@ -640,7 +640,7 @@
       "id": "bimmervision",
       "kind": "app",
       "title": "BimmerVision",
-      "description": "Continuous four-camera USB recording for iDrive 7 MGU with Surround View. Includes Google Drive Remote Backup over Wi-Fi, horn-triggered clip protection, and phone/computer playback with recorded telemetry. Back up selected recordings using your phone\u2019s internet and view your saved BimmerVision backups at bimmervision.app. Direct capture performs no BMW Drive Recorder subscription check; a car without an entitlement has not yet been physically tested.",
+      "description": "Continuous four-camera USB recording for iDrive 7 MGU with Surround View. Includes Google Drive Remote Backup over Wi-Fi, horn-triggered clip protection, and phone/computer playback with recorded telemetry. Back up selected recordings using your phone’s internet and view your saved BimmerVision backups at bimmervision.app. Direct capture performs no BMW Drive Recorder subscription check; a car without an entitlement has not yet been physically tested.",
       "version": "0.2.78",
       "artifact": {
         "name": "bimmervision@0.2.78.tgz",
@@ -661,7 +661,7 @@
       "id": "bimmervision-recorder",
       "kind": "tool",
       "title": "BimmerVision Recorder",
-      "description": "Required recorder service for BimmerVision. Sets up this car automatically; never includes another car\u2019s credentials.",
+      "description": "Required recorder service for BimmerVision. Sets up this car automatically; never includes another car’s credentials.",
       "version": "0.2.78",
       "artifact": {
         "name": "bimmervision-recorder@0.2.78.tgz",
@@ -825,52 +825,52 @@
       ],
       "texts": {
         "ar": {
-          "title": "\u0639\u0627\u0631\u0636 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a",
-          "description": "\u064a\u0631\u0633\u0645 \u0637\u0628\u0642\u0627\u062a \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a \u0648\u0634\u0627\u0634\u0629 HUD\u060c \u0645\u0639 \u0645\u0634\u0627\u0631\u0643\u0629 \u062e\u0627\u0646\u0627\u062a \u0627\u0644\u0639\u0631\u0636 \u0648\u062d\u0635\u0629 \u0631\u0641\u0639 \u0648\u0627\u062d\u062f\u0629"
+          "title": "عارض لوحة العدادات",
+          "description": "يرسم طبقات جميع التطبيقات على لوحة العدادات وشاشة HUD، مع مشاركة خانات العرض وحصة رفع واحدة"
         },
         "cs": {
-          "title": "Renderer p\u0159\u00edstrojov\u00e9ho \u0161t\u00edtu",
-          "description": "Kresl\u00ed vrstvy v\u0161ech aplikac\u00ed na p\u0159\u00edstrojov\u00fd \u0161t\u00edt a HUD a sd\u00edl\u00ed p\u0159itom pozice na displeji a jeden spole\u010dn\u00fd rozpo\u010det nahr\u00e1v\u00e1n\u00ed"
+          "title": "Renderer přístrojového štítu",
+          "description": "Kreslí vrstvy všech aplikací na přístrojový štít a HUD a sdílí přitom pozice na displeji a jeden společný rozpočet nahrávání"
         },
         "da": {
           "title": "Instrumentpanel-renderer",
-          "description": "Tegner alle apps' lag p\u00e5 instrumentpanelet og HUD'en og deler visningspladserne og \u00e9t f\u00e6lles uploadbudget"
+          "description": "Tegner alle apps' lag på instrumentpanelet og HUD'en og deler visningspladserne og ét fælles uploadbudget"
         },
         "de": {
           "title": "Kombi-Renderer",
-          "description": "Zeichnet die Ebenen aller Apps im Kombiinstrument und im HUD und teilt dabei die Anzeigepl\u00e4tze und ein gemeinsames Upload-Budget auf"
+          "description": "Zeichnet die Ebenen aller Apps im Kombiinstrument und im HUD und teilt dabei die Anzeigeplätze und ein gemeinsames Upload-Budget auf"
         },
         "el": {
-          "title": "\u039c\u03b7\u03c7\u03b1\u03bd\u03ae \u03b1\u03c0\u03cc\u03b4\u03bf\u03c3\u03b7\u03c2 \u03c0\u03af\u03bd\u03b1\u03ba\u03b1 \u03bf\u03c1\u03b3\u03ac\u03bd\u03c9\u03bd",
-          "description": "\u03a3\u03c7\u03b5\u03b4\u03b9\u03ac\u03b6\u03b5\u03b9 \u03c4\u03b1 \u03b5\u03c0\u03af\u03c0\u03b5\u03b4\u03b1 \u03cc\u03bb\u03c9\u03bd \u03c4\u03c9\u03bd \u03b5\u03c6\u03b1\u03c1\u03bc\u03bf\u03b3\u03ce\u03bd \u03c3\u03c4\u03bf\u03bd \u03c0\u03af\u03bd\u03b1\u03ba\u03b1 \u03bf\u03c1\u03b3\u03ac\u03bd\u03c9\u03bd \u03ba\u03b1\u03b9 \u03c3\u03c4\u03bf HUD, \u03bc\u03bf\u03b9\u03c1\u03ac\u03b6\u03bf\u03bd\u03c4\u03b1\u03c2 \u03c4\u03b9\u03c2 \u03b8\u03ad\u03c3\u03b5\u03b9\u03c2 \u03c4\u03b7\u03c2 \u03bf\u03b8\u03cc\u03bd\u03b7\u03c2 \u03ba\u03b1\u03b9 \u03ad\u03bd\u03b1 \u03ba\u03bf\u03b9\u03bd\u03cc \u03cc\u03c1\u03b9\u03bf \u03bc\u03b5\u03c4\u03b1\u03c6\u03cc\u03c1\u03c4\u03c9\u03c3\u03b7\u03c2"
+          "title": "Μηχανή απόδοσης πίνακα οργάνων",
+          "description": "Σχεδιάζει τα επίπεδα όλων των εφαρμογών στον πίνακα οργάνων και στο HUD, μοιράζοντας τις θέσεις της οθόνης και ένα κοινό όριο μεταφόρτωσης"
         },
         "es-US": {
           "title": "Renderizador del tablero",
-          "description": "Dibuja las capas de todas las apps en el tablero de instrumentos y el HUD, compartiendo los espacios de pantalla y un \u00fanico presupuesto de carga"
+          "description": "Dibuja las capas de todas las apps en el tablero de instrumentos y el HUD, compartiendo los espacios de pantalla y un único presupuesto de carga"
         },
         "es": {
           "title": "Renderizador del cuadro",
-          "description": "Dibuja las capas de todas las apps en el cuadro de instrumentos y el HUD, compartiendo los espacios de pantalla y un \u00fanico presupuesto de carga"
+          "description": "Dibuja las capas de todas las apps en el cuadro de instrumentos y el HUD, compartiendo los espacios de pantalla y un único presupuesto de carga"
         },
         "fi": {
-          "title": "Mittariston piirt\u00e4j\u00e4",
-          "description": "Piirt\u00e4\u00e4 kaikkien sovellusten tasot mittaristoon ja HUD-n\u00e4ytt\u00f6\u00f6n ja jakaa n\u00e4ytt\u00f6paikat ja yhteisen latausbudjetin"
+          "title": "Mittariston piirtäjä",
+          "description": "Piirtää kaikkien sovellusten tasot mittaristoon ja HUD-näyttöön ja jakaa näyttöpaikat ja yhteisen latausbudjetin"
         },
         "fr-CA": {
-          "title": "Rendu du combin\u00e9",
-          "description": "Dessine les calques de toutes les apps sur le combin\u00e9 d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
+          "title": "Rendu du combiné",
+          "description": "Dessine les calques de toutes les apps sur le combiné d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
         },
         "fr": {
-          "title": "Rendu du combin\u00e9",
-          "description": "Dessine les calques de toutes les apps sur le combin\u00e9 d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
+          "title": "Rendu du combiné",
+          "description": "Dessine les calques de toutes les apps sur le combiné d'instruments et le HUD, en partageant les emplacements d'affichage et un budget de transfert commun"
         },
         "he": {
-          "title": "\u05de\u05e0\u05d5\u05e2 \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 \u05e9\u05dc \u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd",
-          "description": "\u05de\u05e6\u05d9\u05d9\u05e8 \u05d0\u05ea \u05d4\u05e9\u05db\u05d1\u05d5\u05ea \u05e9\u05dc \u05db\u05dc \u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d5\u05ea \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd \u05d5\u05d1-HUD, \u05ea\u05d5\u05da \u05e9\u05d9\u05ea\u05d5\u05e3 \u05de\u05e9\u05d1\u05e6\u05d5\u05ea \u05d4\u05ea\u05e6\u05d5\u05d2\u05d4 \u05d5\u05de\u05db\u05e1\u05ea \u05d4\u05e2\u05dc\u05d0\u05d4 \u05d0\u05d7\u05ea"
+          "title": "מנוע התצוגה של לוח המחוונים",
+          "description": "מצייר את השכבות של כל האפליקציות בלוח המחוונים וב-HUD, תוך שיתוף משבצות התצוגה ומכסת העלאה אחת"
         },
         "hu": {
-          "title": "M\u0171szerfal-megjelen\u00edt\u0151",
-          "description": "Minden alkalmaz\u00e1s r\u00e9tegeit megjelen\u00edti a m\u0171szerfalon \u00e9s a HUD-on, k\u00f6z\u00f6sen haszn\u00e1lva a megjelen\u00edt\u00e9si helyeket \u00e9s egyetlen felt\u00f6lt\u00e9si keretet"
+          "title": "Műszerfal-megjelenítő",
+          "description": "Minden alkalmazás rétegeit megjeleníti a műszerfalon és a HUD-on, közösen használva a megjelenítési helyeket és egyetlen feltöltési keretet"
         },
         "id": {
           "title": "Perender panel instrumen",
@@ -881,76 +881,76 @@
           "description": "Disegna i livelli di tutte le app sul quadro strumenti e sull'HUD, condividendo gli slot di visualizzazione e un unico budget di trasferimento"
         },
         "ja": {
-          "title": "\u30e1\u30fc\u30bf\u30fc\u30ec\u30f3\u30c0\u30e9\u30fc",
-          "description": "\u3059\u3079\u3066\u306e\u30a2\u30d7\u30ea\u306e\u30ec\u30a4\u30e4\u30fc\u3092\u30e1\u30fc\u30bf\u30fc\u3068HUD\u306b\u63cf\u753b\u3057\u3001\u8868\u793a\u30b9\u30ed\u30c3\u30c8\u3068\u5171\u901a\u306e\u30a2\u30c3\u30d7\u30ed\u30fc\u30c9\u67a0\u3092\u5171\u6709\u3057\u307e\u3059"
+          "title": "メーターレンダラー",
+          "description": "すべてのアプリのレイヤーをメーターとHUDに描画し、表示スロットと共通のアップロード枠を共有します"
         },
         "ko": {
-          "title": "\uacc4\uae30\ud310 \ub80c\ub354\ub7ec",
-          "description": "\ubaa8\ub4e0 \uc571\uc758 \ub808\uc774\uc5b4\ub97c \uacc4\uae30\ud310\uacfc HUD\uc5d0 \uadf8\ub9ac\uba70, \ub514\uc2a4\ud50c\ub808\uc774 \uc2ac\ub86f\uacfc \ud558\ub098\uc758 \uc5c5\ub85c\ub4dc \uc608\uc0b0\uc744 \uacf5\uc720\ud569\ub2c8\ub2e4"
+          "title": "계기판 렌더러",
+          "description": "모든 앱의 레이어를 계기판과 HUD에 그리며, 디스플레이 슬롯과 하나의 업로드 예산을 공유합니다"
         },
         "nb": {
           "title": "Instrumentpanel-renderer",
-          "description": "Tegner alle appers lag i instrumentpanelet og p\u00e5 HUD-en og deler visningsplassene og ett felles opplastingsbudsjett"
+          "description": "Tegner alle appers lag i instrumentpanelet og på HUD-en og deler visningsplassene og ett felles opplastingsbudsjett"
         },
         "nl": {
           "title": "Instrumentpaneel-renderer",
-          "description": "Tekent de lagen van alle apps op het instrumentpaneel en de HUD en verdeelt de weergaveplaatsen en \u00e9\u00e9n gedeeld uploadbudget"
+          "description": "Tekent de lagen van alle apps op het instrumentpaneel en de HUD en verdeelt de weergaveplaatsen en één gedeeld uploadbudget"
         },
         "pl": {
-          "title": "Renderer zestawu wska\u017anik\u00f3w",
-          "description": "Rysuje warstwy wszystkich aplikacji na zestawie wska\u017anik\u00f3w i wy\u015bwietlaczu HUD, dziel\u0105c miejsca na ekranie i jeden wsp\u00f3lny bud\u017cet przesy\u0142ania"
+          "title": "Renderer zestawu wskaźników",
+          "description": "Rysuje warstwy wszystkich aplikacji na zestawie wskaźników i wyświetlaczu HUD, dzieląc miejsca na ekranie i jeden wspólny budżet przesyłania"
         },
         "pt-BR": {
           "title": "Renderizador do painel",
-          "description": "Desenha as camadas de todos os apps no painel de instrumentos e no HUD, compartilhando as posi\u00e7\u00f5es da tela e um \u00fanico or\u00e7amento de envio"
+          "description": "Desenha as camadas de todos os apps no painel de instrumentos e no HUD, compartilhando as posições da tela e um único orçamento de envio"
         },
         "pt": {
           "title": "Renderizador do quadrante",
-          "description": "Desenha as camadas de todas as apps no quadrante de instrumentos e no HUD, partilhando as posi\u00e7\u00f5es do ecr\u00e3 e um \u00fanico or\u00e7amento de carregamento"
+          "description": "Desenha as camadas de todas as apps no quadrante de instrumentos e no HUD, partilhando as posições do ecrã e um único orçamento de carregamento"
         },
         "ro": {
           "title": "Randare bord",
-          "description": "Deseneaz\u0103 straturile tuturor aplica\u021biilor pe bordul digital \u0219i pe HUD, \u00eemp\u0103r\u021bind pozi\u021biile de afi\u0219are \u0219i un singur buget de transfer"
+          "description": "Desenează straturile tuturor aplicațiilor pe bordul digital și pe HUD, împărțind pozițiile de afișare și un singur buget de transfer"
         },
         "ru": {
-          "title": "\u0420\u0435\u043d\u0434\u0435\u0440\u0435\u0440 \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438",
-          "description": "\u041e\u0442\u0440\u0438\u0441\u043e\u0432\u044b\u0432\u0430\u0435\u0442 \u0441\u043b\u043e\u0438 \u0432\u0441\u0435\u0445 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0439 \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438 \u0438 HUD, \u0440\u0430\u0441\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u044f \u043c\u0435\u0441\u0442\u0430 \u043d\u0430 \u044d\u043a\u0440\u0430\u043d\u0435 \u0438 \u043e\u0431\u0449\u0438\u0439 \u043b\u0438\u043c\u0438\u0442 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438"
+          "title": "Рендерер приборной панели",
+          "description": "Отрисовывает слои всех приложений на приборной панели и HUD, распределяя места на экране и общий лимит загрузки"
         },
         "sk": {
-          "title": "Vykres\u013eovanie pr\u00edstrojovej dosky",
-          "description": "Vykres\u013euje vrstvy v\u0161etk\u00fdch aplik\u00e1ci\u00ed na pr\u00edstrojovej doske a HUD, so spolo\u010dn\u00fdmi zobrazovac\u00edmi poz\u00edciami a jedn\u00fdm spolo\u010dn\u00fdm limitom prenosu"
+          "title": "Vykresľovanie prístrojovej dosky",
+          "description": "Vykresľuje vrstvy všetkých aplikácií na prístrojovej doske a HUD, so spoločnými zobrazovacími pozíciami a jedným spoločným limitom prenosu"
         },
         "sl": {
           "title": "Izris na armaturi",
-          "description": "Izri\u0161e plasti vseh aplikacij na armaturni plo\u0161\u010di in HUD ter si deli mesta prikaza in en skupni prora\u010dun prenosa"
+          "description": "Izriše plasti vseh aplikacij na armaturni plošči in HUD ter si deli mesta prikaza in en skupni proračun prenosa"
         },
         "sv": {
           "title": "Kombiinstrumentets renderare",
-          "description": "Ritar alla appars lager i kombiinstrumentet och p\u00e5 HUD:en och delar p\u00e5 visningsplatserna och en gemensam uppladdningsbudget"
+          "description": "Ritar alla appars lager i kombiinstrumentet och på HUD:en och delar på visningsplatserna och en gemensam uppladdningsbudget"
         },
         "th": {
-          "title": "\u0e15\u0e31\u0e27\u0e40\u0e23\u0e19\u0e40\u0e14\u0e2d\u0e23\u0e4c\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14",
-          "description": "\u0e27\u0e32\u0e14\u0e40\u0e25\u0e40\u0e22\u0e2d\u0e23\u0e4c\u0e02\u0e2d\u0e07\u0e17\u0e38\u0e01\u0e41\u0e2d\u0e1b\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14\u0e41\u0e25\u0e30 HUD \u0e42\u0e14\u0e22\u0e43\u0e0a\u0e49\u0e0a\u0e48\u0e2d\u0e07\u0e41\u0e2a\u0e14\u0e07\u0e1c\u0e25\u0e41\u0e25\u0e30\u0e42\u0e04\u0e27\u0e15\u0e32\u0e01\u0e32\u0e23\u0e2d\u0e31\u0e1b\u0e42\u0e2b\u0e25\u0e14\u0e23\u0e48\u0e27\u0e21\u0e01\u0e31\u0e19"
+          "title": "ตัวเรนเดอร์หน้าปัด",
+          "description": "วาดเลเยอร์ของทุกแอปบนหน้าปัดและ HUD โดยใช้ช่องแสดงผลและโควตาการอัปโหลดร่วมกัน"
         },
         "tr": {
-          "title": "G\u00f6sterge olu\u015fturucu",
-          "description": "T\u00fcm uygulamalar\u0131n katmanlar\u0131n\u0131 g\u00f6sterge panelinde ve HUD'da \u00e7izer; ekran yuvalar\u0131n\u0131 ve tek bir aktar\u0131m b\u00fct\u00e7esini payla\u015f\u0131r"
+          "title": "Gösterge oluşturucu",
+          "description": "Tüm uygulamaların katmanlarını gösterge panelinde ve HUD'da çizer; ekran yuvalarını ve tek bir aktarım bütçesini paylaşır"
         },
         "uk": {
-          "title": "\u0420\u0435\u043d\u0434\u0435\u0440\u0435\u0440 \u043f\u0430\u043d\u0435\u043b\u0456 \u043f\u0440\u0438\u043b\u0430\u0434\u0456\u0432",
-          "description": "\u0412\u0456\u0434\u043e\u0431\u0440\u0430\u0436\u0430\u0454 \u0448\u0430\u0440\u0438 \u0432\u0441\u0456\u0445 \u043f\u0440\u043e\u0433\u0440\u0430\u043c \u043d\u0430 \u043f\u0430\u043d\u0435\u043b\u0456 \u043f\u0440\u0438\u043b\u0430\u0434\u0456\u0432 \u0456 HUD, \u0440\u043e\u0437\u043f\u043e\u0434\u0456\u043b\u044f\u044e\u0447\u0438 \u043c\u0456\u0441\u0446\u044f \u043d\u0430 \u0435\u043a\u0440\u0430\u043d\u0456 \u0442\u0430 \u0441\u043f\u0456\u043b\u044c\u043d\u0438\u0439 \u043b\u0456\u043c\u0456\u0442 \u0437\u0430\u0432\u0430\u043d\u0442\u0430\u0436\u0435\u043d\u043d\u044f"
+          "title": "Рендерер панелі приладів",
+          "description": "Відображає шари всіх програм на панелі приладів і HUD, розподіляючи місця на екрані та спільний ліміт завантаження"
         },
         "vi": {
-          "title": "Tr\u00ecnh hi\u1ec3n th\u1ecb b\u1ea3ng \u0111\u1ed3ng h\u1ed3",
-          "description": "V\u1ebd c\u00e1c l\u1edbp c\u1ee7a m\u1ecdi \u1ee9ng d\u1ee5ng tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3 v\u00e0 HUD, d\u00f9ng chung c\u00e1c v\u1ecb tr\u00ed hi\u1ec3n th\u1ecb v\u00e0 m\u1ed9t h\u1ea1n m\u1ee9c t\u1ea3i l\u00ean"
+          "title": "Trình hiển thị bảng đồng hồ",
+          "description": "Vẽ các lớp của mọi ứng dụng trên bảng đồng hồ và HUD, dùng chung các vị trí hiển thị và một hạn mức tải lên"
         },
         "zh-CN": {
-          "title": "\u4eea\u8868\u76d8\u6e32\u67d3\u5668",
-          "description": "\u5728\u4eea\u8868\u76d8\u548c HUD \u4e0a\u7ed8\u5236\u6240\u6709\u5e94\u7528\u7684\u56fe\u5c42\uff0c\u5171\u4eab\u663e\u793a\u69fd\u4f4d\u548c\u540c\u4e00\u4e0a\u4f20\u989d\u5ea6"
+          "title": "仪表盘渲染器",
+          "description": "在仪表盘和 HUD 上绘制所有应用的图层，共享显示槽位和同一上传额度"
         },
         "zh-TW": {
-          "title": "\u5100\u8868\u677f\u7e6a\u88fd\u5668",
-          "description": "\u5728\u5100\u8868\u677f\u8207 HUD \u4e0a\u7e6a\u88fd\u6240\u6709\u61c9\u7528\u7a0b\u5f0f\u7684\u5716\u5c64\uff0c\u5171\u7528\u986f\u793a\u6b04\u4f4d\u8207\u540c\u4e00\u4efd\u4e0a\u50b3\u984d\u5ea6"
+          "title": "儀表板繪製器",
+          "description": "在儀表板與 HUD 上繪製所有應用程式的圖層，共用顯示欄位與同一份上傳額度"
         }
       }
     },
@@ -1041,12 +1041,12 @@
       ],
       "texts": {
         "zh-CN": {
-          "title": "Cockpit+ \u5168\u5c4f\u5730\u56fe\u4f34\u4fa3\u5de5\u5177",
-          "description": "\u4e3a Cockpit+ \u81ea\u52a8\u914d\u7f6e\u5168\u5c4f 1632x720 \u4eea\u8868\u5730\u56fe\u6258\u7ba1\u73af\u5883\uff0c\u81ea\u52a8\u4fee\u590d\u65e7\u7248 cluster-render.local.conf \u51b2\u7a81\u5e76\u53ef\u9006\u5173\u95ed\u91cd\u53e0\u7684 C++ \u6d6e\u7a97"
+          "title": "Cockpit+ 全屏地图伴侣工具",
+          "description": "为 Cockpit+ 自动配置全屏 1632x720 仪表地图托管环境，自动修复旧版 cluster-render.local.conf 冲突并可逆关闭重叠的 C++ 浮窗"
         },
         "zh-TW": {
-          "title": "Cockpit+ \u5168\u87a2\u5e55\u5730\u5716\u4f34\u4fb6\u5de5\u5177",
-          "description": "\u70ba Cockpit+ \u81ea\u52d5\u8a2d\u5b9a\u5168\u87a2\u5e55 1632x720 \u5100\u9336\u5730\u5716\u8a17\u7ba1\u74b0\u5883\uff0c\u81ea\u52d5\u4fee\u5fa9\u820a\u7248 cluster-render.local.conf \u885d\u7a81\u4e26\u53ef\u9006\u95dc\u9589\u91cd\u758a\u7684 C++ \u6d6e\u7a97"
+          "title": "Cockpit+ 全螢幕地圖伴侶工具",
+          "description": "為 Cockpit+ 自動設定全螢幕 1632x720 儀錶地圖託管環境，自動修復舊版 cluster-render.local.conf 衝突並可逆關閉重疊的 C++ 浮窗"
         }
       }
     },
@@ -1134,7 +1134,7 @@
       "id": "dorin-ambient",
       "kind": "tool",
       "title": "Ambient Drive Service",
-      "description": "Aplic\u0103 regulile de culoare \u0219i p\u0103streaz\u0103 set\u0103rile Ambient Drive \u00eentre porniri. Component\u0103 necesar\u0103 aplica\u021biei Ambient Drive. Versiune de test.",
+      "description": "Aplică regulile de culoare și păstrează setările Ambient Drive între porniri. Componentă necesară aplicației Ambient Drive. Versiune de test.",
       "author": "Dorin Dumitras",
       "version": "0.2.5",
       "artifact": {
@@ -1157,7 +1157,7 @@
       "id": "dorin_ambientdrive",
       "kind": "app",
       "title": "Ambient Drive",
-      "description": "Schimb\u0103 automat lumina ambiental\u0103 dup\u0103 modul de condus. Culori independente pentru Sport, Sport Plus, Sport Individual, Comfort, Adaptive, Eco Pro, Eco Pro Individual \u0219i M/S. STANDARD p\u0103streaz\u0103 culoarea curent\u0103; set\u0103rile sunt memorate. Widget Home cu modul, culoarea setat\u0103 \u0219i starea automatiz\u0103rii. Versiune de test.",
+      "description": "Schimbă automat lumina ambientală după modul de condus. Culori independente pentru Sport, Sport Plus, Sport Individual, Comfort, Adaptive, Eco Pro, Eco Pro Individual și M/S. STANDARD păstrează culoarea curentă; setările sunt memorate. Widget Home cu modul, culoarea setată și starea automatizării. Versiune de test.",
       "author": "Dorin Dumitras",
       "version": "0.2.7",
       "artifact": {
@@ -1415,7 +1415,7 @@
       "id": "jap-wireproxy",
       "kind": "tool",
       "title": "wireproxy",
-      "description": "A client for the WireGuard\u00ae protocol to your own server (no account, no relay), with a SOCKS5 server on 127.0.0.1; picks the endpoint, MTU and TCP send buffer for home Wi-Fi or 5G; does nothing until you write its configuration (README)",
+      "description": "A client for the WireGuard® protocol to your own server (no account, no relay), with a SOCKS5 server on 127.0.0.1; picks the endpoint, MTU and TCP send buffer for home Wi-Fi or 5G; does nothing until you write its configuration (README)",
       "author": "JustAnotherPU",
       "version": "1.1.3",
       "artifact": {
@@ -1640,14 +1640,14 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.6.5: tapback picker in Messages view (six standard + remove, exact GUID target, disabled 'Reactions not enabled yet' until relay bridge healthy, no optimistic badge), fault polish (stale label, ECU answered/total, status meaning, copy summary to Feed), anomaly missing fields + prevFaultCount, welcome/Dash polish (dedupe bottom cards, 6h weather two rows, map inset, status icons/roundel, Dash clipping/raw tank hidden). Feed newest bottom, Dashboard fuel/trips, real/labeled stale-missing only, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+      "description": "X7 AI 0.6.6: Tapback reply removed (Messages read-only, reaction badges/who-reacted kept, direct link taps restored), new Dash dashboard fuel/trips, welcome grid/dynamic map/weather, fault polish, anomaly fields. Feed newest bottom, real/labeled stale-missing only, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
       "author": "Matusov",
-      "version": "0.6.5",
+      "version": "0.6.6",
       "artifact": {
-        "name": "matusov_x7_ai@0.6.5.tgz",
-        "size": 1316409,
-        "sha256": "56dc1c4ef5cc6b07fa4838ce514e39326352af6aa13de0ef7f47191c032a0caa",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/936166696"
+        "name": "matusov_x7_ai@0.6.6.tgz",
+        "size": 1310751,
+        "sha256": "71e6518b2771785e9097bc4feb06e72d436e729e8185e9874a67dbd47edacc9b",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/940286607"
       },
       "mguHmi": [
         "ID7"
@@ -1810,7 +1810,7 @@
       "id": "mlurker-hud-signals",
       "kind": "tool",
       "title": "HUD signals",
-      "description": "Car\u2019s turn and blind spot warning signals on the head-up display (HUD).",
+      "description": "Car’s turn and blind spot warning signals on the head-up display (HUD).",
       "version": "0.5.0",
       "artifact": {
         "name": "mlurker-hud-signals@0.5.0.tgz",
@@ -1938,7 +1938,7 @@
       "texts": {
         "ru": {
           "title": "Datalog",
-          "description": "Paget96 Garage: \u0437\u0430\u0435\u0437\u0434\u044b \u043d\u0430 402 \u043c \u0441 \u043e\u0442\u0440\u0435\u0437\u043a\u0430\u043c\u0438 \u0438 \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0441 \u043f\u043e\u043f\u0440\u0430\u0432\u043a\u043e\u0439 \u043d\u0430 \u043f\u043e\u0433\u043e\u0434\u0443, \u043a\u0440\u0443\u0433\u043e\u0432\u043e\u0439 \u0442\u0430\u0439\u043c\u0435\u0440, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0437\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u0435\u0442 \u043b\u044e\u0431\u0443\u044e \u0442\u0440\u0430\u0441\u0441\u0443, \u043b\u0438\u0441\u0442 \u0434\u0438\u043d\u043e\u0441\u0442\u0435\u043d\u0434\u0430, \u043d\u0430\u0434\u0434\u0443\u0432 \u0438 \u0432\u0435\u0441\u0442\u0433\u0435\u0439\u0442, \u0432\u043e\u0437\u0434\u0443\u0445, \u0448\u0438\u043d\u044b, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u044b, \u0441\u043e\u0441\u0442\u0430\u0432 \u0442\u043e\u043f\u043b\u0438\u0432\u0430 \u0438 \u0434\u043e\u043b\u044f E85, \u0436\u0443\u0440\u043d\u0430\u043b \u0437\u0430\u0435\u0437\u0434\u043e\u0432 \u0438 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435"
+          "description": "Paget96 Garage: заезды на 402 м с отрезками и временем с поправкой на погоду, круговой таймер, который запоминает любую трассу, лист диностенда, наддув и вестгейт, воздух, шины, температуры, состав топлива и доля E85, журнал заездов и сравнение"
         }
       },
       "highest": "1.3.272",
@@ -1971,7 +1971,7 @@
       "texts": {
         "ru": {
           "title": "Electric",
-          "description": "\u0412\u044b\u0441\u043e\u043a\u043e\u0432\u043e\u043b\u044c\u0442\u043d\u0430\u044f \u0431\u0430\u0442\u0430\u0440\u0435\u044f \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u043c\u043e\u0433\u043e \u0433\u0438\u0431\u0440\u0438\u0434\u0430 \u0438\u043b\u0438 \u044d\u043b\u0435\u043a\u0442\u0440\u043e\u043c\u043e\u0431\u0438\u043b\u044f: \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430 \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0443\u0447\u0438\u0442\u0441\u044f \u043f\u043e \u0432\u0430\u0448\u0435\u0439 \u0435\u0437\u0434\u0435, \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u0438 \u043d\u0430 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u0435 \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443, \u043a\u0443\u0434\u0430 \u0443\u0445\u043e\u0434\u0438\u0442 \u044d\u043d\u0435\u0440\u0433\u0438\u044f, \u0440\u0435\u043a\u0443\u043f\u0435\u0440\u0430\u0446\u0438\u044f, \u044f\u0447\u0435\u0439\u043a\u0438, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0438 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435, \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0434\u043e \u0432\u0430\u0448\u0435\u0439 \u0446\u0435\u043b\u0438 \u0438 \u043a\u0430\u0436\u0434\u0430\u044f \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441 \u0435\u0451 \u0441\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c\u044e; \u043d\u0430 \u043c\u044f\u0433\u043a\u043e\u043c \u0433\u0438\u0431\u0440\u0438\u0434\u0435 48 \u0412 \u0435\u0433\u043e \u0431\u0430\u0442\u0430\u0440\u0435\u044f 48 \u0412"
+          "description": "Высоковольтная батарея подключаемого гибрида или электромобиля: запас хода на электричестве, который учится по вашей езде, км на электричестве и на двигателе за поездку, куда уходит энергия, рекуперация, ячейки, температура и состояние, зарядка со временем до вашей цели и каждая зарядка с её стоимостью; на мягком гибриде 48 В его батарея 48 В"
         }
       },
       "highest": "0.1.188",
@@ -2003,8 +2003,8 @@
       ],
       "texts": {
         "ru": {
-          "title": "\u0412\u044b\u043f\u0443\u0441\u043a",
-          "description": "Paget96 Garage: \u0432\u044b\u043f\u0443\u0441\u043a \u043e\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u0434\u043e \u0432\u044b\u0445\u043b\u043e\u043f\u043d\u043e\u0439 \u0442\u0440\u0443\u0431\u044b. \u0417\u0430\u0441\u043b\u043e\u043d\u043a\u0430 \u0432\u044b\u043f\u0443\u0441\u043a\u0430 \u043f\u043e \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c, \u0441\u0430\u0436\u0435\u0432\u044b\u0439 \u0444\u0438\u043b\u044c\u0442\u0440 \u0438 \u0435\u0433\u043e \u0440\u0435\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438, \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0435 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0438 \u0437\u043e\u043b\u0430, \u043f\u0440\u043e\u0433\u0440\u0435\u0432 \u043a\u0430\u0442\u0430\u043b\u0438\u0437\u0430\u0442\u043e\u0440\u0430, \u043a\u0430\u043a \u043f\u043e\u043b\u0443\u0447\u0430\u0435\u0442\u0441\u044f \u0437\u0432\u0443\u043a \u0438 \u043a\u0430\u043a \u0441\u0434\u0435\u043b\u0430\u0442\u044c \u0435\u0433\u043e \u043b\u0443\u0447\u0448\u0435, \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u044f\u044f"
+          "title": "Выпуск",
+          "description": "Paget96 Garage: выпуск от двигателя до выхлопной трубы. Заслонка выпуска по вашим правилам, сажевый фильтр и его регенерации, короткие поездки и зола, прогрев катализатора, как получается звук и как сделать его лучше, ничего не меняя"
         }
       },
       "highest": "1.2.223",
@@ -2037,7 +2037,7 @@
       "texts": {
         "ru": {
           "title": "Health",
-          "description": "Paget96 Garage: \u0432\u0441\u044f \u043c\u0430\u0448\u0438\u043d\u0430 \u043e\u0434\u043d\u0438\u043c \u0432\u0437\u0433\u043b\u044f\u0434\u043e\u043c. \u041e\u0448\u0438\u0431\u043a\u0438 \u043f\u043e \u0431\u043b\u043e\u043a\u0430\u043c \u0441 \u0438\u0445 \u0438\u0441\u0442\u043e\u0440\u0438\u0435\u0439, \u0433\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u0441\u0438\u0441\u0442\u0435\u043c \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f \u0432\u044b\u0431\u0440\u043e\u0441\u043e\u0432 \u0438 \u0441\u0442\u0438\u0440\u0430\u043d\u0438\u0435 \u043e\u0448\u0438\u0431\u043e\u043a, \u0410\u041a\u0411 12 \u0412, \u0441\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0435 \u043f\u0443\u043d\u043a\u0442\u044b \u043c\u0430\u0448\u0438\u043d\u044b \u0441\u043e \u0441\u0431\u0440\u043e\u0441\u043e\u043c, \u0448\u0438\u043d\u044b, \u0436\u0438\u0434\u043a\u043e\u0441\u0442\u0438, \u043e\u0446\u0435\u043d\u043a\u0430 \u043e\u0442 0 \u0434\u043e 100 \u0438 \u043e\u0442\u0447\u0451\u0442, \u043a\u043e\u0442\u043e\u0440\u044b\u043c \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f QR-\u043a\u043e\u0434\u043e\u043c"
+          "description": "Paget96 Garage: вся машина одним взглядом. Ошибки по блокам с их историей, готовность систем контроля выбросов и стирание ошибок, АКБ 12 В, сервисные пункты машины со сбросом, шины, жидкости, оценка от 0 до 100 и отчёт, которым можно поделиться QR-кодом"
         }
       },
       "highest": "1.5.78",
@@ -2072,7 +2072,7 @@
       "texts": {
         "ru": {
           "title": "HUD",
-          "description": "\u041f\u0440\u043e\u0435\u043a\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0434\u0438\u0441\u043f\u043b\u0435\u0439 \u0432 \u0441\u0442\u0438\u043b\u0435 OS X: \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430, \u0432\u0430\u0448\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438 \u043e\u0431\u043e\u0440\u043e\u0442\u044b \u0441 \u0442\u043e\u0447\u043a\u043e\u0439 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f, \u043b\u0430\u043c\u043f\u044b \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0442\u0440\u0435\u043a\u0430, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u043e\u0440\u043e\u0442; \u0437\u0434\u0435\u0441\u044c \u043e\u043d \u043f\u043e\u043a\u0430\u0437\u0430\u043d \u0442\u0430\u043a, \u043a\u0430\u043a \u0435\u0433\u043e \u0432\u0438\u0434\u0438\u0442 \u0432\u043e\u0434\u0438\u0442\u0435\u043b\u044c"
+          "description": "Проекционный дисплей в стиле OS X: передача, ваши значения и обороты с точкой переключения, лампы переключения для трека, следующий поворот; здесь он показан так, как его видит водитель"
         }
       },
       "highest": "0.1.269",
@@ -2106,7 +2106,7 @@
       "texts": {
         "ru": {
           "title": "Road Conditions",
-          "description": "\u0420\u0438\u0441\u043a \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0430 \u043f\u043e \u043d\u0430\u0440\u0443\u0436\u043d\u043e\u0439 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0435 \u0438 \u0435\u0451 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u043c 30 \u043c\u0438\u043d\u0443\u0442\u0430\u043c \u0438 \u043e\u0446\u0435\u043d\u043a\u0430 \u0431\u043e\u043a\u043e\u0432\u043e\u0433\u043e \u0432\u0435\u0442\u0440\u0430 \u043f\u043e \u0432\u0430\u0448\u0435\u043c\u0443 \u0440\u0443\u043b\u0435\u043d\u0438\u044e \u043d\u0430 \u043f\u0440\u044f\u043c\u043e\u0439 \u0434\u043e\u0440\u043e\u0433\u0435. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435"
+          "description": "Риск гололёда по наружной температуре и её последним 30 минутам и оценка бокового ветра по вашему рулению на прямой дороге. Только чтение"
         }
       },
       "highest": "1.0.125",
@@ -2140,7 +2140,7 @@
       "texts": {
         "ru": {
           "title": "Standby",
-          "description": "\u0421\u043f\u043e\u043a\u043e\u0439\u043d\u044b\u0435 \u0447\u0430\u0441\u044b \u0434\u043b\u044f \u043e\u0436\u0438\u0434\u0430\u043d\u0438\u044f \u0438 \u043d\u043e\u0447\u043d\u044b\u0445 \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u044b\u0435 \u0446\u0438\u0444\u0440\u044b, \u043d\u0430\u0440\u0443\u0436\u043d\u0430\u044f \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0441 \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435\u043c \u043e \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0435, \u0410\u041a\u0411 12 \u0412, \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430, \u0434\u0432\u0435\u0440\u0438, \u043f\u043e\u0434\u043e\u0433\u0440\u0435\u0432 \u0441\u0438\u0434\u0435\u043d\u0438\u0439 \u0438 \u0440\u0443\u043b\u044f, \u043a\u043b\u0438\u043c\u0430\u0442, \u044d\u0442\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0430 \u0438 \u0441\u0435\u0433\u043e\u0434\u043d\u044f\u0448\u043d\u0438\u0439 \u0434\u0435\u043d\u044c, \u0438 \u0436\u0443\u0440\u043d\u0430\u043b \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043a\u0430\u0436\u0434\u0430\u044f \u043f\u043e\u0435\u0437\u0434\u043a\u0430, \u043c\u0435\u0441\u044f\u0446\u044b \u0438 \u0432\u0441\u0451 \u0441 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0437\u0430\u043f\u0440\u0430\u0432\u043a\u0438"
+          "description": "Спокойные часы для ожидания и ночных поездок: неподвижные цифры, наружная температура с предупреждением о гололёде, АКБ 12 В, запас хода, двери, подогрев сидений и руля, климат, эта поездка и сегодняшний день, и журнал поездок: каждая поездка, месяцы и всё с последней заправки"
         }
       },
       "highest": "1.1.228",
@@ -2231,28 +2231,28 @@
       ],
       "texts": {
         "ar": {
-          "title": "\u0627\u0644\u062e\u0631\u0627\u0626\u0637 \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a",
-          "description": "\u064a\u0639\u0631\u0636 \u062e\u0631\u064a\u0637\u0629 CarPlay \u0623\u0648 Android Auto \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a\u060c \u0648\u0639\u0644\u0649 HUD \u0625\u0630\u0627 \u0627\u062e\u062a\u0631\u062a \u0630\u0644\u0643. \u0641\u064a \u0627\u0644\u0633\u064a\u0627\u0631\u0627\u062a \u0627\u0644\u0645\u062f\u0639\u0648\u0645\u0629 \u064a\u0639\u0645\u0644 \u062a\u0644\u0642\u0627\u0626\u064a\u064b\u0627 \u0628\u0639\u062f \u062a\u062b\u0628\u064a\u062a\u0647 \u0648\u0625\u0639\u0627\u062f\u0629 \u062a\u0634\u063a\u064a\u0644 \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629."
+          "title": "الخرائط على لوحة العدادات",
+          "description": "يعرض خريطة CarPlay أو Android Auto على لوحة العدادات، وعلى HUD إذا اخترت ذلك. في السيارات المدعومة يعمل تلقائيًا بعد تثبيته وإعادة تشغيل الوحدة الرئيسية."
         },
         "cs": {
-          "title": "Mapy na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu",
-          "description": "Zobraz\u00ed mapu CarPlay nebo Android Auto na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu a podle volby i na HUD. U podporovan\u00fdch voz\u016f se zapne s\u00e1m po instalaci a restartu hlavn\u00ed jednotky."
+          "title": "Mapy na přístrojovém štítu",
+          "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
         },
         "da": {
           "title": "Kort i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du v\u00e6lger det, p\u00e5 HUD. P\u00e5 underst\u00f8ttede biler sl\u00e5r det sig selv til, n\u00e5r du har installeret det og genstartet hovedenheden."
+          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du vælger det, på HUD. På understøttede biler slår det sig selv til, når du har installeret det og genstartet hovedenheden."
         },
         "de": {
           "title": "Karten im Kombiinstrument",
-          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterst\u00fctzten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
+          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
         },
         "el": {
-          "title": "\u03a7\u03ac\u03c1\u03c4\u03b5\u03c2 \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1",
-          "description": "\u0395\u03bc\u03c6\u03b1\u03bd\u03af\u03b6\u03b5\u03b9 \u03c4\u03bf\u03bd \u03c7\u03ac\u03c1\u03c4\u03b7 \u03c4\u03bf\u03c5 CarPlay \u03ae \u03c4\u03bf\u03c5 Android Auto \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1 \u03ba\u03b1\u03b9, \u03b1\u03bd \u03c4\u03bf \u03b5\u03c0\u03b9\u03bb\u03ad\u03be\u03b5\u03c4\u03b5, \u03c3\u03c4\u03bf HUD. \u03a3\u03c4\u03b1 \u03c5\u03c0\u03bf\u03c3\u03c4\u03b7\u03c1\u03b9\u03b6\u03cc\u03bc\u03b5\u03bd\u03b1 \u03b1\u03c5\u03c4\u03bf\u03ba\u03af\u03bd\u03b7\u03c4\u03b1 \u03b5\u03bd\u03b5\u03c1\u03b3\u03bf\u03c0\u03bf\u03b9\u03b5\u03af\u03c4\u03b1\u03b9 \u03bc\u03cc\u03bd\u03bf \u03c4\u03bf\u03c5 \u03bc\u03b5\u03c4\u03ac \u03c4\u03b7\u03bd \u03b5\u03b3\u03ba\u03b1\u03c4\u03ac\u03c3\u03c4\u03b1\u03c3\u03b7 \u03ba\u03b1\u03b9 \u03c4\u03b7\u03bd \u03b5\u03c0\u03b1\u03bd\u03b5\u03ba\u03ba\u03af\u03bd\u03b7\u03c3\u03b7 \u03c4\u03b7\u03c2 \u03bc\u03bf\u03bd\u03ac\u03b4\u03b1\u03c2."
+          "title": "Χάρτες στα όργανα",
+          "description": "Εμφανίζει τον χάρτη του CarPlay ή του Android Auto στα όργανα και, αν το επιλέξετε, στο HUD. Στα υποστηριζόμενα αυτοκίνητα ενεργοποιείται μόνο του μετά την εγκατάσταση και την επανεκκίνηση της μονάδας."
         },
         "es-US": {
           "title": "Mapas en el tablero",
-          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo despu\u00e9s de instalarlo y reiniciar la unidad principal."
+          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
         },
         "es": {
           "title": "Mapas en el cuadro",
@@ -2260,23 +2260,23 @@
         },
         "fi": {
           "title": "Kartat mittaristossa",
-          "description": "N\u00e4ytt\u00e4\u00e4 CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-n\u00e4yt\u00f6ss\u00e4. Tuetuissa autoissa se kytkeytyy p\u00e4\u00e4lle itsest\u00e4\u00e4n asennuksen ja p\u00e4\u00e4yksik\u00f6n uudelleenk\u00e4ynnistyksen j\u00e4lkeen."
+          "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
         },
         "fr-CA": {
-          "title": "Cartes au combin\u00e9",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combin\u00e9 d'instruments et, si vous le souhaitez, sur le HUD. Sur les v\u00e9hicules pris en charge, elle s'active d'elle-m\u00eame apr\u00e8s l'installation et un red\u00e9marrage du syst\u00e8me."
+          "title": "Cartes au combiné",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
         },
         "fr": {
-          "title": "Cartes au combin\u00e9",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combin\u00e9 d'instruments et, si vous le souhaitez, sur le HUD. Sur les v\u00e9hicules pris en charge, elle s'active d'elle-m\u00eame apr\u00e8s l'installation et un red\u00e9marrage du syst\u00e8me."
+          "title": "Cartes au combiné",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
         },
         "he": {
-          "title": "\u05de\u05e4\u05d5\u05ea \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd",
-          "description": "\u05de\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05de\u05e4\u05d4 \u05e9\u05dc CarPlay \u05d0\u05d5 Android Auto \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd, \u05d5\u05d1-HUD \u05d0\u05dd \u05ea\u05d1\u05d7\u05e8\u05d5. \u05d1\u05e8\u05db\u05d1\u05d9\u05dd \u05e0\u05ea\u05de\u05db\u05d9\u05dd \u05d4\u05d9\u05d0 \u05de\u05d5\u05e4\u05e2\u05dc\u05ea \u05de\u05e2\u05e6\u05de\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05d4\u05d4\u05ea\u05e7\u05e0\u05d4 \u05d5\u05d4\u05e4\u05e2\u05dc\u05d4 \u05de\u05d7\u05d3\u05e9 \u05e9\u05dc \u05d4\u05de\u05e2\u05e8\u05db\u05ea."
+          "title": "מפות בלוח המחוונים",
+          "description": "מציג את המפה של CarPlay או Android Auto בלוח המחוונים, וב-HUD אם תבחרו. ברכבים נתמכים היא מופעלת מעצמה לאחר ההתקנה והפעלה מחדש של המערכת."
         },
         "hu": {
-          "title": "T\u00e9rk\u00e9p a m\u0171szerfalon",
-          "description": "Megjelen\u00edti a CarPlay vagy Android Auto t\u00e9rk\u00e9pet a m\u0171szerfalon, \u00e9s ha k\u00e9ri, a HUD-on is. T\u00e1mogatott aut\u00f3kon a telep\u00edt\u00e9s \u00e9s a fejegys\u00e9g \u00fajraind\u00edt\u00e1sa ut\u00e1n mag\u00e1t\u00f3l bekapcsol."
+          "title": "Térkép a műszerfalon",
+          "description": "Megjeleníti a CarPlay vagy Android Auto térképet a műszerfalon, és ha kéri, a HUD-on is. Támogatott autókon a telepítés és a fejegység újraindítása után magától bekapcsol."
         },
         "id": {
           "title": "Peta di panel instrumen",
@@ -2287,16 +2287,16 @@
           "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
         },
         "ja": {
-          "title": "\u5730\u56f3 \u30e1\u30fc\u30bf\u30fc\u8868\u793a",
-          "description": "CarPlay \u307e\u305f\u306f Android Auto \u306e\u5730\u56f3\u3092\u30e1\u30fc\u30bf\u30fc\u306b\u8868\u793a\u3057\u307e\u3059\u3002\u9078\u3079\u3070 HUD \u306b\u3082\u8868\u793a\u3057\u307e\u3059\u3002\u5bfe\u5fdc\u8eca\u4e21\u3067\u306f\u3001\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u30d8\u30c3\u30c9\u30e6\u30cb\u30c3\u30c8\u3092\u518d\u8d77\u52d5\u3059\u308b\u3068\u81ea\u52d5\u3067\u30aa\u30f3\u306b\u306a\u308a\u307e\u3059\u3002"
+          "title": "地図 メーター表示",
+          "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
         },
         "ko": {
-          "title": "\uc9c0\ub3c4 \uacc4\uae30\ud310 \ud45c\uc2dc",
-          "description": "CarPlay \ub610\ub294 Android Auto \uc9c0\ub3c4\ub97c \uacc4\uae30\ud310\uc5d0 \ud45c\uc2dc\ud558\uace0, \uc120\ud0dd\ud558\uba74 HUD\uc5d0\ub3c4 \ud45c\uc2dc\ud569\ub2c8\ub2e4. \uc9c0\uc6d0\ub418\ub294 \ucc28\ub7c9\uc5d0\uc11c\ub294 \uc124\uce58 \ud6c4 \ud5e4\ub4dc \uc720\ub2db\uc744 \uc7ac\uc2dc\uc791\ud558\uba74 \uc790\ub3d9\uc73c\ub85c \ucf1c\uc9d1\ub2c8\ub2e4."
+          "title": "지도 계기판 표시",
+          "description": "CarPlay 또는 Android Auto 지도를 계기판에 표시하고, 선택하면 HUD에도 표시합니다. 지원되는 차량에서는 설치 후 헤드 유닛을 재시작하면 자동으로 켜집니다."
         },
         "nb": {
           "title": "Kart i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, p\u00e5 HUD. P\u00e5 st\u00f8ttede biler sl\u00e5r det seg p\u00e5 av seg selv etter installering og omstart av hovedenheten."
+          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, på HUD. På støttede biler slår det seg på av seg selv etter installering og omstart av hovedenheten."
         },
         "nl": {
           "title": "Kaarten in instrumentpaneel",
@@ -2304,59 +2304,59 @@
         },
         "pl": {
           "title": "Mapy na zegarach",
-          "description": "Wy\u015bwietla map\u0119 CarPlay lub Android Auto na zegarach, a je\u015bli wybierzesz, tak\u017ce na HUD. W obs\u0142ugiwanych autach w\u0142\u0105cza si\u0119 sama po instalacji i ponownym uruchomieniu jednostki g\u0142\u00f3wnej."
+          "description": "Wyświetla mapę CarPlay lub Android Auto na zegarach, a jeśli wybierzesz, także na HUD. W obsługiwanych autach włącza się sama po instalacji i ponownym uruchomieniu jednostki głównej."
         },
         "pt-BR": {
           "title": "Mapas no painel",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se voc\u00ea quiser, no HUD. Em carros compat\u00edveis, liga sozinho depois de instalar e reiniciar a unidade principal."
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
         },
         "pt": {
           "title": "Mapas no quadrante",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compat\u00edveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compatíveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
         },
         "ro": {
-          "title": "H\u0103r\u021bi pe bord",
-          "description": "Afi\u0219eaz\u0103 harta CarPlay sau Android Auto pe bord \u0219i, dac\u0103 alege\u021bi, pe HUD. Pe ma\u0219inile compatibile porne\u0219te singur\u0103 dup\u0103 instalare \u0219i repornirea unit\u0103\u021bii."
+          "title": "Hărți pe bord",
+          "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
         },
         "ru": {
-          "title": "\u041a\u0430\u0440\u0442\u044b \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445",
-          "description": "\u041f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u043a\u0430\u0440\u0442\u0443 CarPlay \u0438\u043b\u0438 Android Auto \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438, \u0430 \u043f\u043e \u0436\u0435\u043b\u0430\u043d\u0438\u044e \u2014 \u043d\u0430 HUD. \u041d\u0430 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043c\u044b\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f\u0445 \u0432\u043a\u043b\u044e\u0447\u0430\u0435\u0442\u0441\u044f \u0441\u0430\u043c\u0430 \u043f\u043e\u0441\u043b\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u0438 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0433\u043e\u043b\u043e\u0432\u043d\u043e\u0433\u043e \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430."
+          "title": "Карты на приборах",
+          "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
         },
         "sk": {
-          "title": "Mapy na pr\u00edstrojovke",
-          "description": "Zobraz\u00ed mapu CarPlay alebo Android Auto na pr\u00edstrojovom paneli a pod\u013ea vo\u013eby aj na HUD. Na podporovan\u00fdch aut\u00e1ch sa zapne s\u00e1m po in\u0161tal\u00e1cii a re\u0161tarte jednotky."
+          "title": "Mapy na prístrojovke",
+          "description": "Zobrazí mapu CarPlay alebo Android Auto na prístrojovom paneli a podľa voľby aj na HUD. Na podporovaných autách sa zapne sám po inštalácii a reštarte jednotky."
         },
         "sl": {
           "title": "Zemljevidi na armaturi",
-          "description": "Prika\u017ee zemljevid CarPlay ali Android Auto na armaturi in po \u017eelji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
+          "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
         },
         "sv": {
           "title": "Kartor i kombiinstrumentet",
-          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, p\u00e5 HUD. P\u00e5 bilar som st\u00f6ds sl\u00e5s den p\u00e5 av sig sj\u00e4lv efter installationen och en omstart av huvudenheten."
+          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, på HUD. På bilar som stöds slås den på av sig själv efter installationen och en omstart av huvudenheten."
         },
         "th": {
-          "title": "\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14",
-          "description": "\u0e41\u0e2a\u0e14\u0e07\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48 CarPlay \u0e2b\u0e23\u0e37\u0e2d Android Auto \u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14 \u0e41\u0e25\u0e30\u0e1a\u0e19 HUD \u0e2b\u0e32\u0e01\u0e04\u0e38\u0e13\u0e40\u0e25\u0e37\u0e2d\u0e01 \u0e43\u0e19\u0e23\u0e16\u0e17\u0e35\u0e48\u0e23\u0e2d\u0e07\u0e23\u0e31\u0e1a \u0e08\u0e30\u0e40\u0e1b\u0e34\u0e14\u0e43\u0e0a\u0e49\u0e07\u0e32\u0e19\u0e40\u0e2d\u0e07\u0e2b\u0e25\u0e31\u0e07\u0e15\u0e34\u0e14\u0e15\u0e31\u0e49\u0e07\u0e41\u0e25\u0e30\u0e23\u0e35\u0e2a\u0e15\u0e32\u0e23\u0e4c\u0e17\u0e40\u0e2e\u0e14\u0e22\u0e39\u0e19\u0e34\u0e15"
+          "title": "แผนที่บนหน้าปัด",
+          "description": "แสดงแผนที่ CarPlay หรือ Android Auto บนหน้าปัด และบน HUD หากคุณเลือก ในรถที่รองรับ จะเปิดใช้งานเองหลังติดตั้งและรีสตาร์ทเฮดยูนิต"
         },
         "tr": {
-          "title": "Haritalar g\u00f6stergede",
-          "description": "CarPlay veya Android Auto haritas\u0131n\u0131 g\u00f6stergede, isterseniz HUD'da da g\u00f6sterir. Desteklenen ara\u00e7larda kurulumdan ve ana \u00fcnitenin yeniden ba\u015flat\u0131lmas\u0131ndan sonra kendili\u011finden a\u00e7\u0131l\u0131r."
+          "title": "Haritalar göstergede",
+          "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
         },
         "uk": {
-          "title": "\u041a\u0430\u0440\u0442\u0438 \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u0430\u0445",
-          "description": "\u041f\u043e\u043a\u0430\u0437\u0443\u0454 \u043a\u0430\u0440\u0442\u0443 CarPlay \u0430\u0431\u043e Android Auto \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u043e\u0432\u0456\u0439 \u043f\u0430\u043d\u0435\u043b\u0456, \u0430 \u0437\u0430 \u0431\u0430\u0436\u0430\u043d\u043d\u044f\u043c \u2014 \u043d\u0430 HUD. \u041d\u0430 \u043f\u0456\u0434\u0442\u0440\u0438\u043c\u0443\u0432\u0430\u043d\u0438\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0456\u043b\u044f\u0445 \u0432\u043c\u0438\u043a\u0430\u0454\u0442\u044c\u0441\u044f \u0441\u0430\u043c\u0430 \u043f\u0456\u0441\u043b\u044f \u0432\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f \u0442\u0430 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0443 \u0433\u043e\u043b\u043e\u0432\u043d\u043e\u0433\u043e \u043f\u0440\u0438\u0441\u0442\u0440\u043e\u044e."
+          "title": "Карти на приладах",
+          "description": "Показує карту CarPlay або Android Auto на приладовій панелі, а за бажанням — на HUD. На підтримуваних автомобілях вмикається сама після встановлення та перезапуску головного пристрою."
         },
         "vi": {
-          "title": "B\u1ea3n \u0111\u1ed3 tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3",
-          "description": "Hi\u1ec3n th\u1ecb b\u1ea3n \u0111\u1ed3 CarPlay ho\u1eb7c Android Auto tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3, v\u00e0 tr\u00ean HUD n\u1ebfu b\u1ea1n ch\u1ecdn. Tr\u00ean xe \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3, t\u1ef1 b\u1eadt sau khi c\u00e0i \u0111\u1eb7t v\u00e0 kh\u1edfi \u0111\u1ed9ng l\u1ea1i h\u1ec7 th\u1ed1ng."
+          "title": "Bản đồ trên bảng đồng hồ",
+          "description": "Hiển thị bản đồ CarPlay hoặc Android Auto trên bảng đồng hồ, và trên HUD nếu bạn chọn. Trên xe được hỗ trợ, tự bật sau khi cài đặt và khởi động lại hệ thống."
         },
         "zh-CN": {
-          "title": "\u5730\u56fe\u4eea\u8868\u76d8\u663e\u793a",
-          "description": "\u5728\u4eea\u8868\u76d8\u4e0a\u663e\u793a CarPlay \u6216 Android Auto \u5730\u56fe\uff0c\u4e5f\u53ef\u9009\u62e9\u663e\u793a\u5728 HUD \u4e0a\u3002\u5728\u652f\u6301\u7684\u8f66\u8f86\u4e0a\uff0c\u5b89\u88c5\u5e76\u91cd\u542f\u4e3b\u673a\u540e\u81ea\u52a8\u5f00\u542f\u3002"
+          "title": "地图仪表盘显示",
+          "description": "在仪表盘上显示 CarPlay 或 Android Auto 地图，也可选择显示在 HUD 上。在支持的车辆上，安装并重启主机后自动开启。"
         },
         "zh-TW": {
-          "title": "\u5730\u5716\u5100\u8868\u677f\u986f\u793a",
-          "description": "\u5728\u5100\u8868\u677f\u4e0a\u986f\u793a CarPlay \u6216 Android Auto \u5730\u5716\uff0c\u4e5f\u53ef\u9078\u64c7\u986f\u793a\u5728 HUD \u4e0a\u3002\u5728\u652f\u63f4\u7684\u8eca\u8f1b\u4e0a\uff0c\u5b89\u88dd\u4e26\u91cd\u65b0\u555f\u52d5\u4e3b\u6a5f\u5f8c\u81ea\u52d5\u958b\u555f\u3002"
+          "title": "地圖儀表板顯示",
+          "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
         }
       },
       "icon": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/catalog/robertn_waze_cluster.png",
@@ -2660,28 +2660,28 @@
       ],
       "texts": {
         "ar": {
-          "title": "\u0627\u0644\u062e\u0631\u0627\u0626\u0637 \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a",
-          "description": "\u064a\u0634\u063a\u0651\u0644 \u062e\u0631\u064a\u0637\u0629 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a \u0641\u064a \u0627\u0644\u062e\u0644\u0641\u064a\u0629. \u064a\u064f\u062b\u0628\u064e\u0651\u062a \u0645\u0639 \u062a\u0637\u0628\u064a\u0642 \u0627\u0644\u062e\u0631\u0627\u0626\u0637 \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a\u060c \u0648\u0645\u0646\u0647 \u062a\u062a\u062d\u0643\u0645 \u0628\u0647."
+          "title": "الخرائط على لوحة العدادات",
+          "description": "يشغّل خريطة لوحة العدادات في الخلفية. يُثبَّت مع تطبيق الخرائط على لوحة العدادات، ومنه تتحكم به."
         },
         "cs": {
-          "title": "Mapy na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu",
-          "description": "Na pozad\u00ed spou\u0161t\u00ed mapu na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu. Instaluje se s aplikac\u00ed Mapy na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu, ve kter\u00e9 ho ovl\u00e1d\u00e1te."
+          "title": "Mapy na přístrojovém štítu",
+          "description": "Na pozadí spouští mapu na přístrojovém štítu. Instaluje se s aplikací Mapy na přístrojovém štítu, ve které ho ovládáte."
         },
         "da": {
           "title": "Kort i instrumentpanelet",
-          "description": "K\u00f8rer kortet i instrumentpanelet i baggrunden. Det installeres sammen med appen Kort i instrumentpanelet, som du styrer det fra."
+          "description": "Kører kortet i instrumentpanelet i baggrunden. Det installeres sammen med appen Kort i instrumentpanelet, som du styrer det fra."
         },
         "de": {
           "title": "Karten im Kombiinstrument",
-          "description": "Betreibt die Karte im Kombiinstrument im Hintergrund. Wird mit der App Karten im Kombiinstrument installiert, \u00fcber die Sie es steuern."
+          "description": "Betreibt die Karte im Kombiinstrument im Hintergrund. Wird mit der App Karten im Kombiinstrument installiert, über die Sie es steuern."
         },
         "el": {
-          "title": "\u03a7\u03ac\u03c1\u03c4\u03b5\u03c2 \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1",
-          "description": "\u0395\u03ba\u03c4\u03b5\u03bb\u03b5\u03af \u03c3\u03c4\u03bf \u03c0\u03b1\u03c1\u03b1\u03c3\u03ba\u03ae\u03bd\u03b9\u03bf \u03c4\u03bf\u03bd \u03c7\u03ac\u03c1\u03c4\u03b7 \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1. \u0395\u03b3\u03ba\u03b1\u03b8\u03af\u03c3\u03c4\u03b1\u03c4\u03b1\u03b9 \u03bc\u03b1\u03b6\u03af \u03bc\u03b5 \u03c4\u03b7\u03bd \u03b5\u03c6\u03b1\u03c1\u03bc\u03bf\u03b3\u03ae \u03a7\u03ac\u03c1\u03c4\u03b5\u03c2 \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1, \u03b1\u03c0\u03cc \u03c4\u03b7\u03bd \u03bf\u03c0\u03bf\u03af\u03b1 \u03c4\u03bf \u03b5\u03bb\u03ad\u03b3\u03c7\u03b5\u03c4\u03b5."
+          "title": "Χάρτες στα όργανα",
+          "description": "Εκτελεί στο παρασκήνιο τον χάρτη στα όργανα. Εγκαθίσταται μαζί με την εφαρμογή Χάρτες στα όργανα, από την οποία το ελέγχετε."
         },
         "es-US": {
           "title": "Mapas en el tablero",
-          "description": "Ejecuta en segundo plano el mapa en el tablero. Se instala con la aplicaci\u00f3n Mapas en el tablero, desde la que lo controlas."
+          "description": "Ejecuta en segundo plano el mapa en el tablero. Se instala con la aplicación Mapas en el tablero, desde la que lo controlas."
         },
         "es": {
           "title": "Mapas en el cuadro",
@@ -2689,23 +2689,23 @@
         },
         "fi": {
           "title": "Kartat mittaristossa",
-          "description": "Ajaa mittariston karttaa taustalla. Asentuu Kartat mittaristossa -sovelluksen mukana, ja sit\u00e4 ohjataan sovelluksesta."
+          "description": "Ajaa mittariston karttaa taustalla. Asentuu Kartat mittaristossa -sovelluksen mukana, ja sitä ohjataan sovelluksesta."
         },
         "fr-CA": {
-          "title": "Cartes au combin\u00e9",
-          "description": "Fait fonctionner en arri\u00e8re-plan la carte au combin\u00e9. Install\u00e9 avec l'application Cartes au combin\u00e9, depuis laquelle vous le contr\u00f4lez."
+          "title": "Cartes au combiné",
+          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'application Cartes au combiné, depuis laquelle vous le contrôlez."
         },
         "fr": {
-          "title": "Cartes au combin\u00e9",
-          "description": "Fait fonctionner en arri\u00e8re-plan la carte au combin\u00e9. Install\u00e9 avec l'app Cartes au combin\u00e9, depuis laquelle vous le contr\u00f4lez."
+          "title": "Cartes au combiné",
+          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'app Cartes au combiné, depuis laquelle vous le contrôlez."
         },
         "he": {
-          "title": "\u05de\u05e4\u05d5\u05ea \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd",
-          "description": "\u05de\u05e4\u05e2\u05d9\u05dc \u05d1\u05e8\u05e7\u05e2 \u05d0\u05ea \u05d4\u05de\u05e4\u05d4 \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd. \u05de\u05d5\u05ea\u05e7\u05df \u05d9\u05d7\u05d3 \u05e2\u05dd \u05d4\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4 \u05de\u05e4\u05d5\u05ea \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd, \u05e9\u05de\u05de\u05e0\u05d4 \u05e9\u05d5\u05dc\u05d8\u05d9\u05dd \u05d1\u05d5."
+          "title": "מפות בלוח המחוונים",
+          "description": "מפעיל ברקע את המפה בלוח המחוונים. מותקן יחד עם האפליקציה מפות בלוח המחוונים, שממנה שולטים בו."
         },
         "hu": {
-          "title": "T\u00e9rk\u00e9p a m\u0171szerfalon",
-          "description": "A h\u00e1tt\u00e9rben futtatja a m\u0171szerfal t\u00e9rk\u00e9p\u00e9t. A T\u00e9rk\u00e9p a m\u0171szerfalon alkalmaz\u00e1ssal egy\u00fctt telep\u00fcl, abb\u00f3l vez\u00e9relhet\u0151."
+          "title": "Térkép a műszerfalon",
+          "description": "A háttérben futtatja a műszerfal térképét. A Térkép a műszerfalon alkalmazással együtt települ, abból vezérelhető."
         },
         "id": {
           "title": "Peta di panel instrumen",
@@ -2716,44 +2716,44 @@
           "description": "Esegue in background la mappa sul quadro. Si installa con l'app Mappe sul quadro, da cui lo controlli."
         },
         "ja": {
-          "title": "\u5730\u56f3 \u30e1\u30fc\u30bf\u30fc\u8868\u793a",
-          "description": "\u30e1\u30fc\u30bf\u30fc\u306e\u5730\u56f3\u3092\u30d0\u30c3\u30af\u30b0\u30e9\u30a6\u30f3\u30c9\u3067\u52d5\u304b\u3057\u307e\u3059\u3002\u5730\u56f3 \u30e1\u30fc\u30bf\u30fc\u8868\u793a\u30a2\u30d7\u30ea\u3068\u4e00\u7dd2\u306b\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3055\u308c\u3001\u30a2\u30d7\u30ea\u304b\u3089\u64cd\u4f5c\u3057\u307e\u3059\u3002"
+          "title": "地図 メーター表示",
+          "description": "メーターの地図をバックグラウンドで動かします。地図 メーター表示アプリと一緒にインストールされ、アプリから操作します。"
         },
         "ko": {
-          "title": "\uc9c0\ub3c4 \uacc4\uae30\ud310 \ud45c\uc2dc",
-          "description": "\uacc4\uae30\ud310 \uc9c0\ub3c4\ub97c \ubc31\uadf8\ub77c\uc6b4\ub4dc\uc5d0\uc11c \uc2e4\ud589\ud569\ub2c8\ub2e4. \uc9c0\ub3c4 \uacc4\uae30\ud310 \ud45c\uc2dc \uc571\uacfc \ud568\uaed8 \uc124\uce58\ub418\uba70, \uc571\uc5d0\uc11c \uc81c\uc5b4\ud569\ub2c8\ub2e4."
+          "title": "지도 계기판 표시",
+          "description": "계기판 지도를 백그라운드에서 실행합니다. 지도 계기판 표시 앱과 함께 설치되며, 앱에서 제어합니다."
         },
         "nb": {
           "title": "Kart i instrumentpanelet",
-          "description": "Kj\u00f8rer kartet i instrumentpanelet i bakgrunnen. Installeres sammen med appen Kart i instrumentpanelet, som du styrer det fra."
+          "description": "Kjører kartet i instrumentpanelet i bakgrunnen. Installeres sammen med appen Kart i instrumentpanelet, som du styrer det fra."
         },
         "nl": {
           "title": "Kaarten in instrumentpaneel",
-          "description": "Laat de kaart in het instrumentpaneel op de achtergrond draaien. Wordt ge\u00efnstalleerd met de app Kaarten in instrumentpaneel, waarmee je het bedient."
+          "description": "Laat de kaart in het instrumentpaneel op de achtergrond draaien. Wordt geïnstalleerd met de app Kaarten in instrumentpaneel, waarmee je het bedient."
         },
         "pl": {
           "title": "Mapy na zegarach",
-          "description": "Obs\u0142uguje w tle map\u0119 na zegarach. Instaluje si\u0119 razem z aplikacj\u0105 Mapy na zegarach, z kt\u00f3rej nim sterujesz."
+          "description": "Obsługuje w tle mapę na zegarach. Instaluje się razem z aplikacją Mapy na zegarach, z której nim sterujesz."
         },
         "pt-BR": {
           "title": "Mapas no painel",
-          "description": "Executa em segundo plano o mapa no painel. \u00c9 instalado com o app Mapas no painel, de onde voc\u00ea o controla."
+          "description": "Executa em segundo plano o mapa no painel. É instalado com o app Mapas no painel, de onde você o controla."
         },
         "pt": {
           "title": "Mapas no quadrante",
-          "description": "Executa em segundo plano o mapa no quadrante. \u00c9 instalado com a app Mapas no quadrante, a partir da qual o controla."
+          "description": "Executa em segundo plano o mapa no quadrante. É instalado com a app Mapas no quadrante, a partir da qual o controla."
         },
         "ro": {
-          "title": "H\u0103r\u021bi pe bord",
-          "description": "Ruleaz\u0103 \u00een fundal harta de pe bord. Se instaleaz\u0103 odat\u0103 cu aplica\u021bia H\u0103r\u021bi pe bord, din care \u00eel controla\u021bi."
+          "title": "Hărți pe bord",
+          "description": "Rulează în fundal harta de pe bord. Se instalează odată cu aplicația Hărți pe bord, din care îl controlați."
         },
         "ru": {
-          "title": "\u041a\u0430\u0440\u0442\u044b \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445",
-          "description": "\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0432 \u0444\u043e\u043d\u0435 \u0438 \u0432\u044b\u0432\u043e\u0434\u0438\u0442 \u043a\u0430\u0440\u0442\u0443 \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u044b. \u0423\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435\u043c \u041a\u0430\u0440\u0442\u044b \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445, \u0447\u0435\u0440\u0435\u0437 \u043a\u043e\u0442\u043e\u0440\u043e\u0435 \u0438\u043c \u0438 \u0443\u043f\u0440\u0430\u0432\u043b\u044f\u044e\u0442."
+          "title": "Карты на приборах",
+          "description": "Работает в фоне и выводит карту на приборы. Устанавливается вместе с приложением Карты на приборах, через которое им и управляют."
         },
         "sk": {
-          "title": "Mapy na pr\u00edstrojovke",
-          "description": "Na pozad\u00ed sp\u00fa\u0161\u0165a mapu na pr\u00edstrojovke. In\u0161taluje sa s aplik\u00e1ciou Mapy na pr\u00edstrojovke, v ktorej ho ovl\u00e1date."
+          "title": "Mapy na prístrojovke",
+          "description": "Na pozadí spúšťa mapu na prístrojovke. Inštaluje sa s aplikáciou Mapy na prístrojovke, v ktorej ho ovládate."
         },
         "sl": {
           "title": "Zemljevidi na armaturi",
@@ -2761,31 +2761,31 @@
         },
         "sv": {
           "title": "Kartor i kombiinstrumentet",
-          "description": "K\u00f6r kartan i kombiinstrumentet i bakgrunden. Installeras med appen Kartor i kombiinstrumentet, som du styr den fr\u00e5n."
+          "description": "Kör kartan i kombiinstrumentet i bakgrunden. Installeras med appen Kartor i kombiinstrumentet, som du styr den från."
         },
         "th": {
-          "title": "\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14",
-          "description": "\u0e17\u0e33\u0e07\u0e32\u0e19\u0e40\u0e1a\u0e37\u0e49\u0e2d\u0e07\u0e2b\u0e25\u0e31\u0e07\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e41\u0e2a\u0e14\u0e07\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14 \u0e15\u0e34\u0e14\u0e15\u0e31\u0e49\u0e07\u0e21\u0e32\u0e1e\u0e23\u0e49\u0e2d\u0e21\u0e41\u0e2d\u0e1b \u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14 \u0e0b\u0e36\u0e48\u0e07\u0e43\u0e0a\u0e49\u0e04\u0e27\u0e1a\u0e04\u0e38\u0e21\u0e01\u0e32\u0e23\u0e17\u0e33\u0e07\u0e32\u0e19"
+          "title": "แผนที่บนหน้าปัด",
+          "description": "ทำงานเบื้องหลังเพื่อแสดงแผนที่บนหน้าปัด ติดตั้งมาพร้อมแอป แผนที่บนหน้าปัด ซึ่งใช้ควบคุมการทำงาน"
         },
         "tr": {
-          "title": "Haritalar g\u00f6stergede",
-          "description": "G\u00f6sterge haritas\u0131n\u0131 arka planda \u00e7al\u0131\u015ft\u0131r\u0131r. Haritalar g\u00f6stergede uygulamas\u0131yla birlikte kurulur ve o uygulamadan kontrol edilir."
+          "title": "Haritalar göstergede",
+          "description": "Gösterge haritasını arka planda çalıştırır. Haritalar göstergede uygulamasıyla birlikte kurulur ve o uygulamadan kontrol edilir."
         },
         "uk": {
-          "title": "\u041a\u0430\u0440\u0442\u0438 \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u0430\u0445",
-          "description": "\u041f\u0440\u0430\u0446\u044e\u0454 \u0443 \u0444\u043e\u043d\u0456 \u0439 \u0432\u0438\u0432\u043e\u0434\u0438\u0442\u044c \u043a\u0430\u0440\u0442\u0443 \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u0438. \u0412\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u044e\u0454\u0442\u044c\u0441\u044f \u0440\u0430\u0437\u043e\u043c \u0456\u0437 \u0437\u0430\u0441\u0442\u043e\u0441\u0443\u043d\u043a\u043e\u043c \u041a\u0430\u0440\u0442\u0438 \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u0430\u0445, \u0447\u0435\u0440\u0435\u0437 \u044f\u043a\u0438\u0439 \u043d\u0438\u043c \u0456 \u043a\u0435\u0440\u0443\u044e\u0442\u044c."
+          "title": "Карти на приладах",
+          "description": "Працює у фоні й виводить карту на прилади. Встановлюється разом із застосунком Карти на приладах, через який ним і керують."
         },
         "vi": {
-          "title": "B\u1ea3n \u0111\u1ed3 tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3",
-          "description": "Ch\u1ea1y b\u1ea3n \u0111\u1ed3 tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3 \u1edf ch\u1ebf \u0111\u1ed9 n\u1ec1n. \u0110\u01b0\u1ee3c c\u00e0i c\u00f9ng \u1ee9ng d\u1ee5ng B\u1ea3n \u0111\u1ed3 tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3, n\u01a1i b\u1ea1n \u0111i\u1ec1u khi\u1ec3n n\u00f3."
+          "title": "Bản đồ trên bảng đồng hồ",
+          "description": "Chạy bản đồ trên bảng đồng hồ ở chế độ nền. Được cài cùng ứng dụng Bản đồ trên bảng đồng hồ, nơi bạn điều khiển nó."
         },
         "zh-CN": {
-          "title": "\u5730\u56fe\u4eea\u8868\u76d8\u663e\u793a",
-          "description": "\u5728\u540e\u53f0\u8fd0\u884c\u4eea\u8868\u76d8\u5730\u56fe\u3002\u968f\u201c\u5730\u56fe\u4eea\u8868\u76d8\u663e\u793a\u201d\u5e94\u7528\u4e00\u8d77\u5b89\u88c5\uff0c\u5728\u5e94\u7528\u4e2d\u8fdb\u884c\u63a7\u5236\u3002"
+          "title": "地图仪表盘显示",
+          "description": "在后台运行仪表盘地图。随“地图仪表盘显示”应用一起安装，在应用中进行控制。"
         },
         "zh-TW": {
-          "title": "\u5730\u5716\u5100\u8868\u677f\u986f\u793a",
-          "description": "\u5728\u80cc\u666f\u57f7\u884c\u5100\u8868\u677f\u5730\u5716\u3002\u96a8\u300c\u5730\u5716\u5100\u8868\u677f\u986f\u793a\u300dApp \u4e00\u8d77\u5b89\u88dd\uff0c\u4e26\u5728 App \u4e2d\u63a7\u5236\u3002"
+          "title": "地圖儀表板顯示",
+          "description": "在背景執行儀表板地圖。隨「地圖儀表板顯示」App 一起安裝，並在 App 中控制。"
         }
       }
     },
@@ -2793,7 +2793,7 @@
       "id": "xdrive_offroad_pro",
       "kind": "app",
       "title": "Terrain Monitor",
-      "description": "xDrive Offroad Pro \u2014 \u043e\u0444\u0440\u043e\u0443\u0434-\u043c\u043e\u043d\u0438\u0442\u043e\u0440: \u0440\u0435\u043b\u044c\u0435\u0444, \u0441\u0446\u0435\u043f\u043b\u0435\u043d\u0438\u0435, \u043f\u043e\u0434\u0432\u0435\u0441\u043a\u0430, \u0441\u0438\u0441\u0442\u0435\u043c\u044b, \u043a\u0430\u043c\u0435\u0440\u044b. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435 \u0434\u0430\u043d\u043d\u044b\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f; \u043d\u0435\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0435 \u0441\u0438\u0433\u043d\u0430\u043b\u044b \u2014 \u00ab\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445\u00bb.",
+      "description": "xDrive Offroad Pro — офроуд-монитор: рельеф, сцепление, подвеска, системы, камеры. Только чтение данных автомобиля; неподтверждённые сигналы — «нет данных».",
       "version": "0.1.3",
       "artifact": {
         "name": "xdrive_offroad_pro@0.1.3.tgz",
@@ -2816,8 +2816,8 @@
     {
       "id": "xop-camera-bridge",
       "kind": "tool",
-      "title": "Terrain Monitor: \u043a\u0430\u043c\u0435\u0440\u044b",
-      "description": "\u041c\u043e\u0441\u0442 \u043a\u0430\u043c\u0435\u0440 Terrain Monitor: \u043f\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0443 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u00ab\u041a\u0430\u043c\u0435\u0440\u044b\u00bb \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442 \u043f\u0440\u0438\u0451\u043c\u043d\u0438\u043a xop-camrx (\u043f\u0435\u0440\u0435\u0434\u043d\u044f\u044f, \u043b\u0435\u0432\u0430\u044f, \u043f\u0440\u0430\u0432\u0430\u044f) \u0438 \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442 \u0435\u0433\u043e. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435 \u0432\u0438\u0434\u0435\u043e\u043f\u043e\u0442\u043e\u043a\u0430.",
+      "title": "Terrain Monitor: камеры",
+      "description": "Мост камер Terrain Monitor: по запросу страницы «Камеры» запускает приёмник xop-camrx (передняя, левая, правая) и останавливает его. Только чтение видеопотока.",
       "version": "0.1.3",
       "artifact": {
         "name": "xop-camera-bridge@0.1.3.tgz",
@@ -2837,8 +2837,8 @@
     {
       "id": "xop-camrx",
       "kind": "tool",
-      "title": "Terrain Monitor: \u043f\u0440\u0438\u0451\u043c\u043d\u0438\u043a \u043a\u0430\u043c\u0435\u0440",
-      "description": "\u041f\u0440\u0438\u0451\u043c\u043d\u0438\u043a \u043a\u0430\u043c\u0435\u0440 \u0434\u043b\u044f Terrain Monitor (GPL-3.0-or-later): \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u043f\u043e\u0442\u043e\u043a \u043a\u0430\u043c\u0435\u0440 \u043a\u0430\u043a \u0435\u0449\u0451 \u043e\u0434\u0438\u043d \u043f\u043e\u043b\u0443\u0447\u0430\u0442\u0435\u043b\u044c \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u0435\u0440\u0435\u0434\u043d\u044e\u044e, \u043b\u0435\u0432\u0443\u044e \u0438 \u043f\u0440\u0430\u0432\u0443\u044e \u0432 \u0440\u0435\u043d\u0434\u0435\u0440\u0435\u0440. \u0417\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442\u0441\u044f \u043c\u043e\u0441\u0442\u043e\u043c xop-camera-bridge.",
+      "title": "Terrain Monitor: приёмник камер",
+      "description": "Приёмник камер для Terrain Monitor (GPL-3.0-or-later): принимает поток камер как ещё один получатель и отдаёт переднюю, левую и правую в рендерер. Запускается мостом xop-camera-bridge.",
       "version": "0.1.3",
       "artifact": {
         "name": "xop-camrx@0.1.3.tgz",

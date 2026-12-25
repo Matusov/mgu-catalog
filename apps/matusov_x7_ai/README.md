@@ -1,12 +1,14 @@
-# X7 AI (`matusov_x7_ai`) v0.6.5
+# X7 AI (`matusov_x7_ai`) v0.6.6
 
 Read-only terminal bridge, low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client for BMW iDrive 7 (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
 
+## What's New in 0.6.6
+- **Tapback reply removed**: Messages view is read-only again; tapping a bubble does not open a picker or send a reaction. Reaction badges and tap-badge who-reacted remain; direct URL link taps restored. New Dash dashboard included.
+
 ## What's New in 0.6.5
-- **Tapback picker (Messages view)**: tap a text/caption bubble (or the heart on a photo) for the six standard tapbacks plus Remove, showing sender + snippet + time. Disabled with "Reactions not enabled yet" until the relay payload reports the tapback bridge healthy AND the message carries exact chat GUID + message GUID + part index. POSTs `/tapback` `{chatGuid, messageGuid, partIndex, kind, idempotencyKey}` only then; no optimistic badge, badge appears when the relay payload shows it back.
 - **Fault polish**: stale-age label on cached scans ("scanned 2h ago, may be stale"), ECU answered/total in header/results, status-byte meaning next to each DTC, **Copy to Feed** summary card. Manual read-only scan only, no clear (`0x14` excluded), zero idle cost.
 - **Anomaly**: `missing[]` covers every emitted snapshot field; `prevFaultCount` wired from the previous stored snapshot (history fallback in evaluate). Caps unchanged: 1 per 30 min, 6 per day.
-- **Welcome/Dash polish**: version footer 0.6.5, deduped bottom cards (no duplicate weather/package/topic), next-6-hours weather in two rows, inset map with thinner route, real status icons/roundel/mini icons, Dashboard layout with no clipping, honest empty trips, raw tank value hidden (unit unverified).
+- **Welcome/Dash polish**: version footer 0.6.6, deduped bottom cards (no duplicate weather/package/topic), next-6-hours weather in two rows, inset map with thinner route, real status icons/roundel/mini icons, Dashboard layout with no clipping, honest empty trips, raw tank value hidden (unit unverified).
 
 ## What's New in 0.5.0
 

@@ -46,13 +46,12 @@ const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
 const briefingUi = require('./briefing');
 const dashboardUi = require('./dashboard');
-const tapbackUi = require('./tapback');
 let messagesApp = null;
 try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.5';
+const APP_VERSION = '0.6.6';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -6727,7 +6726,7 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
-            // ---- Embedded BMW Messages view (0.6.5 tapback picker) ----
+            // ---- Embedded BMW Messages view (read-only, reaction badges) ----
             let msgHandlers = null;
             let msgStarting = null;
             function drawMessagesRail(cv, g) {
@@ -8935,7 +8934,6 @@ if (typeof module !== 'undefined') {
         feedUi,
         anomalyEngine,
         dashboardUi,
-        tapbackUi,
         messagesApp,
         parseWifiSignal,
         sampleTopProcesses,
