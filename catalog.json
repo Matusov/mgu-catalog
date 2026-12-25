@@ -898,27 +898,17 @@
       "title": "Cockpit+ FullView Companion",
       "description": "Configures waze-on-cluster for pure 1632x720 FullView CarPlay/AMAP/Baidu map projection alongside Cockpit+ by disabling overlapping C++ speed/guidance/trip pods cleanly and reversibly",
       "author": "Hyperionism",
-      "version": "1.1.0",
+      "version": "1.2.24",
       "artifact": {
-        "name": "cockpit-fullview@1.1.0.tgz",
-        "size": 4645,
-        "sha256": "761b3c35447b626ef9ecf37db236086d2ab7d682c2a0d879667eeb3c0798e5f1",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.29/cockpit-fullview@1.1.0.tgz"
+        "name": "cockpit-fullview@1.2.24.tgz",
+        "size": 6480281,
+        "sha256": "bd09d3212daf66d45cdc4623820c90e89445357d4f478b6c51008b6cdfba1409",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/941677945"
       },
       "uninstallable": true,
       "mguHmi": [
         "ID7"
-      ],
-      "texts": {
-        "zh-CN": {
-          "title": "Cockpit+ 全屏地图伴侣工具",
-          "description": "为 Cockpit+ 自动配置全屏 1632x720 仪表地图托管环境，自动修复旧版 cluster-render.local.conf 冲突并可逆关闭重叠的 C++ 浮窗"
-        },
-        "zh-TW": {
-          "title": "Cockpit+ 全螢幕地圖伴侶工具",
-          "description": "為 Cockpit+ 自動設定全螢幕 1632x720 儀錶地圖託管環境，自動修復舊版 cluster-render.local.conf 衝突並可逆關閉重疊的 C++ 浮窗"
-        }
-      }
+      ]
     },
     {
       "id": "daniel_lanehop",
