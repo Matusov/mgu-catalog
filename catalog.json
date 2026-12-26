@@ -517,12 +517,12 @@
       "kind": "tool",
       "title": "CarTV service",
       "description": "The car side of CarTV: live TV from the user's own sources (M3U playlists and HLS streams added from the phone; none bundled), live channels of the user's Xtream Codes account (apxt.py), films and series from the user's own Jellyfin server (apjf.py: the server converts them to H.264), and videos sent from a phone on the hotspot (apimport.py); the sound through the BMW MediaPlayer, the picture decoded by ytdec into the mgu-render video layer (parked only, unless the app's Video while driving); controlled by the CarTV app over /run/av-cartv-d/ctl.sock. Forked from RideTube (GPL-3.0)",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "artifact": {
-        "name": "av-cartv-d@0.3.2.tgz",
-        "size": 1205123,
-        "sha256": "7d903816e343a2d27fb7b7032293498f86276ed35f9398150745a1d610a0825a",
-        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av-cartv-d@0.3.2.tgz"
+        "name": "av-cartv-d@0.3.3.tgz",
+        "size": 1205434,
+        "sha256": "988ea51baeeb5e76c54f5a2b9bf04c8797ccddcb84c8f5ebf65e11500e576a75",
+        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av-cartv-d@0.3.3.tgz"
       },
       "requires": {
         "mgu-deploy": "0.7.0",
@@ -540,15 +540,15 @@
       "kind": "app",
       "title": "CarTV",
       "description": "CarTV in the car: live TV from your own sources (M3U playlists and HLS streams added from your phone) and your Xtream Codes IPTV account, films and series from your own Jellyfin server, and videos sent from your phone; the sound through the car's media player, the picture only while parked (or with Video while driving, for passengers). No sources are included. Needs the av-cartv-d tool.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "artifact": {
-        "name": "av_cartv@0.3.2.tgz",
+        "name": "av_cartv@0.3.3.tgz",
         "size": 2333559,
-        "sha256": "0adeadbf83d41dac4621f041cc6e1210e5fa237e31addfbccc4b527d2ed56d5e",
-        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av_cartv@0.3.2.tgz"
+        "sha256": "a79c391ab89497040513c048759b0dd6eb9f53d041ddc399da99c496f3aca94b",
+        "url": "https://github.com/adivro-hub/cartv/releases/download/catalog/av_cartv@0.3.3.tgz"
       },
       "requires": {
-        "av-cartv-d": "0.3.2",
+        "av-cartv-d": "0.3.3",
         "mgu-render": "0.6.11",
         "mgu-inputgate": "1.0.0"
       },
@@ -784,7 +784,7 @@
       "id": "cluster-3d-panel-test",
       "kind": "tool",
       "title": "Cluster 3D Panel Test",
-      "description": "Optional parked test for Cluster 3D 0.13.10. Uses a modified shared renderer on ID7 with cluster-render 0.10.0 only. Off by default. Takes effect next renderer start. Not car tested.",
+      "description": "Optional parked test for Cluster 3D 0.13.10. Uses a modified shared renderer on ID7 with cluster-render 0.10.0 only. Off by default. Takes effect next renderer start.",
       "author": "Raslin777",
       "version": "0.1.0",
       "artifact": {
@@ -828,7 +828,7 @@
       "id": "cluster_3d",
       "kind": "app",
       "title": "Cluster 3D",
-      "description": "16 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default. Not tested on a car.",
+      "description": "16 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default.",
       "author": "Raslin777",
       "version": "0.19.2",
       "artifact": {
@@ -955,7 +955,7 @@
     {
       "id": "dme_backup",
       "kind": "app",
-      "title": "DME Backup (read only, not car-tested)",
+      "title": "DME Backup (read only)",
       "version": "0.1.1",
       "artifact": {
         "name": "dme_backup@0.1.1.tgz",
@@ -1072,6 +1072,26 @@
       ]
     },
     {
+      "id": "ghost_race",
+      "kind": "app",
+      "title": "Ghost Race",
+      "description": "Race a stock car or another driver's saved run: 0-60, 1/8 mile, 1/4 mile and 60-130 mph, with start lights, a time slip, groups, an online leaderboard and Bimmer Race Night: brackets and best-run nights with friends. For a drag strip or a closed course only.",
+      "author": "Raslin777",
+      "version": "0.2.0",
+      "artifact": {
+        "name": "ghost_race@0.2.0.tgz",
+        "size": 1154713,
+        "sha256": "e816dc24c7a786377bf671e7185fd2bccc885299ec52a2f2f169477228eb2640",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/ghost-race-v0.2.0/ghost_race%400.2.0.tgz"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/ghost-race-v0.2.0/ghost_race_icon.png",
+      "iconSha256": "f67b93bc5becee45da59e4868fb9f6ef428b1ec9a0a59c1586840d80e86ec492"
+    },
+    {
       "id": "hotspot-studio-helper",
       "kind": "tool",
       "title": "Hotspot Studio helper",
@@ -1096,7 +1116,7 @@
     {
       "id": "hud_blindspot",
       "kind": "app",
-      "title": "HUD Blindspot (prototype)",
+      "title": "HUD Blindspot",
       "version": "0.1.9",
       "artifact": {
         "name": "hud_blindspot@0.1.9.tgz",
@@ -1143,12 +1163,12 @@
       "title": "idv7lol",
       "description": "Your own layout on the whole instrument cluster: themes made with idv7lol Studio, drawn by the cluster itself",
       "author": "ALMSTRA",
-      "version": "0.2.37",
+      "version": "0.2.38",
       "artifact": {
-        "name": "idv7lol@0.2.37.tgz",
-        "size": 2723657,
-        "sha256": "b31801f8be36babfb14a4933a120778152633d05662e88fa7fd65d5501a3276d",
-        "url": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol%400.2.37.tgz"
+        "name": "idv7lol@0.2.38.tgz",
+        "size": 2725876,
+        "sha256": "33a66e88a03f876791f10854b2a670792d82dd2ada28da07ddafa9c9a90246d8",
+        "url": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol%400.2.38.tgz"
       },
       "requires": {
         "cluster-render": "0.8.7",
@@ -1435,7 +1455,7 @@
       "id": "live_gps",
       "kind": "app",
       "title": "Live GPS",
-      "description": "A live map with Waze reports for police, accidents, hazards and traffic. Needs your own OpenWeb Ninja API key, typed in the app, and internet through the Store. Not tested on a car.",
+      "description": "A live map with Waze reports for police, accidents, hazards and traffic. Needs your own OpenWeb Ninja API key, typed in the app, and internet through the Store.",
       "author": "Raslin777",
       "version": "0.1.1",
       "artifact": {
@@ -1712,7 +1732,7 @@
     {
       "id": "my_cluster",
       "kind": "app",
-      "title": "My Cluster (not car-tested)",
+      "title": "My Cluster",
       "version": "0.2.6",
       "artifact": {
         "name": "my_cluster@0.2.6.tgz",
@@ -2291,12 +2311,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render): the Maps on cluster map on the left 2/3 with the turn card, ETA and lanes (Apple / Google Maps via CarPlay), a slanted edge with M stripes, speed, rpm and range on the right; full screen. Needs cluster-render >= 0.8.19 (Maps on cluster).",
       "author": "adivro-hub",
-      "version": "0.23.2",
+      "version": "0.24.2",
       "artifact": {
-        "name": "threeads_cluster@0.23.2.tgz",
-        "size": 4774729,
-        "sha256": "8e14556684371005166673603920a495891840637f4bfe2680aa3a04e80da714",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928218421"
+        "name": "threeads_cluster@0.24.2.tgz",
+        "size": 4787845,
+        "sha256": "90c09678e72e7eb7999ecba8c21c92efbbbb2f74e4fa6f3c2c5778e8b6cb1264",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/947757998"
       },
       "mguHmi": [
         "ID7"
