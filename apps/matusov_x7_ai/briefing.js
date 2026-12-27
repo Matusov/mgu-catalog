@@ -58,6 +58,60 @@ function welcomeGridLayout(left, right, panelY, panelH) {
         feedTop: null
     };
 }
+/* Closer-to-reference Home briefing + Muse terminal layout.
+   Targets briefing 63-66% and terminal 34-37% at both 1600x520 (panelH=474)
+   and 1600x600 (panelH=554), with rail ~126px (7.9%), map ~60.8%, weather ~27.7%,
+   small 10px (0.6%) gaps, two-row header (no clock), 3 taller bottom cards,
+   and a subtle navy-glass Muse terminal continuation underneath. */
+function homeTerminalLayout(left, right, panelY, panelH) {
+    var tall = panelH >= 530;
+    var padX = 24, padTop = tall ? 5 : 4, padBot = tall ? 6 : 4;
+    var cardGap = 10;
+    var hdrGap = tall ? 6 : 5;
+    var stripGapTop = tall ? 7 : 6;
+    var healthH = 16;
+    var termGap = tall ? 8 : 7;
+    var x = left + padX, w = right - left - padX * 2;
+    var headerH = tall ? 62 : 58;
+    var stripH = tall ? 70 : 62;
+    var headerY = panelY + padTop;
+    var row1H = tall ? 22 : 20;
+    var row2Y = headerY + row1H + 4;
+    var row2H = headerH - row1H - 4;
+    var mainH = tall ? 184 : 152;
+    // Clamp so briefing stays strictly within 63-66% even on slightly different panelH values
+    var targetBriefH = Math.round(panelH * 0.64);
+    var autoMainH = targetBriefH - padTop - headerH - hdrGap - stripGapTop - stripH - healthH;
+    if (panelH < 460 || panelH > 580) mainH = Math.max(130, autoMainH);
+    var mapW = Math.round((w - cardGap) * 0.687);
+    var weatherW = w - cardGap - mapW;
+    var mainY = headerY + headerH + hdrGap;
+    var stripY = mainY + mainH + stripGapTop;
+    var healthY = stripY + stripH;
+    var briefBottom = healthY + healthH;
+    var termY = briefBottom + termGap;
+    var termActualH = (panelY + panelH - padBot) - termY;
+    var stripDestW = Math.round((w - cardGap * 2) * 0.357);
+    var stripHomeW = weatherW;
+    var stripFuelW = w - cardGap * 2 - stripDestW - stripHomeW;
+    return {
+        x: x, w: w, gap: cardGap, hdrGap: hdrGap, termGap: termGap, tall: tall,
+        header: { x: x, y: headerY, w: w, h: headerH, row1H: row1H, row2Y: row2Y, row2H: row2H },
+        map: { x: x, y: mainY, w: mapW, h: mainH },
+        weather: { x: x + mapW + cardGap, y: mainY, w: weatherW, h: mainH },
+        strip: { x: x, y: stripY, w: w, h: stripH },
+        stripDest: { x: x, y: stripY, w: stripDestW, h: stripH },
+        stripFuel: { x: x + stripDestW + cardGap, y: stripY, w: stripFuelW, h: stripH },
+        stripHome: { x: x + stripDestW + stripFuelW + cardGap * 2, y: stripY, w: stripHomeW, h: stripH },
+        health: { x: x, y: healthY, w: w, h: healthH },
+        terminal: { x: x, y: termY, w: w, h: termActualH },
+        briefHeight: briefBottom - panelY,
+        terminalZoneHeight: (panelY + panelH) - briefBottom,
+        briefPct: Math.round(((briefBottom - panelY) / panelH) * 1000) / 10,
+        terminalPct: Math.round((((panelY + panelH) - briefBottom) / panelH) * 1000) / 10,
+        terminalCardPct: Math.round((termActualH / panelH) * 1000) / 10
+    };
+}
 function formatAgeShort(ageMs) {
     if (typeof ageMs !== 'number' || !isFinite(ageMs) || ageMs < 0) return '';
     var sec = Math.floor(ageMs / 1000);
@@ -699,6 +753,7 @@ function build(input) {
     };
 }
 module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: welcomeGridLayout,
+    homeTerminalLayout: homeTerminalLayout,
     formatAgeShort: formatAgeShort, absentDataLabel: absentDataLabel, visibleRankedChips: visibleRankedChips,
     movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,

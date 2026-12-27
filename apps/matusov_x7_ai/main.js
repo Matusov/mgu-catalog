@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.6.7 — Home welcome, Feed, Dash, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.6.8 — Home welcome, Feed, Dash, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -51,7 +51,7 @@ try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null;
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.7';
+const APP_VERSION = '0.6.8';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -98,7 +98,7 @@ const LAN_URL_CANDIDATES = [
     'http://192.168.1.177:8791'
 ];
 const PAIR_TIMEOUT_MS = 2500;
-const NAV_RAIL_W = 88;
+const NAV_RAIL_W = 126;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
 const PRIMARY_NAV = ['home', 'feed', 'dashboard', 'messages', 'more'];
@@ -6306,7 +6306,6 @@ if (mgu && typeof mgu.run === 'function') {
                 autoScroll: true,
                 feedOpenedOnce: false,
                 feedLastLineCount: saved.lines.length,
-                lastClockKey: '',
                 scrollbarUntil: 0,
                 rawSignals: {},
                 fieldStore: {},
@@ -6955,99 +6954,134 @@ if (mgu && typeof mgu.run === 'function') {
             // ---- Embedded BMW Messages view (read-only, reaction badges) ----
             let msgHandlers = null;
             let msgStarting = null;
-            let clockTimer = null;
-
             function drawNavIconShared(cv, kind, cx, cy, color, disc) {
-                const lw = 2.5;
+                const lw = 1.9;
                 if (kind === 'home') {
-                    cv.polyline([[cx - 12, cy + 1], [cx, cy - 11], [cx + 12, cy + 1]], lw, color);
-                    cv.polyline([[cx - 8, cy - 2], [cx - 8, cy + 10], [cx + 8, cy + 10], [cx + 8, cy - 2]], 2.2, color);
+                    cv.polyline([[cx - 10, cy + 1], [cx, cy - 9], [cx + 10, cy + 1]], lw, color);
+                    cv.polyline([[cx - 7, cy - 1], [cx - 7, cy + 8], [cx + 7, cy + 8], [cx + 7, cy - 1]], 1.8, color);
                 } else if (kind === 'feed' || kind === 'terminal') {
-                    cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, lw, color);
-                    cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, color);
-                    cv.line(cx - 5, cy, cx + 5, cy, 2.2, color);
-                    cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, color);
+                    cv.strokeRoundRect(cx - 8.5, cy - 10, 17, 20, 3.5, lw, color);
+                    cv.line(cx - 4.5, cy - 5, cx + 4.5, cy - 5, 1.7, color);
+                    cv.line(cx - 4.5, cy, cx + 4.5, cy, 1.7, color);
+                    cv.line(cx - 4.5, cy + 5, cx + 2, cy + 5, 1.7, color);
                 } else if (kind === 'dashboard') {
-                    cv.arc(cx, cy + 3, 10, 13, 180, 360, color);
-                    cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, color);
-                    disc(cx, cy + 3, 2.0, color);
+                    cv.arc(cx, cy + 3, 8.5, 10.5, 180, 360, color);
+                    cv.line(cx, cy + 3, cx + 5, cy - 3.5, 1.8, color);
+                    disc(cx, cy + 3, 1.8, color);
                 } else if (kind === 'messages') {
-                    cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, lw, color);
-                    cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, color);
-                    disc(cx - 6, cy - 1, 1.8, color); disc(cx, cy - 1, 1.8, color); disc(cx + 6, cy - 1, 1.8, color);
+                    cv.strokeRoundRect(cx - 10.5, cy - 8, 21, 15.5, 7, lw, color);
+                    cv.polyline([[cx - 4.5, cy + 7.5], [cx - 4.5, cy + 12], [cx + 2, cy + 7.5]], 1.8, color);
+                    disc(cx - 4.5, cy - 0.5, 1.5, color); disc(cx, cy - 0.5, 1.5, color); disc(cx + 4.5, cy - 0.5, 1.5, color);
                 } else if (kind === 'more') {
                     for (let r = 0; r < 2; r++) {
                         for (let c = 0; c < 2; c++) {
-                            cv.strokeRoundRect(cx - 10 + c * 12, cy - 10 + r * 12, 8, 8, 2, 2.2, color);
+                            cv.strokeRoundRect(cx - 8.5 + c * 10, cy - 8.5 + r * 10, 7, 7, 1.8, 1.8, color);
                         }
                     }
                 } else if (kind === 'status') {
-                    cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
-                    cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
+                    cv.strokeRoundRect(cx - 11, cy - 7.5, 22, 15, 3.5, lw, color);
+                    cv.polyline([[cx - 7, cy + 1], [cx - 3.5, cy + 1], [cx - 1, cy - 4.5], [cx + 2, cy + 4.5], [cx + 4.5, cy + 1], [cx + 7, cy + 1]], 1.8, color);
                 } else if (kind === 'signals') {
-                    cv.line(cx - 8, cy + 7, cx - 8, cy + 2, 3.0, color);
-                    cv.line(cx - 2, cy + 7, cx - 2, cy - 3, 3.0, color);
-                    cv.line(cx + 4, cy + 7, cx + 4, cy - 7, 3.0, color);
-                    cv.line(cx + 10, cy + 7, cx + 10, cy - 1, 3.0, color);
+                    cv.line(cx - 7, cy + 6, cx - 7, cy + 2, 2.5, color);
+                    cv.line(cx - 2, cy + 6, cx - 2, cy - 2.5, 2.5, color);
+                    cv.line(cx + 3, cy + 6, cx + 3, cy - 6, 2.5, color);
+                    cv.line(cx + 8, cy + 6, cx + 8, cy - 1, 2.5, color);
                 } else if (kind === 'capture') {
-                    cv.arc(cx, cy, 8, 10.5, 0, 360, color);
-                    disc(cx, cy, 4.2, color);
+                    cv.arc(cx, cy, 7.5, 9.5, 0, 360, color);
+                    disc(cx, cy, 3.8, color);
                 } else if (kind === 'faults') {
-                    cv.polyline([[cx, cy - 9], [cx + 11, cy + 8], [cx - 11, cy + 8], [cx, cy - 9]], 2.2, color);
-                    cv.line(cx, cy - 3, cx, cy + 2, 2.2, color);
-                    disc(cx, cy + 5.5, 1.3, color);
+                    cv.polyline([[cx, cy - 8], [cx + 10, cy + 7.5], [cx - 10, cy + 7.5], [cx, cy - 8]], 1.9, color);
+                    cv.line(cx, cy - 2.5, cx, cy + 2, 1.9, color);
+                    disc(cx, cy + 4.8, 1.2, color);
                 } else if (kind === 'coding') {
-                    cv.polyline([[cx - 5, cy - 6], [cx - 11, cy], [cx - 5, cy + 6]], 2.2, color);
-                    cv.polyline([[cx + 5, cy - 6], [cx + 11, cy], [cx + 5, cy + 6]], 2.2, color);
-                    cv.line(cx + 2, cy - 7, cx - 2, cy + 7, 2.0, color);
+                    cv.polyline([[cx - 4.5, cy - 5.5], [cx - 10, cy], [cx - 4.5, cy + 5.5]], 1.9, color);
+                    cv.polyline([[cx + 4.5, cy - 5.5], [cx + 10, cy], [cx + 4.5, cy + 5.5]], 1.9, color);
+                    cv.line(cx + 2, cy - 6.5, cx - 2, cy + 6.5, 1.8, color);
                 } else if (kind === 'settings') {
-                    cv.arc(cx, cy, 4.5, 7.5, 0, 360, color);
+                    cv.arc(cx, cy, 4.2, 6.8, 0, 360, color);
                     for (let a = 0; a < 8; a++) {
                         const th = a * Math.PI / 4;
-                        cv.line(cx + Math.sin(th) * 8.5, cy - Math.cos(th) * 8.5,
-                                cx + Math.sin(th) * 11.5, cy - Math.cos(th) * 11.5, 2.2, color);
+                        cv.line(cx + Math.sin(th) * 7.8, cy - Math.cos(th) * 7.8,
+                                cx + Math.sin(th) * 10.5, cy - Math.cos(th) * 10.5, 1.9, color);
                     }
-                    disc(cx, cy, 2.0, color);
+                    disc(cx, cy, 1.8, color);
                 }
             }
 
             function drawPrimaryRail(cv, g, opts) {
                 const railX = g.railX, railW = g.railW;
-                const fillBg = opts && opts.fillBg ? opts.fillBg : UI_THEME.railBg;
-                const activeBg = opts && opts.activeBg ? opts.activeBg : UI_THEME.activePill;
+                const isHome = state.activeView === 'home';
+                const fillBg = opts && opts.fillBg ? opts.fillBg : (isHome ? '#071220' : UI_THEME.railBg);
+                const activeBg = opts && opts.activeBg ? opts.activeBg : (isHome ? '#24466e6e' : UI_THEME.activePill);
                 const pillBg = opts && opts.pillBg ? opts.pillBg : UI_THEME.livePillBg;
                 cv.fillRect(railX, 0, railW, g.fullH, fillBg);
-                if (typeof cv.gradientRect === 'function') cv.gradientRect(railX + railW - 3, 0, 3, g.fullH, M_EDGE_STOPS);
-                else cv.fillRect(railX + railW - 1, 0, 1, g.fullH, UI_THEME.divider);
+                if (isHome) {
+                    if (typeof cv.gradientRect === 'function') {
+                        cv.gradientRect(railX, 0, railW, g.fullH, [
+                            [0.0, '#0a182b'],
+                            [0.5, '#07111f'],
+                            [1.0, '#050d18']
+                        ]);
+                    }
+                    cv.fillRect(railX + railW - 1, 0, 1, g.fullH, '#5b8ec42e');
+                } else {
+                    if (typeof cv.gradientRect === 'function') cv.gradientRect(railX + railW - 3, 0, 3, g.fullH, M_EDGE_STOPS);
+                    else cv.fillRect(railX + railW - 1, 0, 1, g.fullH, UI_THEME.divider);
+                }
                 const items = primaryRailItems(state.activeView);
-                const pillReserve = 40;
-                const itemStartY = g.panelY + 8;
-                const availRailH = Math.max(300, (g.panelY + g.panelH - pillReserve) - itemStartY);
-                const itemStep = Math.min(76, Math.floor(availRailH / items.length));
-                const itemH = Math.max(56, itemStep - 6);
+                const statusReserve = 52;
+                const itemStartY = g.panelY + 2;
+                const availRailH = Math.max(290, (g.panelY + g.panelH - statusReserve) - itemStartY);
+                const itemStep = Math.min(isHome ? 68 : 74, Math.floor(availRailH / items.length));
+                const itemH = Math.max(50, itemStep - 6);
                 for (let i = 0; i < items.length; i++) {
                     const it = items[i];
                     const y = itemStartY + i * itemStep;
                     const active = it.active;
-                    const col = active ? '#ffffff' : '#aeb6c4';
-                    if (active) g.rr(railX + 6, y, railW - 12, itemH, 12, activeBg);
-                    drawNavIconShared(cv, it.view, railX + railW / 2, y + Math.round(itemH * 0.36), col, g.disc);
-                    g.txt(it.label, railX + railW / 2, y + Math.round(itemH * 0.80), 12, col, active, 'center');
+                    const col = active ? '#f2f7ff' : '#96adc7';
+                    if (active) {
+                        const ax = railX + 10, aw = railW - 20;
+                        g.rr(ax, y, aw, itemH, 10, activeBg);
+                        if (isHome && typeof cv.strokeRoundRect === 'function') {
+                            cv.strokeRoundRect(ax, y, aw, itemH, 10, 1, '#7ab8f53d');
+                            g.rr(ax, y + 8, 3, Math.max(12, itemH - 16), 1.5, '#4da8ff');
+                        }
+                    }
+                    // Top Home icon aligns horizontally with the X7 AI header row
+                    const iconCy = (i === 0 && isHome) ? (y + 15) : (y + Math.round(itemH * 0.36));
+                    const labelY = (i === 0 && isHome) ? (y + itemH - 9) : (y + Math.round(itemH * 0.79));
+                    drawNavIconShared(cv, it.view, railX + railW / 2, iconCy, col, g.disc);
+                    g.txt(it.label, railX + railW / 2, labelY, 12, col, active, 'center');
                     (function (viewId) {
-                        g.navBtn(it.id, railX, y, railW, itemH, function () { switchView(viewId); }, 12);
+                        g.navBtn(it.id, railX, y, railW, itemH, function () { switchView(viewId); }, 10);
                     })(it.view);
                 }
                 const pill = relayPillState(state.connected, state.pairNeeded, state.disabled, state.lastPollErrorKind);
-                const pH = 26, pW = Math.min(railW - 8, Math.max(70, pill.width));
-                const pX = railX + Math.round((railW - pW) / 2);
-                const pY = g.panelY + g.panelH - 8 - pH;
-                g.rr(pX, pY, pW, pH, 13, pillBg);
-                cv.strokeRoundRect(pX, pY, pW, pH, 13, 1, UI_THEME.divider);
-                const dotR = 3.5, gap = 5;
-                const lw = g.measureW(pill.label, 12, false);
-                const gx = Math.round(railX + railW / 2 - (dotR * 2 + gap + lw) / 2);
-                g.disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
-                g.txt(pill.label, gx + dotR * 2 + gap, pY + 17, 12, '#e6ecf8', false, 'left');
+                const bottomCx = railX + railW / 2;
+                if (isHome) {
+                    const statusLabel = state.connected ? 'Connected' : pill.label;
+                    const statusCol = state.connected ? '#30d158' : pill.dot;
+                    const iconY = g.panelY + g.panelH - 30;
+                    if (state.connected && typeof cv.arc === 'function') {
+                        cv.arc(bottomCx, iconY + 7, 13, 15.2, 222, 318, '#30d158');
+                        cv.arc(bottomCx, iconY + 7, 8, 10.2, 220, 320, '#30d158');
+                        g.disc(bottomCx, iconY + 5, 2.3, '#30d158');
+                    } else {
+                        g.disc(bottomCx, iconY + 2, 4.5, statusCol);
+                    }
+                    g.txt(statusLabel, bottomCx, g.panelY + g.panelH - 10, 12, state.connected ? '#6de08d' : '#e6ecf8', false, 'center');
+                } else {
+                    const pH = 26, pW = Math.min(railW - 12, Math.max(74, pill.width));
+                    const pX = railX + Math.round((railW - pW) / 2);
+                    const pY = g.panelY + g.panelH - 8 - pH;
+                    g.rr(pX, pY, pW, pH, 13, pillBg);
+                    cv.strokeRoundRect(pX, pY, pW, pH, 13, 1, UI_THEME.divider);
+                    const dotR = 3.5, gap = 5;
+                    const lw = g.measureW(pill.label, 12, false);
+                    const gx = Math.round(bottomCx - (dotR * 2 + gap + lw) / 2);
+                    g.disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
+                    g.txt(pill.label, gx + dotR * 2 + gap, pY + 17, 12, '#e6ecf8', false, 'left');
+                }
             }
 
             function drawMessagesRail(cv, g) {
@@ -7100,32 +7134,11 @@ if (mgu && typeof mgu.run === 'function') {
                 });
                 return msgStarting;
             }
-            function stopClockTimer() {
-                if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
-            }
-            function syncClockTimer() {
-                stopClockTimer();
-                if (!pageVisible || state.activeView !== 'home') return;
-                const now = Date.now();
-                const msToNextMin = Math.max(1000, 60000 - (now % 60000) + 250);
-                clockTimer = setTimeout(safe('clockTick', function () {
-                    clockTimer = null;
-                    if (!pageVisible || state.activeView !== 'home') return;
-                    const key = briefingUi.time12(Date.now());
-                    if (key !== state.lastClockKey) {
-                        state.lastClockKey = key;
-                        requestRender();
-                    }
-                    syncClockTimer();
-                }), msToNextMin);
-                if (clockTimer && typeof clockTimer.unref === 'function') clockTimer.unref();
-            }
             function switchView(viewId) {
                 const wasMessages = state.activeView === 'messages';
                 navView(state, viewId);
                 if (wasMessages && state.activeView !== 'messages' && msgHandlers) msgHandlers.deactivate();
                 syncStatsTimer();
-                syncClockTimer();
                 if (state.activeView === 'messages') {
                     ensureMessages().then(function (h) {
                         if (h && state.activeView === 'messages' && pageVisible) h.activate();
@@ -7251,11 +7264,20 @@ if (mgu && typeof mgu.run === 'function') {
                 };
 
                 if (state.activeView === 'home') {
-                    // Home welcome briefing: approved grid (header, Likely+map, Weather, 3 bottom cards, footer).
-                    // NO Feed sliver on Home. NO fake phone status. NO 500ms animation. NO stats sampling.
-                    cv.fillRect(left, 0, right - left, fullH, hasBg ? ST.panelGlassStrong : '#070b12');
-                    disc(left + (right - left) * 0.72, 40, 320, '#1c488412');
-                    disc(left + (right - left) * 0.25, 10, 240, '#163a6c10');
+                    // Home: closer-to-reference briefing (63-66%) + subtle navy-glass Muse terminal (34-37%).
+                    // NO header clock. NO Music controls. NO fake LTE/Q102/mic/M badge. NO fake chat send.
+                    if (typeof cv.gradientRect === 'function') {
+                        cv.gradientRect(left, 0, right - left, fullH, [
+                            [0.0, '#09182b'],
+                            [0.5, '#071323'],
+                            [1.0, '#06101e']
+                        ]);
+                    } else {
+                        cv.fillRect(left, 0, right - left, fullH, hasBg ? ST.panelGlassStrong : '#071323');
+                    }
+                    if (hasBg) cv.fillRect(left, 0, right - left, fullH, '#071323b8');
+                    disc(left + (right - left) * 0.72, 24, 300, '#1e4d8c14');
+                    disc(left + (right - left) * 0.22, 10, 240, '#173f7512');
                     const nowMs = Date.now();
                     const pollStatus = getPollStatusSnapshot(nowMs);
                     const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (nowMs - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
@@ -7269,313 +7291,563 @@ if (mgu && typeof mgu.run === 'function') {
                         faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null,
                         pollStatus: pollStatus
                     });
-                    state.lastClockKey = brief.time;
-                    const G = briefingUi.welcomeGridLayout(left, right, panelY, panelH);
-                    const drawCard = function (b) {
-                        rr(b.x, b.y + 3, b.w, b.h, 16, '#00000066');
-                        rr(b.x, b.y, b.w, b.h, 16, 'rgba(20,30,46,0.82)');
-                        cv.fillRect(b.x + 16, b.y + 1, b.w - 32, 1, '#ffffff18');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, 16, 1, 'rgba(120,165,225,0.22)');
+                    const G = briefingUi.homeTerminalLayout(left, right, panelY, panelH);
+                    const tallHome = G.tall;
+                    const drawCard = function (b, topCol, botCol, edgeCol, radius) {
+                        const r = radius || 12;
+                        rr(b.x, b.y + 2, b.w, b.h, r, '#00000048');
+                        rr(b.x, b.y, b.w, b.h, r, botCol || '#0e2038');
+                        if (typeof cv.gradientRect === 'function') {
+                            cv.gradientRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, [
+                                [0.0, topCol || '#1b3b6334'],
+                                [1.0, '#07142428']
+                            ]);
+                        }
+                        cv.fillRect(b.x + r, b.y + 1, b.w - r * 2, 1, '#a8cdf51a');
+                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, edgeCol || 'rgba(110,165,228,0.24)');
                     };
 
-                    // Header: clean BMW roundel, greeting, date/movement, clock, honest relay status (NO fake LTE/signal/Wi-Fi).
-                    const roundelX = G.header.x + 22, roundelY = G.header.y + 38;
-                    disc(roundelX, roundelY, 21, '#c8ccd2');
-                    disc(roundelX, roundelY, 19.5, '#0a0a0c');
-                    if (typeof cv.arc === 'function') {
-                        cv.arc(roundelX, roundelY, 0, 14, 270, 360, '#f2f4f6');
-                        cv.arc(roundelX, roundelY, 0, 14, 90, 180, '#f2f4f6');
-                        cv.arc(roundelX, roundelY, 0, 14, 0, 90, '#2e7fc2');
-                        cv.arc(roundelX, roundelY, 0, 14, 180, 270, '#2e7fc2');
-                        cv.arc(roundelX, roundelY, 14, 15, 0, 360, '#c8ccd2');
-                    }
-                    txt('WELCOME', G.header.x + 56, G.header.y + 18, 13, '#64d2ff', true, 'left');
-                    txt(brief.greeting, G.header.x + 56, G.header.y + 48, 28, '#ffffff', true, 'left');
-                    txt(brief.movementText + ' \u00b7 ' + brief.dateLabel, G.header.x + 56, G.header.y + 70, 15, '#aeb6c4', false, 'left');
-
-                    txt(brief.time, G.header.x + G.header.w, G.header.y + 36, 34, '#ffffff', true, 'right');
-                    let hdrStatus = 'Connecting\u2026';
-                    let hdrCol = '#aeb6c4';
+                    // Status metadata reused across top-right pill + terminal header
+                    let hdrLabel = 'Connecting\u2026';
+                    let hdrDot = '#aeb6c4';
+                    let hdrTextCol = '#c9d4e3';
                     if (pollStatus.disabled) {
-                        hdrStatus = 'Relay paused';
-                        hdrCol = '#ff6961';
+                        hdrLabel = 'Relay paused';
+                        hdrDot = '#ff6961';
+                        hdrTextCol = '#ff9c97';
                     } else if (pollStatus.pairNeeded) {
-                        hdrStatus = 'Pair needed \u00b7 open More > Settings';
-                        hdrCol = '#ffd60a';
+                        hdrLabel = 'Pair needed';
+                        hdrDot = '#ffd60a';
+                        hdrTextCol = '#ffe366';
+                    } else if (pollStatus.connected && pollStatus.stale) {
+                        hdrLabel = 'Stale' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
+                        hdrDot = '#ffb340';
+                        hdrTextCol = '#ffd08a';
                     } else if (pollStatus.connected) {
-                        hdrStatus = 'Live' + (pollStatus.okAgeText ? ' \u00b7 updated ' + pollStatus.okAgeText : '');
-                        hdrCol = '#30d158';
+                        hdrLabel = 'Live' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
+                        hdrDot = '#30d158';
+                        hdrTextCol = '#96ebb0';
                     } else if (pollStatus.errorKind === 'oversize') {
-                        hdrStatus = pollStatus.errorText || 'Relay data too large';
-                        hdrCol = '#ff6961';
+                        hdrLabel = 'Too large';
+                        hdrDot = '#ff6961';
+                        hdrTextCol = '#ff9c97';
                     } else if (pollStatus.errorKind === 'timeout') {
-                        hdrStatus = 'Relay timeout' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '');
-                        hdrCol = '#ffb340';
+                        hdrLabel = 'Timeout' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
+                        hdrDot = '#ffb340';
+                        hdrTextCol = '#ffd08a';
                     } else if (!pollStatus.loadingInitial) {
-                        hdrStatus = 'Offline' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '') + (pollStatus.retryText ? ' \u00b7 ' + pollStatus.retryText : '');
-                        hdrCol = '#ffb340';
+                        hdrLabel = 'Offline' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
+                        hdrDot = '#ffb340';
+                        hdrTextCol = '#ffd08a';
                     }
-                    txt(hdrStatus, G.header.x + G.header.w, G.header.y + 66, 15, hdrCol, false, 'right');
 
-                    // Main left: Likely Next + route/leave/range (shown ONCE here) + dynamic map inset + ranked chips (>=10%, max 3)
-                    const L = G.likely;
-                    drawCard(L);
-                    const tallMain = L.h >= 260;
-                    const mapSplit = Math.round(L.w * 0.47);
-                    const textColW = mapSplit - 36;
-                    const extraY = Math.max(0, Math.round((L.h - 231) * 0.42));
-                    const destName = (brief.destination.headline || '').replace(/^(Likely next:|Maybe next:|If heading to work:)\s*/i, '');
-                    txt(feedUi.fitText('LIKELY NEXT: ' + destName.toUpperCase(), textColW, function (line) { return measureW(line, 14, true); }), L.x + 22, L.y + 30, 14, '#64d2ff', true, 'left');
-                    if (brief.route) {
-                        const minSize = tallMain ? 48 : 42;
-                        const miSize = tallMain ? 22 : 20;
-                        const leaveSize = tallMain ? 17 : 16;
-                        const rangeSize = tallMain ? 16 : 15;
-                        const minText = brief.route.minutes + ' min';
-                        txt(minText, L.x + 22, L.y + 74 + Math.round(extraY * 0.25), minSize, '#ffffff', true, 'left');
-                        if (brief.route.miles !== null) {
-                            const minW = measureW(minText, minSize, true);
-                            txt(brief.route.miles + ' mi', L.x + 34 + minW, L.y + 74 + Math.round(extraY * 0.25), miSize, '#9fd8f5', true, 'left');
-                        }
-                        const leaveLine = brief.routePlan
-                            ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now \u00b7 Arrive')
-                            : 'Typical route, not live traffic';
-                        txt(feedUi.fitText(leaveLine, textColW, function (line) { return measureW(line, leaveSize, true); }), L.x + 22, L.y + 102 + Math.round(extraY * 0.50), leaveSize, '#ffffff', true, 'left');
-                        const rangeLine = brief.rangeVerdict || 'Range unavailable';
-                        const rangeWarn = /low|soon/i.test(rangeLine);
-                        txt(feedUi.fitText(rangeLine, textColW, function (line) { return measureW(line, rangeSize, false); }), L.x + 22, L.y + 126 + Math.round(extraY * 0.72), rangeSize, rangeWarn ? '#ffb340' : '#aeb6c4', false, 'left');
-                        if (tallMain && brief.route.label) {
-                            txt(feedUi.fitText(brief.route.label, textColW, function (line) { return measureW(line, 14, false); }), L.x + 22, L.y + 150 + Math.round(extraY * 0.85), 14, '#8e96a6', false, 'left');
-                        }
+                    // Two-row Header & Greeting (NO clock, NO fake LTE/Q102/mic/M badge)
+                    const H = G.header;
+                    const row1MidY = H.y + Math.round(H.row1H / 2);
+                    txt('X7 AI', H.x, row1MidY + (tallHome ? 7 : 6), tallHome ? 22 : 20, '#44a4ff', true, 'left');
+
+                    // Row 1 top-right: honest Live/Stale/Offline status pill only (no clock!)
+                    const statusW = Math.round(measureW(hdrLabel, 12, true) + 26);
+                    const statusH = tallHome ? 22 : 20;
+                    const statusX = H.x + H.w - statusW;
+                    const statusY = row1MidY - Math.round(statusH / 2);
+                    rr(statusX, statusY, statusW, statusH, Math.round(statusH / 2), '#0d1b2ee6');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(statusX, statusY, statusW, statusH, Math.round(statusH / 2), 1, '#79ade333');
+                    disc(statusX + 10, row1MidY, 3.5, hdrDot);
+                    txt(hdrLabel, statusX + 19, row1MidY + 4.5, 12, hdrTextCol, true, 'left');
+
+                    // Subtle row separator between top bar and greeting row
+                    cv.fillRect(H.x, H.y + H.row1H + 2, H.w, 1, '#7aaee318');
+
+                    // Row 2: clean BMW roundel + Good morning, Alex + Parked · Sunday, Dec 27 underneath
+                    const row2MidY = H.row2Y + Math.round(H.row2H / 2);
+                    const roundelR = tallHome ? 14 : 13;
+                    const roundelX = H.x + roundelR;
+                    const roundelY = row2MidY;
+                    disc(roundelX, roundelY, roundelR, '#c8d0da');
+                    disc(roundelX, roundelY, roundelR - 1.4, '#0a0e14');
+                    if (typeof cv.arc === 'function') {
+                        const innerR = roundelR - 4.2;
+                        cv.arc(roundelX, roundelY, 0, innerR, 270, 360, '#f2f5f8');
+                        cv.arc(roundelX, roundelY, 0, innerR, 90, 180, '#f2f5f8');
+                        cv.arc(roundelX, roundelY, 0, innerR, 0, 90, '#2e86d4');
+                        cv.arc(roundelX, roundelY, 0, innerR, 180, 270, '#2e86d4');
+                        cv.arc(roundelX, roundelY, innerR, innerR + 0.9, 0, 360, '#c8d0da');
+                    }
+                    const fullDateMap = { Sun: 'Sunday,', Mon: 'Monday,', Tue: 'Tuesday,', Wed: 'Wednesday,', Thu: 'Thursday,', Fri: 'Friday,', Sat: 'Saturday,' };
+                    const dateParts = String(brief.dateLabel || '').split(' ');
+                    const fullDateText = (dateParts.length >= 3 && fullDateMap[dateParts[0]])
+                        ? (fullDateMap[dateParts[0]] + ' ' + dateParts.slice(1).join(' '))
+                        : brief.dateLabel;
+                    const greetX = roundelX + roundelR + 12;
+                    txt(brief.greeting, greetX, H.row2Y + (tallHome ? 16 : 15), tallHome ? 20 : 18, '#f4f8fc', true, 'left');
+                    txt(brief.movementText + ' \u00b7 ' + fullDateText, greetX, H.row2Y + (tallHome ? 32 : 30), 12, '#9cb2ca', false, 'left');
+
+                    // Row 2 right: compact honest weather + date summary (no fake avatar photo)
+                    if (brief.weather.tempF !== null) {
+                        txt(brief.weather.tempF + '\u00b0F', H.x + H.w, H.row2Y + (tallHome ? 16 : 15), tallHome ? 18 : 16, '#eef4fb', true, 'right');
+                        txt(brief.dateLabel, H.x + H.w, H.row2Y + (tallHome ? 32 : 30), 12, '#9cb2ca', false, 'right');
                     } else {
-                        txt(feedUi.fitText(brief.routeAbsentText || 'Route unavailable', textColW, function (line) { return measureW(line, 22, true); }), L.x + 22, L.y + 74 + Math.round(extraY * 0.25), 22, '#ffffff', true, 'left');
-                        const routeSub = pollStatus.errorKind === 'oversize'
-                            ? (pollStatus.errorText || 'Relay response exceeded 256 KB')
-                            : (pollStatus.pairNeeded ? 'Open More > Settings to pair relay' : (brief.mapKey === 'calendar' ? 'Add a location to calendar event' : 'Typical route, not live traffic'));
-                        txt(feedUi.fitText(routeSub, textColW, function (line) { return measureW(line, 15, false); }), L.x + 22, L.y + 102 + Math.round(extraY * 0.55), 15, pollStatus.errorKind === 'oversize' ? '#ff6961' : '#c9d1d9', false, 'left');
-                        if (brief.rangeVerdict) {
-                            txt(feedUi.fitText(brief.rangeVerdict, textColW, function (line) { return measureW(line, 15, false); }), L.x + 22, L.y + 128 + Math.round(extraY * 0.78), 15, /low|soon/i.test(brief.rangeVerdict) ? '#ffb340' : '#aeb6c4', false, 'left');
-                        }
-                    }
-                    const reason = brief.destination.reason || brief.destination.sub || '';
-                    if (reason) {
-                        const rText = feedUi.fitText(reason, textColW - 22, function (line) { return measureW(line, 13, false); });
-                        const reasonW = Math.min(textColW, Math.max(90, Math.round(24 + measureW(rText, 13, false))));
-                        const pillH = tallMain ? 28 : 26;
-                        const pillY = tallMain ? (L.y + L.h - 98) : (L.y + 138 + extraY);
-                        rr(L.x + 22, pillY, reasonW, pillH, Math.round(pillH / 2), '#64d2ff22');
-                        txt(rText, L.x + 34, pillY + Math.round(pillH * 0.68), 13, '#9fd8f5', false, 'left');
+                        txt(brief.dateLabel, H.x + H.w, row2MidY + 4, 12, '#9cb2ca', false, 'right');
                     }
 
-                    // Ranked destination chips: selected + >=10% only, max 3, >=13px, touch height >=36px
-                    const ranked = Array.isArray(brief.rankedChips) ? brief.rankedChips : briefingUi.visibleRankedChips(brief.destination.ranked, brief.mapKey);
-                    let rankX = L.x + 22;
-                    const rankH = tallMain ? 40 : 36;
-                    const rankY = L.y + L.h - rankH - (tallMain ? 16 : 12);
-                    const maxChipRight = L.x + mapSplit - 12;
-                    for (let rki = 0; rki < ranked.length; rki++) {
-                        const rk = ranked[rki], active = brief.mapKey === rk.key;
-                        const labelRaw = (rk.key === 'calendar' ? 'Calendar' : rk.name) + ' ' + rk.confidence + '%';
-                        const maxChipW = Math.min(138, Math.floor((textColW - 16) / Math.max(1, ranked.length)));
-                        const label = feedUi.fitText(labelRaw, maxChipW - 20, function (line) { return measureW(line, 13, true); });
-                        const chipW = Math.min(maxChipW, Math.max(72, Math.round(22 + measureW(label, 13, true))));
-                        if (rankX + chipW > maxChipRight) break;
-                        rr(rankX, rankY, chipW, rankH, Math.round(rankH / 2), active ? '#4da3ff' : 'rgba(255,255,255,0.08)');
-                        if (!active && typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(rankX, rankY, chipW, rankH, Math.round(rankH / 2), 1, 'rgba(255,255,255,0.16)');
-                        txt(label, rankX + chipW / 2, rankY + Math.round(rankH * 0.63), 13, active ? '#081222' : '#ffffff', true, 'center');
-                        (function (key) { navBtn('mapDest-' + key, rankX, rankY, chipW, rankH, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, Math.round(rankH / 2)); })(rk.key);
-                        rankX += chipW + 8;
-                    }
-
-                    // Dynamic map inset inside right side of card
-                    const mapX = L.x + mapSplit, mapY = L.y + 14;
-                    const mapW = L.w - mapSplit - 14, mapH = L.h - 28;
-                    rr(mapX, mapY, mapW, mapH, 14, '#0a1626');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(mapX, mapY, mapW, mapH, 14, 1, '#64d2ff2e');
-                    if (ensureRouteMap(brief.mapKey) && typeof cv.image === 'function') {
+                    // Main Left: Full-bleed Map Hero Card (~60.8% width) with overlaid LIKELY NEXT + compact route button
+                    const M = G.map;
+                    drawCard(M, '#16315024', '#0b192c', 'rgba(110,170,238,0.28)', 12);
+                    const mapPad = 1;
+                    const mapX = M.x + mapPad, mapY = M.y + mapPad;
+                    const mapW = M.w - mapPad * 2, mapH = M.h - mapPad * 2;
+                    const hasMapImg = ensureRouteMap(brief.mapKey) && typeof cv.image === 'function';
+                    const activeRouteObj = (state.briefing && state.briefing.routes && (state.briefing.routes[brief.mapKey] || (brief.mapKey === 'work' ? state.briefing.routes.plymouth : null))) || null;
+                    const isStylePreview = !!(activeRouteObj && activeRouteObj.map && activeRouteObj.map.stylePreview);
+                    if (typeof cv.clip === 'function') cv.clip(mapX, mapY, mapW, mapH);
+                    if (hasMapImg) {
                         cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
                     } else if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
-                        const pts = brief.route.points.map(function (pt) { return [mapX + 20 + pt[0] * (mapW - 40), mapY + 20 + pt[1] * (mapH - 58)]; });
-                        cv.polyline(pts, 3, '#40aaff');
-                        disc(pts[0][0], pts[0][1], 6, '#ffffff');
-                        disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 6, '#30d158');
-                        rr(mapX + 12, mapY + 12, 232, 26, 13, '#0a1626d4');
-                        txt('Route schematic \u00b7 map unavailable', mapX + 128, mapY + 30, 13, '#aeb6c4', false, 'center');
+                        cv.fillRect(mapX, mapY, mapW, mapH, '#0c1829');
+                        const pts = brief.route.points.map(function (pt) { return [mapX + Math.round(mapW * 0.34) + pt[0] * (mapW * 0.58), mapY + 20 + pt[1] * (mapH - 40)]; });
+                        cv.polyline(pts, 3, '#2f9bff');
+                        disc(pts[0][0], pts[0][1], 5.5, '#ffffff');
+                        disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 5.5, '#30d158');
                     } else {
-                        txt(feedUi.fitText(brief.mapAbsentText || 'Map unavailable', mapW - 32, function (line) { return measureW(line, 15, false); }), mapX + mapW / 2, mapY + mapH / 2 + 4, 15, '#aeb6c4', false, 'center');
+                        cv.fillRect(mapX, mapY, mapW, mapH, '#0c1829');
+                        txt(feedUi.fitText(brief.mapAbsentText || 'Map unavailable', mapW - 360, function (line) { return measureW(line, 14, false); }), mapX + Math.round(mapW * 0.66), mapY + Math.round(mapH / 2) + 5, 14, '#9cb0c9', false, 'center');
                     }
-                    txt('\u00a9 OpenStreetMap \u00b7 OSRM', mapX + mapW - 10, mapY + mapH - 8, 11, '#ffffffaa', false, 'right');
-                    if (brief.route && brief.routePlan && brief.routePlan.arrive) {
-                        const etaRaw = 'ETA if leave now: ' + brief.routePlan.arrive;
-                        const etaLabel = feedUi.fitText(etaRaw, mapW - 40, function (line) { return measureW(line, 13, true); });
-                        const etaW = Math.min(mapW - 20, Math.round(measureW(etaLabel, 13, true) + 22));
-                        const etaX = mapX + mapW - etaW - 10;
-                        const etaY = mapY + mapH - 52;
-                        rr(etaX, etaY, etaW, 28, 8, '#ffffff');
-                        txt(etaLabel, etaX + etaW / 2, etaY + 19, 13, '#0b1220', true, 'center');
+                    // Left-edge smooth navy scrim so overlaid route typography stays crisp over dense roads
+                    if (typeof cv.gradientRect === 'function') {
+                        cv.gradientRect(mapX, mapY, Math.round(mapW * 0.50), mapH, [
+                            [0.0, '#071222f0'],
+                            [0.54, '#071222ce'],
+                            [1.0, '#07122200']
+                        ]);
+                    } else {
+                        cv.fillRect(mapX, mapY, Math.round(mapW * 0.42), mapH, '#071222d8');
+                    }
+                    if (typeof cv.noclip === 'function') cv.noclip();
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(M.x, M.y, M.w, M.h, 12, 1, 'rgba(110,170,238,0.28)');
+
+                    const destName = (brief.destination.headline || '').replace(/^(Likely next:|Maybe next:|If heading to work:)\s*/i, '');
+                    const overlayX = M.x + 16;
+                    const overlayMaxW = Math.round(M.w * 0.40);
+                    txt(feedUi.fitText('LIKELY NEXT', overlayMaxW, function (line) { return measureW(line, 12, true); }), overlayX, M.y + (tallHome ? 25 : 22), 12, '#5cc9f8', true, 'left');
+                    const destSize = tallHome ? 28 : 26;
+                    txt(feedUi.fitText(destName || 'Destination', overlayMaxW, function (line) { return measureW(line, destSize, true); }), overlayX, M.y + (tallHome ? 54 : 49), destSize, '#ffffff', true, 'left');
+                    if (brief.route) {
+                        const etaText = brief.route.minutes + ' min' + (brief.route.miles !== null ? ' \u00b7 ' + brief.route.miles + ' mi' : '');
+                        txt(etaText, overlayX, M.y + (tallHome ? 76 : 69), tallHome ? 16 : 15, '#dce9f8', true, 'left');
+                        const leaveShort = brief.routePlan
+                            ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Arrive ~')
+                            : 'Typical route, not live traffic';
+                        txt(feedUi.fitText(leaveShort, overlayMaxW, function (line) { return measureW(line, 12, false); }), overlayX, M.y + (tallHome ? 94 : 86), 12, '#a3b8cf', false, 'left');
+                    } else {
+                        txt(feedUi.fitText(brief.routeAbsentText || 'Route unavailable', overlayMaxW, function (line) { return measureW(line, 15, true); }), overlayX, M.y + (tallHome ? 76 : 69), 15, '#ffffff', true, 'left');
+                        const routeSub = pollStatus.errorKind === 'oversize'
+                            ? 'Relay response exceeded 256 KB'
+                            : (pollStatus.pairNeeded ? 'Pair in More > Settings' : 'Typical route, not live traffic');
+                        txt(feedUi.fitText(routeSub, overlayMaxW, function (line) { return measureW(line, 12, false); }), overlayX, M.y + (tallHome ? 94 : 86), 12, pollStatus.errorKind === 'oversize' ? '#ff9c97' : '#a3b8cf', false, 'left');
                     }
 
-                    // Main right: Weather card (STATIC vector icon, no 500ms bob)
+                    // Compact translucent dark route button (arrow + two lines)
+                    const btnH = tallHome ? 38 : 34;
+                    const btnY = M.y + M.h - btnH - 10;
+                    const btnW = Math.min(266, overlayMaxW);
+                    rr(overlayX, btnY, btnW, btnH, 9, '#0a1626df');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(overlayX, btnY, btnW, btnH, 9, 1, 'rgba(130,185,250,0.32)');
+                    if (typeof cv.polyline === 'function') {
+                        const ax = overlayX + 17, ay = btnY + Math.round(btnH / 2);
+                        cv.polyline([[ax - 4, ay + 7], [ax - 4, ay - 2], [ax + 5, ay - 6]], 2.2, '#e8f1fb');
+                        cv.polyline([[ax + 0.5, ay - 8], [ax + 6, ay - 6], [ax + 3.5, ay - 0.5]], 2.0, '#e8f1fb');
+                    }
+                    const routeBtnTitle = feedUi.fitText('Route to ' + (destName || 'destination'), btnW - 42, function (line) { return measureW(line, 13, true); });
+                    txt(routeBtnTitle, overlayX + 33, btnY + Math.round(btnH * 0.44), 13, '#f4f8fc', true, 'left');
+                    const routeBtnSub = brief.route ? 'Typical route \u00b7 not live traffic' : (pollStatus.offline ? 'Waiting for relay' : 'Route pending');
+                    txt(feedUi.fitText(routeBtnSub, btnW - 42, function (line) { return measureW(line, 12, false); }), overlayX + 33, btnY + Math.round(btnH * 0.82), 12, '#9db2c8', false, 'left');
+
+                    // Tiny honest attribution bottom-right (never claims Google data)
+                    const attrText = isStylePreview ? 'Map style preview \u00b7 OSM/OSRM fallback' : '\u00a9 OpenStreetMap \u00b7 OSRM';
+                    const attrW = Math.round(measureW(attrText, 11, false) + 14);
+                    const attrX = M.x + M.w - attrW - 8;
+                    const attrY = M.y + M.h - 22;
+                    rr(attrX, attrY, attrW, 17, 6, '#071120cc');
+                    txt(attrText, attrX + 7, attrY + 12, 11, '#c8d6e6', false, 'left');
+                    if (brief.route && brief.routePlan && brief.routePlan.arrive && !isStylePreview && !hasMapImg) {
+                        const etaPillText = 'Schematic \u00b7 map unavailable';
+                        const epW = Math.round(measureW(etaPillText, 11, false) + 14);
+                        rr(M.x + M.w - epW - 8, M.y + 8, epW, 20, 6, '#0a1626d4');
+                        txt(etaPillText, M.x + M.w - epW - 1, M.y + 22, 11, '#aebed0', false, 'left');
+                    }
+
+                    // Main Right: Weather Card (~27.7% width, lighter steel-blue gradient + shaded sun/cloud + 5-hour strip)
                     const W = G.weather;
-                    drawCard(W);
+                    drawCard(W, '#5587bd3c', '#264972', 'rgba(148,196,245,0.36)', 12);
                     const drawWeatherIconStatic = function (kind, cx, cy, sc) {
                         if (kind === 'sun' || kind === 'partly') {
-                            disc(cx - 14 * sc, cy - 10 * sc, 16 * sc, '#ffd60a');
-                            if (typeof cv.polyline === 'function') for (let ri = 0; ri < 8; ri++) {
-                                const ang = ri * Math.PI / 4;
-                                cv.polyline([[cx - 14 * sc + Math.cos(ang) * 21 * sc, cy - 10 * sc + Math.sin(ang) * 21 * sc],[cx - 14 * sc + Math.cos(ang) * 28 * sc, cy - 10 * sc + Math.sin(ang) * 28 * sc]], Math.max(2, 2.8 * sc), '#ffd60a');
-                            }
+                            const sx = cx + (kind === 'partly' ? 12 : 0) * sc;
+                            const sy = cy - (kind === 'partly' ? 9 : 0) * sc;
+                            // Soft warm atmospheric glow behind sun
+                            disc(sx, sy, 29 * sc, '#ffd45e16');
+                            disc(sx, sy, 21 * sc, '#ffd45e2a');
+                            disc(sx, sy, 16.5 * sc, '#f2a220');
+                            disc(sx - 0.5 * sc, sy - 0.5 * sc, 15 * sc, '#ffcc3c');
+                            disc(sx - 3 * sc, sy - 3 * sc, 10 * sc, '#ffe278');
+                            disc(sx - 4.8 * sc, sy - 4.8 * sc, 5 * sc, '#fff4c8');
                         }
                         if (kind !== 'sun') {
-                            disc(cx - 18 * sc, cy + 5 * sc, 18 * sc, '#b9c9dc');
-                            disc(cx + 2 * sc, cy - 3 * sc, 23 * sc, '#e8eff7');
-                            disc(cx + 22 * sc, cy + 7 * sc, 16 * sc, '#c9d6e3');
-                            rr(cx - 36 * sc, cy + 2 * sc, 74 * sc, 20 * sc, 10 * sc, '#dbe4ee');
+                            // Subtle drop shadow beneath cloud
+                            disc(cx - 16 * sc, cy + 15 * sc, 11.5 * sc, '#0b18282c');
+                            disc(cx - 2 * sc, cy + 16 * sc, 13.5 * sc, '#0b182830');
+                            disc(cx + 13 * sc, cy + 15 * sc, 10.5 * sc, '#0b18282a');
+                            // Cool slate-blue cloud base shadow
+                            disc(cx - 19 * sc, cy + 8 * sc, 12.5 * sc, '#7d94ad');
+                            disc(cx - 4 * sc, cy + 9 * sc, 14.5 * sc, '#89a0b8');
+                            disc(cx + 12 * sc, cy + 8 * sc, 11.5 * sc, '#788fa8');
+                            rr(cx - 25 * sc, cy + 7 * sc, 44 * sc, 13 * sc, 6.5 * sc, '#849bb3');
+                            // Soft cumulus midtone body
+                            disc(cx - 17.5 * sc, cy + 5.5 * sc, 12.5 * sc, '#c5d3e1');
+                            disc(cx - 2.5 * sc, cy - 1 * sc, 18 * sc, '#dbe5ef');
+                            disc(cx + 12.5 * sc, cy + 5.5 * sc, 11.5 * sc, '#bfcedd');
+                            rr(cx - 24 * sc, cy + 4 * sc, 42 * sc, 13.5 * sc, 6.5 * sc, '#d2dde8');
+                            // Sunlit top puffs + warm rim near sun
+                            if (kind === 'partly') disc(cx + 5 * sc, cy - 3 * sc, 10 * sc, '#fff6df44');
+                            disc(cx - 5.5 * sc, cy - 4.5 * sc, 13 * sc, '#eff4f8');
+                            disc(cx - 16 * sc, cy + 2 * sc, 8.8 * sc, '#e7eef5');
+                            disc(cx + 9 * sc, cy + 2 * sc, 8.2 * sc, '#e1eaf2');
+                            disc(cx - 7 * sc, cy - 7 * sc, 7.2 * sc, '#ffffff');
                         }
                         if ((kind === 'rain' || kind === 'storm') && typeof cv.polyline === 'function') {
-                            for (let di = 0; di < 4; di++) {
-                                const dx = cx - 24 * sc + di * 16 * sc;
-                                cv.polyline([[dx, cy + 28 * sc],[dx - 5 * sc, cy + 40 * sc]], Math.max(2, 3 * sc), '#4da3ff');
+                            for (let di = 0; di < 3; di++) {
+                                const dx = cx - 16 * sc + di * 14 * sc;
+                                cv.polyline([[dx, cy + 24 * sc],[dx - 4 * sc, cy + 34 * sc]], Math.max(1.7, 2.4 * sc), '#5eb2ff');
                             }
                         }
                         if (kind === 'storm' && typeof cv.polyline === 'function') {
-                            cv.polyline([[cx + 4 * sc, cy + 26 * sc],[cx - 5 * sc, cy + 44 * sc],[cx + 2 * sc, cy + 44 * sc],[cx - 4 * sc, cy + 58 * sc]], Math.max(2, 3.5 * sc), '#ffd60a');
+                            cv.polyline([[cx + 4 * sc, cy + 22 * sc],[cx - 4 * sc, cy + 36 * sc],[cx + 2 * sc, cy + 36 * sc],[cx - 4 * sc, cy + 47 * sc]], Math.max(1.8, 2.8 * sc), '#ffd60a');
                         }
                         if (kind === 'snow') {
-                            for (let si2 = 0; si2 < 5; si2++) disc(cx - 24 * sc + si2 * 12 * sc, cy + 32 * sc + (si2 % 2) * 8 * sc, Math.max(2, 3.2 * sc), '#ffffff');
+                            for (let si2 = 0; si2 < 4; si2++) disc(cx - 16 * sc + si2 * 11 * sc, cy + 27 * sc + (si2 % 2) * 5 * sc, Math.max(1.7, 2.4 * sc), '#f0f6fc');
                         }
                         if (kind === 'fog' && typeof cv.polyline === 'function') {
-                            for (let fi = 0; fi < 3; fi++) cv.polyline([[cx - 28 * sc, cy + (26 + fi * 10) * sc],[cx + 28 * sc, cy + (26 + fi * 10) * sc]], Math.max(2, 2.8 * sc), '#8b9bb4');
+                            for (let fi = 0; fi < 3; fi++) cv.polyline([[cx - 22 * sc, cy + (23 + fi * 7) * sc],[cx + 22 * sc, cy + (23 + fi * 7) * sc]], Math.max(1.6, 2.2 * sc), '#9fb3c9');
                         }
                     };
                     const hasWeather = brief.weather.tempF !== null || (brief.weather.hourly && brief.weather.hourly.length > 0);
                     if (!hasWeather) {
-                        txt('WEATHER', W.x + 22, W.y + 28, 13, '#64d2ff', true, 'left');
-                        txt(feedUi.fitText(brief.weatherAbsentText || 'Weather unavailable', W.w - 44, function (line) { return measureW(line, 20, true); }), W.x + 22, W.y + 72, 20, '#ffffff', true, 'left');
+                        txt('WEATHER', W.x + 18, W.y + 26, 12, '#7fd6ff', true, 'left');
+                        txt(feedUi.fitText(brief.weatherAbsentText || 'Weather unavailable', W.w - 36, function (line) { return measureW(line, 18, true); }), W.x + 18, W.y + 58, 18, '#ffffff', true, 'left');
                         const wxSub = pollStatus.errorKind === 'oversize'
                             ? 'Relay briefing exceeded 256 KB limit.'
-                            : (pollStatus.pairNeeded ? 'Pair relay in More > Settings.' : (pollStatus.offline ? ('Retrying automatically' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.') : 'Relay did not include weather data.'));
-                        txt(feedUi.fitText(wxSub, W.w - 44, function (line) { return measureW(line, 15, false); }), W.x + 22, W.y + 104, 15, '#aeb6c4', false, 'left');
+                            : (pollStatus.pairNeeded ? 'Pair relay in More > Settings.' : (pollStatus.offline ? ('Retrying automatically' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.') : 'No weather data in relay briefing.'));
+                        txt(feedUi.fitText(wxSub, W.w - 36, function (line) { return measureW(line, 12, false); }), W.x + 18, W.y + 84, 12, '#bdd0e5', false, 'left');
                         if (pollStatus.okAgeText) {
-                            txt('Last relay sync: ' + pollStatus.okAgeText, W.x + 22, W.y + 132, 15, '#9aa5b5', false, 'left');
+                            txt('Last relay sync: ' + pollStatus.okAgeText, W.x + 18, W.y + 108, 12, '#a3b8cf', false, 'left');
                         }
                     } else {
-                        const wxTall = W.h >= 260;
-                        drawWeatherIconStatic(brief.weather.icon, W.x + (wxTall ? 60 : 56), W.y + (wxTall ? 46 : 38), wxTall ? 0.84 : 0.72);
-                        txt(brief.weather.tempF === null ? '\u2014' : brief.weather.tempF + '\u00b0F', W.x + (wxTall ? 124 : 114), W.y + (wxTall ? 68 : 62), wxTall ? 48 : 42, '#ffffff', true, 'left');
-                        const condSize = wxTall ? 16 : 15;
-                        const condLine = brief.weather.label +
-                            (brief.weather.feelsF !== null ? ' \u00b7 feels ' + brief.weather.feelsF + '\u00b0' : '') +
-                            (brief.weather.windMph !== null ? ' \u00b7 ' + brief.weather.windMph + ' mph' : '');
-                        txt(feedUi.fitText(condLine, W.w - 44, function (line) { return measureW(line, condSize, false); }), W.x + 22, W.y + (wxTall ? 108 : 100), condSize, '#c9d1d9', false, 'left');
-                        const wxLabelY = W.y + (wxTall ? 140 : 122);
-                        txt('NEXT 6 HOURS', W.x + 22, wxLabelY, 13, '#ffb340', true, 'left');
-                        const hourly6 = (brief.weather.hourly || []).slice(0, 6);
-                        if (!hourly6.length) {
-                            txt('Hourly forecast unavailable', W.x + 22, wxLabelY + 30, 15, '#aeb6c4', false, 'left');
-                        } else {
-                            const cellW = Math.floor((W.w - 44) / 3);
-                            const rowGap = wxTall ? 40 : 30;
-                            const hSize = wxTall ? 16 : 15;
-                            hourly6.forEach(function (h, hi) {
-                                const hCol = hi % 3, hRow = Math.floor(hi / 3);
-                                const hx = W.x + 22 + hCol * cellW;
-                                const hy = wxLabelY + (wxTall ? 30 : 24) + hRow * rowGap;
-                                const hText = h.time + ' ' + (h.tempF === null ? '\u2014' : h.tempF + '\u00b0') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : '');
-                                txt(feedUi.fitText(hText, cellW - 8, function (line) { return measureW(line, hSize, true); }), hx, hy, hSize, '#ffffff', true, 'left');
-                            });
-                        }
+                        const wxTempSize = tallHome ? 44 : 38;
+                        txt(brief.weather.tempF === null ? '\u2014' : brief.weather.tempF + '\u00b0F', W.x + 18, W.y + (tallHome ? 50 : 44), wxTempSize, '#ffffff', true, 'left');
+                        txt(brief.weather.label, W.x + 18, W.y + (tallHome ? 71 : 62), tallHome ? 14 : 13, '#f0f5fc', true, 'left');
+                        const locParts = ['Evesham'];
+                        if (brief.weather.feelsF !== null) locParts.push('Feels ' + brief.weather.feelsF + '\u00b0');
+                        if (brief.weather.windMph !== null) locParts.push(brief.weather.windMph + ' mph');
+                        txt(feedUi.fitText(locParts.join(' \u00b7 '), W.w - 148, function (line) { return measureW(line, 12, false); }), W.x + 18, W.y + (tallHome ? 88 : 77), 12, '#c5d7ea', false, 'left');
+                        drawWeatherIconStatic(brief.weather.icon, W.x + W.w - (tallHome ? 76 : 70), W.y + (tallHome ? 51 : 44), tallHome ? 1.04 : 0.90);
+
                         if (brief.alert) {
-                            rr(W.x + 22, W.y + W.h - 42, W.w - 44, 28, 14, '#ffb34026');
-                            txt(feedUi.fitText('\u26a0 ' + brief.alert, W.w - 68, function (line) { return measureW(line, 13, true); }), W.x + 34, W.y + W.h - 23, 13, '#ffb340', true, 'left');
-                        } else if (wxTall) {
-                            const sunParts = [];
-                            if (brief.weather.sunrise) sunParts.push('Sunrise ' + brief.weather.sunrise);
-                            if (brief.weather.sunset) sunParts.push('Sunset ' + brief.weather.sunset);
-                            const wxMeta = sunParts.length ? sunParts.join(' \u00b7 ') : 'No active weather alerts in briefing';
-                            cv.fillRect(W.x + 22, W.y + W.h - 44, W.w - 44, 1, '#ffffff16');
-                            txt(feedUi.fitText(wxMeta, W.w - 44, function (line) { return measureW(line, 14, false); }), W.x + 22, W.y + W.h - 20, 14, '#9aa5b5', false, 'left');
+                            const aw = Math.min(180, Math.round(measureW('\u26a0 ' + brief.alert, 12, true) + 18));
+                            rr(W.x + W.w - aw - 14, W.y + (tallHome ? 76 : 64), aw, 20, 10, '#ffb34033');
+                            txt(feedUi.fitText('\u26a0 ' + brief.alert, aw - 12, function (line) { return measureW(line, 12, true); }), W.x + W.w - aw - 5, W.y + (tallHome ? 90 : 78), 12, '#ffd08a', true, 'left');
+                        }
+
+                        const wxDivY = W.y + (tallHome ? 97 : 84);
+                        cv.fillRect(W.x + 16, wxDivY, W.w - 32, 1, '#c8dff526');
+                        const hourly5 = (brief.weather.hourly || []).slice(0, 5);
+                        if (!hourly5.length) {
+                            txt('Hourly forecast unavailable', W.x + 18, wxDivY + 30, 13, '#bdd0e5', false, 'left');
+                        } else {
+                            const cellW = (W.w - 32) / hourly5.length;
+                            const miniCodeKind = function (code) {
+                                const c = Number(code);
+                                if (c === 0 || c === 1) return 'sun';
+                                if (c === 2) return 'partly';
+                                if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+                                if (c >= 95) return 'storm';
+                                if (c >= 51) return 'rain';
+                                if (c === 45 || c === 48) return 'fog';
+                                return 'cloud';
+                            };
+                            hourly5.forEach(function (h, hi) {
+                                const cx = W.x + 16 + Math.round(cellW * (hi + 0.5));
+                                txt(h.time || '--', cx, wxDivY + (tallHome ? 19 : 16), 12, '#c8d9eb', false, 'center');
+                                drawWeatherIconStatic(miniCodeKind(h.code), cx, wxDivY + (tallHome ? 38 : 33), tallHome ? 0.30 : 0.27);
+                                txt(h.tempF === null ? '\u2014' : h.tempF + '\u00b0', cx, wxDivY + (tallHome ? 63 : 57), tallHome ? 15 : 14, '#ffffff', true, 'center');
+                                if (tallHome && h.rainPct !== null) {
+                                    txt(h.rainPct + '%', cx, wxDivY + 79, 12, h.rainPct >= 30 ? '#78d4ff' : '#9fb8d4', false, 'center');
+                                }
+                            });
                         }
                     }
 
-                    // Vector mini icons for bottom cards
+                    // Vector mini icons for bottom briefing cards
                     const drawMiniIcon = function (kind, cx, cy, col) {
                         const k = String(kind || '');
                         if (k === 'calendar' || k === 'next') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 9, cy - 8, 18, 16, 3, 1.8, col);
-                            cv.fillRect(cx - 9, cy - 3, 18, 1.6, col);
-                            disc(cx - 4, cy + 3, 1.6, col); disc(cx + 3, cy + 3, 1.6, col);
-                        } else if (k === 'car') {
-                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 11, cy + 4], [cx - 7, cy - 4], [cx + 5, cy - 4], [cx + 11, cy + 4]], 2, col);
-                            cv.fillRect(cx - 12, cy + 4, 24, 2.4, col);
-                            disc(cx - 7, cy + 8, 2.6, col); disc(cx + 7, cy + 8, 2.6, col);
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 7, cy - 6, 14, 12, 2, 1.5, col);
+                            cv.fillRect(cx - 7, cy - 2, 14, 1.2, col);
                         } else if (k === 'home' || k === 'family') {
                             if (typeof cv.polyline === 'function') {
-                                cv.polyline([[cx - 10, cy + 1], [cx, cy - 9], [cx + 10, cy + 1]], 2.2, col);
-                                cv.polyline([[cx - 7, cy - 2], [cx - 7, cy + 9], [cx + 7, cy + 9], [cx + 7, cy - 2]], 2, col);
+                                cv.polyline([[cx - 7, cy + 1], [cx, cy - 6], [cx + 7, cy + 1]], 1.7, col);
+                                cv.polyline([[cx - 5, cy - 1], [cx - 5, cy + 6], [cx + 5, cy + 6], [cx + 5, cy - 1]], 1.5, col);
                             }
-                        } else if (k === 'package') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 9, cy - 8, 18, 16, 2, 1.8, col);
-                            cv.fillRect(cx - 1, cy - 8, 2, 16, col); cv.fillRect(cx - 9, cy - 2, 18, 1.6, col);
                         } else if (k === 'fuel') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 8, cy - 10, 13, 19, 2, 1.8, col);
-                            cv.fillRect(cx - 5, cy - 6, 7, 5, col);
-                        } else if (k === 'route' || k === 'leave' || k === 'trip') {
-                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 9, cy + 8], [cx - 2, cy - 2], [cx + 4, cy + 3], [cx + 9, cy - 8]], 2.4, col);
-                            disc(cx - 9, cy + 8, 3, col); disc(cx + 9, cy - 8, 3, '#30d158');
-                        } else if (k === 'gym') {
-                            cv.fillRect(cx - 11, cy - 1.5, 22, 3, col);
-                            cv.fillRect(cx - 11, cy - 7, 4, 14, col); cv.fillRect(cx + 7, cy - 7, 4, 14, col);
-                        } else if (k === 'grades') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 8, cy - 10, 16, 20, 2, 1.8, col);
-                            cv.fillRect(cx - 4, cy - 4, 8, 1.8, col); cv.fillRect(cx - 4, cy + 1, 8, 1.8, col); cv.fillRect(cx - 4, cy + 6, 5, 1.8, col);
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 6, cy - 7.5, 10, 14.5, 2, 1.6, col);
+                            cv.fillRect(cx - 3.8, cy - 4.5, 5.6, 3.8, col);
+                        } else if (k === 'car') {
+                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 7.5, cy + 2], [cx - 4.5, cy - 2.5], [cx + 3.5, cy - 2.5], [cx + 7.5, cy + 2]], 1.5, col);
+                            cv.fillRect(cx - 8.5, cy + 2, 17, 1.8, col);
+                            disc(cx - 4.5, cy + 5, 1.8, col); disc(cx + 4.5, cy + 5, 1.8, col);
                         } else {
-                            disc(cx - 4, cy + 2, 6, col); disc(cx + 4, cy - 1, 7, col);
-                            rr(cx - 11, cy + 1, 22, 7, 3.5, col);
+                            disc(cx, cy, 4, col);
                         }
                     };
 
-                    // Bottom row: 3 deduplicated mini cards (no route/range/fuel repeat when hero shows it)
-                    const dyn = brief.bottomCards || [];
-                    const bottomBoxes = [
-                        { box: G.next, card: dyn[0] }, { box: G.car, card: dyn[1] }, { box: G.home, card: dyn[2] }
-                    ].filter(function (x) { return x.card; });
-                    for (let bci = 0; bci < bottomBoxes.length; bci++) {
-                        const bc = bottomBoxes[bci], b = bc.box, mc = bc.card;
-                        drawCard(b);
-                        const tallBot = b.h >= 115;
-                        const mcCol = mc.level === 'bad' ? '#ff453a' : (mc.level === 'warn' ? '#ffb340' : '#30d158');
-                        const lblY = b.y + (tallBot ? 28 : 25);
-                        disc(b.x + 20, lblY - 5, 5, mcCol);
-                        txt(mc.label, b.x + 32, lblY, 13, mcCol, true, 'left');
-                        drawMiniIcon(mc.icon || mc.key, b.x + b.w - 24, lblY - 5, '#8b9bb4');
-                        const maxTitleW = b.w - 36;
-                        const sizeChoices = tallBot ? [22, 20, 18, 16] : [20, 18, 16];
-                        let titleSize = sizeChoices[sizeChoices.length - 1];
-                        for (let szi = 0; szi < sizeChoices.length; szi++) {
-                            if (measureW(mc.title, sizeChoices[szi], true) <= maxTitleW) {
-                                titleSize = sizeChoices[szi];
-                                break;
-                            }
+                    // Bottom 3 taller distinct briefing cards (aligned with Map / Weather edges)
+                    const SD = G.stripDest, SF = G.stripFuel, SH = G.stripHome;
+                    drawCard(SD, '#19375a2e', '#0d1f36', 'rgba(110,165,228,0.24)', 10);
+                    drawCard(SF, '#19375a2e', '#0d1f36', 'rgba(110,165,228,0.24)', 10);
+                    drawCard(SH, '#19375a2e', '#0d1f36', 'rgba(110,165,228,0.24)', 10);
+
+                    // Card 1: ROUTE & DESTINATION (chips Work 57%, Gym 43%, Home, Calendar — no invented percents)
+                    const sdPad = 14;
+                    txt('ROUTE & DESTINATION', SD.x + sdPad, SD.y + (tallHome ? 17 : 15), 12, '#99b3ce', true, 'left');
+                    drawMiniIcon('car', SD.x + SD.w - 22, SD.y + (tallHome ? 13 : 12), '#8da8c6');
+                    const rankedAll = Array.isArray(brief.destination && brief.destination.ranked) ? brief.destination.ranked.slice(0, 4) : [];
+                    const routesMap = (state.briefing && state.briefing.routes) || {};
+                    const chipGap = 6;
+                    const chipAreaW = SD.w - sdPad * 2;
+                    const colCount = Math.max(1, rankedAll.length);
+                    const chipH = tallHome ? 22 : 20;
+                    const chipY = SD.y + (tallHome ? 25 : 21);
+                    const subY = SD.y + (tallHome ? 60 : 53);
+                    let curChipX = SD.x + sdPad;
+                    for (let rki = 0; rki < rankedAll.length; rki++) {
+                        const rk = rankedAll[rki];
+                        const active = brief.mapKey === rk.key;
+                        const baseName = rk.key === 'calendar' ? 'Calendar' : rk.name;
+                        const hasPct = typeof rk.confidence === 'number' && rk.confidence > 0;
+                        const labelRaw = hasPct ? (baseName + ' ' + rk.confidence + '%') : baseName;
+                        const colW = Math.floor((chipAreaW - chipGap * (colCount - 1)) / colCount);
+                        const label = feedUi.fitText(labelRaw, colW - 10, function (line) { return measureW(line, 12, true); });
+                        const chipW = colW;
+                        rr(curChipX, chipY, chipW, chipH, 10, active ? '#2b82e6' : 'rgba(255,255,255,0.09)');
+                        if (!active && typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(curChipX, chipY, chipW, chipH, 10, 1, 'rgba(180,210,245,0.18)');
+                        txt(label, curChipX + Math.round(chipW / 2), chipY + Math.round(chipH * 0.72), 12, active ? '#ffffff' : '#dce6f2', active, 'center');
+                        (function (key) { navBtn('mapDest-' + key, curChipX, chipY, chipW, chipH, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, 10); })(rk.key);
+
+                        // Honest time/miles or short place subline under each chip
+                        const rt = routesMap[rk.key] || (rk.key === 'work' ? routesMap.plymouth : null);
+                        let subText = '';
+                        if (rt && typeof rt.minutes === 'number') {
+                            subText = Math.round(rt.minutes) + ' min' + (typeof rt.miles === 'number' ? ' \u00b7 ' + (Math.round(rt.miles * 10) / 10) + ' mi' : '');
+                        } else if (rk.key === 'home') {
+                            subText = 'Evesham';
+                        } else if (rk.key === 'calendar') {
+                            subText = (brief.calendar && brief.calendar.next) ? 'Event' : 'No event';
+                        } else {
+                            subText = '--';
                         }
-                        const bodySize = tallBot ? 16 : 15;
-                        const titleY = b.y + Math.round(b.h * (tallBot ? 0.57 : 0.56));
-                        const bodyY = b.y + (tallBot ? b.h - 20 : Math.min(b.h - 14, Math.round(b.h * 0.80)));
-                        txt(feedUi.fitText(mc.title, maxTitleW, function (line) { return measureW(line, titleSize, true); }), b.x + 18, titleY, titleSize, '#ffffff', true, 'left');
-                        if (mc.body) txt(feedUi.fitText(mc.body, maxTitleW, function (line) { return measureW(line, bodySize, false); }), b.x + 18, bodyY, bodySize, '#aeb6c4', false, 'left');
+                        txt(feedUi.fitText(subText, colW + 4, function (line) { return measureW(line, 12, false); }), curChipX + Math.round(chipW / 2), subY, 12, active ? '#cfe2f6' : '#95aec9', false, 'center');
+                        curChipX += chipW + chipGap;
                     }
 
-                    // Footer: updated time or offline age + version; concise note only if useful. NO Feed sliver.
-                    const footLeftParts = [];
-                    if (pollStatus.stale && pollStatus.okAgeText) footLeftParts.push('Stale data (' + pollStatus.okAgeText + ')');
-                    else if (pollStatus.okAgeText) footLeftParts.push('Updated ' + pollStatus.okAgeText);
-                    else if (!pollStatus.connected && !pollStatus.loadingInitial) footLeftParts.push('No relay briefing yet');
-                    footLeftParts.push('X7 AI ' + APP_VERSION);
-                    txt(footLeftParts.join(' \u00b7 '), G.footer.x, G.footer.y + 15, 13, '#9aa5b5', false, 'left');
-                    const footRight = pollStatus.errorKind === 'oversize'
-                        ? (pollStatus.errorText || 'Relay data too large')
-                        : (brief.missing.length ? ('Not yet: ' + brief.missing.join(', ')) : '');
-                    if (footRight) txt(footRight, G.footer.x + G.footer.w, G.footer.y + 15, 13, pollStatus.errorKind === 'oversize' ? '#ff6961' : '#ffb340', false, 'right');
+                    // Card 2: FUEL / RANGE (orange bar, honest service/range line, green All OK)
+                    const sfPad = 14;
+                    const rangeMi = brief.carInfo ? brief.carInfo.rangeMi : null;
+                    const fuelWarn = rangeMi !== null && rangeMi < 100;
+                    const fuelBad = rangeMi !== null && rangeMi < 50;
+                    const fuelCol = fuelBad ? '#ff453a' : (fuelWarn ? '#ff9f2e' : '#30d158');
+                    if (rangeMi !== null) {
+                        const rTxt = rangeMi + ' mi range';
+                        txt(rTxt, SF.x + sfPad, SF.y + (tallHome ? 22 : 19), tallHome ? 15 : 14, '#f4f8fc', true, 'left');
+                        const rW = Math.round(measureW(rTxt, tallHome ? 15 : 14, true));
+                        const suffix = fuelBad ? ' \u00b7 Low fuel' : (fuelWarn ? ' \u00b7 Fuel soon' : ' \u00b7 Range OK');
+                        txt(suffix, SF.x + sfPad + rW + 2, SF.y + (tallHome ? 22 : 19), tallHome ? 14 : 13, fuelCol, true, 'left');
+                    } else {
+                        txt('Range unavailable', SF.x + sfPad, SF.y + (tallHome ? 22 : 19), tallHome ? 15 : 14, '#aebfd4', true, 'left');
+                    }
+                    drawMiniIcon('fuel', SF.x + SF.w - 22, SF.y + (tallHome ? 16 : 15), rangeMi !== null ? fuelCol : '#7d93ad');
+
+                    const barX = SF.x + sfPad, barW = SF.w - sfPad * 2;
+                    const barY = SF.y + (tallHome ? 33 : 28), barH = tallHome ? 8 : 7;
+                    rr(barX, barY, barW, barH, Math.round(barH / 2), '#1a2f4a');
+                    if (rangeMi !== null) {
+                        const pct = Math.max(0.06, Math.min(1, rangeMi / 400));
+                        const fillW = Math.max(12, Math.round(barW * pct));
+                        rr(barX, barY, fillW, barH, Math.round(barH / 2), fuelCol);
+                        if (fuelWarn) rr(barX + 1, barY + 1, Math.max(8, fillW - 2), Math.max(2, Math.floor(barH / 2)), 2, '#ffc37066');
+                    }
+                    const rawSvcText = (brief.carInfo && brief.carInfo.serviceText) ? brief.carInfo.serviceText
+                        : ((brief.carInfo && brief.carInfo.milestoneText) ? brief.carInfo.milestoneText : '');
+                    const svcLeftText = rawSvcText || (rangeMi !== null ? ('No service data' + (fuelWarn ? ' \u00b7 under 100 mi' : '')) : 'Waiting for vehicle range');
+                    const rightBadgeText = pollStatus.disabled ? 'Paused'
+                        : (pollStatus.pairNeeded ? 'Pair'
+                            : (pollStatus.offline && !pollStatus.loadingInitial ? 'Offline'
+                                : (briefFaultFresh && state.dtcScan.dtcCount > 0 ? (state.dtcScan.dtcCount + ' DTC') : 'All OK')));
+                    const rightBadgeCol = rightBadgeText === 'All OK' ? '#30d158' : (rightBadgeText === 'Paused' ? '#ff6961' : '#ffb340');
+                    const rightSlotW = Math.round(measureW(rightBadgeText, 12, true) + 12);
+                    txt(feedUi.fitText(svcLeftText, barW - rightSlotW, function (line) { return measureW(line, 12, false); }), SF.x + sfPad, SF.y + (tallHome ? 60 : 53), 12, '#9cb2ca', false, 'left');
+                    txt(rightBadgeText, SF.x + SF.w - sfPad, SF.y + (tallHome ? 60 : 53), 12, rightBadgeCol, true, 'right');
+
+                    // Card 3: HOME & FAMILY
+                    const shPad = 14;
+                    txt('HOME & FAMILY', SH.x + shPad, SH.y + (tallHome ? 17 : 15), 12, '#4ad08a', true, 'left');
+                    const dyn = brief.bottomCards || [];
+                    const hasPkg = dyn.some(function (c) { return c.key === 'package'; });
+                    const familyCard = dyn.find(function (c) { return c.key === 'family'; }) || null;
+                    const homeCard = familyCard || dyn.find(function (c) { return c.key === 'package' || c.key === 'home' || c.key === 'next'; }) || null;
+                    const famTitle = (brief.family && brief.family.batMitzvahDays > 0 && !hasPkg)
+                        ? ('Maya Bat Mitzvah \u00b7 Oct 9, 2027 (' + brief.family.batMitzvahDays + 'd)')
+                        : (homeCard ? homeCard.title : 'No home briefing');
+                    const famSub = (brief.family && brief.family.batMitzvahDays > 0 && !hasPkg)
+                        ? 'Adelphia, NJ'
+                        : ((homeCard && homeCard.body) ? homeCard.body : 'Adelphia, NJ');
+                    drawMiniIcon('home', SH.x + shPad + 8, SH.y + (tallHome ? 36 : 32), '#6ec3ff');
+                    txt(feedUi.fitText(famTitle, SH.w - shPad * 2 - 24, function (line) { return measureW(line, 13, true); }), SH.x + shPad + 22, SH.y + (tallHome ? 40 : 36), 13, '#f2f7fc', true, 'left');
+                    txt(feedUi.fitText(famSub, SH.w - shPad * 2 - 24, function (line) { return measureW(line, 12, false); }), SH.x + shPad + 22, SH.y + (tallHome ? 60 : 53), 12, '#9cb2ca', false, 'left');
+
+                    // Tiny SYSTEM HEALTH line under left/center cards (matching reference)
+                    const hlY = G.health.y + 12;
+                    let healthText = 'ALL SYSTEMS NORMAL';
+                    let healthCol = '#30d158';
+                    if (pollStatus.disabled) { healthText = 'RELAY PAUSED'; healthCol = '#ff6961'; }
+                    else if (pollStatus.pairNeeded) { healthText = 'PAIR NEEDED'; healthCol = '#ffd60a'; }
+                    else if (pollStatus.errorKind === 'oversize') { healthText = 'PAYLOAD TOO LARGE'; healthCol = '#ff6961'; }
+                    else if (pollStatus.offline && !pollStatus.loadingInitial) { healthText = 'RELAY OFFLINE'; healthCol = '#ffb340'; }
+                    else if (pollStatus.stale) { healthText = 'STALE DATA'; healthCol = '#ffb340'; }
+                    else if (briefFaultFresh && state.dtcScan.dtcCount > 0) { healthText = state.dtcScan.dtcCount + ' DTC(S)'; healthCol = '#ffb340'; }
+                    txt('SYSTEM HEALTH:', G.health.x + 2, hlY, 12, '#8da5bf', false, 'left');
+                    const hLabelW = Math.round(measureW('SYSTEM HEALTH:', 12, false));
+                    txt(healthText, G.health.x + 2 + hLabelW + 8, hlY, 12, healthCol, true, 'left');
+                    txt('X7 AI ' + APP_VERSION, G.health.x + G.health.w - 2, hlY, 12, '#7d95b0', false, 'right');
+
+                    // =========================================================================
+                    // Muse Terminal Card (navy glass continuation directly under briefing)
+                    // =========================================================================
+                    const T = G.terminal;
+                    drawCard(T, '#1632542b', '#0a182b', 'rgba(104,160,224,0.28)', 12);
+                    cv.fillRect(T.x + 14, T.y + 1, T.w - 28, 1.5, '#3b9aff44');
+
+                    // Compact Terminal Header
+                    const tHdrH = tallHome ? 32 : 30;
+                    const tHdrMidY = T.y + Math.round(tHdrH / 2);
+                    const avR = 9.5;
+                    const avX = T.x + 14 + avR;
+                    if (ensureFeedAvatar() && typeof cv.image === 'function') {
+                        cv.image(feedAvatar.SLOT, avX - avR, tHdrMidY - avR, avR * 2, avR * 2);
+                    } else {
+                        disc(avX, tHdrMidY, avR, '#1a426d');
+                        txt('M', avX, tHdrMidY + 4, 12, '#64d2ff', true, 'center');
+                    }
+                    txt('Muse terminal', avX + avR + 9, tHdrMidY + 5, 15, '#f2f7fc', true, 'left');
+                    const mtW = Math.round(measureW('Muse terminal', 15, true));
+                    const termConnX = avX + avR + 9 + mtW + 12;
+                    disc(termConnX, tHdrMidY, 3.5, hdrDot);
+                    const termConnText = pollStatus.connected
+                        ? (pollStatus.stale ? 'Relay stale' : 'Relay live')
+                        : (pollStatus.pairNeeded ? 'Pair needed' : (pollStatus.disabled ? 'Paused' : 'Offline'));
+                    const isSampleTx = !!(state.previewSampleTranscript);
+                    const txNote = isSampleTx ? ' \u00b7 Sample preview transcript' : ' \u00b7 Feed replies (newest bottom)';
+                    txt(termConnText + txNote, termConnX + 9, tHdrMidY + 4.5, 12, isSampleTx ? '#e6be78' : '#9ab0c8', false, 'left');
+
+                    // Honest Call Muse button (wired ONLY to existing sendCallRequest -> /x7call, setup needed!)
+                    const callLabel = state.callBusy ? 'Sending request\u2026' : (state.callStatus === 'Request sent' ? 'Requested \u00b7 trigger setup needed' : 'Call Muse \u00b7 setup needed');
+                    const callW = Math.max(198, Math.round(measureW(callLabel, 12, true) + 34));
+                    const callH = tallHome ? 24 : 22;
+                    const callX = T.x + T.w - callW - 12;
+                    const callY = tHdrMidY - Math.round(callH / 2);
+                    rr(callX, callY, callW, callH, Math.round(callH / 2), state.callBusy ? '#1e4672' : '#132d4f');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(callX, callY, callW, callH, Math.round(callH / 2), 1, '#58a8ff66');
+                    disc(callX + 12, tHdrMidY, 3.5, state.callStatus === 'Request sent' ? '#30d158' : '#64d2ff');
+                    txt(callLabel, callX + 22, tHdrMidY + 4.5, 12, '#e6f0fc', true, 'left');
+                    navBtn('termCallMuse', callX, callY, callW, callH, function () { sendCallRequest(); }, Math.round(callH / 2));
+
+                    cv.fillRect(T.x + 12, T.y + tHdrH, T.w - 24, 1, '#7aaee318');
+
+                    // Transcript area (2 rows at 1600x520, 3 rows at 1600x600; subtle navy cards + left accent bars)
+                    const tInputH = tallHome ? 34 : 34;
+                    const tInputY = T.y + T.h - tInputH - 5;
+                    const tBodyTop = T.y + tHdrH + 4;
+                    const tBodyBot = tInputY - 4;
+                    const tBodyH = Math.max(60, tBodyBot - tBodyTop);
+                    const maxTxItems = tallHome ? 3 : 2;
+                    const txData = feedUi.buildTerminalTranscript(state.lines, { maxItems: maxTxItems, includeSysCalls: true });
+                    const txItems = txData.items;
+                    const txFont = 16;
+
+                    if (!txItems.length) {
+                        const emptyRowH = Math.min(tBodyH - 6, 52);
+                        const emptyRowY = tBodyBot - emptyRowH - 3;
+                        rr(T.x + 12, emptyRowY, T.w - 24, emptyRowH, 8, '#0e1e33');
+                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(T.x + 12, emptyRowY, T.w - 24, emptyRowH, 8, 1, '#6aa2dc22');
+                        txt('No Muse replies in Feed yet. Real replies delivered via relay poll appear here newest at bottom.', T.x + 24, emptyRowY + Math.round(emptyRowH * 0.44), txFont, '#c8d6e6', false, 'left');
+                        txt('Open Feed for system events, or tap Call Muse to send a request (Phone Shortcut trigger setup needed).', T.x + 24, emptyRowY + Math.round(emptyRowH * 0.80), 12, '#8ea2ba', false, 'left');
+                    } else {
+                        const rowGap = tallHome ? 5 : 5;
+                        const maxRows = txItems.length;
+                        const maxRowH = tallHome ? 34 : 37;
+                        const rowH = Math.min(maxRowH, Math.floor((tBodyH - rowGap * (maxRows - 1)) / maxRows));
+                        const totalRowsH = rowH * maxRows + rowGap * (maxRows - 1);
+                        let ry = tBodyTop + Math.round((tBodyH - totalRowsH) / 2);
+                        for (let ti = 0; ti < txItems.length; ti++) {
+                            const msg = txItems[ti];
+                            const isAlex = msg.role === 'alex';
+                            const isMuse = msg.role === 'muse';
+                            // Subtle navy glass rows (no loud green/blue full-row fills)
+                            const rowBg = isAlex ? '#10243ecc' : (isMuse ? '#0d2031cc' : '#1d1a14cc');
+                            const accent = isAlex ? '#3592f5' : (isMuse ? '#2fc46d' : '#ffb340');
+                            const badgeFg = isAlex ? '#74bcff' : (isMuse ? '#5ce08e' : '#ffd08a');
+                            const edgeCol = isAlex ? '#3592f524' : (isMuse ? '#2fc46d22' : '#ffb34026');
+                            const rx = T.x + 12, rw = T.w - 24;
+                            rr(rx, ry, rw, rowH, 8, rowBg);
+                            rr(rx, ry + 3, 3, rowH - 6, 1.5, accent);
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(rx, ry, rw, rowH, 8, 1, edgeCol);
+                            const midY = ry + Math.round(rowH / 2);
+                            const badgeText = isAlex ? 'ALEX' : (isMuse ? 'MUSE' : 'SYS');
+                            rr(rx + 12, midY - 9, 50, 18, 5, isAlex ? '#3592f51f' : (isMuse ? '#2fc46d1f' : '#ffb3401f'));
+                            txt(badgeText, rx + 37, midY + 4.5, 12, badgeFg, true, 'center');
+                            const textX = rx + 72;
+                            const timeRightX = rx + rw - 12;
+                            const timeTxt = msg.time || '--:--';
+                            const timeSlotW = Math.round(measureW(timeTxt, 12, false) + 16);
+                            const maxMsgW = Math.max(120, timeRightX - timeSlotW - textX);
+                            const msgLine = feedUi.fitText(msg.text, maxMsgW, function (line) { return measureW(line, txFont, false); });
+                            txt(msgLine, textX, midY + 5.5, txFont, isMuse ? '#ebf3f9' : '#f2f6fb', false, 'left');
+                            txt(timeTxt, timeRightX, midY + 4.5, 12, '#869db6', false, 'right');
+                            ry += rowH + rowGap;
+                        }
+                    }
+
+                    // Compact honest input / status row (NO fake text send or fake voice call)
+                    const inpGap = 10;
+                    const inpW = Math.round((T.w - 24 - inpGap) * 0.57);
+                    const inpX = T.x + 12;
+                    rr(inpX, tInputY, inpW, tInputH, 8, '#060e19');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(inpX, tInputY, inpW, tInputH, 8, 1, '#6aa2dc28');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(inpX + 11, tInputY + Math.round(tInputH / 2) - 5, 16, 10, 2, 1.3, '#6e839b');
+                    cv.fillRect(inpX + 14, tInputY + Math.round(tInputH / 2) - 1.5, 10, 1.3, '#6e839b');
+                    cv.fillRect(inpX + 15, tInputY + Math.round(tInputH / 2) + 2, 8, 1.3, '#6e839b');
+                    const inputPlaceholder = feedUi.fitText('Type to Muse: setup needed (no keyboard / chat endpoint)', inpW - 44, function (line) { return measureW(line, 12.5, false); });
+                    txt(inputPlaceholder, inpX + 34, tInputY + Math.round(tInputH / 2) + 4.5, 12.5, '#8fa4bc', false, 'left');
+
+                    const statX = inpX + inpW + inpGap;
+                    const statW = (T.x + T.w - 12) - statX;
+                    rr(statX, tInputY, statW, tInputH, 8, '#0e1b2d');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(statX, tInputY, statW, tInputH, 8, 1, '#ffb34036');
+                    disc(statX + 13, tInputY + Math.round(tInputH / 2), 3.5, state.callStatus === 'Request sent' ? '#30d158' : '#ffb340');
+                    const capStatus = state.callBusy
+                        ? 'Sending /x7call request to relay\u2026'
+                        : (state.callStatus === 'Request sent'
+                            ? 'Request logged \u00b7 Phone trigger setup needed'
+                            : 'Tap Call Muse to talk \u00b7 Phone trigger setup needed');
+                    txt(feedUi.fitText(capStatus, statW - 32, function (line) { return measureW(line, 12.5, true); }), statX + 24, tInputY + Math.round(tInputH / 2) + 4.5, 12.5, state.callStatus === 'Request sent' ? '#96ebb0' : '#ebc47a', true, 'left');
 
                 } else if (state.activeView === 'feed') {
                     // Dedicated full-height Feed view. Preserves user scroll; auto-scrolls only on first open or new items while at bottom.
@@ -9301,7 +9573,6 @@ if (mgu && typeof mgu.run === 'function') {
                     if (msgHandlers) msgHandlers.setVisible(pageVisible);
                     if (pageVisible) {
                         syncStatsTimer();
-                        syncClockTimer();
                         requestRender();
                         stopPolling();
                         pollOnce();
@@ -9309,7 +9580,6 @@ if (mgu && typeof mgu.run === 'function') {
                         if (state.activeView === 'feed') maybeAnomalySnapshot('feed');
                     } else {
                         stopStatsTimer();
-                        stopClockTimer();
                         scheduleNextPoll();
                     }
                 }));
@@ -9325,7 +9595,6 @@ if (mgu && typeof mgu.run === 'function') {
 
             requestRender();
             syncStatsTimer();
-            syncClockTimer();
             pollOnce();
             setTimeout(safe('anomalyWake', function () {
                 flushAnomalyPending().catch(function () {});

@@ -2662,7 +2662,7 @@ async function startMessages(ctx, host) {
 
                 const all = state.conversations.filter(function (c) { return state.hiddenIds.indexOf(c.id) < 0; });
                 const convs = state.filter === 'groups' ? all.filter(function (c) { return c.group; }) : all;
-                const RL = railLayout(A, 88);
+                const RL = railLayout(A, 126);
                 const top = RL.top, bottom = RL.bottom, right = RL.right;
                 const railX = RL.railX, railW = RL.railW;
                 const left = RL.left; // content right of the nav rail

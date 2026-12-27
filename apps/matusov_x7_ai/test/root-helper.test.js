@@ -525,7 +525,7 @@ test('0.4.5 left nav has no top X7 AI brand mark, consistent 5-item rail', funct
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(main.indexOf('Compact top X7 AI brand mark'), -1);
     assert.strictEqual(main.indexOf("txt('X7 AI', railX"), -1);
-    assert.ok(main.indexOf('const itemStartY = g.panelY + 8;') >= 0);
+    assert.ok(main.indexOf('const itemStartY = g.panelY + 2;') >= 0);
     const homeIdx = main.indexOf("id: 'navHome', view: 'home', label: 'Home'");
     const feedIdx = main.indexOf("id: 'navFeed', view: 'feed', label: 'Feed'");
     const msgIdx = main.indexOf("id: 'navMessages', view: 'messages', label: 'Messages'");

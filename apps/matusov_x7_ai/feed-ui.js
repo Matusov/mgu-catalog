@@ -190,4 +190,40 @@ function computeFeedScroll(opts) {
         autoScroll: nextMax <= threshold || clamped >= (nextMax - threshold)
     };
 }
-module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, wrapMeasured: wrapMeasured, fitText: fitText, segments: segments, formatTime: formatTime, computeFeedScroll: computeFeedScroll };
+/* Muse terminal transcript helper: extracts real Feed conversation entries
+   (you / x7, plus optional call-request status lines) newest at bottom.
+   Strictly Node 8 compatible. Never fabricates messages. */
+function buildTerminalTranscript(lines, opts) {
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var maxItems = Math.max(1, Math.min(8, Number(o.maxItems) || 3));
+    var arr = Array.isArray(lines) ? lines : [];
+    var filtered = [];
+    for (var i = 0; i < arr.length; i++) {
+        var e = arr[i];
+        if (!e || typeof e !== 'object') continue;
+        var role = String(e.role || 'sys').toLowerCase();
+        var text = clean(e.text);
+        if (!text) continue;
+        var include = (role === 'you' || role === 'x7') || (o.includeSysCalls && /call request/i.test(text));
+        if (!include) continue;
+        filtered.push({
+            idx: i,
+            id: typeof e.id === 'number' ? e.id : null,
+            role: role === 'you' ? 'alex' : (role === 'x7' ? 'muse' : 'sys'),
+            speaker: role === 'you' ? 'Alex' : (role === 'x7' ? 'Muse' : 'System'),
+            text: text,
+            ts: Number(e.ts) || 0,
+            time: formatTime(e.ts)
+        });
+    }
+    filtered.sort(function (a, b) {
+        var dt = (a.ts || 0) - (b.ts || 0);
+        return dt !== 0 ? dt : a.idx - b.idx;
+    });
+    var slice = filtered.slice(-maxItems);
+    return {
+        items: slice,
+        totalMatches: filtered.length
+    };
+}
+module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, wrapMeasured: wrapMeasured, fitText: fitText, segments: segments, formatTime: formatTime, computeFeedScroll: computeFeedScroll, buildTerminalTranscript: buildTerminalTranscript };
