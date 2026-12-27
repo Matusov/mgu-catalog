@@ -1540,14 +1540,14 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.6.6: Tapback reply removed (Messages read-only, reaction badges/who-reacted kept, direct link taps restored), new Dash dashboard fuel/trips, welcome grid/dynamic map/weather, fault polish, anomaly fields. Feed newest bottom, real/labeled stale-missing only, fault/root read-only. Requires mgu-render-id7-touch 1.4.0 and matusov-x7-ai-root 0.1.6.",
+      "description": "X7 AI 0.6.7: Consistent 5-item rail (Home, Feed, Dash, Messages, More) with 6-tool More grid, full-height Feed preserving scroll, redesigned readable Home welcome (no Feed sliver, no fake phone status, deduped route/chips, static weather), hardened Dash with fallback card, oversize HTTP error classification, stale briefing/dashboard persistence, near-idle cadence. Read-only, no Tapback reply.",
       "author": "Matusov",
-      "version": "0.6.6",
+      "version": "0.6.7",
       "artifact": {
-        "name": "matusov_x7_ai@0.6.6.tgz",
-        "size": 1310748,
-        "sha256": "85ac139cf01f332a75eff9c0ba87d4196ae0b6144aa26d8fb5ed618986a626e1",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/942163794"
+        "name": "matusov_x7_ai@0.6.7.tgz",
+        "size": 1319536,
+        "sha256": "355040be168c7ef839524e17322277019e3c2c6ce7b468cb66929442fd1d4d2b",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/953360977"
       },
       "mguHmi": [
         "ID7"
