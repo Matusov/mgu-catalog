@@ -1,5 +1,5 @@
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index 6e3ecc0..afc2837 100644
+index 6e3ecc0..7fa28b7 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -10,7 +10,7 @@ index 6e3ecc0..afc2837 100644
 -  "version": "0.10.6",
 +  "title": "AlexCluster+",
 +  "description": "AlexCluster+ (private Cockpit+ fork for BMW iDrive 7): Messages BC card & popup, Hybrid/Native/Always Keep call modes, compass strip, and custom layout defaults.",
-+  "version": "0.10.7",
++  "version": "0.10.8",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -491,6 +491,141 @@ index 0000000..44c651e
 +}
 +
 +module.exports = { COMPASS_STRIP_BASE, COMPASS_FOV_DEG, COMPASS_CARDINALS, compassAngleDiff, paintCompassStrip, CompassStrip };
+diff --git a/apps/id7_cockpit_plus/image_decode.js b/apps/id7_cockpit_plus/image_decode.js
+index 12b5d10..cc676a9 100644
+--- a/apps/id7_cockpit_plus/image_decode.js
++++ b/apps/id7_cockpit_plus/image_decode.js
+@@ -403,6 +403,119 @@ function decodeCoverThumb(buf, side, backendTag) {
+     return thumb;
+ }
+ 
++// Station-logo thumbs are always dark: internet favicons are commonly a dark or
++// colored logo on white/transparent background, which glares in the cluster.
++// Alpha-aware shrink composites transparent pixels onto a dark plate and
++// luminance-inverts light low-saturation backgrounds while preserving colored
++// logo ink. Applied ONLY to internet station-logo fallback, never native art.
++const STATION_PLATE = [10, 17, 29];
++const STATION_ALPHA = 186;
++
++function shrinkSquareAlpha(rgba, sw, sh, side) {
++    const s = Math.min(sw, sh);
++    const ox = (sw - s) >> 1;
++    const oy = (sh - s) >> 1;
++    const k = s / side;
++    const d = Buffer.allocUnsafe(side * side * 4);
++    for (let y = 0; y < side; y++) {
++        const y0 = Math.floor(y * k);
++        const y1 = Math.max(y0 + 1, Math.min(s, Math.floor((y + 1) * k)));
++        for (let x = 0; x < side; x++) {
++            const x0 = Math.floor(x * k);
++            const x1 = Math.max(x0 + 1, Math.min(s, Math.floor((x + 1) * k)));
++            let r = 0, g = 0, b = 0, a = 0, c = 0;
++            for (let yy = y0; yy < y1; yy++) {
++                let off = ((oy + yy) * sw + ox + x0) * 4;
++                for (let xx = x0; xx < x1; xx++, off += 4) {
++                    const pa = rgba[off + 3] / 255;
++                    r += rgba[off] * pa;
++                    g += rgba[off + 1] * pa;
++                    b += rgba[off + 2] * pa;
++                    a += pa;
++                    c++;
++                }
++            }
++            const o = (y * side + x) * 4;
++            if (a > 0.001) {
++                d[o] = Math.round(r / a);
++                d[o + 1] = Math.round(g / a);
++                d[o + 2] = Math.round(b / a);
++            } else {
++                d[o] = 0; d[o + 1] = 0; d[o + 2] = 0;
++            }
++            d[o + 3] = c ? Math.round((a / c) * 255) : 0;
++        }
++    }
++    return { w: side, h: side, d, accent: [56, 140, 200] };
++}
++
++function processStationLogoThumb(thumb) {
++    if (!thumb || !thumb.d || !thumb.w || thumb.w !== thumb.h) return thumb;
++    const side = thumb.w;
++    const src = thumb.d;
++    let borderOpaque = 0, borderLight = 0, opaque = 0, light = 0, transparent = 0;
++    for (let y = 0; y < side; y++) {
++        for (let x = 0; x < side; x++) {
++            const o = (y * side + x) * 4;
++            const a = src[o + 3];
++            if (a < 24) { transparent++; continue; }
++            const r = src[o], g = src[o + 1], b = src[o + 2];
++            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
++            const sat = Math.max(r, g, b) - Math.min(r, g, b);
++            const isLight = lum > 205 && sat < 56;
++            opaque++;
++            if (isLight) light++;
++            if (x < 4 || y < 4 || x >= side - 4 || y >= side - 4) {
++                borderOpaque++;
++                if (isLight) borderLight++;
++            }
++        }
++    }
++    const lightBg = (borderOpaque > side && borderLight / borderOpaque > 0.55) ||
++        (opaque > 0 && light / opaque > 0.62);
++    const out = Buffer.allocUnsafe(side * side * 4);
++    let accR = 0, accG = 0, accB = 0, accW = 0;
++    for (let i = 0; i < side * side; i++) {
++        const o = i * 4;
++        const a = src[o + 3] / 255;
++        let r = src[o], g = src[o + 1], b = src[o + 2];
++        if (lightBg) {
++            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
++            const sat = Math.max(r, g, b) - Math.min(r, g, b);
++            const inv = Math.max(0, Math.min(1, (72 - sat) / 48));
++            if (inv > 0) {
++                const t = (255 - lum) / 255;
++                const ir = STATION_PLATE[0] + t * (242 - STATION_PLATE[0]);
++                const ig = STATION_PLATE[1] + t * (246 - STATION_PLATE[1]);
++                const ib = STATION_PLATE[2] + t * (250 - STATION_PLATE[2]);
++                r = r * (1 - inv) + ir * inv;
++                g = g * (1 - inv) + ig * inv;
++                b = b * (1 - inv) + ib * inv;
++            }
++        }
++        const pr = Math.round(r * a + STATION_PLATE[0] * (1 - a));
++        const pg = Math.round(g * a + STATION_PLATE[1] * (1 - a));
++        const pb = Math.round(b * a + STATION_PLATE[2] * (1 - a));
++        out[o] = pr; out[o + 1] = pg; out[o + 2] = pb; out[o + 3] = STATION_ALPHA;
++        const sat2 = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
++        if (sat2 > 48) { accR += pr; accG += pg; accB += pb; accW++; }
++    }
++    return {
++        w: side, h: side, d: out,
++        accent: accW > 24
++            ? [Math.round(accR / accW), Math.round(accG / accW), Math.round(accB / accW)]
++            : [56, 140, 200],
++        stationDark: lightBg ? 'inverted-light-bg' : (transparent > side * side * 0.2 ? 'plate-transparent' : 'plate'),
++    };
++}
++
++function decodeStationLogoThumb(buf, side) {
++    const size = side || 176;
++    const img = decodeImage(buf, size * 2);
++    if (!img) return null;
++    return processStationLogoThumb(shrinkSquareAlpha(img.rgba, img.w, img.h, size));
++}
++
+ function resetNativeCoverBackoff() {
+     _nativeBackoffUntil = 0;
+ }
+@@ -982,7 +1095,10 @@ module.exports = {
+     imageSize,
+     decodeImage,
+     shrinkSquare,
++    shrinkSquareAlpha,
+     decodeCoverThumb,
++    decodeStationLogoThumb,
++    processStationLogoThumb,
+     decodeCoverThumbAsync,
+     resetNativeCoverBackoff,
+     DEFAULT_COVER_SOCK,
 diff --git a/apps/id7_cockpit_plus/layout_config.js b/apps/id7_cockpit_plus/layout_config.js
 index 0d00e5b..d8116c0 100644
 --- a/apps/id7_cockpit_plus/layout_config.js
@@ -831,6 +966,1324 @@ index 89d21cb..90f507c 100644
              const chg = t.charging || {};
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
+diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
+index d185c79..68cf9d8 100644
+--- a/apps/id7_cockpit_plus/media_tracker.js
++++ b/apps/id7_cockpit_plus/media_tracker.js
+@@ -7,11 +7,29 @@
+  */
+ 
+ const fs = require('fs');
+-const { decodeCoverThumb, decodeCoverThumbAsync, MAX_BYTES } = require('./image_decode');
++const https = require('https');
++const dns = require('dns');
++const net = require('net');
++const { decodeCoverThumb, decodeCoverThumbAsync, decodeStationLogoThumb, MAX_BYTES } = require('./image_decode');
+ const { foldAscii } = require('./hud_nav_renderer');
+ 
+ const COVER_SIDE = 176;
+ const MAX_TOTAL_MP_RAW_COVER_BYTES = 1024 * 1024;
++const STATION_LOGO_CACHE_MAX = 16;
++const STATION_LOGO_CACHE_MAX_BYTES = 2 * 1024 * 1024;
++const RADIO_ART_CACHE_MAX = 12;
++const RADIO_ART_CACHE_MAX_BYTES = 4 * 1024 * 1024;
++const NEGATIVE_CACHE_MAX = 24;
++const RADIO_POS_TTL_MS = 30 * 60 * 1000;
++const RADIO_NEG_TTL_MS = 60 * 1000;
++const RADIO_ART_GRACE_MS = 1200;
++const RADIO_ART_CACHED_GRACE_MS = 900;
++const STATION_LOGO_GRACE_MS = 2500;
++const STATION_LOGO_CACHED_GRACE_MS = 900;
++const RADIO_FETCH_TIMEOUT_MS = 6000;
++const RADIO_USER_AGENT = 'AlexClusterPlus/0.10.8 (BMW iDrive 7 radio artwork)';
++const TUNER_SOURCE_RE = /^(?:FM|AM|DAB|TUNER|RADIO|FM\/RADIO|HD_RADIO|HD|FM_DAB|SDARS|SXM)/i;
++const NON_TUNER_MENU_RE = /^(?:CARPLAY|BT|BLUETOOTH|A2DP|USB|IPOD|MTP|ANDROID|AAP|PROJECTED|ONLINE|INTERNAL|HDD|MUSIC|CD|DVD|AUX|APPLE)/i;
+ const META_KEYS = { 3: 'TITLE', 5: 'ARTIST', 7: 'ALBUM', 9: 'ALBUM_ARTIST', 16: 'COVER_FILE', 17: 'COVER_FILE', 18: 'COVER_ART', 32: 'PERFORMER', 40: 'EPISODE', 47: 'SERIES' };
+ const ITEM_TYPES = { 0: 'UNDEFINED', 1: 'ARTIST', 2: 'ALBUM', 3: 'TITLE', ARTIST: 'ARTIST', ALBUM: 'ALBUM', TITLE: 'TITLE', TRACK: 'TITLE', SONG: 'TITLE', UNDEFINED: 'UNDEFINED' };
+ const PAGES = ['media', 'trip', 'tpms', 'off'];
+@@ -94,10 +112,451 @@ function sourceLabelForInstance(inst) {
+     if (/bt|bluetooth|a2dp/i.test(s)) return 'Bluetooth';
+     if (/usb|ipod|mtp/i.test(s)) return 'USB';
+     if (/music|internal|hdd/i.test(s)) return 'Music';
++    if (/tuner|radio|\bfm\b|\bam\b|dab|sdars|sirius|xm/i.test(s)) return 'Radio';
+     if (/online/i.test(s)) return 'Online';
+     return 'Media';
+ }
+ 
++function isTunerInstance(inst) {
++    return /tuner|radio|dab|sdars|sirius|\bxm\b/i.test(String(inst || ''));
++}
++
++// Conservative FM/AM/HD station identifier for tuner/HMI metadata text.
++// Handles known formats (Q102 HD1, WHYY HD1, BEN FM, 94WIP, frequency-only)
++// while guarding against ordinary song words, ordinals, and units.
++const HMI_CALLSIGN_STOPWORDS = /^(WALK|KING|WILD|WAVE|WEST|KNOW|KISS|WISH|WIND|KIND|WARM|KEEP|WEEK|WELL|WILL|WITH|WORD|WORK|KIDS|KICK|WALL|WANT|KATE|KYLE|WREN|KARA|KARI)$/i;
++const FUSED_NON_STATION_SUFFIX = /^(TH|ST|ND|RD|HR|HRS|KM|MI|LB|LBS|OZ|PX|MB|GB|KB|DB|HZ|MS|AM|PM|YR|YRS|VS|FPS|MPH|KPH|SEC|MIN|DEG)$/i;
++const FUSED_KNOWN_BRAND = /^(?:[KW][A-Z]{2,3}|WIP|BEN|FOX|NPR|CBS|ABC|NBC|BBC|CNN|HBO|MIX|HOT|POP|ALT|JAZ|KROQ)$/i;
++const BRAND_FM_STOPWORDS = /^(NO|MY|ON|IN|TO|AT|OF|BY|OR|IS|IT|IF|BE|AS|SO|WE|US|GO|AM|HD|TV|DJ)$/i;
++
++function detectStation(texts, source) {
++    const fields = (Array.isArray(texts) ? texts : [texts])
++        .map((t) => String(t || '').trim()).filter(Boolean);
++    const joined = fields.join(' | ');
++    if (!joined) return null;
++    const isRadioSource = TUNER_SOURCE_RE.test(String(source || ''));
++    let m = /\b([KW][A-Z]{2,3})(?:-(?:FM|AM))?\b[^\w]{0,3}(HD[123])\b/i.exec(joined) ||
++        /\b(HD[123])\b[^\w]{0,3}([KW][A-Z]{2,3})\b/i.exec(joined);
++    if (m) {
++        const call = (m[1].length <= 3 && /^HD/i.test(m[1]) ? m[2] : m[1]).toUpperCase();
++        const hd = (/^HD/i.test(m[1]) ? m[1] : m[2]).toUpperCase();
++        return { key: call, callsign: call, label: call + ' ' + hd };
++    }
++    m = /\b([A-Z]\d{2,3}(?:\.\d)?)\b[^\w]{0,3}(HD[123]|FM)\b/i.exec(joined);
++    if (m) return { key: m[1].toUpperCase(), callsign: m[1].toUpperCase(), label: m[1].toUpperCase() + ' ' + m[2].toUpperCase() };
++    for (let i = 0; i < fields.length; i++) {
++        const f = fields[i].toUpperCase();
++        if (/^[KW][A-Z]{2,3}(?:-(?:FM|AM))?$/.test(f) || /^[A-Z](?:8[7-9]|9\d|10[0-7])(?:\.\d)?$/.test(f)) {
++            const call = f.replace(/-(?:FM|AM)$/, '');
++            if (!isRadioSource && HMI_CALLSIGN_STOPWORDS.test(call)) continue;
++            return { key: call, callsign: call, label: call };
++        }
++    }
++    const isHmiSource = /^hmi$/i.test(String(source || ''));
++    if (isRadioSource || isHmiSource) {
++        const hay = isRadioSource ? joined.toUpperCase() : joined;
++        const callRe = /\b([KW][A-Z]{2,3})\b/g;
++        while ((m = callRe.exec(hay)) !== null) {
++            if (!isRadioSource && HMI_CALLSIGN_STOPWORDS.test(m[1])) continue;
++            return { key: m[1], callsign: m[1], label: m[1] };
++        }
++        m = /\b(\d{2,3})([A-Z]{2,4})\b/i.exec(joined);
++        if (m && !FUSED_NON_STATION_SUFFIX.test(m[2]) && (isRadioSource || FUSED_KNOWN_BRAND.test(m[2]))) {
++            const k = (m[1] + m[2]).toUpperCase();
++            return { key: k, callsign: k, label: k };
++        }
++        m = /\b([A-Z]{2,5})[\s-]*FM\b/i.exec(joined);
++        if (m && !BRAND_FM_STOPWORDS.test(m[1])) {
++            const k = m[1].toUpperCase();
++            return { key: k, callsign: k, label: k + ' FM' };
++        }
++        m = /\b([A-Z]{2,5})\s+(?:8[7-9]|9\d|10[0-7])\.\d\b/i.exec(joined);
++        if (m && !BRAND_FM_STOPWORDS.test(m[1])) {
++            const k = m[1].toUpperCase();
++            return { key: k, callsign: k, label: k };
++        }
++        m = /\b(8[7-9]|9\d|10[0-7])\.(\d)\b/.exec(joined);
++        if (m) return { key: m[1] + '.' + m[2], callsign: m[1] + '.' + m[2], label: m[1] + '.' + m[2] + ' FM' };
++    }
++    return null;
++}
++
++function stationTokenMatch(text, token) {
++    const t = String(token || '').toUpperCase().replace(/[^A-Z0-9.]/g, '');
++    if (!t) return false;
++    const esc = t.replace(/\./g, '\\.');
++    return new RegExp('(^|[^A-Z0-9])' + esc + '(?![A-Z0-9]|\\.\\d)').test(String(text || '').toUpperCase());
++}
++
++function pickStationLogoFavicons(rows, station) {
++    const token = station ? (station.callsign || station.key || '') : '';
++    const scored = [];
++    (Array.isArray(rows) ? rows : []).forEach((r, i) => {
++        const row = r || {};
++        const fav = String(row.favicon || '').trim();
++        if (!fav || !/^https:\/\//i.test(fav)) return;
++        let score = 0;
++        if (stationTokenMatch(row.name, token)) score += 2;
++        if (stationTokenMatch(fav, token)) score += 1;
++        if (!score) return;
++        if (scored.some((x) => x.fav === fav)) return;
++        scored.push({ fav, score, i });
++    });
++    scored.sort((a, b) => (b.score - a.score) || (a.i - b.i));
++    return scored.map((x) => x.fav);
++}
++
++const STATION_LOGO_DOMAINS = {
++    BEN: '957benfm.com',
++    '94WIP': '94wip.com',
++    WIP: '94wip.com',
++    WHYY: 'whyy.org',
++    Q102: 'q102philly.com',
++};
++
++function stationFaviconFallback(station) {
++    if (!station) return [];
++    const keys = [station.callsign, station.key, station.label].filter(Boolean).map(String);
++    for (let i = 0; i < keys.length; i++) {
++        const k = keys[i].toUpperCase().replace(/\s+FM$/, '').trim();
++        const dom = STATION_LOGO_DOMAINS[k];
++        if (dom) return ['https://www.google.com/s2/favicons?domain=' + dom + '&sz=128'];
++    }
++    return [];
++}
++
++function stationLookup(host, options, cb) {
++    if (typeof options === 'function') { cb = options; options = {}; }
++    if (net.isIP(host)) return cb(null, host, net.isIP(host));
++    let servers = [];
++    try {
++        const lease = JSON.parse(fs.readFileSync('/run/mgu-uplink/lease.json', 'utf8'));
++        servers = (lease.dns || []).filter((x) => net.isIPv4(x));
++    } catch (e) { /* fall through */ }
++    if (!servers.length) return dns.lookup(host, { family: 4 }, cb);
++    const r = new dns.Resolver();
++    r.setServers(servers);
++    r.resolve4(host, (err, addrs) => {
++        if (!err && addrs && addrs.length) return cb(null, addrs[0], 4);
++        dns.lookup(host, { family: 4 }, cb);
++    });
++}
++
++function resolveRedirectUrl(baseUrl, location) {
++    const loc = String(location || '').trim();
++    if (!loc) return '';
++    let resolved = '';
++    if (/^https:\/\//i.test(loc)) {
++        resolved = loc;
++    } else if (/^[a-z][a-z0-9+.-]*:/i.test(loc)) {
++        return '';
++    } else {
++        const m = /^(https):\/\/([^\/:?#]+(?::\d+)?)/i.exec(String(baseUrl || ''));
++        if (!m) return '';
++        if (loc.indexOf('//') === 0) resolved = 'https:' + loc;
++        else if (loc.charAt(0) === '/') resolved = 'https://' + m[2] + loc;
++        else {
++            const basePath = String(baseUrl).split(/[?#]/)[0];
++            if (loc.charAt(0) === '?' || loc.charAt(0) === '#') resolved = basePath + loc;
++            else {
++                const slash = basePath.lastIndexOf('/');
++                resolved = slash < 8 ? ('https://' + m[2] + '/' + loc) : (basePath.slice(0, slash + 1) + loc);
++            }
++        }
++    }
++    const pm = /^https:\/\/([^\/:?#]+(?::\d+)?)([^?#]*)(.*)$/i.exec(resolved);
++    if (!pm) return '';
++    const segs = (pm[2] || '/').split('/');
++    const norm = [];
++    for (let i = 0; i < segs.length; i++) {
++        const s = segs[i];
++        if (s === '.' || (s === '' && i > 0 && i < segs.length - 1)) continue;
++        if (s === '..') { if (norm.length > 1) norm.pop(); continue; }
++        norm.push(s);
++    }
++    const outPath = norm.length ? norm.join('/') : '/';
++    return 'https://' + pm[1] + (outPath.charAt(0) === '/' ? outPath : ('/' + outPath)) + (pm[3] || '');
++}
++
++function stationHttpGet(url, asJson, redirectsLeft, headersOpt) {
++    return new Promise((resolve, reject) => {
++        const m = /^https:\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?$/i.exec(String(url || ''));
++        if (!m) return reject(new Error('https required'));
++        let done = false;
++        const finish = (fn, v) => { if (!done) { done = true; fn(v); } };
++        const req = https.request({
++            method: 'GET',
++            host: m[1],
++            port: Number(m[2]) || 443,
++            path: (m[3] || '/') + (m[4] ? '?' + m[4] : ''),
++            lookup: stationLookup,
++            headers: Object.assign({
++                'User-Agent': RADIO_USER_AGENT,
++                Accept: asJson ? 'application/json' : 'image/png,image/jpeg,*/*',
++            }, headersOpt || {}),
++        }, (res) => {
++            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
++                res.resume();
++                const nextUrl = resolveRedirectUrl(url, res.headers.location);
++                if (!nextUrl) { finish(reject, new Error('bad redirect')); return; }
++                stationHttpGet(nextUrl, asJson, redirectsLeft - 1, headersOpt).then(
++                    (v) => finish(resolve, v), (e) => finish(reject, e));
++                return;
++            }
++            if (res.statusCode < 200 || res.statusCode >= 300) {
++                res.resume();
++                finish(reject, new Error('HTTP ' + res.statusCode));
++                return;
++            }
++            const cl = Number(res.headers['content-length']);
++            if (isFinite(cl) && cl > MAX_BYTES) {
++                res.resume();
++                finish(reject, new Error('too large'));
++                return;
++            }
++            if (!asJson) {
++                const ct = String(res.headers['content-type'] || '').toLowerCase().trim();
++                if (ct && /^(text\/|application\/json|application\/xml|application\/xhtml|image\/svg\+xml)/.test(ct)) {
++                    res.resume();
++                    finish(reject, new Error('non-image content-type'));
++                    return;
++                }
++            }
++            const chunks = [];
++            let total = 0;
++            res.on('data', (d) => {
++                total += d.length;
++                if (total > MAX_BYTES) { req.abort(); finish(reject, new Error('too large')); return; }
++                chunks.push(d);
++            });
++            res.on('end', () => {
++                const buf = Buffer.concat(chunks);
++                if (!asJson) return finish(resolve, buf);
++                try { finish(resolve, JSON.parse(buf.toString('utf8'))); }
++                catch (e) { finish(reject, e); }
++            });
++        });
++        req.setTimeout(RADIO_FETCH_TIMEOUT_MS, () => { req.abort(); finish(reject, new Error('timeout')); });
++        req.on('error', (e) => finish(reject, e));
++        req.end();
++    });
++}
++
++function isStationishText(text, station) {
++    const raw = String(text || '').trim();
++    if (!raw) return true;
++    if (/^(radio|fm radio|am radio|hd radio|live|now playing|fm|am|hd[123]?)$/i.test(raw)) return true;
++    let rest = ' ' + raw.toUpperCase().replace(/[^A-Z0-9.]+/g, ' ') + ' ';
++    const tokens = [];
++    if (station) {
++        if (station.callsign) tokens.push(String(station.callsign).toUpperCase());
++        if (station.label) String(station.label).toUpperCase().split(/[^A-Z0-9.]+/).forEach((t) => { if (t) tokens.push(t); });
++        if (station.key) tokens.push(String(station.key).toUpperCase());
++    }
++    tokens.forEach((t) => { rest = rest.split(' ' + t + ' ').join(' '); });
++    rest = rest.replace(/\b(HD[123]?|FM|AM)\b/g, ' ')
++        .replace(/\b(8[7-9]|9\d|10[0-7])\.\d\b/g, ' ')
++        .replace(/\b\d{3,4}\b/g, ' ')
++        .replace(/\s+/g, ' ').trim();
++    if (!rest) return true;
++    if ((/^[KW][A-Z]{2,3}$/.test(rest) && !HMI_CALLSIGN_STOPWORDS.test(rest)) ||
++        /^[A-Z](?:8[7-9]|9\d|10[0-7])(?:\.\d)?$/.test(rest)) return true;
++    return false;
++}
++
++function radioTileInfo(title, artist, album, station, extraTexts) {
++    if (!station || !station.callsign) return null;
++    const extras = (Array.isArray(extraTexts) ? extraTexts : [])
++        .map((t) => String(t || '').trim()).filter(Boolean);
++    const distinct = (t) => {
++        const v = String(t || '').trim();
++        return v && !isStationishText(v, station) ? v : '';
++    };
++    let tileTitle = distinct(title);
++    let secondary = '';
++    if (tileTitle) {
++        secondary = distinct(artist);
++        if (!secondary || secondary === tileTitle) secondary = distinct(album);
++        if (!secondary || secondary === tileTitle) {
++            secondary = '';
++            for (let i = 0; i < extras.length; i++) {
++                const c = distinct(extras[i]);
++                if (c && c !== tileTitle) { secondary = c; break; }
++            }
++        }
++    } else {
++        tileTitle = distinct(artist) || distinct(album);
++        if (!tileTitle) {
++            for (let i = 0; i < extras.length; i++) {
++                tileTitle = distinct(extras[i]);
++                if (tileTitle) break;
++            }
++        }
++        if (tileTitle) {
++            const cands = [album].concat(extras);
++            for (let i = 0; i < cands.length; i++) {
++                const c = distinct(cands[i]);
++                if (c && c !== tileTitle) { secondary = c; break; }
++            }
++        }
++    }
++    if (!tileTitle) return null;
++    if (secondary === tileTitle) secondary = '';
++    return {
++        title: tileTitle,
++        secondary: secondary || '',
++        callsign: String(station.callsign),
++        label: String(station.label || station.callsign),
++    };
++}
++
++function normalizeArtText(v) {
++    let t = String(v || '').trim();
++    if (!t) return '';
++    if (typeof t.normalize === 'function') {
++        t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
++    }
++    t = t.toLowerCase()
++        .replace(/&/g, ' and ')
++        .replace(/['\u2019]/g, '')
++        .replace(/\((?:feat\.?|ft\.?|featuring)[^)]*\)/g, ' ')
++        .replace(/\[(?:feat\.?|ft\.?|featuring)[^\]]*\]/g, ' ')
++        .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.*$/, '')
++        .replace(/\((?:[^)]*\b(?:remaster(?:ed)?|radio edit|single version|explicit|clean version)\b[^)]*)\)/g, ' ')
++        .replace(/\s+-\s+(?:remaster(?:ed)?(?:\s+\d{4})?|radio edit|single version|explicit|clean version)\s*$/, '')
++        .replace(/[^a-z0-9]+/g, ' ')
++        .replace(/\s+/g, ' ')
++        .trim();
++    if (t.indexOf('the ') === 0) t = t.slice(4);
++    return t;
++}
++
++function artTextExact(a, b) {
++    const x = normalizeArtText(a);
++    const y = normalizeArtText(b);
++    return Boolean(x && y && x === y);
++}
++
++function isStationSloganText(text, station) {
++    const raw = String(text || '').trim();
++    if (!raw) return true;
++    if (isStationishText(raw, station)) return true;
++    return /(?:#\s*1|number one|hit music|today'?s (?:best|hits)|more music|best music|philly'?s|philadelphia'?s).*\bstation\b/i.test(raw) ||
++        /\bstation\b.*(?:#\s*1|hit music)/i.test(raw) ||
++        /^(?:philly|philadelphia)'?s\s+#\s*1\b/i.test(raw);
++}
++
++function radioArtQuery(tile, station) {
++    if (!tile || !tile.title || isStationSloganText(tile.title, station)) return null;
++    let title = String(tile.title).trim();
++    let artist = String(tile.secondary || '').trim();
++    if (artist && (isStationSloganText(artist, station) || isStationishText(artist, station))) artist = '';
++    if (!artist) {
++        const m = /^(.{2,60}?)\s+[-\u2013\u2014]\s+(.{2,80})$/.exec(title);
++        if (m && !isStationSloganText(m[1], station) && !isStationSloganText(m[2], station)) {
++            artist = m[1].trim();
++            title = m[2].trim();
++        }
++    }
++    if (!title || isStationSloganText(title, station)) return null;
++    return {
++        title,
++        artist,
++        key: normalizeArtText(artist) + '|' + normalizeArtText(title),
++    };
++}
++
++function itunesArtworkUrl(row) {
++    const raw = String((row && (row.artworkUrl600 || row.artworkUrl100 || row.artworkUrl60)) || '').trim();
++    if (!/^https:\/\/[^/]*mzstatic\.com\//i.test(raw)) return '';
++    return raw.replace(/\/\d+x\d+bb\.(jpg|png)/i, '/600x600bb.$1');
++}
++
++function pickItunesSong(results, query) {
++    const rows = Array.isArray(results) ? results : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (r.kind && r.kind !== 'song') continue;
++        if (!artTextExact(r.trackName, query.title)) continue;
++        if (!artTextExact(r.artistName, query.artist)) continue;
++        const url = itunesArtworkUrl(r);
++        if (url) return url;
++    }
++    return '';
++}
++
++function pickDeezerSong(data, query) {
++    const rows = Array.isArray(data) ? data : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (!artTextExact(r.title, query.title) && !artTextExact(r.title_short, query.title)) continue;
++        if (!r.artist || !artTextExact(r.artist.name, query.artist)) continue;
++        const album = r.album || {};
++        const url = String(album.cover_xl || album.cover_big || album.cover_medium || '').trim();
++        if (/^https:\/\/[^/]*dzcdn\.net\//i.test(url)) return url;
++    }
++    return '';
++}
++
++function pickMusicBrainzReleases(recordings, query) {
++    const rows = Array.isArray(recordings) ? recordings : [];
++    const out = [];
++    rows.forEach((r) => {
++        if (!r || !artTextExact(r.title, query.title)) return;
++        const credits = Array.isArray(r['artist-credit']) ? r['artist-credit'] : [];
++        const joined = credits.map((c) => (c && (c.name || (c.artist && c.artist.name))) || '').filter(Boolean).join(' ');
++        const anyExact = credits.some((c) => artTextExact(c && (c.name || (c.artist && c.artist.name)), query.artist));
++        if (!anyExact && !artTextExact(joined, query.artist)) return;
++        (Array.isArray(r.releases) ? r.releases : []).forEach((rel) => {
++            if (!rel || !/^[0-9a-f-]{36}$/i.test(String(rel.id || ''))) return;
++            if (out.some((x) => x.id === rel.id)) return;
++            const caa = rel['cover-art-archive'] || {};
++            out.push({
++                id: rel.id,
++                score: Number(r.score) || 0,
++                front: caa.front === true ? 1 : 0,
++                official: /^official$/i.test(String(rel.status || '')) ? 1 : 0,
++                date: String(rel.date || '9999'),
++            });
++        });
++    });
++    out.sort((a, b) => (b.front - a.front) || (b.official - a.official) ||
++        (b.score - a.score) || (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
++    return out.slice(0, 5).map((x) => x.id);
++}
++
++function pickItunesPodcast(results, query) {
++    const all = (Array.isArray(results) ? results : []).filter((r) => r && itunesArtworkUrl(r));
++    let rows = all.filter((r) => artTextExact(r.collectionName || r.trackName, query.title));
++    if (!rows.length) {
++        const qn = normalizeArtText(query.title);
++        if (qn.length >= 6) {
++            const contains = all.filter((r) => normalizeArtText(r.collectionName || r.trackName).indexOf(qn) >= 0);
++            if (contains.length === 1) rows = contains;
++        }
++    }
++    if (!rows.length) return '';
++    if (query.artist) {
++        const withArtist = rows.filter((r) => artTextExact(r.artistName, query.artist));
++        if (withArtist.length) return itunesArtworkUrl(withArtist[0]);
++    }
++    const artists = Object.create(null);
++    rows.forEach((r) => { artists[normalizeArtText(r.artistName)] = 1; });
++    if (Object.keys(artists).length === 1) return itunesArtworkUrl(rows[0]);
++    return '';
++}
++
++function pickDeezerPodcast(data, query) {
++    const rows = Array.isArray(data) ? data : [];
++    for (let i = 0; i < rows.length; i++) {
++        const r = rows[i] || {};
++        if (!artTextExact(r.title, query.title)) continue;
++        const url = String(r.picture_xl || r.picture_big || r.picture_medium || '').trim();
++        if (/^https:\/\/[^/]*dzcdn\.net\//i.test(url)) return url;
++    }
++    return '';
++}
++
+ function discoverMediaPlayerInstances(signalsApi) {
+     const list = [];
+     if (signalsApi && typeof signalsApi.loadConfig === 'function') {
+@@ -648,6 +1107,25 @@ class MediaTracker {
+         this._tunerCoverBuf = null;
+         this._tunerCoverKey = '';
+         this._tunerStationName = '';
++        this._coverKind = '';
++        this._coverWebKey = '';
++        this._coverStationKey = '';
++        this._coverSource = '';
++        this._httpGet = typeof o.httpGet === 'function' ? o.httpGet : stationHttpGet;
++        this._station = null;
++        this._stationSinceMs = 0;
++        this._stationLogoSeq = 0;
++        this._stationLogoTimer = null;
++        this._stationLogoFetchingKey = '';
++        this._stationLogoCache = Object.create(null);
++        this.stationLogoState = '';
++        this._radioArtCache = Object.create(null);
++        this._radioArtTimer = null;
++        this._radioArtKey = '';
++        this._radioArtSinceMs = 0;
++        this._radioArtSeq = 0;
++        this._radioArtFetchingKey = '';
++        this.radioArtState = '';
+ 
+         // Right-wing BC page cycling state (checkbox-driven; isolated per-channel stalk tracking)
+         this.bcStep = 0;
+@@ -667,6 +1145,7 @@ class MediaTracker {
+         this.rawKombiSel = null;
+ 
+         this._subs = [];
++        this._started = false;
+         this._stopped = false;
+     }
+ 
+@@ -782,6 +1261,7 @@ class MediaTracker {
+ 
+     _isDecodeJobCurrent(job) {
+         if (!job || this._stopped || job.cancelled || job.seq !== this._decodeSeq) return false;
++        if (typeof job.isStillCurrent === 'function' && !job.isStillCurrent()) return false;
+         if (job.owner) {
+             return job.reqGen === (this._trackGen || 0) && this._canMpOwnCover(job.owner, null);
+         }
+@@ -1165,7 +1645,7 @@ class MediaTracker {
+             this.trackGenReasons[rk]++;
+         }
+         const wallNow = Date.now();
+-        const coverJustArrived = (reason === 'track_id') ? false : Boolean(
++        const coverJustArrived = (reason === 'track_id' || this._coverKind === 'station' || this._coverKind === 'web') ? false : Boolean(
+             this.cover &&
+             this._coverUpdatedAt > 0 &&
+             (wallNow - this._coverUpdatedAt) <= 1200 &&
+@@ -1296,9 +1776,17 @@ class MediaTracker {
+             this._decodeSeq++;
+             this._clearNextDecode('stale_gen');
+             this._cancelActiveDecode('stale_gen');
+-            const changed = this.cover !== cached || this._coverOwnerInst !== owner;
++            const changed = this.cover !== cached || this._coverOwnerInst !== owner || this._coverKind !== 'native';
+             this.cover = cached;
+             this._coverOwnerInst = owner;
++            this._coverKind = 'native';
++            this._coverWebKey = '';
++            this._coverStationKey = '';
++            this._coverSource = String(_hintKey || '');
++            if (!owner && this._station) {
++                this._cancelRadioTimers();
++                this.radioArtState = 'native';
++            }
+             const slotMeta = owner && this._mpInstances && this._mpInstances[owner] ? this._mpInstances[owner].meta : null;
+             if (slotMeta) slotMeta.coverKey = key;
+             const fwCached = this._coverFileWatch;
+@@ -1335,6 +1823,14 @@ class MediaTracker {
+             this._clearRawCoverForKey(key);
+             this.cover = thumb;
+             this._coverOwnerInst = owner;
++            this._coverKind = 'native';
++            this._coverWebKey = '';
++            this._coverStationKey = '';
++            this._coverSource = String(_hintKey || '');
++            if (!owner && this._station) {
++                this._cancelRadioTimers();
++                this.radioArtState = 'native';
++            }
+             if (owner && this._mpInstances && this._mpInstances[owner] && this._mpInstances[owner].meta) {
+                 const curMeta = this._mpInstances[owner].meta;
+                 if (curMeta === slotMeta || (expectedCoverFile && curMeta.coverFile === expectedCoverFile && reqGen === (this._trackGen || 0))) {
+@@ -1972,14 +2468,548 @@ class MediaTracker {
+         this._cancelActiveDecode('stale_gen', true);
+         this._clearCoverFileWatch();
+         this._cancelCoverTimers();
++        this._resetRadioFallback(true);
+         if (this.cover) {
+             this.cover = null;
++            this._coverKind = '';
++            this._coverWebKey = '';
++            this._coverStationKey = '';
++            this._coverSource = '';
+             this._coverUpdatedAt = 0;
+             this.coverRev++;
+         }
+         this._notifyMediaChange('disconnect');
+     }
+ 
++    _isExplicitTunerMenuKind(kind) {
++        return TUNER_SOURCE_RE.test(String(kind || ''));
++    }
++
++    _isExplicitNonTunerMenuKind(kind) {
++        return NON_TUNER_MENU_RE.test(String(kind || ''));
++    }
++
++    _isPhoneMediaBlockingRadio(activeMpOpt) {
++        const activeMp = activeMpOpt !== undefined ? activeMpOpt : this._pickActiveMp();
++        if (activeMp && activeMp.playing === true && !isTunerInstance(activeMp.inst)) return true;
++        if (this.mpPlaying && !(activeMp && isTunerInstance(activeMp.inst))) return true;
++        return false;
++    }
++
++    _isRadioFallbackAllowed(titleSource, snapSource, activeMp) {
++        if (this._stopped) return false;
++        if (this._isPhoneMediaBlockingRadio(activeMp)) return false;
++        if (titleSource === 'mp' && activeMp && !isTunerInstance(activeMp.inst)) return false;
++        const hk = this._hmiSourceKind || '';
++        if (hk) {
++            if (this._isExplicitNonTunerMenuKind(hk)) return false;
++            if (this._isExplicitTunerMenuKind(hk)) return true;
++        }
++        const s = String(snapSource || '');
++        if (/^(?:FM\/Radio|Radio|HMI)$/i.test(s)) return true;
++        return false;
++    }
++
++    _isNativeCoverFresh() {
++        return Boolean(
++            this.cover &&
++            this._coverKind === 'native' &&
++            !this._coverPending &&
++            !this._coverOwnerInst &&
++            this._coverUpdatedAt >= this._lastTrackChangeAt
++        );
++    }
++
++    _pruneByteCache(cache, maxOk, maxBytes, maxNeg, nowMs) {
++        const now = typeof nowMs === 'number' ? nowMs : Date.now();
++        const okKeys = [];
++        const negKeys = [];
++        let totalBytes = 0;
++        const all = Object.keys(cache);
++        for (let i = 0; i < all.length; i++) {
++            const k = all[i];
++            const e = cache[k];
++            if (!e) { delete cache[k]; continue; }
++            const age = now - (e.at || 0);
++            if (e.bytes) {
++                if (age >= RADIO_POS_TTL_MS) { delete cache[k]; continue; }
++                okKeys.push(k);
++                totalBytes += e.bytes.length;
++            } else {
++                if (e.state !== 'fetching' && age >= RADIO_NEG_TTL_MS) { delete cache[k]; continue; }
++                negKeys.push(k);
++            }
++        }
++        if (okKeys.length > maxOk || totalBytes > maxBytes) {
++            okKeys.sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
++            while (okKeys.length > 0 && (okKeys.length > maxOk || totalBytes > maxBytes)) {
++                const oldest = okKeys.shift();
++                totalBytes -= cache[oldest].bytes.length;
++                delete cache[oldest];
++            }
++        }
++        if (negKeys.length > maxNeg) {
++            negKeys.sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
++            while (negKeys.length > maxNeg) {
++                delete cache[negKeys.shift()];
++            }
++        }
++    }
++
++    _cancelRadioTimers() {
++        if (this._stationLogoTimer) {
++            clearTimeout(this._stationLogoTimer);
++            this._stationLogoTimer = null;
++        }
++        if (this._radioArtTimer) {
++            clearTimeout(this._radioArtTimer);
++            this._radioArtTimer = null;
++        }
++        this._stationLogoSeq++;
++        this._radioArtSeq++;
++        this._stationLogoFetchingKey = '';
++        this._radioArtFetchingKey = '';
++    }
++
++    _clearRadioCover(includeTunerNative, clearStaleHmiNative) {
++        if (this._activeDecode && this._activeDecode.isFallback) {
++            this._cancelActiveDecode('stale_gen', false);
++        }
++        if (this._nextDecode && this._nextDecode.isFallback) {
++            this._clearNextDecode('stale_gen');
++        }
++        const isFallback = this._coverKind === 'station' || this._coverKind === 'web';
++        const isTunerNative = Boolean(includeTunerNative && this._coverKind === 'native' && this._coverSource.indexOf('tuner:') === 0);
++        const isStaleHmiNative = Boolean(
++            clearStaleHmiNative &&
++            !this._coverOwnerInst &&
++            !this._isNativeCoverFresh()
++        );
++        if (this.cover && (isFallback || isTunerNative || isStaleHmiNative)) {
++            this.cover = null;
++            this._coverKind = '';
++            this._coverWebKey = '';
++            this._coverStationKey = '';
++            this._coverSource = '';
++            this._coverUpdatedAt = 0;
++            this._coverPending = true;
++            this.coverRev++;
++            this._notifyMediaChange('cover');
++        }
++    }
++
++    _resetRadioFallback(clearTunerBuf) {
++        this._cancelRadioTimers();
++        this._station = null;
++        this._stationSinceMs = 0;
++        this._radioArtKey = '';
++        this._radioArtSinceMs = 0;
++        this.stationLogoState = '';
++        this.radioArtState = '';
++        if (clearTunerBuf) {
++            this._tunerCoverBuf = null;
++            this._tunerCoverKey = '';
++        }
++        this._clearRadioCover(Boolean(clearTunerBuf));
++    }
++
++    _applyFallbackCoverBytes(hintKey, buf, kind, metaTag, syncDecode) {
++        if (this._stopped || !buf || buf.length < 16 || buf.length > MAX_BYTES || !hasImageMagic(buf)) return false;
++        if (this._isPhoneMediaBlockingRadio()) return false;
++        if (this._isNativeCoverFresh()) return false;
++        if (kind === 'station' && this.cover && this._coverKind === 'web') return false;
++        const stKey = (metaTag && metaTag.stationKey) || (this._station ? this._station.key : '');
++        const webKey = (metaTag && metaTag.webKey) || '';
++        const webSource = (metaTag && metaTag.webSource) || '';
++        const key = kind + ':' + fnv1aHex(buf);
++        const curEpoch = this._sourceEpoch || 0;
++        const isStillCurrent = () => {
++            if (this._stopped || this._isPhoneMediaBlockingRadio()) return false;
++            if ((this._sourceEpoch || 0) !== curEpoch) return false;
++            if (this._isNativeCoverFresh()) return false;
++            if (!this._station || this._station.key !== stKey) return false;
++            if (kind === 'web' && this._radioArtKey !== webKey) return false;
++            if (kind === 'station' && this.cover && this._coverKind === 'web') return false;
++            return true;
++        };
++        if (!isStillCurrent()) return false;
++
++        const commitThumb = (thumb) => {
++            if (!thumb || !isStillCurrent()) return false;
++            thumb.id = key;
++            this._cachePut(key, thumb);
++            const changed = this.cover !== thumb || this._coverKind !== kind ||
++                this._coverWebKey !== webKey || this._coverStationKey !== stKey;
++            this.cover = thumb;
++            this._coverOwnerInst = '';
++            this._coverKind = kind;
++            this._coverWebKey = kind === 'web' ? webKey : '';
++            this._coverStationKey = stKey;
++            this._coverSource = String(hintKey || '');
++            this._coverClearAt = 0;
++            this._coverPending = false;
++            this._coverUpdatedAt = Date.now();
++            if (kind === 'web' && webSource) this.radioArtState = 'ok-' + webSource;
++            if (kind === 'station') this.stationLogoState = 'ok-dark';
++            if (changed) {
++                this.coverRev++;
++                this._notifyMediaChange('cover');
++            }
++            return true;
++        };
++
++        const cached = this._cacheGet(key);
++        if (cached) {
++            return commitThumb(cached);
++        }
++
++        // Never cancel an active native cover decode for internet fallback art.
++        if (this._activeDecode && !this._activeDecode.isFallback) return false;
++
++        if (kind === 'station') {
++            const thumb = decodeStationLogoThumb(buf, COVER_SIDE);
++            return commitThumb(thumb);
++        }
++
++        if (syncDecode) {
++            return commitThumb(decodeCoverThumb(buf, COVER_SIDE));
++        }
++
++        const seq = ++this._decodeSeq;
++        const job = {
++            seq,
++            owner: '',
++            key,
++            reqGen: this._trackGen || 0,
++            sourceEpoch: curEpoch,
++            isFallback: true,
++            isStillCurrent,
++            buf,
++            handle: null,
++            payloadSent: false,
++            cancelled: false,
++            startedAt: 0,
++            deadlineAt: 0,
++            doneCbs: [],
++            commitThumb: (thumb) => {
++                if (seq !== this._decodeSeq) return false;
++                return commitThumb(thumb);
++            },
++        };
++        if (this._activeDecode) {
++            this._clearNextDecode('stale_gen');
++            this._nextDecode = job;
++            this._cancelActiveDecode('stale_gen', false);
++            if (!this._activeDecode) this._flushNextDecodeSoon(0);
++            return true;
++        }
++        this._clearNextDecode('stale_gen');
++        this._launchDecodeJob(job);
++        return true;
++    }
++
++    _downloadRadioArt(url, source) {
++        if (!url || !/^https:\/\//i.test(String(url))) return Promise.resolve(null);
++        return this._httpGet(url, false, 3).then((buf) => {
++            if (!buf || buf.length < 16 || buf.length > MAX_BYTES || !hasImageMagic(buf)) return null;
++            return { bytes: buf, source };
++        });
++    }
++
++    _fetchRadioArt(query, seq, stationKey) {
++        if (this._stopped || this._radioArtFetchingKey === query.key) return;
++        const enc = encodeURIComponent;
++        const cleanQ = (v) => String(v || '').replace(/"/g, ' ').trim();
++        const attempts = [];
++        if (query.artist) {
++            attempts.push(() => this._httpGet(
++                'https://itunes.apple.com/search?term=' + enc(query.artist + ' ' + query.title) +
++                '&media=music&entity=song&country=US&limit=25', true, 2)
++                .then((j) => this._downloadRadioArt(pickItunesSong(j && j.results, query), 'itunes')));
++            attempts.push(() => this._httpGet(
++                'https://api.deezer.com/search/track?q=' +
++                enc('artist:"' + cleanQ(query.artist) + '" track:"' + cleanQ(query.title) + '"') +
++                '&limit=25', true, 2)
++                .then((j) => this._downloadRadioArt(pickDeezerSong(j && j.data, query), 'deezer')));
++            attempts.push(() => {
++                const lucene = 'artist:"' + cleanQ(query.artist) + '" AND recording:"' + cleanQ(query.title) + '"';
++                return this._httpGet(
++                    'https://musicbrainz.org/ws/2/recording/?query=' + enc(lucene) + '&fmt=json&limit=25',
++                    true, 2, { 'User-Agent': RADIO_USER_AGENT })
++                    .then((j) => {
++                        const ids = pickMusicBrainzReleases(j && j.recordings, query);
++                        const tryRelease = (i) => {
++                            if (i >= ids.length) return Promise.resolve(null);
++                            return this._downloadRadioArt(
++                                'https://coverartarchive.org/release/' + ids[i] + '/front-500', 'musicbrainz')
++                                .then((r) => r || tryRelease(i + 1), () => tryRelease(i + 1));
++                        };
++                        return tryRelease(0);
++                    });
++            });
++        }
++        attempts.push(() => this._httpGet(
++            'https://itunes.apple.com/search?term=' + enc((query.artist ? query.artist + ' ' : '') + query.title) +
++            '&media=podcast&entity=podcast&country=US&limit=25', true, 2)
++            .then((j) => this._downloadRadioArt(pickItunesPodcast(j && j.results, query), 'itunes-podcast')));
++        attempts.push(() => this._httpGet(
++            'https://api.deezer.com/search/podcast?q=' + enc(query.title) + '&limit=25', true, 2)
++            .then((j) => this._downloadRadioArt(pickDeezerPodcast(j && j.data, query), 'deezer-podcast')));
++
++        this._radioArtFetchingKey = query.key;
++        this.radioArtState = 'fetching';
++        const stale = () => (
++            this._stopped ||
++            seq !== this._radioArtSeq ||
++            this._radioArtKey !== query.key ||
++            !this._station ||
++            this._station.key !== stationKey ||
++            this._isNativeCoverFresh() ||
++            this._isPhoneMediaBlockingRadio()
++        );
++        const run = (i) => {
++            if (stale()) {
++                if (this._radioArtFetchingKey === query.key) this._radioArtFetchingKey = '';
++                return;
++            }
++            if (i >= attempts.length) {
++                if (this._radioArtFetchingKey === query.key) this._radioArtFetchingKey = '';
++                const nowDone = Date.now();
++                this._radioArtCache[query.key] = { bytes: null, source: '', at: nowDone, state: 'none' };
++                this._pruneByteCache(this._radioArtCache, RADIO_ART_CACHE_MAX, RADIO_ART_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX, nowDone);
++                this.radioArtState = 'none';
++                return;
++            }
++            let attempt;
++            try { attempt = attempts[i](); } catch (e) { attempt = Promise.reject(e); }
++            Promise.resolve(attempt).then((res) => {
++                if (stale()) {
++                    if (this._radioArtFetchingKey === query.key) this._radioArtFetchingKey = '';
++                    return;
++                }
++                if (!res || !res.bytes) { run(i + 1); return; }
++                if (this._radioArtFetchingKey === query.key) this._radioArtFetchingKey = '';
++                const nowOk = Date.now();
++                const entry = { bytes: res.bytes, source: res.source, at: nowOk, state: 'ok' };
++                this._radioArtCache[query.key] = entry;
++                this._pruneByteCache(this._radioArtCache, RADIO_ART_CACHE_MAX, RADIO_ART_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX, nowOk);
++                this._applyFallbackCoverBytes('web:' + entry.source + ':' + query.key, entry.bytes, 'web', {
++                    stationKey,
++                    webKey: query.key,
++                    webSource: entry.source,
++                });
++            }, () => {
++                if (!stale()) run(i + 1);
++                else if (this._radioArtFetchingKey === query.key) this._radioArtFetchingKey = '';
++            });
++        };
++        run(0);
++    }
++
++    _maybeRadioArt(station, radioTile, now) {
++        const query = station ? radioArtQuery(radioTile, station) : null;
++        const key = query ? query.key : '';
++        if (key !== this._radioArtKey) {
++            this._radioArtKey = key;
++            this._radioArtSinceMs = now;
++            this._radioArtSeq++;
++            this._radioArtFetchingKey = '';
++            if (this._radioArtTimer) {
++                clearTimeout(this._radioArtTimer);
++                this._radioArtTimer = null;
++            }
++            if (this.cover && this._coverKind === 'web') {
++                this._clearRadioCover(false);
++            }
++            this.radioArtState = query ? 'waiting' : '';
++        }
++        if (!query || !station) return false;
++        if (this._isNativeCoverFresh()) {
++            this.radioArtState = 'native';
++            return false;
++        }
++        if (this.cover && this._coverKind === 'web' && this._coverWebKey === key) return true;
++
++        const cached = this._radioArtCache[key];
++        if (cached && cached.bytes) {
++            if (now - cached.at >= RADIO_POS_TTL_MS) {
++                delete this._radioArtCache[key];
++            } else {
++                const stKey = station.key;
++                if (now - this._radioArtSinceMs >= RADIO_ART_CACHED_GRACE_MS) {
++                    cached.at = now;
++                    return this._applyFallbackCoverBytes('web:' + cached.source + ':' + key, cached.bytes, 'web', {
++                        stationKey: stKey,
++                        webKey: key,
++                        webSource: cached.source,
++                    });
++                }
++                if (!this._radioArtTimer && this._started && !this._stopped) {
++                    const seq = this._radioArtSeq;
++                    this._radioArtTimer = setTimeout(() => {
++                        this._radioArtTimer = null;
++                        if (!this._stopped && seq === this._radioArtSeq && this._station && this._station.key === stKey && !this._isNativeCoverFresh()) {
++                            cached.at = Date.now();
++                            this._applyFallbackCoverBytes('web:' + cached.source + ':' + key, cached.bytes, 'web', {
++                                stationKey: stKey,
++                                webKey: key,
++                                webSource: cached.source,
++                            });
++                        }
++                    }, Math.max(0, RADIO_ART_CACHED_GRACE_MS - (now - this._radioArtSinceMs)));
++                    if (this._radioArtTimer && typeof this._radioArtTimer.unref === 'function') this._radioArtTimer.unref();
++                }
++                return true;
++            }
++        }
++        if (!this._started || this._stopped) return false;
++        if (this._radioArtFetchingKey === key || this._radioArtTimer) return false;
++        if (cached && !cached.bytes && (now - cached.at < RADIO_NEG_TTL_MS)) {
++            this.radioArtState = 'none';
++            return false;
++        }
++        const seq = this._radioArtSeq;
++        const stKey = station.key;
++        const waitMs = Math.max(0, RADIO_ART_GRACE_MS - (now - this._radioArtSinceMs));
++        this.radioArtState = 'waiting';
++        this._radioArtTimer = setTimeout(() => {
++            this._radioArtTimer = null;
++            if (this._stopped || seq !== this._radioArtSeq || this._radioArtKey !== key) return;
++            if (!this._station || this._station.key !== stKey || this._isPhoneMediaBlockingRadio()) return;
++            if (this._isNativeCoverFresh()) {
++                this.radioArtState = 'native';
++                return;
++            }
++            this._fetchRadioArt(query, seq, stKey);
++        }, waitMs);
++        if (this._radioArtTimer && typeof this._radioArtTimer.unref === 'function') this._radioArtTimer.unref();
++        return false;
++    }
++
++    _fetchStationLogo(station, seq) {
++        const key = station.key;
++        if (this._stopped || this._stationLogoFetchingKey === key) return;
++        const prev = this._stationLogoCache[key];
++        if (prev && prev.state === 'fetching' && (Date.now() - prev.at < 30000)) return;
++        this._stationLogoFetchingKey = key;
++        this._stationLogoCache[key] = { bytes: null, at: Date.now(), state: 'fetching' };
++        this.stationLogoState = 'fetching';
++        const stale = () => (
++            this._stopped ||
++            seq !== this._stationLogoSeq ||
++            !this._station ||
++            this._station.key !== key ||
++            this._isNativeCoverFresh() ||
++            this._isPhoneMediaBlockingRadio()
++        );
++        const api = 'https://de1.api.radio-browser.info/json/stations/search?name=' +
++            encodeURIComponent(station.callsign) + '&countrycode=US&order=votes&reverse=true&limit=20&hidebroken=true';
++        this._httpGet(api, true, 2).then((list) => list, () => null).then((list) => {
++            if (stale()) return null;
++            const candidates = pickStationLogoFavicons(list || [], station).concat(stationFaviconFallback(station));
++            if (!candidates.length) throw new Error('no favicon');
++            const attempt = (i) => {
++                if (stale()) return null;
++                if (i >= candidates.length) throw new Error('no usable favicon');
++                return this._httpGet(candidates[i], false, 3).then((buf) => {
++                    if (buf && buf.length >= 16 && buf.length <= MAX_BYTES && hasImageMagic(buf)) return buf;
++                    return attempt(i + 1);
++                }, () => attempt(i + 1));
++            };
++            return attempt(0);
++        }).then((buf) => {
++            if (this._stationLogoFetchingKey === key) this._stationLogoFetchingKey = '';
++            if (stale()) {
++                if (this._stationLogoCache[key] && this._stationLogoCache[key].state === 'fetching') {
++                    delete this._stationLogoCache[key];
++                }
++                return;
++            }
++            if (!buf || buf.length < 16 || !hasImageMagic(buf)) throw new Error('not image');
++            const nowOk = Date.now();
++            this._stationLogoCache[key] = { bytes: buf, at: nowOk, state: 'ok' };
++            this._pruneByteCache(this._stationLogoCache, STATION_LOGO_CACHE_MAX, STATION_LOGO_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX, nowOk);
++            if (!this.cover || this._coverKind === 'station') {
++                this._applyFallbackCoverBytes('station:' + key, buf, 'station', { stationKey: key });
++            }
++        }).catch((e) => {
++            if (this._stationLogoFetchingKey === key) this._stationLogoFetchingKey = '';
++            if (stale()) {
++                if (this._stationLogoCache[key] && this._stationLogoCache[key].state === 'fetching') {
++                    delete this._stationLogoCache[key];
++                }
++                return;
++            }
++            const nowErr = Date.now();
++            this._stationLogoCache[key] = { bytes: null, at: nowErr, state: 'none' };
++            this._pruneByteCache(this._stationLogoCache, STATION_LOGO_CACHE_MAX, STATION_LOGO_CACHE_MAX_BYTES, NEGATIVE_CACHE_MAX, nowErr);
++            this.stationLogoState = 'none:' + String((e && e.message) || e).slice(0, 40);
++        });
++    }
++
++    _updateStation(station, now, radioTile) {
++        const key = station ? station.key : '';
++        const prevKey = this._station ? this._station.key : '';
++        if (key !== prevKey) {
++            this._cancelRadioTimers();
++            this._station = station;
++            this._stationSinceMs = now;
++            this.stationLogoState = station ? 'waiting' : '';
++            if (prevKey || this._coverKind === 'station' || this._coverKind === 'web') {
++                this._clearRadioCover(Boolean(prevKey), Boolean(prevKey));
++            }
++        }
++        if (!station) {
++            this._maybeRadioArt(null, null, now);
++            return;
++        }
++        const webReady = this._maybeRadioArt(station, radioTile, now);
++        if (this._isNativeCoverFresh()) return;
++        if (this.cover && this._coverKind === 'web') return;
++        if (this.cover && this._coverKind === 'station' && this._coverStationKey === station.key) return;
++        if (webReady) return;
++
++        const cached = this._stationLogoCache[station.key];
++        if (cached && cached.bytes) {
++            if (now - cached.at >= RADIO_POS_TTL_MS) {
++                delete this._stationLogoCache[station.key];
++            } else {
++                const stKey = station.key;
++                if (now - this._stationSinceMs >= STATION_LOGO_CACHED_GRACE_MS) {
++                    cached.at = now;
++                    if (!this.cover) {
++                        this._applyFallbackCoverBytes('station:' + stKey, cached.bytes, 'station', { stationKey: stKey });
++                    }
++                    return;
++                }
++                if (!this._stationLogoTimer && this._started && !this._stopped) {
++                    const seq = this._stationLogoSeq;
++                    this._stationLogoTimer = setTimeout(() => {
++                        this._stationLogoTimer = null;
++                        if (!this._stopped && seq === this._stationLogoSeq && this._station && this._station.key === stKey && !this.cover && !this._isNativeCoverFresh()) {
++                            cached.at = Date.now();
++                            this._applyFallbackCoverBytes('station:' + stKey, cached.bytes, 'station', { stationKey: stKey });
++                        }
++                    }, Math.max(0, STATION_LOGO_CACHED_GRACE_MS - (now - this._stationSinceMs)));
++                    if (this._stationLogoTimer && typeof this._stationLogoTimer.unref === 'function') this._stationLogoTimer.unref();
++                }
++                return;
++            }
++        }
++        if (!this._started || this._stopped || this.cover) return;
++        if (cached && !cached.bytes && cached.state !== 'fetching' && (now - cached.at < RADIO_NEG_TTL_MS)) return;
++        if (this._stationLogoFetchingKey === station.key || this._stationLogoTimer) return;
++        const seq = this._stationLogoSeq;
++        const waitMs = Math.max(0, STATION_LOGO_GRACE_MS - (now - this._stationSinceMs));
++        this._stationLogoTimer = setTimeout(() => {
++            this._stationLogoTimer = null;
++            if (!this._stopped && seq === this._stationLogoSeq && this._station && this._station.key === station.key && !this.cover && !this._isNativeCoverFresh() && !this._isPhoneMediaBlockingRadio()) {
++                this._fetchStationLogo(station, seq);
++            }
++        }, waitMs);
++        if (this._stationLogoTimer && typeof this._stationLogoTimer.unref === 'function') this._stationLogoTimer.unref();
++    }
++
+     feedHmiMenu(v) {
+         if (!isObj(v)) return;
+         const sel = normId(v.selectedEntryId);
+@@ -2005,6 +3035,9 @@ class MediaTracker {
+             this._lastReliableTrackId = null;
+             this._lastReliableTrackEpoch = -1;
+             this._chunkState = null;
++            if (this._isExplicitNonTunerMenuKind(nextKind) || this._isExplicitTunerMenuKind(prevKind)) {
++                this._resetRadioFallback(true);
++            }
+             // Only cancel ownerless file reads or reads whose owner lost cover rights;
+             // preserve valid MediaPlayer-owned coverFile reads that arrived ahead of HMI menu!
+             if (this._coverFileInFlight && (!this._coverFileOwner || !this._canMpOwnCover(this._coverFileOwner, null))) {
+@@ -2027,7 +3060,8 @@ class MediaTracker {
+ 
+     _isTunerSource() {
+         const k = this._hmiSourceKind || '';
+-        if (/^(FM|AM|DAB|TUNER|RADIO|HD_RADIO|FM_DAB|SDARS|SXM)/.test(k)) return true;
++        if (k && this._isExplicitNonTunerMenuKind(k)) return false;
++        if (this._isExplicitTunerMenuKind(k)) return true;
+         if (this._tunerStationName && this.hmiMeta && !this.mpPlaying) {
+             const t = (this.hmiMeta.title || '').toLowerCase();
+             const a = (this.hmiMeta.artist || '').toLowerCase();
+@@ -2049,7 +3083,8 @@ class MediaTracker {
+         };
+         const entry = isObj(v.stationListEntry) ? v.stationListEntry : v;
+         const stName = pickStr(entry, ['stationLongName', 'stationShortName', 'stationName', 'name']);
+-        if (stName) this._tunerStationName = stName;
++        const stationChanged = Boolean(stName && this._tunerStationName && stName !== this._tunerStationName);
++        if (stName && !this.mpPlaying) this._tunerStationName = stName;
+ 
+         const picCandidates = [
+             entry.albumCoverPicture,
+@@ -2081,18 +3116,33 @@ class MediaTracker {
+             }
+         }
+ 
++        if (stationChanged && !this.mpPlaying && !buf && !uriStr) {
++            this._tunerCoverBuf = null;
++            this._tunerCoverKey = '';
++            this._clearRadioCover(true);
++            this._notifyMediaChange('tuner_station');
++        }
++
+         if (buf && buf.length <= MAX_BYTES) {
+             const key = this._tunerStationName + ':' + buf.length + ':' + fnv1aHex(buf);
+-            this._tunerCoverBuf = buf;
+-            this._tunerCoverKey = key;
+-            const shouldApply = !this.mpPlaying && (this._isTunerSource() || !this.cover || this._coverPending);
++            if (!this.mpPlaying) {
++                this._tunerCoverBuf = buf;
++                this._tunerCoverKey = key;
++            }
++            const shouldApply = !this.mpPlaying && (
++                this._isTunerSource() || !this.cover || this._coverPending ||
++                this._coverKind === 'station' || this._coverKind === 'web'
++            );
+             if (shouldApply) {
+                 if (!this.source || this.source === 'HMI') this.source = 'FM/Radio';
+                 return this._applyCoverBytes('tuner:' + key, buf, Boolean(syncDecode));
+             }
+             return true;
+         }
+-        if (uriStr && !this.mpPlaying && (this._isTunerSource() || !this.cover || this._coverPending)) {
++        if (uriStr && !this.mpPlaying && (
++            this._isTunerSource() || !this.cover || this._coverPending ||
++            this._coverKind === 'station' || this._coverKind === 'web'
++        )) {
+             this._loadCoverFile(uriStr, true);
+             return true;
+         }
+@@ -2200,9 +3250,13 @@ class MediaTracker {
+             prevMeta && curRelId !== null && prevRelId !== null && curRelId === prevRelId &&
+             !albumChanged && prevArtist && parsed.artist === prevArtist && parsed.explicitTitle
+         );
++        const artistIsStation = Boolean(
++            (this._station || this._isExplicitTunerMenuKind(this._hmiSourceKind)) &&
++            parsed.artist && isStationishText(parsed.artist, this._station)
++        );
+         const isLyricOnlyUpdate = !authoritativeBoundary && (
+             isSameTrackIdLyric ||
+-            (!isMetaOnlyShape && Boolean(prevArtist && parsed.artist === prevArtist)) ||
++            (!isMetaOnlyShape && !artistIsStation && Boolean(prevArtist && parsed.artist === prevArtist)) ||
+             (hasTrustedMp && isMetaOnlyShape)
+         );
+         if (!prevKey || authoritativeBoundary || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
+@@ -2328,7 +3382,7 @@ class MediaTracker {
+                 this._chunkState = null;
+                 const wallNow = Date.now();
+                 this._lastEmptyCoverAt = wallNow;
+-                if (this._coverPending || !this.cover) {
++                if ((this._coverPending || !this.cover) && this._coverKind !== 'station' && this._coverKind !== 'web') {
+                     if (!this._coverClearAt) {
+                         this._coverClearAt = wallNow + 5000;
+                     }
+@@ -2435,6 +3489,9 @@ class MediaTracker {
+         this.mpPlaying = Boolean(activeMp && activeMp.playing === true);
+ 
+         if (playing === true) {
++            if (!isTunerInstance(slot.inst) && (this._station || this._radioArtKey || this._stationLogoTimer || this._radioArtTimer || this._coverKind === 'station' || this._coverKind === 'web')) {
++                this._resetRadioFallback(false);
++            }
+             if (this._pendingDecode && this._pendingDecode.inst && this._pendingDecode.inst !== slot.inst) {
+                 this._flushAndCancelPendingDecode(slot.inst);
+                 this._decodeSeq++;
+@@ -3004,6 +4061,32 @@ class MediaTracker {
+         );
+         const resolvedCover = !active ? null : (((this._coverOwnerInst && !mpOwnsTrack) || foreignHmiCoverOnMp) ? null : this.cover);
+ 
++        let station = null;
++        let radioTile = null;
++        const titleSource = mpOwnsTrack ? 'mp' : (h || this.hmiMain ? 'hmi' : '');
++        if (active && this._isRadioFallbackAllowed(titleSource, resolvedSource, activeMp)) {
++            const detectSrc = (this._isExplicitTunerMenuKind(this._hmiSourceKind) || /^FM\/Radio$/i.test(this.source || ''))
++                ? 'FM/Radio'
++                : resolvedSource;
++            station = detectStation([
++                title, artist, album,
++                this.hmiMain ? this.hmiMain.l1 : '',
++                this.hmiMain ? this.hmiMain.l2 : '',
++                this.hmiMain ? this.hmiMain.l3 : '',
++                this._tunerStationName || '',
++            ], detectSrc);
++            radioTile = station ? radioTileInfo(title, artist, album, station, [
++                this.hmiMain ? this.hmiMain.l1 : '',
++                this.hmiMain ? this.hmiMain.l2 : '',
++                this.hmiMain ? this.hmiMain.l3 : '',
++                this.hmiMainThird || '',
++            ]) : null;
++            this._updateStation(station, now, radioTile);
++        } else if (this._station || this._radioArtKey || this._stationLogoTimer || this._radioArtTimer || this._coverKind === 'station' || this._coverKind === 'web') {
++            this._resetRadioFallback(false);
++        }
++        const finalCover = !active ? null : (((this._coverOwnerInst && !mpOwnsTrack) || foreignHmiCoverOnMp) ? null : this.cover);
++
+         return {
+             active,
+             coverCacheBytes: this.coverCache.reduce((n, c) => n + (c.cover && c.cover.d ? c.cover.d.byteLength : 0), 0),
+@@ -3018,8 +4101,12 @@ class MediaTracker {
+             totalSec: prog ? prog.totalSec : null,
+             remainSec: prog ? prog.remainSec : null,
+             frac: prog ? prog.frac : null,
+-            cover: resolvedCover,
++            cover: finalCover,
++            coverKind: finalCover ? (this._coverKind || 'native') : '',
+             coverRev: this.coverRev,
++            station: station ? { callsign: station.callsign, label: station.label } : null,
++            stationLogoState: this.stationLogoState || '',
++            radioArtState: this.radioArtState || '',
+             trackSinceMs: this.trackSinceMs || now,
+             titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
+             rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
+@@ -3034,6 +4121,7 @@ class MediaTracker {
+ 
+     start(ctx, log, opts) {
+         this._stopped = false;
++        this._started = true;
+         const o = opts || {};
+         if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
+ 
+@@ -3132,6 +4220,7 @@ class MediaTracker {
+ 
+     stop() {
+         this._stopped = true;
++        this._started = false;
+         this._sourceEpoch = (this._sourceEpoch || 0) + 1;
+         this._refreshBatchSeq++;
+         this._boundToken = null;
+@@ -3152,6 +4241,9 @@ class MediaTracker {
+         }
+         this._clearCoverFileWatch();
+         this._cancelCoverTimers();
++        this._resetRadioFallback(true);
++        this._stationLogoCache = Object.create(null);
++        this._radioArtCache = Object.create(null);
+         for (let i = 0; i < this._subs.length; i++) {
+             const s = this._subs[i];
+             try {
+@@ -3215,4 +4307,21 @@ module.exports = {
+     discoverMediaPlayerInstances,
+     sourceLabelForInstance,
+     setCoverDiagProbe,
++    isTunerInstance,
++    detectStation,
++    isStationishText,
++    isStationSloganText,
++    radioTileInfo,
++    radioArtQuery,
++    stationTokenMatch,
++    pickStationLogoFavicons,
++    stationFaviconFallback,
++    resolveRedirectUrl,
++    normalizeArtText,
++    artTextExact,
++    pickItunesSong,
++    pickDeezerSong,
++    pickMusicBrainzReleases,
++    pickItunesPodcast,
++    pickDeezerPodcast,
+ };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
 index 0000000..95ee34f
@@ -4372,7 +5825,7 @@ index 584ca0a..a4d39c1 100644
 +    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 301af3b..d65f36b 100644
+index 301af3b..c0432f1 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
 @@ -7,16 +7,20 @@
@@ -4393,7 +5846,7 @@ index 301af3b..d65f36b 100644
        "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation",
 -      "version": "0.10.6",
 -      "mguHmi": ["ID7"],
-+      "version": "0.10.7",
++      "version": "0.10.8",
 +      "mguHmi": [
 +        "ID7"
 +      ],
@@ -4417,14 +5870,14 @@ index 301af3b..d65f36b 100644
        }
      }
 diff --git a/package.json b/package.json
-index a6f7621..d565baa 100644
+index a6f7621..1b99e6e 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "idrive7-cockpit-plus",
 -  "version": "0.10.6",
-+  "version": "0.10.7",
++  "version": "0.10.8",
    "private": true,
    "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
    "license": "GPL-3.0-only",
@@ -4444,7 +5897,7 @@ index d1dc359..1affa49 100644
  
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..9ff744e
+index 0000000..7646d28
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,678 @@
@@ -4728,7 +6181,7 @@ index 0000000..9ff744e
 +// Setting + version wiring.
 +{
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.10.7');
++    assert.strictEqual(app.version, '0.10.8');
 +    assert.strictEqual(app.title, 'AlexCluster+');
 +    assert.strictEqual(app.internet, true);
 +    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
@@ -5127,7 +6580,7 @@ index 0000000..9ff744e
 +}
 +
 diff --git a/test/run_tests.js b/test/run_tests.js
-index 2cee38d..ba103e8 100644
+index 2cee38d..89782c4 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -812,7 +812,7 @@ function inBox(x, y, box) {
@@ -5777,10 +7230,343 @@ index 2cee38d..ba103e8 100644
          const appSpec2 = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
          assert.strictEqual(appSpec2.memoryKB, undefined, 'app.json must NOT set memoryKB override');
 -        assert.strictEqual(appSpec2.version, '0.10.6', 'app.json version must be 0.10.6');
-+        assert.strictEqual(appSpec2.version, '0.10.7', 'app.json version must be 0.10.7');
++        assert.strictEqual(appSpec2.version, '0.10.8', 'app.json version must be 0.10.8');
          assert.strictEqual(appSpec2.requires['cockpit-fullview'], '1.2.24', 'app.json must require cockpit-fullview 1.2.24');
          assert.strictEqual(appSpec2.requires['waze-on-cluster'], '2.9.15', 'app.json must require waze-on-cluster 2.9.15');
          const brakeItem = appSpec2.settings.find((it) => it && it.key === 'brakeIndicator');
+@@ -10354,6 +10615,332 @@ function inBox(x, y, box) {
+         }
+     });
+ 
++    await test('v0.10.8: internet radio-art fallback, native priority, HTTPS-only, exact match, dedupe & timer cleanup', async () => {
++        const {
++            MediaTracker,
++            detectStation,
++            pickStationLogoFavicons,
++            stationFaviconFallback,
++            resolveRedirectUrl,
++            radioTileInfo,
++            radioArtQuery,
++            pickItunesSong,
++            pickDeezerSong,
++            pickMusicBrainzReleases,
++            pickItunesPodcast,
++            pickDeezerPodcast,
++        } = require(path.join(APP_DIR, 'media_tracker'));
++        const { decodeStationLogoThumb, decodeCoverThumb } = require(path.join(APP_DIR, 'image_decode'));
++        const zlib = require('zlib');
++
++        function makeSolidPng(w, h, r, g, b, a) {
++            const crcTable = new Uint32Array(256);
++            for (let n = 0; n < 256; n++) {
++                let c = n;
++                for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
++                crcTable[n] = c >>> 0;
++            }
++            const crc32 = (buf) => {
++                let c = 0xffffffff;
++                for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
++                return (c ^ 0xffffffff) >>> 0;
++            };
++            const chunk = (type, data) => {
++                const len = Buffer.alloc(4);
++                len.writeUInt32BE(data.length, 0);
++                const t = Buffer.from(type, 'ascii');
++                const crc = Buffer.alloc(4);
++                crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
++                return Buffer.concat([len, t, data, crc]);
++            };
++            const ihdr = Buffer.alloc(13);
++            ihdr.writeUInt32BE(w, 0);
++            ihdr.writeUInt32BE(h, 4);
++            ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
++            const raw = Buffer.alloc(h * (1 + w * 4));
++            for (let y = 0; y < h; y++) {
++                const off = y * (1 + w * 4);
++                raw[off] = 0;
++                for (let x = 0; x < w; x++) {
++                    const p = off + 1 + x * 4;
++                    raw[p] = r; raw[p + 1] = g; raw[p + 2] = b; raw[p + 3] = a;
++                }
++            }
++            return Buffer.concat([
++                Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
++                chunk('IHDR', ihdr),
++                chunk('IDAT', zlib.deflateSync(raw)),
++                chunk('IEND', Buffer.alloc(0)),
++            ]);
++        }
++
++        const whiteLogoPng = makeSolidPng(32, 32, 250, 250, 250, 255);
++        const redSongPng = makeSolidPng(32, 32, 220, 40, 40, 255);
++        const blueNativePng = makeSolidPng(32, 32, 20, 90, 230, 255);
++        const flushMicrotasks = () => new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
++
++        // 1. Station detection formats & false-positive guards
++        assert.deepStrictEqual(detectStation(['Q102 HD1', 'Midnight City'], 'HMI'), { key: 'Q102', callsign: 'Q102', label: 'Q102 HD1' });
++        assert.deepStrictEqual(detectStation(['WHYY HD1', 'Morning Edition'], 'HMI'), { key: 'WHYY', callsign: 'WHYY', label: 'WHYY HD1' });
++        assert.deepStrictEqual(detectStation(['BEN FM', '95.7'], 'HMI'), { key: 'BEN', callsign: 'BEN', label: 'BEN FM' });
++        assert.deepStrictEqual(detectStation(['94WIP', 'Sports'], 'HMI'), { key: '94WIP', callsign: '94WIP', label: '94WIP' });
++        assert.deepStrictEqual(detectStation(['95.7'], 'HMI'), { key: '95.7', callsign: '95.7', label: '95.7 FM' });
++        assert.strictEqual(detectStation(['Walk The Line', 'Johnny Cash'], 'HMI'), null);
++        assert.strictEqual(detectStation(['WALK', 'Some Artist'], 'HMI'), null);
++        assert.strictEqual(detectStation(['100km to Home', '20th Century'], 'HMI'), null);
++        assert.strictEqual(detectStation(['My FM Story', 'Artist'], 'HMI'), null);
++        assert.deepStrictEqual(detectStation(['Q102 HD1', 'Song'], 'CarPlay'), { key: 'Q102', callsign: 'Q102', label: 'Q102 HD1' });
++
++        // 2. HTTPS-only favicon selection & redirect resolution
++        const favs = pickStationLogoFavicons([
++            { name: 'Q102 Philly', favicon: 'http://insecure.example/q102.png' },
++            { name: 'Q102.5 Other', favicon: 'https://example.com/q1025.png' },
++            { name: 'WHYY-TV', favicon: 'https://example.com/whyy.png' },
++            { name: 'Q102 HD1', favicon: 'https://cdn.example/q102-logo.png' },
++        ], { callsign: 'Q102', key: 'Q102' });
++        assert.deepStrictEqual(favs, ['https://cdn.example/q102-logo.png'], 'must reject http:// and Q102.5 substring collision');
++        assert.strictEqual(resolveRedirectUrl('https://a.example/img', 'http://b.example/img'), '', 'must block https->http redirect downgrade');
++        assert.strictEqual(resolveRedirectUrl('https://a.example/dir/img', '../logo.png'), 'https://a.example/logo.png');
++        assert.ok(stationFaviconFallback({ callsign: 'BEN', key: 'BEN', label: 'BEN FM' })[0].indexOf('https://www.google.com/s2/favicons?') === 0);
++
++        // 3. Exact song & podcast matching
++        const stQ = detectStation(['Q102 HD1'], 'FM/Radio');
++        const tileSong = radioTileInfo('Midnight City (Remastered 2020)', 'M83 feat. Someone', '', stQ, []);
++        const qSong = radioArtQuery(tileSong, stQ);
++        assert.ok(qSong && qSong.key === 'm83|midnight city');
++        assert.strictEqual(radioArtQuery(radioTileInfo("Philly's #1 Hit Music Station", 'Q102 HD1', '', stQ, []), stQ), null, 'station slogans must never trigger song lookup');
++        assert.strictEqual(pickItunesSong([
++            { kind: 'song', trackName: 'Wrong Song', artistName: 'M83', artworkUrl100: 'https://is1-ssl.mzstatic.com/100x100bb.jpg' },
++            { kind: 'song', trackName: 'Midnight City', artistName: 'M83', artworkUrl100: 'https://is1-ssl.mzstatic.com/100x100bb.jpg' },
++        ], qSong), 'https://is1-ssl.mzstatic.com/600x600bb.jpg');
++        assert.strictEqual(pickDeezerSong([
++            { title: 'Midnight City', artist: { name: 'Other Artist' }, album: { cover_xl: 'https://e-cdns-images.dzcdn.net/bad.jpg' } },
++            { title: 'Midnight City', artist: { name: 'M83' }, album: { cover_xl: 'https://e-cdns-images.dzcdn.net/ok.jpg' } },
++        ], qSong), 'https://e-cdns-images.dzcdn.net/ok.jpg');
++        assert.deepStrictEqual(pickMusicBrainzReleases([
++            {
++                title: 'Midnight City',
++                score: 99,
++                'artist-credit': [{ name: 'M83' }],
++                releases: [{ id: '12345678-1234-1234-1234-1234567890ab', status: 'Official', date: '2011-10-18', 'cover-art-archive': { front: true } }],
++            },
++        ], qSong), ['12345678-1234-1234-1234-1234567890ab']);
++        const qPod = { title: 'Morning Edition', artist: '', key: '|morning edition' };
++        assert.strictEqual(pickItunesPodcast([
++            { collectionName: 'Morning Edition', artistName: 'NPR', artworkUrl100: 'https://is1-ssl.mzstatic.com/100x100bb.jpg' },
++            { collectionName: 'Morning Edition', artistName: 'Other', artworkUrl100: 'https://is1-ssl.mzstatic.com/100x100bb.jpg' },
++        ], qPod), '', 'ambiguous same-name podcasts with different publishers must be rejected');
++        assert.strictEqual(pickDeezerPodcast([
++            { title: 'Morning Edition', picture_xl: 'https://e-cdns-images.dzcdn.net/pod.jpg' },
++        ], qPod), 'https://e-cdns-images.dzcdn.net/pod.jpg');
++
++        // 4. Dark station-logo processing
++        const darkLogo = decodeStationLogoThumb(whiteLogoPng, 176);
++        assert.ok(darkLogo && darkLogo.stationDark === 'inverted-light-bg', 'white background station logo must invert onto dark plate');
++        assert.ok(darkLogo.d[0] < 40 && darkLogo.d[1] < 40 && darkLogo.d[2] < 45 && darkLogo.d[3] === 186, 'inverted white pixel must be dark and semi-transparent');
++        const rawNative = decodeCoverThumb(blueNativePng, 176);
++        assert.ok(rawNative && rawNative.d[2] > 200 && rawNative.d[3] === 255, 'native cover decode must remain unaltered');
++
++        // Virtual timer harness for deterministic grace-window, stale-fetch, dedupe & stop tests
++        const realSetTimeout = global.setTimeout;
++        const realClearTimeout = global.clearTimeout;
++        const realNow = Date.now;
++        let vNow = 500000;
++        let tid = 1;
++        const timers = new Map();
++        const fireDue = (advanceMs) => {
++            vNow += advanceMs;
++            const due = [];
++            timers.forEach((entry, id) => {
++                if (entry.at <= vNow) due.push(id);
++            });
++            due.sort((a, b) => timers.get(a).at - timers.get(b).at || a - b);
++            for (let i = 0; i < due.length; i++) {
++                const entry = timers.get(due[i]);
++                if (!entry) continue;
++                timers.delete(due[i]);
++                entry.fn();
++            }
++        };
++        global.Date.now = () => vNow;
++        global.setTimeout = (fn, ms) => {
++            const id = tid++;
++            timers.set(id, { fn, at: vNow + Math.max(0, Number(ms) || 0) });
++            return { _id: id, unref() {} };
++        };
++        global.clearTimeout = (handle) => {
++            if (handle && handle._id !== undefined) timers.delete(handle._id);
++        };
++
++        try {
++            // 5. Native art wins & ZERO internet fetches
++            const nativeReqs = [];
++            const mtNative = new MediaTracker({ httpGet: (u) => { nativeReqs.push(u); return Promise.resolve(null); } });
++            mtNative.start({}, null, { skipStalk: true });
++            mtNative.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtNative.feedHmiMetadata({ firstLineText: 'Q102 HD1', firstLineType: 3, secondLineText: 'Midnight City', secondLineType: 1 }, vNow);
++            mtNative.snapshot(vNow, false);
++            assert.strictEqual(nativeReqs.length, 0, 'no immediate HTTP fetch inside grace window');
++            mtNative.feedTunerStation({ stationListEntry: { stationLongName: 'Q102 HD1', stationIconPicture: { data: blueNativePng } } }, true);
++            fireDue(5000);
++            await flushMicrotasks();
++            assert.strictEqual(nativeReqs.length, 0, 'native tuner art must suppress internet fetches');
++            assert.strictEqual(mtNative.snapshot(vNow, false).coverKind, 'native');
++            mtNative.stop();
++
++            // 6. Native empty triggers station logo fallback (Google fallback when radio-browser empty)
++            const logoReqs = [];
++            const mtLogo = new MediaTracker({
++                httpGet: (url) => {
++                    logoReqs.push(url);
++                    if (url.indexOf('radio-browser.info') >= 0) return Promise.resolve([]);
++                    if (url.indexOf('google.com/s2/favicons') >= 0) return Promise.resolve(whiteLogoPng);
++                    return Promise.resolve(null);
++                },
++            });
++            mtLogo.start({}, null, { skipStalk: true });
++            mtLogo.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtLogo.feedHmiMetadata({ firstLineText: 'BEN FM', firstLineType: 3, secondLineText: '95.7', secondLineType: 1 }, vNow);
++            mtLogo.snapshot(vNow, false);
++            fireDue(2499);
++            assert.strictEqual(logoReqs.length, 0, 'station logo fetch must wait for grace window');
++            fireDue(1);
++            await flushMicrotasks();
++            const logoSnap = mtLogo.snapshot(vNow, false);
++            assert.ok(logoSnap.cover && logoSnap.coverKind === 'station', 'station logo fallback must apply when native cover is empty');
++            assert.strictEqual(logoSnap.cover.stationDark, 'inverted-light-bg', 'station logo must be dark-processed');
++            assert.ok(logoReqs.some((u) => u.indexOf('google.com/s2/favicons?domain=957benfm.com') >= 0));
++            // Native art arriving later overrides internet station logo
++            mtLogo.feedTunerStation({ stationListEntry: { stationLongName: 'BEN FM', stationIconPicture: { data: blueNativePng } } }, true);
++            assert.strictEqual(mtLogo.snapshot(vNow, false).coverKind, 'native', 'late native art must beat station logo');
++            // Station change without art clears stale tuner cover immediately
++            mtLogo.feedTunerStation({ stationListEntry: { stationLongName: '94WIP' } }, true);
++            assert.strictEqual(mtLogo.cover, null, 'station change without art must clear stale native tuner cover promptly');
++            mtLogo.stop();
++
++            // 7. Confident song art preferred over station logo (no logo fetch when song art wins first)
++            const songReqs = [];
++            const mtSong = new MediaTracker({
++                httpGet: (url) => {
++                    songReqs.push(url);
++                    if (url.indexOf('itunes.apple.com/search') >= 0 && url.indexOf('entity=song') >= 0) {
++                        return Promise.resolve({
++                            results: [{ kind: 'song', trackName: 'Midnight City', artistName: 'M83', artworkUrl100: 'https://is1-ssl.mzstatic.com/100x100bb.jpg' }],
++                        });
++                    }
++                    if (url.indexOf('mzstatic.com') >= 0) return Promise.resolve(redSongPng);
++                    return Promise.resolve([]);
++                },
++            });
++            mtSong.start({}, null, { skipStalk: true });
++            mtSong.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtSong.feedHmiMetadata({ firstLineText: 'Midnight City', firstLineType: 3, secondLineText: 'M83', secondLineType: 1 }, vNow);
++            mtSong.feedHmiMainMenuMetadata({ firstLineText: 'Q102 HD1', secondLineText: 'Midnight City', thirdLineText: 'M83' }, vNow);
++            mtSong.snapshot(vNow, false);
++            fireDue(1200);
++            await flushMicrotasks();
++            // Let async cover decode fallback run/settle (socket ENOENT -> JS fallback runs on real I/O loop)
++            for (let wi = 0; wi < 40 && !mtSong.cover; wi++) {
++                await new Promise((r) => realSetTimeout(r, 15));
++            }
++            const sSnap = mtSong.snapshot(vNow, false);
++            assert.ok(sSnap.cover && sSnap.coverKind === 'web', 'confident song art must apply before station logo grace expires');
++            fireDue(2000);
++            await flushMicrotasks();
++            assert.strictEqual(songReqs.some((u) => u.indexOf('radio-browser.info') >= 0), false, 'station logo must not be fetched when song art already applied');
++            mtSong.stop();
++
++            // 8. Stale fetch ignored after station change & after source change
++            let resolveOldLogo = null;
++            const mtStale = new MediaTracker({
++                httpGet: (url) => {
++                    if (url.indexOf('WHYY') >= 0) {
++                        return new Promise((resolve) => { resolveOldLogo = resolve; });
++                    }
++                    return Promise.resolve([]);
++                },
++            });
++            mtStale.start({}, null, { skipStalk: true });
++            mtStale.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtStale.feedHmiMetadata({ firstLineText: 'WHYY HD1', firstLineType: 3 }, vNow);
++            mtStale.snapshot(vNow, false);
++            fireDue(2500);
++            await flushMicrotasks();
++            assert.ok(typeof resolveOldLogo === 'function', 'old station lookup must be in flight');
++            // Switch source to CarPlay before old WHYY lookup resolves
++            mtStale.feedHmiMenu({ selectedEntryId: '2', menuEntries: [{ id: '2', iconKind: 'CARPLAY' }] });
++            resolveOldLogo([{ name: 'WHYY', favicon: 'https://example.com/whyy.png' }]);
++            await flushMicrotasks();
++            assert.strictEqual(mtStale.cover, null, 'late fetch from old station/source must not apply after switching to CarPlay');
++            mtStale.stop();
++
++            // 9. Phone/MediaPlayer playing blocks fallback & clears existing radio fallback art
++            const phoneReqs = [];
++            const mtPhone = new MediaTracker({
++                httpGet: (u) => { phoneReqs.push(u); return Promise.resolve(whiteLogoPng); },
++            });
++            mtPhone.start({}, null, { skipStalk: true });
++            mtPhone.feedMediaPlayerState({ playerState: 'PLAYING' }, vNow, 'CarPlayMedia');
++            mtPhone.feedMediaPlayerMetadata([
++                { key: 'TITLE', value: { stringValue: 'Q102 HD1' } },
++                { key: 'ARTIST', value: { stringValue: 'Podcast Host' } },
++            ], vNow, 'CarPlayMedia');
++            mtPhone.snapshot(vNow, false);
++            fireDue(5000);
++            await flushMicrotasks();
++            assert.strictEqual(phoneReqs.length, 0, 'playing CarPlay/MediaPlayer must block internet radio fallback');
++            // Starting CarPlay playback while a radio logo is showing clears it immediately
++            mtPhone.feedMediaPlayerState({ playerState: 'STOPPED' }, vNow, 'CarPlayMedia');
++            mtPhone.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtPhone.feedHmiMetadata({ firstLineText: 'BEN FM', firstLineType: 3 }, vNow);
++            mtPhone.snapshot(vNow, false);
++            mtPhone._stationLogoCache.BEN = { bytes: whiteLogoPng, at: vNow, state: 'ok' };
++            mtPhone.snapshot(vNow + 1000, false);
++            fireDue(1000);
++            assert.ok(mtPhone.cover && mtPhone._coverKind === 'station');
++            mtPhone.feedMediaPlayerState({ playerState: 'PLAYING' }, vNow, 'CarPlayMedia');
++            assert.strictEqual(mtPhone.cover, null, 'starting phone playback must immediately clear stale radio fallback logo');
++            mtPhone.stop();
++
++            // 10. Negative cache & single in-flight dedupe
++            let negCalls = 0;
++            const mtNeg = new MediaTracker({
++                httpGet: (url) => {
++                    if (url.indexOf('radio-browser.info') >= 0) negCalls++;
++                    return Promise.resolve([]);
++                },
++            });
++            mtNeg.start({}, null, { skipStalk: true });
++            mtNeg.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtNeg.feedHmiMetadata({ firstLineText: '94WIP', firstLineType: 3 }, vNow);
++            mtNeg.snapshot(vNow, false);
++            fireDue(2500);
++            await flushMicrotasks();
++            assert.strictEqual(negCalls, 1);
++            // Calling snapshot repeatedly within negative TTL must NOT re-fetch
++            mtNeg.snapshot(vNow, false);
++            fireDue(10000);
++            await flushMicrotasks();
++            assert.strictEqual(negCalls, 1, 'negative cache must suppress repeat lookups inside TTL');
++            mtNeg.stop();
++
++            // 11. Timer cleanup on stop()
++            const mtStop = new MediaTracker({ httpGet: () => Promise.resolve([]) });
++            mtStop.start({}, null, { skipStalk: true });
++            mtStop.feedHmiMenu({ selectedEntryId: '1', menuEntries: [{ id: '1', iconKind: 'FM' }] });
++            mtStop.feedHmiMetadata({ firstLineText: 'Q102 HD1', firstLineType: 3, secondLineText: 'Song', secondLineType: 1 }, vNow);
++            mtStop.snapshot(vNow, false);
++            assert.ok(mtStop._stationLogoTimer || mtStop._radioArtTimer, 'fallback timers should be armed before stop');
++            mtStop.stop();
++            assert.strictEqual(mtStop._stationLogoTimer, null, 'stop() must clear _stationLogoTimer');
++            assert.strictEqual(mtStop._radioArtTimer, null, 'stop() must clear _radioArtTimer');
++        } finally {
++            global.setTimeout = realSetTimeout;
++            global.clearTimeout = realClearTimeout;
++            global.Date.now = realNow;
++        }
++    });
++
+     console.log('\nAll ' + passed + ' tests passed.');
+     process.exit(0);
+ })().catch((err) => {
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 index 7d3a161..0832bbc 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
