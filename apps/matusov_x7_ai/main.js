@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.5.2 — Feed, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.6.7 — Home welcome, Feed, Dash, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -51,7 +51,7 @@ try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null;
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.6';
+const APP_VERSION = '0.6.7';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -59,7 +59,10 @@ const POLL_INTERVAL_LP_FG_MS = 15000;
 const POLL_INTERVAL_LP_BG_MS = 60000;
 const POLL_BACKOFF_MAX_MS = 120000;
 const POLL_INTERVAL_MS = POLL_INTERVAL_LP_FG_MS;
+const POLL_TIMEOUT_MS = 6000;
+const PERSIST_CACHE_MAX_BYTES = 32768;
 const STATS_REFRESH_MS = 500;
+const DASH_REFRESH_MS = 2000;
 const STATS_SLOW_CACHE_MS = 5000;
 const STATS_DISK_CACHE_MS = 120000;
 const MINIMAL_SIGNAL_THROTTLE_MS = 5000;
@@ -98,7 +101,17 @@ const PAIR_TIMEOUT_MS = 2500;
 const NAV_RAIL_W = 88;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const VIEWS = ['terminal', 'dashboard', 'messages', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const PRIMARY_NAV = ['home', 'feed', 'dashboard', 'messages', 'more'];
+const TOOL_VIEWS = ['status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const VIEWS = ['home', 'feed', 'dashboard', 'messages', 'more', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const MORE_TOOLS = [
+    { view: 'status', id: 'moreStatus', title: 'Stats', desc: 'CPU, RAM, disk, network, thermal' },
+    { view: 'signals', id: 'moreSignals', title: 'Signals', desc: 'Read-only SOME/IP telemetry & 12V' },
+    { view: 'capture', id: 'moreCapture', title: 'Capture', desc: 'Event capture presets & offline spool' },
+    { view: 'faults', id: 'moreFaults', title: 'Faults', desc: 'Manual DTC scan (read-only, no clear)' },
+    { view: 'coding', id: 'moreCoding', title: 'Coding', desc: 'G07 catalog (prepare-only, no writes)' },
+    { view: 'settings', id: 'moreSettings', title: 'Settings', desc: 'Theme, pairing, LAN URL, low power' }
+];
 const SCAN_PROFILES = ['basic', 'full'];
 const SCAN_TIMEOUT_MS = 10000;
 const SCAN_MAX_REPORT_BYTES = 240 * 1024;
@@ -233,6 +246,9 @@ const SETTINGS_KEYS = {
     anomalyPending: 'x7_anomaly_pending',
     anomalyPrevFaultCount: 'x7_anomaly_prev_fault_count',
     dtcScan: 'x7_dtc_scan',
+    lastBriefing: 'x7_last_briefing',
+    lastDashboard: 'x7_last_dashboard',
+    lastPollOkTs: 'x7_last_poll_ok_ts',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
     bgDarkness: bgTheme.BG_SETTING_KEYS.darkness,
@@ -311,15 +327,21 @@ function railLayout(A, railW) {
     };
 }
 
-function relayPillState(connected, pairNeeded, disabled) {
+function relayPillState(connected, pairNeeded, disabled, errorKind) {
     if (disabled) {
         return { label: 'Paused', dot: UI_THEME.errDot, width: 76, fontSize: 13 };
     }
     if (connected) {
         return { label: 'Live', dot: UI_THEME.liveDot, width: 70, fontSize: 14 };
     }
-    if (pairNeeded) {
+    if (pairNeeded || errorKind === 'pair_needed') {
         return { label: 'Pair', dot: UI_THEME.pairDot, width: 68, fontSize: 13 };
+    }
+    if (errorKind === 'oversize') {
+        return { label: 'Too big', dot: UI_THEME.errDot, width: 78, fontSize: 12 };
+    }
+    if (errorKind === 'timeout') {
+        return { label: 'Timeout', dot: UI_THEME.offlineDot, width: 78, fontSize: 12 };
     }
     return { label: 'Offline', dot: UI_THEME.offlineDot, width: 78, fontSize: 13 };
 }
@@ -327,12 +349,34 @@ function relayPillState(connected, pairNeeded, disabled) {
 function validView(view) {
     const v = String(view || '').trim().toLowerCase();
     if (v === 'sensors') return 'status';
-    return VIEWS.indexOf(v) >= 0 ? v : 'terminal';
+    if (v === 'terminal') return 'home';
+    return VIEWS.indexOf(v) >= 0 ? v : 'home';
+}
+
+function isToolView(view) {
+    return TOOL_VIEWS.indexOf(validView(view)) >= 0;
+}
+
+function activeRailKey(view) {
+    const v = validView(view);
+    return TOOL_VIEWS.indexOf(v) >= 0 ? 'more' : v;
+}
+
+function primaryRailItems(activeView) {
+    const activeKey = activeRailKey(activeView);
+    return [
+        { id: 'navHome', view: 'home', label: 'Home', active: activeKey === 'home' },
+        { id: 'navFeed', view: 'feed', label: 'Feed', active: activeKey === 'feed' },
+        { id: 'navDashboard', view: 'dashboard', label: 'Dash', active: activeKey === 'dashboard' },
+        { id: 'navMessages', view: 'messages', label: 'Messages', active: activeKey === 'messages' },
+        { id: 'navMore', view: 'more', label: 'More', active: activeKey === 'more' }
+    ];
 }
 
 function navView(state, nextView) {
     let target = String(nextView || '').trim().toLowerCase();
     if (target === 'sensors') target = 'status';
+    if (target === 'terminal') target = 'home';
     const cur = validView(state && state.activeView);
     if (VIEWS.indexOf(target) < 0) return cur;
     if (state && typeof state === 'object') state.activeView = target;
@@ -342,7 +386,8 @@ function navView(state, nextView) {
 function backAction(state) {
     if (state && state.keypad && state.keypad.open) return 'closeKeypad';
     const cur = validView(state && state.activeView);
-    if (cur !== 'terminal') return 'terminal';
+    if (TOOL_VIEWS.indexOf(cur) >= 0) return 'more';
+    if (cur !== 'home') return 'home';
     return 'exit';
 }
 
@@ -702,16 +747,92 @@ function computePollIntervalMs(opts) {
 function shouldRunStatsTick(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     if (o.pageVisible !== true) return false;
-    return o.activeView === 'status' || o.activeView === 'terminal' || o.activeView === 'dashboard';
+    return o.activeView === 'status' || o.activeView === 'dashboard';
 }
 
 function computeStatsIntervalMs(opts) {
-    return shouldRunStatsTick(opts) ? STATS_REFRESH_MS : 0;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (!shouldRunStatsTick(o)) return 0;
+    return o.activeView === 'dashboard' ? DASH_REFRESH_MS : STATS_REFRESH_MS;
 }
 
 function shouldRenderAfterPoll(prevKey, nextKey, pageVisible) {
     if (!pageVisible) return false;
     return prevKey !== nextKey;
+}
+
+function classifyPollError(err) {
+    if (!err) {
+        return { kind: 'offline', statusText: 'offline', detail: 'Relay unreachable' };
+    }
+    if (err.code === 'OVERSIZE') {
+        const kb = typeof err.bytes === 'number' ? Math.round(err.bytes / 1024) : 0;
+        const maxKb = typeof err.maxBytes === 'number' ? Math.round(err.maxBytes / 1024) : 256;
+        return {
+            kind: 'oversize',
+            statusText: 'relay data too large',
+            detail: 'Relay data too large' + (kb ? ' (' + kb + 'KB > ' + maxKb + 'KB)' : ' (> ' + maxKb + 'KB)')
+        };
+    }
+    if (err.code === 'TIMEOUT' || /timeout/i.test(String(err.message || ''))) {
+        return {
+            kind: 'timeout',
+            statusText: 'relay timeout',
+            detail: 'Relay request timed out (6s)'
+        };
+    }
+    if (err.status === 503) {
+        return { kind: 'disabled', statusText: 'disabled', detail: 'Relay disabled (kill switch)' };
+    }
+    if (err.status === 401 || err.status === 403) {
+        return { kind: 'pair_needed', statusText: 'pairing code needed', detail: 'Pairing code needed' };
+    }
+    return {
+        kind: 'offline',
+        statusText: 'offline',
+        detail: err.status ? ('Relay HTTP ' + err.status) : 'Relay offline'
+    };
+}
+
+function stripMapBytes(briefing) {
+    if (!briefing || typeof briefing !== 'object') return null;
+    const out = {};
+    const keys = Object.keys(briefing);
+    for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k === 'routes' && briefing.routes && typeof briefing.routes === 'object') {
+            const routes = {};
+            const rKeys = Object.keys(briefing.routes);
+            for (let j = 0; j < rKeys.length; j++) {
+                const rk = rKeys[j];
+                const r = briefing.routes[rk];
+                if (!r || typeof r !== 'object') continue;
+                const rc = Object.assign({}, r);
+                if (Array.isArray(rc.points)) rc.points = rc.points.slice(0, 200);
+                if (rc.map && typeof rc.map === 'object') {
+                    const mc = Object.assign({}, rc.map);
+                    delete mc.imageGzipB64;
+                    delete mc.imageB64;
+                    delete mc.rgba;
+                    rc.map = mc;
+                }
+                routes[rk] = rc;
+            }
+            out.routes = routes;
+        } else if (k !== 'imageGzipB64' && k !== 'imageB64' && k !== 'rgba') {
+            out[k] = briefing[k];
+        }
+    }
+    return out;
+}
+
+function serializeCapped(obj, maxBytes) {
+    if (!obj || typeof obj !== 'object') return '';
+    try {
+        const s = JSON.stringify(obj);
+        if (Buffer.byteLength(s, 'utf8') <= (maxBytes || PERSIST_CACHE_MAX_BYTES)) return s;
+    } catch (e) {}
+    return '';
 }
 
 function buildPreparedCodingRequest(option, nowMs) {
@@ -5907,6 +6028,36 @@ function loadState(settings) {
             dtcScan = dtcParsed;
         }
     } catch (e) { dtcScan = null; }
+    let lastBriefing = null;
+    let lastBriefingTs = 0;
+    try {
+        const lbRaw = get(SETTINGS_KEYS.lastBriefing);
+        const lbParsed = typeof lbRaw === 'string' ? JSON.parse(lbRaw) : lbRaw;
+        if (lbParsed && typeof lbParsed === 'object') {
+            if (lbParsed.data && typeof lbParsed.data === 'object') {
+                lastBriefing = stripMapBytes(lbParsed.data);
+                lastBriefingTs = Number(lbParsed.ts) || 0;
+            } else {
+                lastBriefing = stripMapBytes(lbParsed);
+            }
+        }
+    } catch (e) { lastBriefing = null; lastBriefingTs = 0; }
+    let lastDashboard = null;
+    let lastDashboardTs = 0;
+    try {
+        const ldRaw = get(SETTINGS_KEYS.lastDashboard);
+        const ldParsed = typeof ldRaw === 'string' ? JSON.parse(ldRaw) : ldRaw;
+        if (ldParsed && typeof ldParsed === 'object') {
+            if (ldParsed.data && typeof ldParsed.data === 'object') {
+                lastDashboard = ldParsed.data;
+                lastDashboardTs = Number(ldParsed.ts) || 0;
+            } else {
+                lastDashboard = ldParsed;
+            }
+        }
+    } catch (e) { lastDashboard = null; lastDashboardTs = 0; }
+    const lastPollOkRaw = Number(get(SETTINGS_KEYS.lastPollOkTs));
+    const lastPollOkTs = isFinite(lastPollOkRaw) && lastPollOkRaw > 0 ? Math.floor(lastPollOkRaw) : 0;
     return {
         lines: lines,
         lastId: lastId,
@@ -5923,6 +6074,11 @@ function loadState(settings) {
         anomalyPending: anomalyPending,
         anomalyPrevFaultCount: anomalyPrevFaultCount,
         dtcScan: dtcScan,
+        lastBriefing: lastBriefing,
+        lastBriefingTs: lastBriefingTs,
+        lastDashboard: lastDashboard,
+        lastDashboardTs: lastDashboardTs,
+        lastPollOkTs: lastPollOkTs,
         bg: bgTheme.loadBgSettings(settings)
     };
 }
@@ -5957,6 +6113,18 @@ function saveState(settings, state) {
                 ecus: Array.isArray(state.dtcScan.ecus) ? state.dtcScan.ecus.slice(0, 120) : []
             });
             set(SETTINGS_KEYS.dtcScan, JSON.stringify(dtcCopy));
+        }
+        if (state.briefing && typeof state.briefing === 'object') {
+            const stripped = stripMapBytes(state.briefing);
+            const bJson = serializeCapped({ ts: state.briefingTs || Date.now(), data: stripped }, PERSIST_CACHE_MAX_BYTES);
+            if (bJson) set(SETTINGS_KEYS.lastBriefing, bJson);
+        }
+        if (state.dashboard && typeof state.dashboard === 'object') {
+            const dJson = serializeCapped({ ts: state.dashboardTs || Date.now(), data: state.dashboard }, PERSIST_CACHE_MAX_BYTES);
+            if (dJson) set(SETTINGS_KEYS.lastDashboard, dJson);
+        }
+        if (typeof state.lastPollOkTs === 'number' && state.lastPollOkTs > 0) {
+            set(SETTINGS_KEYS.lastPollOkTs, String(Math.floor(state.lastPollOkTs)));
         }
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
@@ -5995,6 +6163,12 @@ function httpJson(method, base, path, opts) {
             headers['Content-Length'] = String(bodyBuf.length);
         }
         const maxBytes = o.maxBytes || 262144;
+        let settled = false;
+        function failOnce(err) {
+            if (settled) return;
+            settled = true;
+            reject(err);
+        }
         const req = lib.request({
             method: method,
             host: m[2],
@@ -6004,27 +6178,45 @@ function httpJson(method, base, path, opts) {
             headers: headers
         }, function (res) {
             let buf = '';
+            let byteLen = 0;
             res.setEncoding('utf8');
             res.on('data', function (d) {
+                if (settled) return;
+                byteLen += Buffer.byteLength(d, 'utf8');
+                if (byteLen > maxBytes) {
+                    const overErr = new Error('relay response too large (' + Math.round(byteLen / 1024) + 'KB > ' + Math.round(maxBytes / 1024) + 'KB)');
+                    overErr.code = 'OVERSIZE';
+                    overErr.bytes = byteLen;
+                    overErr.maxBytes = maxBytes;
+                    req.abort();
+                    failOnce(overErr);
+                    return;
+                }
                 buf += d;
-                if (buf.length > maxBytes) { req.abort(); }
             });
             res.on('end', function () {
+                if (settled) return;
                 let parsed = null;
                 try { parsed = buf ? JSON.parse(buf) : null; } catch (e) {}
                 if (res.statusCode >= 200 && res.statusCode < 300) {
+                    settled = true;
                     resolve({ status: res.statusCode, data: parsed });
                 } else {
                     const err = new Error('HTTP ' + res.statusCode);
                     err.status = res.statusCode;
                     err.data = parsed;
-                    reject(err);
+                    failOnce(err);
                 }
             });
         });
         const tmo = o.timeoutMs || 4000;
-        req.setTimeout(tmo, function () { req.abort(); reject(new Error('timeout')); });
-        req.on('error', reject);
+        req.setTimeout(tmo, function () {
+            const tErr = new Error('timeout');
+            tErr.code = 'TIMEOUT';
+            req.abort();
+            failOnce(tErr);
+        });
+        req.on('error', failOnce);
         if (bodyBuf) req.write(bodyBuf);
         req.end();
     });
@@ -6085,7 +6277,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             const saved = loadState(ctx.settings);
             const state = {
-                activeView: 'terminal',
+                activeView: 'home',
                 lines: saved.lines,
                 lastId: saved.lastId,
                 token: saved.token,
@@ -6095,14 +6287,26 @@ if (mgu && typeof mgu.run === 'function') {
                 lastEndpoint: saved.lastEndpoint,
                 bg: saved.bg || bgTheme.normalizeBgSettings(null),
                 connected: false,
-                statusText: saved.token ? 'connecting...' : 'pairing...',
-                pairNeeded: false,
+                statusText: saved.token ? 'connecting...' : 'pairing needed',
+                pairNeeded: !saved.token,
                 disabled: false,
+                firstPollDone: false,
+                startedAtMs: Date.now(),
+                lastPollOkTs: saved.lastPollOkTs || 0,
+                lastPollErrorKind: '',
+                lastPollErrorText: '',
+                briefing: saved.lastBriefing || null,
+                briefingTs: saved.lastBriefingTs || 0,
+                dashboard: saved.lastDashboard || null,
+                dashboardTs: saved.lastDashboardTs || 0,
                 note: '',
                 noteUntil: 0,
                 scrollY: 0,
                 maxScrollY: 0,
                 autoScroll: true,
+                feedOpenedOnce: false,
+                feedLastLineCount: saved.lines.length,
+                lastClockKey: '',
                 scrollbarUntil: 0,
                 rawSignals: {},
                 fieldStore: {},
@@ -6413,10 +6617,8 @@ if (mgu && typeof mgu.run === 'function') {
                     sysLine(alRes.fired[ai].message);
                 }
                 if (!pageVisible) return;
-                if (state.activeView === 'status' || state.activeView === 'terminal') {
-                    refreshDiskCache(false);
-                    // Feed left panel and Stats both show live computer stats:
-                    // re-render every 500ms tick (previously Feed sampled but never rendered).
+                if (state.activeView === 'status' || state.activeView === 'dashboard') {
+                    if (state.activeView === 'status') refreshDiskCache(false);
                     requestRender();
                 } else if (forceRender) {
                     requestRender();
@@ -6572,23 +6774,47 @@ if (mgu && typeof mgu.run === 'function') {
             }
             const MAP_SLOT = 9350;
             let mapImageReady = false;
-            function ensureRouteMap() {
-                // Dynamic map: relay renders OSM tiles + OSRM route for the
-                // predicted/tapped destination from current location; image
-                // arrives only when mapId changes. Polyline fallback in UI.
+            function ensureRouteMap(targetDest) {
+                // Dynamic map: if destination changes, clear stale map immediately.
+                // If metadata arrives without image and mapId matches, keep existing image.
+                // Validate dimensions and byte length before calling record.setImage.
                 try {
                     const routes = state.briefing && state.briefing.routes ? state.briefing.routes : {};
-                    const dest = state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
+                    const dest = targetDest || state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
+                    if (state.mapImageDest && state.mapImageDest !== dest) {
+                        state.mapImageId = '';
+                        state.mapImageDest = '';
+                        mapImageReady = false;
+                    }
                     const route = routes[dest] || (dest === 'work' ? routes.plymouth : null);
                     const map = route && route.map ? route.map : null;
-                    if (!map || !record || !zlibMod) return mapImageReady && state.mapImageDest === dest;
-                    if (map.imageGzipB64 && map.id !== state.mapImageId) {
+                    if (!map) return false;
+                    if (!map.imageGzipB64) {
+                        return !!(mapImageReady && state.mapImageDest === dest && map.id && map.id === state.mapImageId);
+                    }
+                    if (!record || !zlibMod) return false;
+                    if (map.id !== state.mapImageId || state.mapImageDest !== dest || !mapImageReady) {
+                        const mw = Number(map.w), mh = Number(map.h);
+                        if (!isFinite(mw) || !isFinite(mh) || mw <= 0 || mh <= 0 || mw > 1024 || mh > 1024 || Math.floor(mw) !== mw || Math.floor(mh) !== mh) {
+                            log.info('x7ai route map invalid dims: ' + mw + 'x' + mh);
+                            return false;
+                        }
                         const rgba = zlibMod.gunzipSync(Buffer.from(map.imageGzipB64, 'base64'));
-                        record.setImage(MAP_SLOT, map.w, map.h, rgba);
-                        state.mapImageId = map.id; state.mapImageDest = dest; mapImageReady = true;
+                        const expected = mw * mh * 4;
+                        if (!rgba || rgba.length !== expected) {
+                            log.info('x7ai route map invalid byte length: ' + (rgba ? rgba.length : 0) + ' != ' + expected);
+                            return false;
+                        }
+                        record.setImage(MAP_SLOT, mw, mh, rgba);
+                        state.mapImageId = map.id || (dest + ':' + mw + 'x' + mh);
+                        state.mapImageDest = dest;
+                        mapImageReady = true;
                     }
                     return mapImageReady && state.mapImageDest === dest;
-                } catch (e) { log.info('x7ai route map unavailable: ' + String(e && e.message || e)); return false; }
+                } catch (e) {
+                    log.info('x7ai route map unavailable: ' + String(e && e.message || e));
+                    return false;
+                }
             }
             async function sendCallRequest() {
                 if (state.callBusy) return;
@@ -6729,51 +6955,124 @@ if (mgu && typeof mgu.run === 'function') {
             // ---- Embedded BMW Messages view (read-only, reaction badges) ----
             let msgHandlers = null;
             let msgStarting = null;
-            function drawMessagesRail(cv, g) {
+            let clockTimer = null;
+
+            function drawNavIconShared(cv, kind, cx, cy, color, disc) {
+                const lw = 2.5;
+                if (kind === 'home') {
+                    cv.polyline([[cx - 12, cy + 1], [cx, cy - 11], [cx + 12, cy + 1]], lw, color);
+                    cv.polyline([[cx - 8, cy - 2], [cx - 8, cy + 10], [cx + 8, cy + 10], [cx + 8, cy - 2]], 2.2, color);
+                } else if (kind === 'feed' || kind === 'terminal') {
+                    cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, lw, color);
+                    cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, color);
+                    cv.line(cx - 5, cy, cx + 5, cy, 2.2, color);
+                    cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, color);
+                } else if (kind === 'dashboard') {
+                    cv.arc(cx, cy + 3, 10, 13, 180, 360, color);
+                    cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, color);
+                    disc(cx, cy + 3, 2.0, color);
+                } else if (kind === 'messages') {
+                    cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, lw, color);
+                    cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, color);
+                    disc(cx - 6, cy - 1, 1.8, color); disc(cx, cy - 1, 1.8, color); disc(cx + 6, cy - 1, 1.8, color);
+                } else if (kind === 'more') {
+                    for (let r = 0; r < 2; r++) {
+                        for (let c = 0; c < 2; c++) {
+                            cv.strokeRoundRect(cx - 10 + c * 12, cy - 10 + r * 12, 8, 8, 2, 2.2, color);
+                        }
+                    }
+                } else if (kind === 'status') {
+                    cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
+                    cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
+                } else if (kind === 'signals') {
+                    cv.line(cx - 8, cy + 7, cx - 8, cy + 2, 3.0, color);
+                    cv.line(cx - 2, cy + 7, cx - 2, cy - 3, 3.0, color);
+                    cv.line(cx + 4, cy + 7, cx + 4, cy - 7, 3.0, color);
+                    cv.line(cx + 10, cy + 7, cx + 10, cy - 1, 3.0, color);
+                } else if (kind === 'capture') {
+                    cv.arc(cx, cy, 8, 10.5, 0, 360, color);
+                    disc(cx, cy, 4.2, color);
+                } else if (kind === 'faults') {
+                    cv.polyline([[cx, cy - 9], [cx + 11, cy + 8], [cx - 11, cy + 8], [cx, cy - 9]], 2.2, color);
+                    cv.line(cx, cy - 3, cx, cy + 2, 2.2, color);
+                    disc(cx, cy + 5.5, 1.3, color);
+                } else if (kind === 'coding') {
+                    cv.polyline([[cx - 5, cy - 6], [cx - 11, cy], [cx - 5, cy + 6]], 2.2, color);
+                    cv.polyline([[cx + 5, cy - 6], [cx + 11, cy], [cx + 5, cy + 6]], 2.2, color);
+                    cv.line(cx + 2, cy - 7, cx - 2, cy + 7, 2.0, color);
+                } else if (kind === 'settings') {
+                    cv.arc(cx, cy, 4.5, 7.5, 0, 360, color);
+                    for (let a = 0; a < 8; a++) {
+                        const th = a * Math.PI / 4;
+                        cv.line(cx + Math.sin(th) * 8.5, cy - Math.cos(th) * 8.5,
+                                cx + Math.sin(th) * 11.5, cy - Math.cos(th) * 11.5, 2.2, color);
+                    }
+                    disc(cx, cy, 2.0, color);
+                }
+            }
+
+            function drawPrimaryRail(cv, g, opts) {
                 const railX = g.railX, railW = g.railW;
-                cv.fillRect(railX, 0, railW, g.fullH, UI_THEME.railBg);
+                const fillBg = opts && opts.fillBg ? opts.fillBg : UI_THEME.railBg;
+                const activeBg = opts && opts.activeBg ? opts.activeBg : UI_THEME.activePill;
+                const pillBg = opts && opts.pillBg ? opts.pillBg : UI_THEME.livePillBg;
+                cv.fillRect(railX, 0, railW, g.fullH, fillBg);
                 if (typeof cv.gradientRect === 'function') cv.gradientRect(railX + railW - 3, 0, 3, g.fullH, M_EDGE_STOPS);
                 else cv.fillRect(railX + railW - 1, 0, 1, g.fullH, UI_THEME.divider);
-                const items = [
-                    ['navTerminal', 'terminal', 'Feed'],
-                    ['navDashboard', 'dashboard', 'Dash'],
-                    ['navMessages', 'messages', 'Messages']
-                ];
+                const items = primaryRailItems(state.activeView);
+                const pillReserve = 40;
                 const itemStartY = g.panelY + 8;
-                const itemStep = 64, itemH = 60;
-                items.forEach(function (it, i) {
+                const availRailH = Math.max(300, (g.panelY + g.panelH - pillReserve) - itemStartY);
+                const itemStep = Math.min(76, Math.floor(availRailH / items.length));
+                const itemH = Math.max(56, itemStep - 6);
+                for (let i = 0; i < items.length; i++) {
+                    const it = items[i];
                     const y = itemStartY + i * itemStep;
-                    const active = state.activeView === it[1];
+                    const active = it.active;
                     const col = active ? '#ffffff' : '#aeb6c4';
-                    if (active) g.rr(railX + 6, y, railW - 12, itemH, 12, UI_THEME.activePill);
-                    const cx = railX + railW / 2, cy = y + Math.round(itemH * 0.37);
-                    if (it[1] === 'terminal') {
-                        cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, 2.6, col);
-                        cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, col);
-                        cv.line(cx - 5, cy, cx + 5, cy, 2.2, col);
-                        cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, col);
-                    } else if (it[1] === 'dashboard') {
-                        cv.arc(cx, cy + 3, 10, 13, 180, 360, col);
-                        cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, col);
-                        g.disc(cx, cy + 3, 2.0, col);
-                    } else {
-                        cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, 2.6, col);
-                        cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, col);
-                        g.disc(cx - 6, cy - 1, 1.8, col); g.disc(cx, cy - 1, 1.8, col); g.disc(cx + 6, cy - 1, 1.8, col);
-                    }
-                    g.txt(it[2], cx, y + Math.round(itemH * 0.82), it[2].length > 6 ? 10 : 11, col, active, 'center');
-                    g.navBtn(it[0], railX, y, railW, itemH, function () { switchView(it[1]); });
-                });
-                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled);
-                const pH = 24, pW = Math.min(railW - 10, pill.width);
+                    if (active) g.rr(railX + 6, y, railW - 12, itemH, 12, activeBg);
+                    drawNavIconShared(cv, it.view, railX + railW / 2, y + Math.round(itemH * 0.36), col, g.disc);
+                    g.txt(it.label, railX + railW / 2, y + Math.round(itemH * 0.80), 12, col, active, 'center');
+                    (function (viewId) {
+                        g.navBtn(it.id, railX, y, railW, itemH, function () { switchView(viewId); }, 12);
+                    })(it.view);
+                }
+                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled, state.lastPollErrorKind);
+                const pH = 26, pW = Math.min(railW - 8, Math.max(70, pill.width));
                 const pX = railX + Math.round((railW - pW) / 2);
                 const pY = g.panelY + g.panelH - 8 - pH;
-                g.rr(pX, pY, pW, pH, 12, UI_THEME.livePillBg);
-                cv.strokeRoundRect(pX, pY, pW, pH, 12, 1, UI_THEME.divider);
+                g.rr(pX, pY, pW, pH, 13, pillBg);
+                cv.strokeRoundRect(pX, pY, pW, pH, 13, 1, UI_THEME.divider);
+                const dotR = 3.5, gap = 5;
                 const lw = g.measureW(pill.label, 12, false);
-                const gx = Math.round(railX + railW / 2 - (7 + 5 + lw) / 2);
-                g.disc(gx + 3.5, pY + pH / 2, 3.5, pill.dot);
-                g.txt(pill.label, gx + 12, pY + 16, 12, '#e6ecf8', false, 'left');
+                const gx = Math.round(railX + railW / 2 - (dotR * 2 + gap + lw) / 2);
+                g.disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
+                g.txt(pill.label, gx + dotR * 2 + gap, pY + 17, 12, '#e6ecf8', false, 'left');
+            }
+
+            function drawMessagesRail(cv, g) {
+                drawPrimaryRail(cv, g, { fillBg: UI_THEME.railBg, activeBg: UI_THEME.activePill, pillBg: UI_THEME.livePillBg });
+            }
+            function getPollStatusSnapshot(nowMs) {
+                const now = nowMs || Date.now();
+                const offline = !state.connected;
+                const hasData = !!(state.briefing || state.dashboard);
+                const okAgeMs = state.lastPollOkTs > 0 ? Math.max(0, now - state.lastPollOkTs) : -1;
+                const loadingInitial = !state.firstPollDone && (now - state.startedAtMs) < 15000 && !state.lastPollErrorKind;
+                const retrySec = Math.round((state.lastPollIntervalMs || POLL_INTERVAL_LP_FG_MS) / 1000);
+                return {
+                    connected: state.connected,
+                    offline: offline,
+                    pairNeeded: state.pairNeeded,
+                    disabled: state.disabled,
+                    errorKind: state.lastPollErrorKind || '',
+                    errorText: state.lastPollErrorText || '',
+                    loadingInitial: loadingInitial,
+                    stale: hasData && (offline || okAgeMs >= 5 * 60 * 1000),
+                    okAgeMs: okAgeMs,
+                    okAgeText: okAgeMs >= 0 ? briefingUi.formatAgeShort(okAgeMs) : '',
+                    retryText: offline ? ('retrying ' + retrySec + 's') : ''
+                };
             }
             function ensureMessages() {
                 if (msgHandlers) return Promise.resolve(msgHandlers);
@@ -6787,8 +7086,9 @@ if (mgu && typeof mgu.run === 'function') {
                         return [lan, state.publicUrl || lan];
                     },
                     getSpeed: function () { return decodeSpeed(state.rawSignals && state.rawSignals.speed); },
+                    getConnectionState: function () { return getPollStatusSnapshot(Date.now()); },
                     drawRail: drawMessagesRail,
-                    onBack: function () { switchView('terminal'); }
+                    onBack: function () { switchView('home'); }
                 }).then(function (h) {
                     msgHandlers = h;
                     if (state.activeView === 'messages' && pageVisible && h) h.activate();
@@ -6800,23 +7100,46 @@ if (mgu && typeof mgu.run === 'function') {
                 });
                 return msgStarting;
             }
+            function stopClockTimer() {
+                if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
+            }
+            function syncClockTimer() {
+                stopClockTimer();
+                if (!pageVisible || state.activeView !== 'home') return;
+                const now = Date.now();
+                const msToNextMin = Math.max(1000, 60000 - (now % 60000) + 250);
+                clockTimer = setTimeout(safe('clockTick', function () {
+                    clockTimer = null;
+                    if (!pageVisible || state.activeView !== 'home') return;
+                    const key = briefingUi.time12(Date.now());
+                    if (key !== state.lastClockKey) {
+                        state.lastClockKey = key;
+                        requestRender();
+                    }
+                    syncClockTimer();
+                }), msToNextMin);
+                if (clockTimer && typeof clockTimer.unref === 'function') clockTimer.unref();
+            }
             function switchView(viewId) {
                 const wasMessages = state.activeView === 'messages';
                 navView(state, viewId);
                 if (wasMessages && state.activeView !== 'messages' && msgHandlers) msgHandlers.deactivate();
                 syncStatsTimer();
+                syncClockTimer();
                 if (state.activeView === 'messages') {
                     ensureMessages().then(function (h) {
                         if (h && state.activeView === 'messages' && pageVisible) h.activate();
                     });
                 }
-                if (viewId === 'terminal') maybeAnomalySnapshot('feed');
-                if (viewId === 'settings') ensureBgSettingsAssets();
-                if (viewId === 'status' || viewId === 'faults') {
-                    refreshDiskCache(false);
+                if (state.activeView === 'feed') {
+                    maybeAnomalySnapshot('feed');
+                }
+                if (state.activeView === 'settings') ensureBgSettingsAssets();
+                if (state.activeView === 'status' || state.activeView === 'dashboard' || state.activeView === 'faults') {
+                    if (state.activeView === 'status') refreshDiskCache(false);
                     sampleCurrentStats(true);
                 }
-                if (viewId === 'signals' && v12Reader && shouldPollV12()) {
+                if (state.activeView === 'signals' && v12Reader && shouldPollV12()) {
                     v12Reader.pollIfDue(Date.now(), true).then(function (r) {
                         if (r) { state.v12State = r; requestRender(); }
                     }).catch(function () {});
@@ -6866,10 +7189,10 @@ if (mgu && typeof mgu.run === 'function') {
                 }
                 if (typeof cv.bgEnd === 'function') cv.bgEnd('repeat');
 
-                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled);
+                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled, state.lastPollErrorKind);
 
                 function drawPill(xRight, centerY) {
-                    const pW = pill.width;
+                    const pW = Math.max(70, pill.width);
                     const pH = 30;
                     const pX = xRight - pW;
                     const pY = Math.round(centerY - pH / 2);
@@ -6882,119 +7205,19 @@ if (mgu && typeof mgu.run === 'function') {
                     txt(pill.label, gx + dotR * 2 + gap, pY + 20, pill.fontSize, '#e6ecf8', false, 'left');
                 }
 
-                // Vector nav icons (no font glyphs — car font lacks icon glyphs)
                 function drawNavIcon(kind, cx, cy, color) {
-                    const lw = 2.6;
-                    if (kind === 'terminal') {
-                        cv.strokeRoundRect(cx - 10, cy - 12, 20, 24, 4, lw, color);
-                        cv.line(cx - 5, cy - 6, cx + 5, cy - 6, 2.2, color);
-                        cv.line(cx - 5, cy, cx + 5, cy, 2.2, color);
-                        cv.line(cx - 5, cy + 6, cx + 2, cy + 6, 2.2, color);
-                    } else if (kind === 'dashboard') {
-                        cv.arc(cx, cy + 3, 10, 13, 180, 360, color);
-                        cv.line(cx, cy + 3, cx + 6, cy - 4, 2.2, color);
-                        disc(cx, cy + 3, 2.0, color);
-                    } else if (kind === 'messages') {
-                        cv.strokeRoundRect(cx - 13, cy - 10, 26, 19, 9, lw, color);
-                        cv.polyline([[cx - 6, cy + 9], [cx - 6, cy + 15], [cx + 3, cy + 9]], 2.4, color);
-                        disc(cx - 6, cy - 1, 1.8, color); disc(cx, cy - 1, 1.8, color); disc(cx + 6, cy - 1, 1.8, color);
-                    } else if (kind === 'status') {
-                        cv.strokeRoundRect(cx - 12, cy - 8, 24, 16, 4, lw, color);
-                        cv.polyline([[cx - 8, cy + 1], [cx - 4, cy + 1], [cx - 1, cy - 5], [cx + 2, cy + 5], [cx + 5, cy + 1], [cx + 8, cy + 1]], 2.0, color);
-                    } else if (kind === 'signals') {
-                        cv.line(cx - 8, cy + 7, cx - 8, cy + 2, 3.0, color);
-                        cv.line(cx - 2, cy + 7, cx - 2, cy - 3, 3.0, color);
-                        cv.line(cx + 4, cy + 7, cx + 4, cy - 7, 3.0, color);
-                        cv.line(cx + 10, cy + 7, cx + 10, cy - 1, 3.0, color);
-                    } else if (kind === 'capture') {
-                        cv.arc(cx, cy, 8, 10.5, 0, 360, color);
-                        disc(cx, cy, 4.2, color);
-                    } else if (kind === 'faults') {
-                        cv.polyline([[cx, cy - 9], [cx + 11, cy + 8], [cx - 11, cy + 8], [cx, cy - 9]], 2.2, color);
-                        cv.line(cx, cy - 3, cx, cy + 2, 2.2, color);
-                        disc(cx, cy + 5.5, 1.3, color);
-                    } else if (kind === 'coding') {
-                        cv.polyline([[cx - 5, cy - 6], [cx - 11, cy], [cx - 5, cy + 6]], 2.2, color);
-                        cv.polyline([[cx + 5, cy - 6], [cx + 11, cy], [cx + 5, cy + 6]], 2.2, color);
-                        cv.line(cx + 2, cy - 7, cx - 2, cy + 7, 2.0, color);
-                    } else if (kind === 'settings') {
-                        cv.arc(cx, cy, 4.5, 7.5, 0, 360, color);
-                        for (let a = 0; a < 8; a++) {
-                            const th = a * Math.PI / 4;
-                            cv.line(cx + Math.sin(th) * 8.5, cy - Math.cos(th) * 8.5,
-                                    cx + Math.sin(th) * 11.5, cy - Math.cos(th) * 11.5, 2.2, color);
-                        }
-                        disc(cx, cy, 2.0, color);
-                    }
+                    drawNavIconShared(cv, kind, cx, cy, color, disc);
                 }
 
                 function drawRail() {
-                    cv.fillRect(railX, 0, railW, fullH, hasBg ? ST.railGlass : UI_THEME.railBg);
-                    // Vertical 3px dark M gradient line on rail right edge (BMW Messages 8.34.7)
-                    const edgeX = railX + railW - 3;
-                    if (typeof cv.gradientRect === 'function') {
-                        cv.gradientRect(edgeX, 0, 3, fullH, M_EDGE_STOPS);
-                    } else {
-                        cv.fillRect(railX + railW - 1, 0, 1, fullH, UI_THEME.divider);
-                    }
-
-                    // No top brand mark (Alex Dec 23): Terminal is the first nav item.
-                    const items = state.activeView === 'terminal' ? [
-                        ['navTerminal', 'terminal', 'Feed', true],
-                        ['navDashboard', 'dashboard', 'Dash', false],
-                        ['navMessages', 'messages', 'Messages', false]
-                    ] : [
-                        ['navTerminal', 'terminal', 'Feed', state.activeView === 'terminal'],
-                        ['navDashboard', 'dashboard', 'Dash', state.activeView === 'dashboard'],
-                        ['navMessages', 'messages', 'Messages', state.activeView === 'messages'],
-                        ['navStatus', 'status', 'Stats', state.activeView === 'status'],
-                        ['navSignals', 'signals', 'Signals', state.activeView === 'signals'],
-                        ['navCapture', 'capture', 'Capture', state.activeView === 'capture'],
-                        ['navFaults', 'faults', 'Faults', state.activeView === 'faults'],
-                        ['navCoding', 'coding', 'Coding', state.activeView === 'coding'],
-                        ['navSettings', 'settings', 'Settings', state.activeView === 'settings']
-                    ];
-                    const pillReserve = 34;
-                    const itemStartY = panelY + 8;
-                    const availRailH = Math.max(350, (panelY + panelH - pillReserve) - itemStartY);
-                    const itemStep = Math.min(64, Math.floor(availRailH / items.length));
-                    const itemH = Math.max(44, itemStep - 4);
-                    for (let i = 0; i < items.length; i++) {
-                        const it = items[i];
-                        const y = itemStartY + i * itemStep;
-                        const active = it[3];
-                        const col = active ? '#ffffff' : '#aeb6c4';
-                        if (active) {
-                            if (it[1] === 'settings' && hasBg) {
-                                rr(railX + 6, y, railW - 12, itemH, 12, ST.settingsActiveFill);
-                                cv.strokeRoundRect(railX + 6, y, railW - 12, itemH, 12, 1.5, ST.settingsActiveEdge);
-                            } else if (hasBg) {
-                                rr(railX + 7, y + 2, railW - 14, itemH - 4, 12, ST.navActiveFill);
-                            } else {
-                                rr(railX + 6, y, railW - 12, itemH, 12, UI_THEME.activePill);
-                            }
-                        }
-                        drawNavIcon(it[1], railX + railW / 2, y + Math.round(itemH * 0.37), col);
-                        txt(it[2], railX + railW / 2, y + Math.round(itemH * 0.82), it[2].length > 6 ? 10 : 11, col, active, 'center');
-                        (function (viewId) {
-                            navBtn(it[0], railX, y, railW, itemH, function () {
-                                switchView(viewId);
-                            }, 12);
-                        })(it[1]);
-                    }
-
-                    // Bottom Live/Offline/Pair pill (BMW Messages 8.31+ style)
-                    const pH = 24;
-                    const pW = Math.min(railW - 10, pill.width);
-                    const pX = railX + Math.round((railW - pW) / 2);
-                    const pY = panelY + panelH - 8 - pH;
-                    rr(pX, pY, pW, pH, 12, hasBg ? '#070a10d4' : UI_THEME.livePillBg);
-                    cv.strokeRoundRect(pX, pY, pW, pH, 12, 1, UI_THEME.divider);
-                    const dotR = 3.5, gap = 5;
-                    const lw = measureW(pill.label, 12, false);
-                    const gx = Math.round(railX + railW / 2 - (dotR * 2 + gap + lw) / 2);
-                    disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
-                    txt(pill.label, gx + dotR * 2 + gap, pY + 16, 12, '#e6ecf8', false, 'left');
+                    drawPrimaryRail(cv, {
+                        railX: railX, railW: railW, panelY: panelY, panelH: panelH,
+                        fullH: fullH, txt: txt, measureW: measureW, rr: rr, disc: disc, navBtn: navBtn
+                    }, {
+                        fillBg: hasBg ? ST.railGlass : UI_THEME.railBg,
+                        activeBg: hasBg ? ST.navActiveFill : UI_THEME.activePill,
+                        pillBg: hasBg ? '#070a10d4' : UI_THEME.livePillBg
+                    });
                 }
 
                 // Live snapshot & cached lease/stats summary for views and sidebar
@@ -7027,180 +7250,255 @@ if (mgu && typeof mgu.run === 'function') {
                     }
                 };
 
-                if (state.activeView === 'terminal') {
-                    // Reference grid (Alex photo Dec 24): narrow nav Feed/Dash/Live,
-                    // header, Likely+Weather main row, 3 equal bottom cards, footer.
-                    // No computer side panel/stats in welcome. Feed newest below grid.
-                    const tx = left, tw = right - left;
-                    cv.fillRect(left, 0, tw, fullH, hasBg ? ST.panelGlassStrong : '#070b12'); disc(left + tw * 0.72, 40, 340, '#1c488412'); disc(left + tw * 0.25, 10, 260, '#163a6c10');
-                    const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
-                    const brief = briefingUi.build({ snap: snap, dashboard: state.dashboard || null, briefing: state.briefing || null, nowMs: Date.now(), mapDestOverride: state.mapDestOverride || '', faultFresh: !!briefFaultFresh, faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null });
+                if (state.activeView === 'home') {
+                    // Home welcome briefing: approved grid (header, Likely+map, Weather, 3 bottom cards, footer).
+                    // NO Feed sliver on Home. NO fake phone status. NO 500ms animation. NO stats sampling.
+                    cv.fillRect(left, 0, right - left, fullH, hasBg ? ST.panelGlassStrong : '#070b12');
+                    disc(left + (right - left) * 0.72, 40, 320, '#1c488412');
+                    disc(left + (right - left) * 0.25, 10, 240, '#163a6c10');
+                    const nowMs = Date.now();
+                    const pollStatus = getPollStatusSnapshot(nowMs);
+                    const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (nowMs - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
+                    const brief = briefingUi.build({
+                        snap: snap,
+                        dashboard: state.dashboard || null,
+                        briefing: state.briefing || null,
+                        nowMs: nowMs,
+                        mapDestOverride: state.mapDestOverride || '',
+                        faultFresh: !!briefFaultFresh,
+                        faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null,
+                        pollStatus: pollStatus
+                    });
+                    state.lastClockKey = brief.time;
                     const G = briefingUi.welcomeGridLayout(left, right, panelY, panelH);
-                    const cardBg = '#111824', cardEdge = '#64d2ff33'; // sample nav/card #111824
                     const drawCard = function (b) {
-                        rr(b.x, b.y + 3, b.w, b.h, 16, '#00000066'); // soft shadow
-                        rr(b.x, b.y, b.w, b.h, 16, 'rgba(20,30,46,0.78)');
-                        cv.fillRect(b.x + 16, b.y + 1, b.w - 32, 1, '#ffffff18'); // top highlight
+                        rr(b.x, b.y + 3, b.w, b.h, 16, '#00000066');
+                        rr(b.x, b.y, b.w, b.h, 16, 'rgba(20,30,46,0.82)');
+                        cv.fillRect(b.x + 16, b.y + 1, b.w - 32, 1, '#ffffff18');
                         if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, 16, 1, 'rgba(120,165,225,0.22)');
                     };
-                    // Header: WELCOME, roundel+greeting, movement/date, time+icons
-                    txt('WELCOME', G.header.x, G.header.y + 24, 15, '#64d2ff', true, 'left');
-                    /* Real BMW roundel: silver outer ring, black letter
-                       ring (B/M/W across the top), blue/white quadrants. */
-                    const roundelX = G.header.x + 24, roundelY = G.header.y + 52;
-                    disc(roundelX, roundelY, 23, '#c8ccd2');
-                    disc(roundelX, roundelY, 21.5, '#0a0a0c');
-                    if (typeof cv.arc === 'function') {
-                        cv.arc(roundelX, roundelY, 0, 14.5, 270, 360, '#f2f4f6');
-                        cv.arc(roundelX, roundelY, 0, 14.5, 90, 180, '#f2f4f6');
-                        cv.arc(roundelX, roundelY, 0, 14.5, 0, 90, '#2e7fc2');
-                        cv.arc(roundelX, roundelY, 0, 14.5, 180, 270, '#2e7fc2');
-                        cv.arc(roundelX, roundelY, 14.5, 15.5, 0, 360, '#c8ccd2');
-                    }
-                    txt('B', roundelX - 12, roundelY - 13, 8, '#e6edf3', true, 'center');
-                    txt('M', roundelX, roundelY - 17, 8, '#e6edf3', true, 'center');
-                    txt('W', roundelX + 12, roundelY - 13, 8, '#e6edf3', true, 'center');
-                    txt(brief.greeting, G.header.x + 58, G.header.y + 52, 32, '#ffffff', true, 'left');
-                    txt(brief.movementText + ' · ' + brief.dateLabel, G.header.x + 60, G.header.y + 72, 17, '#aeb6c4', false, 'left');
-                    txt(brief.time, G.header.x + G.header.w, G.header.y + 36, 36, '#ffffff', true, 'right');
-                    /* Real status icons: signal bars, LTE, Wi-Fi arcs
-                       (lit only when relay connected), Muse avatar. */
-                    const iconY = G.header.y + 58;
-                    const iconCol = state.connected ? '#e6edf3' : '#5a6270';
-                    for (let bi2 = 0; bi2 < 4; bi2++) cv.fillRect(G.header.x + G.header.w - 158 + bi2 * 7, iconY + 12 - bi2 * 3, 4, 3 + bi2 * 3, bi2 < 3 || state.connected ? iconCol : '#3a4250');
-                    txt('LTE', G.header.x + G.header.w - 124, iconY + 15, 13, iconCol, true, 'left');
-                    if (typeof cv.arc === 'function') {
-                        const wifiCx = G.header.x + G.header.w - 72, wifiCy = iconY + 14;
-                        cv.arc(wifiCx, wifiCy, 11, 13, 225, 315, iconCol);
-                        cv.arc(wifiCx, wifiCy, 6.5, 8.5, 225, 315, iconCol);
-                        disc(wifiCx, wifiCy - 1, 2.2, iconCol);
-                    }
-                    const avatarSize = 34, avatarX = G.header.x + G.header.w - 34, avatarY = iconY - 4;
-                    if (ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, avatarX, avatarY, avatarSize, avatarSize);
-                    else { disc(avatarX + 17, avatarY + 17, 16, '#24425e'); txt('M', avatarX + 17, avatarY + 23, 16, '#ffffff', true, 'center'); }
-                    navBtn('feedCallMuse', avatarX - 4, avatarY - 4, avatarSize + 8, avatarSize + 8, function () { sendCallRequest(); }, 18);
 
-                    // Main left: Likely Next + dynamic map right half + ranked chips
+                    // Header: clean BMW roundel, greeting, date/movement, clock, honest relay status (NO fake LTE/signal/Wi-Fi).
+                    const roundelX = G.header.x + 22, roundelY = G.header.y + 38;
+                    disc(roundelX, roundelY, 21, '#c8ccd2');
+                    disc(roundelX, roundelY, 19.5, '#0a0a0c');
+                    if (typeof cv.arc === 'function') {
+                        cv.arc(roundelX, roundelY, 0, 14, 270, 360, '#f2f4f6');
+                        cv.arc(roundelX, roundelY, 0, 14, 90, 180, '#f2f4f6');
+                        cv.arc(roundelX, roundelY, 0, 14, 0, 90, '#2e7fc2');
+                        cv.arc(roundelX, roundelY, 0, 14, 180, 270, '#2e7fc2');
+                        cv.arc(roundelX, roundelY, 14, 15, 0, 360, '#c8ccd2');
+                    }
+                    txt('WELCOME', G.header.x + 56, G.header.y + 18, 13, '#64d2ff', true, 'left');
+                    txt(brief.greeting, G.header.x + 56, G.header.y + 48, 28, '#ffffff', true, 'left');
+                    txt(brief.movementText + ' \u00b7 ' + brief.dateLabel, G.header.x + 56, G.header.y + 70, 15, '#aeb6c4', false, 'left');
+
+                    txt(brief.time, G.header.x + G.header.w, G.header.y + 36, 34, '#ffffff', true, 'right');
+                    let hdrStatus = 'Connecting\u2026';
+                    let hdrCol = '#aeb6c4';
+                    if (pollStatus.disabled) {
+                        hdrStatus = 'Relay paused';
+                        hdrCol = '#ff6961';
+                    } else if (pollStatus.pairNeeded) {
+                        hdrStatus = 'Pair needed \u00b7 open More > Settings';
+                        hdrCol = '#ffd60a';
+                    } else if (pollStatus.connected) {
+                        hdrStatus = 'Live' + (pollStatus.okAgeText ? ' \u00b7 updated ' + pollStatus.okAgeText : '');
+                        hdrCol = '#30d158';
+                    } else if (pollStatus.errorKind === 'oversize') {
+                        hdrStatus = pollStatus.errorText || 'Relay data too large';
+                        hdrCol = '#ff6961';
+                    } else if (pollStatus.errorKind === 'timeout') {
+                        hdrStatus = 'Relay timeout' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '');
+                        hdrCol = '#ffb340';
+                    } else if (!pollStatus.loadingInitial) {
+                        hdrStatus = 'Offline' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '') + (pollStatus.retryText ? ' \u00b7 ' + pollStatus.retryText : '');
+                        hdrCol = '#ffb340';
+                    }
+                    txt(hdrStatus, G.header.x + G.header.w, G.header.y + 66, 15, hdrCol, false, 'right');
+
+                    // Main left: Likely Next + route/leave/range (shown ONCE here) + dynamic map inset + ranked chips (>=10%, max 3)
                     const L = G.likely;
                     drawCard(L);
+                    const tallMain = L.h >= 260;
+                    const mapSplit = Math.round(L.w * 0.47);
+                    const textColW = mapSplit - 36;
+                    const extraY = Math.max(0, Math.round((L.h - 231) * 0.42));
                     const destName = (brief.destination.headline || '').replace(/^(Likely next:|Maybe next:|If heading to work:)\s*/i, '');
-                    txt(feedUi.fitText('LIKELY NEXT: ' + destName.toUpperCase(), L.w * 0.56, function (line) { return measureW(line, 15, true); }), L.x + 24, L.y + 32, 15, '#64d2ff', true, 'left');
+                    txt(feedUi.fitText('LIKELY NEXT: ' + destName.toUpperCase(), textColW, function (line) { return measureW(line, 14, true); }), L.x + 22, L.y + 30, 14, '#64d2ff', true, 'left');
                     if (brief.route) {
-                        txt(brief.route.minutes + ' min', L.x + 22, L.y + 76, 46, '#ffffff', true, 'left');
-                        txt((brief.route.miles !== null ? brief.route.miles + ' mi · ' : '') + 'Typical route, not live traffic', L.x + 26, L.y + 96, 16, '#c9d1d9', false, 'left');
+                        const minSize = tallMain ? 48 : 42;
+                        const miSize = tallMain ? 22 : 20;
+                        const leaveSize = tallMain ? 17 : 16;
+                        const rangeSize = tallMain ? 16 : 15;
+                        const minText = brief.route.minutes + ' min';
+                        txt(minText, L.x + 22, L.y + 74 + Math.round(extraY * 0.25), minSize, '#ffffff', true, 'left');
+                        if (brief.route.miles !== null) {
+                            const minW = measureW(minText, minSize, true);
+                            txt(brief.route.miles + ' mi', L.x + 34 + minW, L.y + 74 + Math.round(extraY * 0.25), miSize, '#9fd8f5', true, 'left');
+                        }
+                        const leaveLine = brief.routePlan
+                            ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now \u00b7 Arrive')
+                            : 'Typical route, not live traffic';
+                        txt(feedUi.fitText(leaveLine, textColW, function (line) { return measureW(line, leaveSize, true); }), L.x + 22, L.y + 102 + Math.round(extraY * 0.50), leaveSize, '#ffffff', true, 'left');
+                        const rangeLine = brief.rangeVerdict || 'Range unavailable';
+                        const rangeWarn = /low|soon/i.test(rangeLine);
+                        txt(feedUi.fitText(rangeLine, textColW, function (line) { return measureW(line, rangeSize, false); }), L.x + 22, L.y + 126 + Math.round(extraY * 0.72), rangeSize, rangeWarn ? '#ffb340' : '#aeb6c4', false, 'left');
+                        if (tallMain && brief.route.label) {
+                            txt(feedUi.fitText(brief.route.label, textColW, function (line) { return measureW(line, 14, false); }), L.x + 22, L.y + 150 + Math.round(extraY * 0.85), 14, '#8e96a6', false, 'left');
+                        }
                     } else {
-                        txt('Route loading', L.x + 24, L.y + 82, 36, '#ffffff', true, 'left');
-                        txt(brief.mapKey === 'calendar' ? 'Calendar location needed' : 'Typical route, not live traffic', L.x + 26, L.y + 96, 16, '#c9d1d9', false, 'left');
+                        txt(feedUi.fitText(brief.routeAbsentText || 'Route unavailable', textColW, function (line) { return measureW(line, 22, true); }), L.x + 22, L.y + 74 + Math.round(extraY * 0.25), 22, '#ffffff', true, 'left');
+                        const routeSub = pollStatus.errorKind === 'oversize'
+                            ? (pollStatus.errorText || 'Relay response exceeded 256 KB')
+                            : (pollStatus.pairNeeded ? 'Open More > Settings to pair relay' : (brief.mapKey === 'calendar' ? 'Add a location to calendar event' : 'Typical route, not live traffic'));
+                        txt(feedUi.fitText(routeSub, textColW, function (line) { return measureW(line, 15, false); }), L.x + 22, L.y + 102 + Math.round(extraY * 0.55), 15, pollStatus.errorKind === 'oversize' ? '#ff6961' : '#c9d1d9', false, 'left');
+                        if (brief.rangeVerdict) {
+                            txt(feedUi.fitText(brief.rangeVerdict, textColW, function (line) { return measureW(line, 15, false); }), L.x + 22, L.y + 128 + Math.round(extraY * 0.78), 15, /low|soon/i.test(brief.rangeVerdict) ? '#ffb340' : '#aeb6c4', false, 'left');
+                        }
                     }
                     const reason = brief.destination.reason || brief.destination.sub || '';
-                    const reasonW = Math.min(L.w * 0.40, 30 + measureW(reason, 14, false));
-                    rr(L.x + 24, L.y + 104, reasonW, 24, 12, '#64d2ff22');
-                    txt(feedUi.fitText(reason, reasonW - 20, function (line) { return measureW(line, 14, false); }), L.x + 36, L.y + 121, 14, '#9fd8f5', false, 'left');
-                    // Route Plan pill + leave/arrive, above ranked chips
-                    const planY = L.y + L.h - 74;
-                    rr(L.x + 24, planY, 104, 28, 14, '#ffffff14');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(L.x + 24, planY, 104, 28, 14, 1, '#64d2ff66');
-                    txt('ROUTE PLAN', L.x + 76, planY + 19, 12, '#9fd8f5', true, 'center');
-                    txt(feedUi.fitText(brief.routePlan ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Leave now · Arrive ~') : 'Route loading', L.w * 0.44 - 152, function (line) { return measureW(line, 16, true); }), L.x + 140, planY + 14, 16, '#ffffff', true, 'left');
-                    txt(feedUi.fitText(brief.miniCards[2].body || '', L.w * 0.44 - 152, function (line) { return measureW(line, 13, false); }), L.x + 140, planY + 32, 13, '#aeb6c4', false, 'left');
-                    /* Dynamic map inset inside card (0.6.5): margin on
-                       all sides, never flush/overlapping the text column
-                       or ranked chips; thinner route polyline. */
-                    const mapX = L.x + Math.round(L.w * 0.47), mapY = L.y + 14,
-                        mapW = L.w - Math.round(L.w * 0.47) - 14, mapH = L.h - 62;
-                    rr(mapX, mapY, mapW, mapH, 14, '#0a1626');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(mapX, mapY, mapW, mapH, 14, 1, '#64d2ff2e');
-                    if (ensureRouteMap() && typeof cv.image === 'function') {
-                        cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
-                    } else if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
-                        const pts = brief.route.points.map(function (pt) { return [mapX + 14 + pt[0] * (mapW - 28), mapY + 12 + pt[1] * (mapH - 24)]; });
-                        cv.polyline(pts, 3, '#40aaff');
-                        disc(pts[0][0], pts[0][1], 6, '#ffffff'); disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 6, '#30d158');
-                        txt('Map loading…', mapX + mapW / 2, mapY + mapH - 12, 13, '#aeb6c4', false, 'center');
-                    } else {
-                        txt(brief.mapKey === 'calendar' ? 'Location needed' : 'Map loading…', mapX + mapW / 2, mapY + mapH / 2, 16, '#aeb6c4', false, 'center');
+                    if (reason) {
+                        const rText = feedUi.fitText(reason, textColW - 22, function (line) { return measureW(line, 13, false); });
+                        const reasonW = Math.min(textColW, Math.max(90, Math.round(24 + measureW(rText, 13, false))));
+                        const pillH = tallMain ? 28 : 26;
+                        const pillY = tallMain ? (L.y + L.h - 98) : (L.y + 138 + extraY);
+                        rr(L.x + 22, pillY, reasonW, pillH, Math.round(pillH / 2), '#64d2ff22');
+                        txt(rText, L.x + 34, pillY + Math.round(pillH * 0.68), 13, '#9fd8f5', false, 'left');
                     }
-                    txt('© OpenStreetMap · OSRM', mapX + mapW - 8, mapY + mapH - 8, 11, '#ffffffaa', false, 'right');
-                    if (brief.route) { rr(mapX + mapW - 86, mapY + mapH - 42, 76, 26, 6, '#ffffff'); txt('ETA', mapX + mapW - 48, mapY + mapH - 24, 14, '#111111', true, 'center'); }
-                    // Ranked Home/Gym/Work/Calendar chips, bottom strip inside card
-                    const ranked = brief.destination.ranked || [];
-                    let rankX = L.x + 24;
-                    const rankY = L.y + L.h - 26;
+
+                    // Ranked destination chips: selected + >=10% only, max 3, >=13px, touch height >=36px
+                    const ranked = Array.isArray(brief.rankedChips) ? brief.rankedChips : briefingUi.visibleRankedChips(brief.destination.ranked, brief.mapKey);
+                    let rankX = L.x + 22;
+                    const rankH = tallMain ? 40 : 36;
+                    const rankY = L.y + L.h - rankH - (tallMain ? 16 : 12);
+                    const maxChipRight = L.x + mapSplit - 12;
                     for (let rki = 0; rki < ranked.length; rki++) {
                         const rk = ranked[rki], active = brief.mapKey === rk.key;
-                        const label = (rk.key === 'calendar' ? 'Calendar' : rk.name) + ' ' + rk.confidence + '%';
-                        const chipW = Math.min(190, 30 + measureW(label, 13, true));
-                        if (rankX + chipW > L.x + L.w - 16) break;
-                        rr(rankX, rankY, chipW, 20, 10, active ? '#4da3ff' : 'rgba(255,255,255,0.06)');
-                        txt(feedUi.fitText(label, chipW - 14, function (line) { return measureW(line, 11, true); }), rankX + chipW / 2, rankY + 14, 11, active ? '#081222' : '#ffffff', true, 'center');
-                        (function (key) { navBtn('mapDest-' + key, rankX, rankY - 2, chipW, 28, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, 12); })(rk.key);
+                        const labelRaw = (rk.key === 'calendar' ? 'Calendar' : rk.name) + ' ' + rk.confidence + '%';
+                        const maxChipW = Math.min(138, Math.floor((textColW - 16) / Math.max(1, ranked.length)));
+                        const label = feedUi.fitText(labelRaw, maxChipW - 20, function (line) { return measureW(line, 13, true); });
+                        const chipW = Math.min(maxChipW, Math.max(72, Math.round(22 + measureW(label, 13, true))));
+                        if (rankX + chipW > maxChipRight) break;
+                        rr(rankX, rankY, chipW, rankH, Math.round(rankH / 2), active ? '#4da3ff' : 'rgba(255,255,255,0.08)');
+                        if (!active && typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(rankX, rankY, chipW, rankH, Math.round(rankH / 2), 1, 'rgba(255,255,255,0.16)');
+                        txt(label, rankX + chipW / 2, rankY + Math.round(rankH * 0.63), 13, active ? '#081222' : '#ffffff', true, 'center');
+                        (function (key) { navBtn('mapDest-' + key, rankX, rankY, chipW, rankH, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, Math.round(rankH / 2)); })(rk.key);
                         rankX += chipW + 8;
                     }
 
-                    // Main right: Weather card
+                    // Dynamic map inset inside right side of card
+                    const mapX = L.x + mapSplit, mapY = L.y + 14;
+                    const mapW = L.w - mapSplit - 14, mapH = L.h - 28;
+                    rr(mapX, mapY, mapW, mapH, 14, '#0a1626');
+                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(mapX, mapY, mapW, mapH, 14, 1, '#64d2ff2e');
+                    if (ensureRouteMap(brief.mapKey) && typeof cv.image === 'function') {
+                        cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
+                    } else if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
+                        const pts = brief.route.points.map(function (pt) { return [mapX + 20 + pt[0] * (mapW - 40), mapY + 20 + pt[1] * (mapH - 58)]; });
+                        cv.polyline(pts, 3, '#40aaff');
+                        disc(pts[0][0], pts[0][1], 6, '#ffffff');
+                        disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 6, '#30d158');
+                        rr(mapX + 12, mapY + 12, 232, 26, 13, '#0a1626d4');
+                        txt('Route schematic \u00b7 map unavailable', mapX + 128, mapY + 30, 13, '#aeb6c4', false, 'center');
+                    } else {
+                        txt(feedUi.fitText(brief.mapAbsentText || 'Map unavailable', mapW - 32, function (line) { return measureW(line, 15, false); }), mapX + mapW / 2, mapY + mapH / 2 + 4, 15, '#aeb6c4', false, 'center');
+                    }
+                    txt('\u00a9 OpenStreetMap \u00b7 OSRM', mapX + mapW - 10, mapY + mapH - 8, 11, '#ffffffaa', false, 'right');
+                    if (brief.route && brief.routePlan && brief.routePlan.arrive) {
+                        const etaRaw = 'ETA if leave now: ' + brief.routePlan.arrive;
+                        const etaLabel = feedUi.fitText(etaRaw, mapW - 40, function (line) { return measureW(line, 13, true); });
+                        const etaW = Math.min(mapW - 20, Math.round(measureW(etaLabel, 13, true) + 22));
+                        const etaX = mapX + mapW - etaW - 10;
+                        const etaY = mapY + mapH - 52;
+                        rr(etaX, etaY, etaW, 28, 8, '#ffffff');
+                        txt(etaLabel, etaX + etaW / 2, etaY + 19, 13, '#0b1220', true, 'center');
+                    }
+
+                    // Main right: Weather card (STATIC vector icon, no 500ms bob)
                     const W = G.weather;
                     drawCard(W);
-                    const wIcon = brief.weather.icon, wx = W.x + 18, wy = W.y + 10;
-                    // Animated weather (Alex Dec 24): phase from existing 500ms
-                    // foreground stats tick, no new timer. Pause driving/hidden;
-                    // parked Feed animates, low CPU vector shapes only.
-                    const wxSpeed = typeof snap.speedKmh === 'number' ? snap.speedKmh : null;
-                    const wxAnim = pageVisible && state.activeView === 'terminal' && !(wxSpeed !== null && wxSpeed > 3);
-                    const ph = wxAnim ? (Date.now() % 2400) / 2400 : 0.35;
-                    const bob = Math.sin(ph * Math.PI * 2) * 3;
-                    const drawWeatherIcon = function (kind, cx, cy, sc, phase) {
-                        const bb = Math.sin(phase * Math.PI * 2) * 2 * sc;
+                    const drawWeatherIconStatic = function (kind, cx, cy, sc) {
                         if (kind === 'sun' || kind === 'partly') {
-                            disc(cx - 18 * sc, cy - 12 * sc + bb, 17 * sc, '#ffd60a');
+                            disc(cx - 14 * sc, cy - 10 * sc, 16 * sc, '#ffd60a');
                             if (typeof cv.polyline === 'function') for (let ri = 0; ri < 8; ri++) {
-                                const ang = ri * Math.PI / 4 + phase * 0.6;
-                                cv.polyline([[cx - 18 * sc + Math.cos(ang) * 22 * sc, cy - 12 * sc + bb + Math.sin(ang) * 22 * sc],[cx - 18 * sc + Math.cos(ang) * 30 * sc, cy - 12 * sc + bb + Math.sin(ang) * 30 * sc]], Math.max(2, 3 * sc), '#ffd60a');
+                                const ang = ri * Math.PI / 4;
+                                cv.polyline([[cx - 14 * sc + Math.cos(ang) * 21 * sc, cy - 10 * sc + Math.sin(ang) * 21 * sc],[cx - 14 * sc + Math.cos(ang) * 28 * sc, cy - 10 * sc + Math.sin(ang) * 28 * sc]], Math.max(2, 2.8 * sc), '#ffd60a');
                             }
                         }
                         if (kind !== 'sun') {
-                            disc(cx - 22 * sc, cy + 6 * sc + bb, 20 * sc, '#b9c9dc');
-                            disc(cx + 2 * sc, cy - 4 * sc + bb, 26 * sc, '#e8eff7');
-                            disc(cx + 26 * sc, cy + 8 * sc + bb, 18 * sc, '#c9d6e3');
-                            rr(cx - 42 * sc, cy + 2 * sc + bb, 86 * sc, 22 * sc, 11 * sc, '#dbe4ee');
+                            disc(cx - 18 * sc, cy + 5 * sc, 18 * sc, '#b9c9dc');
+                            disc(cx + 2 * sc, cy - 3 * sc, 23 * sc, '#e8eff7');
+                            disc(cx + 22 * sc, cy + 7 * sc, 16 * sc, '#c9d6e3');
+                            rr(cx - 36 * sc, cy + 2 * sc, 74 * sc, 20 * sc, 10 * sc, '#dbe4ee');
                         }
                         if ((kind === 'rain' || kind === 'storm') && typeof cv.polyline === 'function') {
                             for (let di = 0; di < 4; di++) {
-                                const fall = ((phase + di * 0.23) % 1) * 22 * sc;
-                                const dx = cx - 28 * sc + di * 19 * sc;
-                                cv.polyline([[dx, cy + 30 * sc + fall],[dx - 7 * sc, cy + 46 * sc + fall]], Math.max(2, 3.5 * sc), '#4da3ff');
+                                const dx = cx - 24 * sc + di * 16 * sc;
+                                cv.polyline([[dx, cy + 28 * sc],[dx - 5 * sc, cy + 40 * sc]], Math.max(2, 3 * sc), '#4da3ff');
                             }
                         }
-                        if (kind === 'storm' && typeof cv.polyline === 'function' && phase < 0.72) {
-                            cv.polyline([[cx + 4 * sc, cy + 28 * sc],[cx - 6 * sc, cy + 50 * sc],[cx + 3 * sc, cy + 50 * sc],[cx - 4 * sc, cy + 68 * sc]], Math.max(2, 4 * sc), '#ffd60a');
+                        if (kind === 'storm' && typeof cv.polyline === 'function') {
+                            cv.polyline([[cx + 4 * sc, cy + 26 * sc],[cx - 5 * sc, cy + 44 * sc],[cx + 2 * sc, cy + 44 * sc],[cx - 4 * sc, cy + 58 * sc]], Math.max(2, 3.5 * sc), '#ffd60a');
                         }
-                        if (kind === 'snow') for (let si2 = 0; si2 < 6; si2++) {
-                            const fall2 = ((phase + si2 * 0.17) % 1) * 26 * sc;
-                            disc(cx - 32 * sc + si2 * 13 * sc + Math.sin(phase * 6 + si2) * 3 * sc, cy + 32 * sc + fall2, Math.max(2, 3.5 * sc), '#ffffff');
+                        if (kind === 'snow') {
+                            for (let si2 = 0; si2 < 5; si2++) disc(cx - 24 * sc + si2 * 12 * sc, cy + 32 * sc + (si2 % 2) * 8 * sc, Math.max(2, 3.2 * sc), '#ffffff');
                         }
-                        if (kind === 'fog' && typeof cv.polyline === 'function') for (let fi = 0; fi < 3; fi++)
-                            cv.polyline([[cx - 34 * sc, cy + (30 + fi * 12) * sc],[cx + 34 * sc, cy + (30 + fi * 12) * sc]], Math.max(2, 3 * sc), '#8b9bb4');
+                        if (kind === 'fog' && typeof cv.polyline === 'function') {
+                            for (let fi = 0; fi < 3; fi++) cv.polyline([[cx - 28 * sc, cy + (26 + fi * 10) * sc],[cx + 28 * sc, cy + (26 + fi * 10) * sc]], Math.max(2, 2.8 * sc), '#8b9bb4');
+                        }
                     };
-                    drawWeatherIcon(wIcon, wx + 58, wy + 42 + bob * 0.4, 1, ph);
-                    txt(brief.weather.tempF === null ? '--°' : brief.weather.tempF + '°F', W.x + 168, W.y + 72, 46, '#ffffff', true, 'left');
-                    txt(feedUi.fitText(brief.weather.label + (brief.weather.feelsF !== null ? ' \u00b7 feels ' + brief.weather.feelsF + '\u00b0' : '') + (brief.weather.windMph !== null ? ' \u00b7 wind ' + brief.weather.windMph + ' mph' : ''), W.w - 48, function (line) { return measureW(line, 16, false); }), W.x + 24, W.y + 100, 16, '#c9d1d9', false, 'left');
-                    txt('NEXT 6 HOURS', W.x + 24, W.y + 118, 13, '#ffb340', true, 'left');
-                    const hourly6 = (brief.weather.hourly || []).slice(0, 6);
-                    if (!hourly6.length) txt('Hourly weather loading', W.x + 24, W.y + 140, 15, '#ffffff', true, 'left');
-                    hourly6.forEach(function (h, hi) {
-                        const hCol = hi % 3, hRow = Math.floor(hi / 3);
-                        const hx = W.x + 24 + hCol * Math.floor((W.w - 48) / 3);
-                        const hy = W.y + 132 + hRow * 30;
-                        const hKind = h.code === null ? wIcon : (h.code <= 1 ? 'sun' : (h.code === 2 ? 'partly' : (h.code >= 95 ? 'storm' : (h.code >= 71 && h.code <= 86 ? 'snow' : (h.code >= 51 ? 'rain' : 'cloud')))));
-                        drawWeatherIcon(hKind, hx + 13, hy, 0.30, (ph + hi * 0.2) % 1);
-                        txt(h.time + ' ' + (h.tempF === null ? '--' : h.tempF + '\u00b0') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : ''), hx + 32, hy + 6, 14, '#ffffff', true, 'left');
-                    });
-                    const alertText = brief.miniCards[1].body || '';
-                    if (alertText) {
-                        rr(W.x + 24, W.y + W.h - 38, W.w - 48, 28, 14, '#ffb34026');
-                        txt(feedUi.fitText('⚠ ' + alertText, W.w - 72, function (line) { return measureW(line, 13, true); }), W.x + 36, W.y + W.h - 19, 13, '#ffb340', true, 'left');
+                    const hasWeather = brief.weather.tempF !== null || (brief.weather.hourly && brief.weather.hourly.length > 0);
+                    if (!hasWeather) {
+                        txt('WEATHER', W.x + 22, W.y + 28, 13, '#64d2ff', true, 'left');
+                        txt(feedUi.fitText(brief.weatherAbsentText || 'Weather unavailable', W.w - 44, function (line) { return measureW(line, 20, true); }), W.x + 22, W.y + 72, 20, '#ffffff', true, 'left');
+                        const wxSub = pollStatus.errorKind === 'oversize'
+                            ? 'Relay briefing exceeded 256 KB limit.'
+                            : (pollStatus.pairNeeded ? 'Pair relay in More > Settings.' : (pollStatus.offline ? ('Retrying automatically' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.') : 'Relay did not include weather data.'));
+                        txt(feedUi.fitText(wxSub, W.w - 44, function (line) { return measureW(line, 15, false); }), W.x + 22, W.y + 104, 15, '#aeb6c4', false, 'left');
+                        if (pollStatus.okAgeText) {
+                            txt('Last relay sync: ' + pollStatus.okAgeText, W.x + 22, W.y + 132, 15, '#9aa5b5', false, 'left');
+                        }
+                    } else {
+                        const wxTall = W.h >= 260;
+                        drawWeatherIconStatic(brief.weather.icon, W.x + (wxTall ? 60 : 56), W.y + (wxTall ? 46 : 38), wxTall ? 0.84 : 0.72);
+                        txt(brief.weather.tempF === null ? '\u2014' : brief.weather.tempF + '\u00b0F', W.x + (wxTall ? 124 : 114), W.y + (wxTall ? 68 : 62), wxTall ? 48 : 42, '#ffffff', true, 'left');
+                        const condSize = wxTall ? 16 : 15;
+                        const condLine = brief.weather.label +
+                            (brief.weather.feelsF !== null ? ' \u00b7 feels ' + brief.weather.feelsF + '\u00b0' : '') +
+                            (brief.weather.windMph !== null ? ' \u00b7 ' + brief.weather.windMph + ' mph' : '');
+                        txt(feedUi.fitText(condLine, W.w - 44, function (line) { return measureW(line, condSize, false); }), W.x + 22, W.y + (wxTall ? 108 : 100), condSize, '#c9d1d9', false, 'left');
+                        const wxLabelY = W.y + (wxTall ? 140 : 122);
+                        txt('NEXT 6 HOURS', W.x + 22, wxLabelY, 13, '#ffb340', true, 'left');
+                        const hourly6 = (brief.weather.hourly || []).slice(0, 6);
+                        if (!hourly6.length) {
+                            txt('Hourly forecast unavailable', W.x + 22, wxLabelY + 30, 15, '#aeb6c4', false, 'left');
+                        } else {
+                            const cellW = Math.floor((W.w - 44) / 3);
+                            const rowGap = wxTall ? 40 : 30;
+                            const hSize = wxTall ? 16 : 15;
+                            hourly6.forEach(function (h, hi) {
+                                const hCol = hi % 3, hRow = Math.floor(hi / 3);
+                                const hx = W.x + 22 + hCol * cellW;
+                                const hy = wxLabelY + (wxTall ? 30 : 24) + hRow * rowGap;
+                                const hText = h.time + ' ' + (h.tempF === null ? '\u2014' : h.tempF + '\u00b0') + (h.rainPct !== null ? ' ' + h.rainPct + '%' : '');
+                                txt(feedUi.fitText(hText, cellW - 8, function (line) { return measureW(line, hSize, true); }), hx, hy, hSize, '#ffffff', true, 'left');
+                            });
+                        }
+                        if (brief.alert) {
+                            rr(W.x + 22, W.y + W.h - 42, W.w - 44, 28, 14, '#ffb34026');
+                            txt(feedUi.fitText('\u26a0 ' + brief.alert, W.w - 68, function (line) { return measureW(line, 13, true); }), W.x + 34, W.y + W.h - 23, 13, '#ffb340', true, 'left');
+                        } else if (wxTall) {
+                            const sunParts = [];
+                            if (brief.weather.sunrise) sunParts.push('Sunrise ' + brief.weather.sunrise);
+                            if (brief.weather.sunset) sunParts.push('Sunset ' + brief.weather.sunset);
+                            const wxMeta = sunParts.length ? sunParts.join(' \u00b7 ') : 'No active weather alerts in briefing';
+                            cv.fillRect(W.x + 22, W.y + W.h - 44, W.w - 44, 1, '#ffffff16');
+                            txt(feedUi.fitText(wxMeta, W.w - 44, function (line) { return measureW(line, 14, false); }), W.x + 22, W.y + W.h - 20, 14, '#9aa5b5', false, 'left');
+                        }
                     }
 
-                    /* Real vector mini icons for bottom cards (no letter placeholders). */
+                    // Vector mini icons for bottom cards
                     const drawMiniIcon = function (kind, cx, cy, col) {
                         const k = String(kind || '');
                         if (k === 'calendar' || k === 'next') {
@@ -7222,7 +7520,6 @@ if (mgu && typeof mgu.run === 'function') {
                         } else if (k === 'fuel') {
                             if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 8, cy - 10, 13, 19, 2, 1.8, col);
                             cv.fillRect(cx - 5, cy - 6, 7, 5, col);
-                            if (typeof cv.polyline === 'function') cv.polyline([[cx + 5, cy - 4], [cx + 10, cy], [cx + 10, cy + 7]], 2, col);
                         } else if (k === 'route' || k === 'leave' || k === 'trip') {
                             if (typeof cv.polyline === 'function') cv.polyline([[cx - 9, cy + 8], [cx - 2, cy - 2], [cx + 4, cy + 3], [cx + 9, cy - 8]], 2.4, col);
                             disc(cx - 9, cy + 8, 3, col); disc(cx + 9, cy - 8, 3, '#30d158');
@@ -7237,120 +7534,233 @@ if (mgu && typeof mgu.run === 'function') {
                             rr(cx - 11, cy + 1, 22, 7, 3.5, col);
                         }
                     };
-                    // Bottom row: 3 equal mini cards NEXT / CAR CHECK / HOME-FAMILY
-                    const dyn = brief.bottomCards || brief.miniCards;
-                    const bottomCards = [
+
+                    // Bottom row: 3 deduplicated mini cards (no route/range/fuel repeat when hero shows it)
+                    const dyn = brief.bottomCards || [];
+                    const bottomBoxes = [
                         { box: G.next, card: dyn[0] }, { box: G.car, card: dyn[1] }, { box: G.home, card: dyn[2] }
                     ].filter(function (x) { return x.card; });
-                    for (let bci = 0; bci < bottomCards.length; bci++) {
-                        const bc = bottomCards[bci], b = bc.box, mc = bc.card;
+                    for (let bci = 0; bci < bottomBoxes.length; bci++) {
+                        const bc = bottomBoxes[bci], b = bc.box, mc = bc.card;
                         drawCard(b);
+                        const tallBot = b.h >= 115;
                         const mcCol = mc.level === 'bad' ? '#ff453a' : (mc.level === 'warn' ? '#ffb340' : '#30d158');
-                        disc(b.x + 20, b.y + 18, 5, mcCol);
-                        txt(mc.label, b.x + 32, b.y + 23, 12, mcCol, true, 'left');
-                        drawMiniIcon(mc.icon || mc.key, b.x + b.w - 22, b.y + 19, '#8b9bb4');
-                        txt(feedUi.fitText(mc.title, b.w - 32, function (line) { return measureW(line, 16, true); }), b.x + 16, b.y + 43, 16, '#ffffff', true, 'left');
-                        if (mc.body) txt(feedUi.fitText(mc.body, b.w - 32, function (line) { return measureW(line, 13, false); }), b.x + 16, Math.min(b.y + 62, b.y + b.h - 12), 13, '#aeb6c4', false, 'left');
+                        const lblY = b.y + (tallBot ? 28 : 25);
+                        disc(b.x + 20, lblY - 5, 5, mcCol);
+                        txt(mc.label, b.x + 32, lblY, 13, mcCol, true, 'left');
+                        drawMiniIcon(mc.icon || mc.key, b.x + b.w - 24, lblY - 5, '#8b9bb4');
+                        const maxTitleW = b.w - 36;
+                        const sizeChoices = tallBot ? [22, 20, 18, 16] : [20, 18, 16];
+                        let titleSize = sizeChoices[sizeChoices.length - 1];
+                        for (let szi = 0; szi < sizeChoices.length; szi++) {
+                            if (measureW(mc.title, sizeChoices[szi], true) <= maxTitleW) {
+                                titleSize = sizeChoices[szi];
+                                break;
+                            }
+                        }
+                        const bodySize = tallBot ? 16 : 15;
+                        const titleY = b.y + Math.round(b.h * (tallBot ? 0.57 : 0.56));
+                        const bodyY = b.y + (tallBot ? b.h - 20 : Math.min(b.h - 14, Math.round(b.h * 0.80)));
+                        txt(feedUi.fitText(mc.title, maxTitleW, function (line) { return measureW(line, titleSize, true); }), b.x + 18, titleY, titleSize, '#ffffff', true, 'left');
+                        if (mc.body) txt(feedUi.fitText(mc.body, maxTitleW, function (line) { return measureW(line, bodySize, false); }), b.x + 18, bodyY, bodySize, '#aeb6c4', false, 'left');
                     }
-                    txt('Feed newest below · X7 AI ' + APP_VERSION, G.footer.x, G.footer.y + 14, 13, '#8b949e', false, 'left');
-                    if (brief.missing.length) txt('Not yet: ' + brief.missing.join(', '), G.footer.x + G.footer.w, G.footer.y + 14, 12, '#ffb340', false, 'right');
-                    const bodyTop = G.feedTop, bodyBottom = bottom - 8, bodyH = Math.max(80, bodyBottom - bodyTop);
+
+                    // Footer: updated time or offline age + version; concise note only if useful. NO Feed sliver.
+                    const footLeftParts = [];
+                    if (pollStatus.stale && pollStatus.okAgeText) footLeftParts.push('Stale data (' + pollStatus.okAgeText + ')');
+                    else if (pollStatus.okAgeText) footLeftParts.push('Updated ' + pollStatus.okAgeText);
+                    else if (!pollStatus.connected && !pollStatus.loadingInitial) footLeftParts.push('No relay briefing yet');
+                    footLeftParts.push('X7 AI ' + APP_VERSION);
+                    txt(footLeftParts.join(' \u00b7 '), G.footer.x, G.footer.y + 15, 13, '#9aa5b5', false, 'left');
+                    const footRight = pollStatus.errorKind === 'oversize'
+                        ? (pollStatus.errorText || 'Relay data too large')
+                        : (brief.missing.length ? ('Not yet: ' + brief.missing.join(', ')) : '');
+                    if (footRight) txt(footRight, G.footer.x + G.footer.w, G.footer.y + 15, 13, pollStatus.errorKind === 'oversize' ? '#ff6961' : '#ffb340', false, 'right');
+
+                } else if (state.activeView === 'feed') {
+                    // Dedicated full-height Feed view. Preserves user scroll; auto-scrolls only on first open or new items while at bottom.
+                    const feedBg = hasBg ? ST.panelGlassStrong : UI_THEME.chatBg;
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    const nowMs = Date.now();
+                    const pollStatus = getPollStatusSnapshot(nowMs);
+                    const padX = 28, innerX = left + padX, innerW = right - left - padX * 2;
+                    const bodyTop = panelY + 92, bodyBottom = bottom - 10, bodyH = Math.max(120, bodyBottom - bodyTop);
                     const cards = feedUi.buildCards(state.lines);
-                    const cardX = G.x, cardW = G.w, railX2 = cardX + 18, contentX = cardX + 132;
-                    const layouts = [];
-                    let contentH = 8;
-                    for (let i = 0; i < cards.length; i++) {
-                        const card = cards[i], expanded = state.expandedFeedKey === card.key;
-                        const graphicW = card.graphic ? 210 : 0;
-                        const textW = Math.max(120, cardW - (contentX - cardX) - 64 - graphicW);
-                        const measureBody = function (line) {
-                            const parts = feedUi.segments(line);
-                            let w = 0;
-                            for (let pi = 0; pi < parts.length; pi++) w += measureW(parts[pi].text, 17, parts[pi].kind !== 'plain');
-                            return w;
-                        };
-                        const bodyFont = card.source === 'Muse' ? 20 : (card.source === 'System' ? 15 : 17);
-                        const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 8 : (card.source === 'Muse' ? 4 : 3));
-                        let h = (card.source === 'Muse' ? 44 : 34) + bodyLines.length * (bodyFont + 7) + 18;
-                        let detailLines = [];
-                        if (expanded) {
-                            const rawDetailLines = card.details.concat(['RAW  ' + card.raw]);
-                            for (let di2 = 0; di2 < rawDetailLines.length; di2++) {
-                                const isRaw = rawDetailLines[di2].indexOf('RAW  ') === 0;
-                                const wrapped = feedUi.wrapMeasured(rawDetailLines[di2], textW, function (line) { return measureW(line, isRaw ? 13 : 15, false); });
-                                for (let wi = 0; wi < wrapped.length; wi++) detailLines.push({ text: wrapped[wi], raw: isRaw });
+                    const cardX = innerX, cardW = innerW, railX2 = cardX + 18, contentX = cardX + 158;
+
+                    if (!cards.length) {
+                        rr(cardX, bodyTop + 16, cardW, 140, 16, hasBg ? '#0a0f18b8' : '#1b2230');
+                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, bodyTop + 16, cardW, 140, 16, 1, '#ffffff22');
+                        const emptyHead = pollStatus.pairNeeded ? 'Pairing needed'
+                            : (pollStatus.disabled ? 'Relay paused'
+                                : (pollStatus.errorKind === 'oversize' ? 'Relay data too large'
+                                    : (pollStatus.offline && !pollStatus.loadingInitial ? 'Relay offline' : 'No feed entries yet')));
+                        const emptyBody = pollStatus.pairNeeded ? 'Open More > Settings and enter the 8-digit pairing code.'
+                            : (pollStatus.disabled ? 'Relay kill switch is currently active.'
+                                : (pollStatus.errorKind === 'oversize' ? (pollStatus.errorText || 'Response exceeded 256 KB cap.')
+                                    : (pollStatus.offline && !pollStatus.loadingInitial ? ('Waiting to reconnect' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.') : 'Replies, diagnostics, and events will appear here newest at bottom.')));
+                        txt(emptyHead, cardX + 28, bodyTop + 68, 22, '#ffffff', true, 'left');
+                        txt(emptyBody, cardX + 28, bodyTop + 102, 16, '#aeb6c4', false, 'left');
+                    } else {
+                        const layouts = [];
+                        let contentH = 8;
+                        for (let i = 0; i < cards.length; i++) {
+                            const card = cards[i], expanded = state.expandedFeedKey === card.key;
+                            const graphicW = card.graphic ? 210 : 0;
+                            const textW = Math.max(120, cardW - (contentX - cardX) - 64 - graphicW);
+                            const measureBody = function (line) {
+                                const parts = feedUi.segments(line);
+                                let w = 0;
+                                for (let pi = 0; pi < parts.length; pi++) w += measureW(parts[pi].text, 16, parts[pi].kind !== 'plain');
+                                return w;
+                            };
+                            const bodyFont = card.source === 'Muse' ? 19 : 16;
+                            const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 12 : 4);
+                            let h = 52 + bodyLines.length * (bodyFont + 5) + 10;
+                            let detailLines = [];
+                            if (expanded) {
+                                const rawDetailLines = card.details.concat(['RAW  ' + card.raw]);
+                                for (let di2 = 0; di2 < rawDetailLines.length; di2++) {
+                                    const isRaw = rawDetailLines[di2].indexOf('RAW  ') === 0;
+                                    const wrapped = feedUi.wrapMeasured(rawDetailLines[di2], textW, function (line) { return measureW(line, isRaw ? 13 : 15, false); });
+                                    for (let wi = 0; wi < wrapped.length; wi++) detailLines.push({ text: wrapped[wi], raw: isRaw });
+                                }
+                                h += 22 + detailLines.length * 21 + 12;
                             }
-                            h += 22 + detailLines.length * 21 + 14;
+                            layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW, bodyFont: bodyFont });
+                            contentH += h + 8;
                         }
-                        layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW, bodyFont: bodyFont });
-                        contentH += h + 12;
-                    }
-                    state.maxScrollY = Math.max(0, contentH - bodyH);
-                    // Alex Dec 24: always show newest. Feed always
-                    // auto-scrolls to bottom on open/new message/render;
-                    // never stay scrolled away at older cards.
-                    state.autoScroll = true;
-                    state.scrollY = state.maxScrollY;
-                    if (typeof cv.clip === 'function') cv.clip(tx, bodyTop, tw, bodyH);
-                    if (layouts.length > 1 && typeof cv.line === 'function') {
-                        for (let li = 0; li < layouts.length - 1; li++) {
-                            const a = layouts[li], b = layouts[li + 1];
-                            cv.line(railX2, bodyTop + a.y + 28 - state.scrollY, railX2, bodyTop + b.y + 28 - state.scrollY, 2, a.card.color + '88');
-                        }
-                    }
-                    for (let i = 0; i < layouts.length; i++) {
-                        const L = layouts[i], card = L.card, y = bodyTop + L.y - state.scrollY;
-                        if (y + L.h < bodyTop || y > bodyBottom) continue;
-                        rr(cardX, y, cardW, L.h, 16, hasBg ? '#0a0f18b8' : '#232936');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, y, cardW, L.h, 16, 1, '#ffffff22');
-                        disc(railX2, y + 28, 6, card.color);
-                        txt(card.time, cardX + 34, y + 34, 14, card.color, false, 'left');
-                        disc(contentX - 24, y + 28, 17, card.color + '33');
-                        if (card.icon === 'muse' && ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, contentX - 41, y + 11, 34, 34);
-                        else txt(card.source.slice(0, 1), contentX - 24, y + 34, 15, card.color, true, 'center');
-                        txt(card.category, contentX, y + 24, 12, card.color, true, 'left');
-                        txt(feedUi.fitText(card.title, L.textW || 600, function (line) { return measureW(line, 22, true); }), contentX, y + 50, 22, '#ffffff', true, 'left');
-                        txt(L.expanded ? '⌄' : '›', cardX + cardW - 24, y + 42, 24, UI_THEME.muted, false, 'center');
-                        let by = y + 76;
-                        for (let bi = 0; bi < L.bodyLines.length; bi++) {
-                            const segs = feedUi.segments(L.bodyLines[bi]);
-                            let bx = contentX;
-                            for (let si = 0; si < segs.length; si++) {
-                                const col = segs[si].kind === 'warn' ? '#ffb340' : (segs[si].kind === 'good' ? '#30d158' : (segs[si].kind === 'value' ? '#64d2ff' : '#c9d1d9'));
-                                txt(segs[si].text, bx, by, L.bodyFont || 17, col, segs[si].kind !== 'plain', 'left');
-                                bx += measureW(segs[si].text, L.bodyFont || 17, segs[si].kind !== 'plain');
-                            }
-                            by += (L.bodyFont || 17) + 7;
-                        }
-                        if (card.graphic === 'wifi') {
-                            const gx = cardX + cardW - 238, gy = y + L.h - 58;
-                            txt('off/on', gx + 62, gy - 28, 12, '#ffb340', true, 'center');
-                            const mDb = /(-?\d+)\s*dBm/i.exec(card.body);
-                            if (mDb) txt(mDb[1] + ' dBm', gx + 178, gy - 34, 12, '#30d158', true, 'center');
-                            if (typeof cv.polyline === 'function') cv.polyline([[gx, gy], [gx + 38, gy - 8], [gx + 66, gy + 18], [gx + 96, gy - 24], [gx + 132, gy + 8], [gx + 164, gy - 28], [gx + 205, gy - 30]], 3, '#30d158');
-                            disc(gx + 66, gy + 18, 5, '#ffb340'); disc(gx + 164, gy - 28, 5, '#30d158');
-                        }
-                        if (L.expanded) {
-                            let dy = by + 8;
-                            txt('FULL DETAILS', contentX, dy, 12, card.color, true, 'left'); dy += 22;
-                            for (let di = 0; di < L.detailLines.length; di++) {
-                                const rawLine = !!L.detailLines[di].raw;
-                                txt(L.detailLines[di].text, contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
-                                dy += 21;
+                        const prevMax = state.maxScrollY || 0;
+                        const nextMax = Math.max(0, contentH - bodyH);
+                        const hasNewItems = state.lines.length > (state.feedLastLineCount || 0);
+                        const scrollRes = feedUi.computeFeedScroll({
+                            prevMaxScrollY: prevMax,
+                            prevScrollY: state.scrollY,
+                            nextMaxScrollY: nextMax,
+                            firstOpen: !state.feedOpenedOnce,
+                            hasNewItems: hasNewItems,
+                            autoScroll: state.autoScroll
+                        });
+                        state.feedOpenedOnce = true;
+                        state.feedLastLineCount = state.lines.length;
+                        state.maxScrollY = nextMax;
+                        state.scrollY = scrollRes.scrollY;
+                        state.autoScroll = scrollRes.autoScroll;
+
+                        if (typeof cv.clip === 'function') cv.clip(left, bodyTop, right - left, bodyH);
+                        if (layouts.length > 1 && typeof cv.line === 'function') {
+                            for (let li = 0; li < layouts.length - 1; li++) {
+                                const a = layouts[li], b = layouts[li + 1];
+                                cv.line(railX2, bodyTop + a.y + 26 - state.scrollY, railX2, bodyTop + b.y + 26 - state.scrollY, 2, a.card.color + '88');
                             }
                         }
-                        (function (key) {
-                            navBtn('feedCard_' + key.replace(/[^A-Za-z0-9_-]/g, '_'), cardX, Math.max(bodyTop, y), cardW, Math.min(L.h, bodyBottom - Math.max(bodyTop, y)), function () {
-                                state.expandedFeedKey = state.expandedFeedKey === key ? '' : key;
-                                requestRender();
-                            }, 16);
-                        })(card.key);
+                        for (let i = 0; i < layouts.length; i++) {
+                            const FL = layouts[i], card = FL.card, y = bodyTop + FL.y - state.scrollY;
+                            if (y + FL.h < bodyTop || y > bodyBottom) continue;
+                            rr(cardX, y, cardW, FL.h, 16, hasBg ? '#0a0f18b8' : '#232936');
+                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, y, cardW, FL.h, 16, 1, '#ffffff22');
+                            disc(railX2, y + 26, 6, card.color);
+                            txt(card.time, cardX + 34, y + 32, 14, card.color, false, 'left');
+                            disc(contentX - 24, y + 26, 17, card.color + '33');
+                            if (card.icon === 'muse' && ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, contentX - 41, y + 9, 34, 34);
+                            else txt(card.source.slice(0, 1), contentX - 24, y + 32, 15, card.color, true, 'center');
+                            txt(card.category, contentX, y + 22, 13, card.color, true, 'left');
+                            txt(feedUi.fitText(card.title, FL.textW || 600, function (line) { return measureW(line, 20, true); }), contentX, y + 45, 20, '#ffffff', true, 'left');
+                            txt(FL.expanded ? '\u2304' : '\u203a', cardX + cardW - 24, y + 40, 24, UI_THEME.muted, false, 'center');
+                            let by = y + 68;
+                            for (let bi = 0; bi < FL.bodyLines.length; bi++) {
+                                const segs = feedUi.segments(FL.bodyLines[bi]);
+                                let bx = contentX;
+                                for (let si = 0; si < segs.length; si++) {
+                                    const col = segs[si].kind === 'warn' ? '#ffb340' : (segs[si].kind === 'good' ? '#30d158' : (segs[si].kind === 'value' ? '#64d2ff' : '#c9d1d9'));
+                                    txt(segs[si].text, bx, by, FL.bodyFont, col, segs[si].kind !== 'plain', 'left');
+                                    bx += measureW(segs[si].text, FL.bodyFont, segs[si].kind !== 'plain');
+                                }
+                                by += FL.bodyFont + 6;
+                            }
+                            if (card.graphic === 'wifi') {
+                                const gx = cardX + cardW - 238, gy = y + FL.h - 46;
+                                txt('off/on', gx + 62, gy - 26, 13, '#ffb340', true, 'center');
+                                if (typeof cv.polyline === 'function') cv.polyline([[gx, gy], [gx + 38, gy - 8], [gx + 66, gy + 16], [gx + 96, gy - 22], [gx + 132, gy + 8], [gx + 164, gy - 26], [gx + 205, gy - 28]], 3, '#30d158');
+                                disc(gx + 66, gy + 16, 5, '#ffb340'); disc(gx + 164, gy - 26, 5, '#30d158');
+                            }
+                            if (FL.expanded) {
+                                let dy = by + 8;
+                                txt('FULL DETAILS', contentX, dy, 13, card.color, true, 'left'); dy += 22;
+                                for (let di = 0; di < FL.detailLines.length; di++) {
+                                    const rawLine = !!FL.detailLines[di].raw;
+                                    txt(FL.detailLines[di].text, contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
+                                    dy += 21;
+                                }
+                            }
+                            (function (key) {
+                                const hitTop = Math.max(bodyTop, y);
+                                const hitBot = Math.min(bodyBottom, y + FL.h);
+                                if (hitBot > hitTop + 8) {
+                                    navBtn('feedCard_' + key.replace(/[^A-Za-z0-9_-]/g, '_'), cardX, hitTop, cardW, hitBot - hitTop, function () {
+                                        state.expandedFeedKey = state.expandedFeedKey === key ? '' : key;
+                                        requestRender();
+                                    }, 16);
+                                }
+                            })(card.key);
+                        }
+                        if (typeof cv.noclip === 'function') cv.noclip();
+                        if (state.maxScrollY > 0) {
+                            const trackH = bodyH - 18, barH = Math.max(28, Math.round(trackH * bodyH / contentH));
+                            const barY = bodyTop + 9 + Math.round((trackH - barH) * state.scrollY / state.maxScrollY);
+                            rr(right - 12, barY, 5, barH, 3, Date.now() < state.scrollbarUntil ? UI_THEME.scrollbar : '#ffffff38');
+                        }
                     }
-                    if (typeof cv.noclip === 'function') cv.noclip();
-                    if (state.maxScrollY > 0 && Date.now() < state.scrollbarUntil) {
-                        const trackH = bodyH - 18, barH = Math.max(28, Math.round(trackH * bodyH / contentH));
-                        const barY = bodyTop + 9 + Math.round((trackH - barH) * state.scrollY / state.maxScrollY);
-                        rr(tx + tw - 10, barY, 5, barH, 3, UI_THEME.scrollbar);
+
+                    // Draw header AFTER clipped cards with an opaque backing strip so no scrolled card can ever appear under header.
+                    cv.fillRect(left, 0, right - left, bodyTop, feedBg);
+                    cv.fillRect(innerX, bodyTop - 1, innerW, 1, '#ffffff18');
+                    txt('F E E D', innerX + 2, panelY + 24, 13, '#6eb8ff', true, 'left');
+                    txt('Activity Feed', innerX + 2, panelY + 58, 32, '#ffffff', true, 'left');
+                    for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
+                        rr(innerX + 2 + bi * 50, panelY + 68, 44, 4, 2, M_BAR_COLORS[bi]);
+                    }
+                    const feedMeta = pollStatus.connected
+                        ? ('Live' + (pollStatus.okAgeText ? ' \u00b7 updated ' + pollStatus.okAgeText : ''))
+                        : (pollStatus.errorKind === 'oversize' ? (pollStatus.errorText || 'Relay data too large')
+                            : (pollStatus.pairNeeded ? 'Pair needed'
+                                : (pollStatus.disabled ? 'Relay paused'
+                                    : ('Offline' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '')))));
+                    txt(feedMeta, innerX + innerW - Math.max(70, pill.width) - 18, panelY + 50, 15, pollStatus.connected ? '#aeb6c4' : '#ffb340', false, 'right');
+                    drawPill(innerX + innerW, panelY + 46);
+
+                } else if (state.activeView === 'more') {
+                    // Clean 3x2 tools grid for Stats, Signals, Capture, Faults, Coding, Settings
+                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
+                    const padX = 28, innerX = left + padX, innerW = right - left - padX * 2;
+                    txt('M O R E', innerX + 2, panelY + 24, 13, '#6eb8ff', true, 'left');
+                    txt('Tools & Settings', innerX + 2, panelY + 58, 32, '#ffffff', true, 'left');
+                    for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
+                        rr(innerX + 2 + bi * 50, panelY + 68, 44, 4, 2, M_BAR_COLORS[bi]);
+                    }
+                    txt('X7 AI ' + APP_VERSION, innerX + innerW - Math.max(70, pill.width) - 18, panelY + 50, 15, '#aeb6c4', false, 'right');
+                    drawPill(innerX + innerW, panelY + 46);
+
+                    const gridTop = panelY + 92;
+                    const gridH = Math.max(260, panelH - 120);
+                    const cols = 3, rows = 2, gapX = 18, gapY = 18;
+                    const tileW = Math.floor((innerW - gapX * (cols - 1)) / cols);
+                    const tileH = Math.floor((gridH - gapY * (rows - 1)) / rows);
+                    for (let ti = 0; ti < MORE_TOOLS.length; ti++) {
+                        const tool = MORE_TOOLS[ti];
+                        const r = Math.floor(ti / cols), c = ti % cols;
+                        const tx = innerX + c * (tileW + gapX);
+                        const ty = gridTop + r * (tileH + gapY);
+                        rr(tx, ty + 3, tileW, tileH, 18, '#00000055');
+                        rr(tx, ty, tileW, tileH, 18, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
+                        cv.strokeRoundRect(tx, ty, tileW, tileH, 18, 1, SOFT_THEME.cardEdge);
+                        disc(tx + 44, ty + 46, 22, '#64d2ff22');
+                        drawNavIcon(tool.view, tx + 44, ty + 46, '#64d2ff');
+                        txt(tool.title, tx + 82, ty + 54, 22, '#ffffff', true, 'left');
+                        txt(feedUi.fitText(tool.desc, tileW - 44, function (line) { return measureW(line, 15, false); }), tx + 24, ty + Math.min(tileH - 28, 108), 15, '#aeb6c4', false, 'left');
+                        (function (vId, bId) {
+                            navBtn(bId, tx, ty, tileW, tileH, function () { switchView(vId); }, 18);
+                        })(tool.view, tool.id);
                     }
 
                 } else if (state.activeView === 'status') {
@@ -7596,14 +8006,24 @@ if (mgu && typeof mgu.run === 'function') {
                 } else if (state.activeView === 'dashboard') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     const dashFaultFresh = !!(state.dtcScan && state.dtcScan.ts && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000);
-                    dashboardUi.render(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, {
-                        snap: snap, stats: stats, dashboard: state.dashboard || null,
-                        faultFresh: dashFaultFresh, faultCount: dashFaultFresh ? state.dtcScan.dtcCount : null
-                    }, {
+                    const dashHelpers = {
                         txt: txt, rr: rr,
                         cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
                         cardEdge: SOFT_THEME.cardEdge
-                    });
+                    };
+                    const dashData = {
+                        snap: snap, stats: stats, dashboard: state.dashboard || null,
+                        nowMs: Date.now(),
+                        faultFresh: dashFaultFresh, faultCount: dashFaultFresh ? state.dtcScan.dtcCount : null
+                    };
+                    try {
+                        dashboardUi.render(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, dashData, dashHelpers);
+                    } catch (dashErr) {
+                        log.error('x7ai dashboard render failed: ' + String(dashErr && dashErr.message || dashErr));
+                        if (typeof dashboardUi.renderFallback === 'function') {
+                            dashboardUi.renderFallback(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, dashData, dashHelpers, dashErr);
+                        }
+                    }
 
                 } else if (state.activeView === 'signals') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
@@ -8310,9 +8730,17 @@ if (mgu && typeof mgu.run === 'function') {
 
             function pollRenderKey() {
                 return [
+                    state.activeView || '',
                     state.connected ? 1 : 0,
                     state.disabled ? 1 : 0,
                     state.pairNeeded ? 1 : 0,
+                    state.firstPollDone ? 1 : 0,
+                    state.lastPollErrorKind || '',
+                    state.lastPollOkTs || 0,
+                    state.briefingTs || 0,
+                    state.dashboardTs || 0,
+                    state.mapImageId || '',
+                    state.mapImageDest || '',
                     state.statusText || '',
                     state.lastId || 0,
                     state.lines.length,
@@ -8351,7 +8779,7 @@ if (mgu && typeof mgu.run === 'function') {
                                 (pollLoc ? '&lat=' + pollLoc.lat.toFixed(3) + '&lon=' + pollLoc.lon.toFixed(3) : '');
                             const res = await httpJson('GET', order[i].url, path, {
                                 token: state.token,
-                                timeoutMs: 3500
+                                timeoutMs: POLL_TIMEOUT_MS
                             });
                             got = res.data;
                             state.lastEndpoint = order[i].name;
@@ -8361,28 +8789,48 @@ if (mgu && typeof mgu.run === 'function') {
                             if (e && (e.status === 401 || e.status === 503)) break;
                         }
                     }
+                    state.firstPollDone = true;
                     if (!got) {
                         state.connected = false;
                         state.pollFailures = (state.pollFailures || 0) + 1;
-                        if (lastErr && lastErr.status === 503) {
+                        const classified = classifyPollError(lastErr);
+                        state.lastPollErrorKind = classified.kind;
+                        state.lastPollErrorText = classified.detail;
+                        if (classified.kind === 'disabled') {
                             if (!state.disabled) sysLine('x7 relay disabled (kill switch active)');
                             state.disabled = true;
-                            state.statusText = 'disabled';
-                        } else if (lastErr && lastErr.status === 401) {
+                            state.statusText = classified.statusText;
+                        } else if (classified.kind === 'pair_needed') {
                             state.token = '';
                             state.pairNeeded = true;
-                            state.statusText = 'pairing code needed';
+                            state.statusText = classified.statusText;
                             sysLine('token rejected; pairing code needed');
                         } else {
-                            state.statusText = 'offline';
+                            state.statusText = classified.statusText;
+                            if (classified.kind === 'oversize') {
+                                log.error('x7ai poll oversize: ' + classified.detail);
+                            }
                         }
                         if (shouldRenderAfterPoll(prevKey, pollRenderKey(), pageVisible)) requestRender();
                         return;
                     }
 
                     state.pollFailures = 0;
-                    if (got.briefing && typeof got.briefing === 'object') state.briefing = got.briefing;
-                    if (got.dashboard && typeof got.dashboard === 'object') state.dashboard = got.dashboard;
+                    state.lastPollOkTs = Date.now();
+                    state.lastPollErrorKind = '';
+                    state.lastPollErrorText = '';
+                    let cacheChanged = false;
+                    if (got.briefing && typeof got.briefing === 'object') {
+                        state.briefing = got.briefing;
+                        state.briefingTs = state.lastPollOkTs;
+                        cacheChanged = true;
+                    }
+                    if (got.dashboard && typeof got.dashboard === 'object') {
+                        state.dashboard = got.dashboard;
+                        state.dashboardTs = state.lastPollOkTs;
+                        cacheChanged = true;
+                    }
+                    if (cacheChanged) saveState(ctx.settings, state);
                     const wasConnected = state.connected;
                     state.connected = true;
                     state.disabled = false;
@@ -8412,7 +8860,7 @@ if (mgu && typeof mgu.run === 'function') {
                         if (pageVisible) requestRender();
                         if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
-                        state.autoScroll = true; state.expandedFeedKey = ''; state.scrollY = state.maxScrollY;
+                        // Preserve expandedFeedKey and user scroll position on Feed; computeFeedScroll auto-scrolls only if at bottom.
                         const sayList = Array.isArray(applied.says) ? applied.says : [];
                         for (let syi = 0; syi < sayList.length; syi++) {
                             const sy = sayList[syi];
@@ -8761,7 +9209,7 @@ if (mgu && typeof mgu.run === 'function') {
                         return false;
                     }
 
-                    if (state.activeView !== 'terminal' || x < NAV_RAIL_W + 324) {
+                    if (state.activeView !== 'feed' || x < NAV_RAIL_W) {
                         return false;
                     }
                     if (phase === 1) {
@@ -8776,7 +9224,7 @@ if (mgu && typeof mgu.run === 'function') {
                             touchMoved = true;
                             const next = Math.min(state.maxScrollY, Math.max(0, startScrollY - dy));
                             state.scrollY = next;
-                            state.autoScroll = true;
+                            state.autoScroll = next >= (state.maxScrollY - 28);
                             state.scrollbarUntil = Date.now() + 900;
                             requestRender();
                             return true;
@@ -8785,7 +9233,7 @@ if (mgu && typeof mgu.run === 'function') {
                     if (phase === 3) {
                         const wasTap = touchStartY !== null && !touchMoved;
                         touchStartY = null;
-                        if (wasTap && (state.pairNeeded || !state.connected)) {
+                        if (wasTap && (state.pairNeeded || !state.connected) && !state.lines.length) {
                             sysLine('retrying pair...');
                             requestRender();
                             tryPair().then(function () { return pollOnce(); }).catch(function () {});
@@ -8816,10 +9264,10 @@ if (mgu && typeof mgu.run === 'function') {
                         requestRender();
                         return true;
                     }
-                    if (state.activeView !== 'terminal') return false;
+                    if (state.activeView !== 'feed') return false;
                     const next = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
                     state.scrollY = next;
-                    state.autoScroll = true;
+                    state.autoScroll = next >= (state.maxScrollY - 28);
                     state.scrollbarUntil = Date.now() + 900;
                     requestRender();
                     return true;
@@ -8840,7 +9288,9 @@ if (mgu && typeof mgu.run === 'function') {
             try {
                 if (ctx.onBack) ctx.onBack(safe('onBack', function () {
                     if (state.activeView === 'messages' && msgHandlers) return msgHandlers.navBack();
-                    if (state.activeView !== 'terminal') { switchView('terminal'); return true; }
+                    const act = backAction(state);
+                    if (act === 'closeKeypad') { state.keypad = closeKeypad(state.keypad); requestRender(); return true; }
+                    if (act !== 'exit') { switchView(act); return true; }
                     return false;
                 }));
             } catch (e) {}
@@ -8850,16 +9300,16 @@ if (mgu && typeof mgu.run === 'function') {
                     pageVisible = !!on;
                     if (msgHandlers) msgHandlers.setVisible(pageVisible);
                     if (pageVisible) {
-                        state.autoScroll = true;
-                        state.scrollY = state.maxScrollY || 0;
                         syncStatsTimer();
+                        syncClockTimer();
                         requestRender();
                         stopPolling();
                         pollOnce();
                         flushAnomalyPending().catch(function () {});
-                        if (state.activeView === 'terminal') maybeAnomalySnapshot('feed');
+                        if (state.activeView === 'feed') maybeAnomalySnapshot('feed');
                     } else {
                         stopStatsTimer();
+                        stopClockTimer();
                         scheduleNextPoll();
                     }
                 }));
@@ -8875,6 +9325,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             requestRender();
             syncStatsTimer();
+            syncClockTimer();
             pollOnce();
             setTimeout(safe('anomalyWake', function () {
                 flushAnomalyPending().catch(function () {});
@@ -8895,6 +9346,9 @@ if (typeof module !== 'undefined') {
         POLL_INTERVAL_LP_BG_MS,
         POLL_BACKOFF_MAX_MS,
         POLL_INTERVAL_MS,
+        POLL_TIMEOUT_MS,
+        PERSIST_CACHE_MAX_BYTES,
+        DASH_REFRESH_MS,
         MINIMAL_SIGNAL_THROTTLE_MS,
         SIGNALS_ACTIVE_MAX_MS,
         SIGNALS_UNKNOWN_PARKED_MAX_MS,
@@ -8910,6 +9364,9 @@ if (typeof module !== 'undefined') {
         shouldRunStatsTick,
         computeStatsIntervalMs,
         shouldRenderAfterPoll,
+        classifyPollError,
+        stripMapBytes,
+        serializeCapped,
         loadState,
         saveState,
         DEFAULT_LAN_URL,
@@ -8918,7 +9375,13 @@ if (typeof module !== 'undefined') {
         NAV_RAIL_W,
         HEADER_H,
         PAIR_CODE_LEN,
+        PRIMARY_NAV,
+        TOOL_VIEWS,
+        MORE_TOOLS,
         VIEWS,
+        isToolView,
+        activeRailKey,
+        primaryRailItems,
         SETTINGS_KEYS,
         ROLE_COLORS,
         THEME,

@@ -587,7 +587,15 @@ function relayPillState(relayOk) {
         ? { label: 'Live', dot: UI_THEME.liveDot, width: 70, fontSize: 14 }
         : { label: 'Offline', dot: UI_THEME.offlineDot, width: 78, fontSize: 13 };
 }
-function emptyStateText() {
+function emptyStateText(conn) {
+    var c = conn && typeof conn === 'object' ? conn : null;
+    if (c) {
+        if (c.pairNeeded) return { text: 'Pairing needed — open More > Settings to pair relay', color: '#ffd60a' };
+        if (c.disabled) return { text: 'Relay paused — kill switch active', color: '#ff6961' };
+        if (c.errorKind === 'oversize') return { text: c.errorText || 'Relay data too large', color: '#ff6961' };
+        if (c.errorKind === 'timeout') return { text: 'Relay timed out — retrying automatically', color: '#ffb340' };
+        if (c.offline && !c.loadingInitial) return { text: 'Offline — messages unavailable right now', color: '#ffb340' };
+    }
     return { text: 'Loading your messages...', color: '#e6ecf8' };
 }
 const RELAY_LAN = 'http://192.168.1.177:8791';
@@ -2759,7 +2767,8 @@ async function startMessages(ctx, host) {
                 if (!all.length && !state.settings) {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     drawRail();
-                    const empty = emptyStateText();
+                    const connState = (host && typeof host.getConnectionState === 'function') ? host.getConnectionState() : null;
+                    const empty = emptyStateText(connState);
                     wrap(empty.text, 64, 2).forEach(function (l, i) {
                         txt(l, (left + right) / 2, panelY + panelH / 2 - 12 + i * 40, 30, empty.color, false, 'center');
                     });

@@ -171,4 +171,23 @@ function fitText(text, maxWidth, measure) {
     }
     return t.slice(0, lo).trim() + '…';
 }
-module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, wrapMeasured: wrapMeasured, fitText: fitText, segments: segments, formatTime: formatTime };
+function computeFeedScroll(opts) {
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var prevMax = Math.max(0, Number(o.prevMaxScrollY) || 0);
+    var prevY = Math.max(0, Number(o.prevScrollY) || 0);
+    var nextMax = Math.max(0, Number(o.nextMaxScrollY) || 0);
+    var threshold = typeof o.bottomThreshold === 'number' ? o.bottomThreshold : 28;
+    var wasAtBottom = prevMax <= threshold || prevY >= (prevMax - threshold);
+    if (o.firstOpen) {
+        return { scrollY: nextMax, autoScroll: true };
+    }
+    if (o.hasNewItems && (wasAtBottom || o.autoScroll === true)) {
+        return { scrollY: nextMax, autoScroll: true };
+    }
+    var clamped = Math.min(nextMax, Math.max(0, prevY));
+    return {
+        scrollY: clamped,
+        autoScroll: nextMax <= threshold || clamped >= (nextMax - threshold)
+    };
+}
+module.exports = { SOURCE: SOURCE, sourceFor: sourceFor, titleFor: titleFor, buildCards: buildCards, wrapWords: wrapWords, wrapMeasured: wrapMeasured, fitText: fitText, segments: segments, formatTime: formatTime, computeFeedScroll: computeFeedScroll };

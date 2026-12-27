@@ -26,32 +26,86 @@ function dateLabel(ms) {
     var mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p.month];
     return dow + ' ' + mon + ' ' + p.day;
 }
-/* Reference grid (Alex photo Dec 24, 1206x392): header, main row
-   Likely ~2/3 + Weather ~1/3, bottom row 3 equal mini cards, footer.
-   No extra rows. Feed newest sits below the grid. */
+/* Approved welcome briefing grid: header, main row (Likely ~2/3 + Weather ~1/3),
+   bottom row (3 mini cards), footer. No Feed sliver on Home. Fills both
+   1600x520 (panelH=474) and 1600x600 (panelH=554) intentionally. */
 function welcomeGridLayout(left, right, panelY, panelH) {
-    var x = left + 18, w = right - 18 - x, gap = 14; // full-bleed, sample padding only
-    var headerH = 82;
-    var footerH = 20;
-    var bottomH = 78;
-    var gridH = Math.max(300, panelH - 12); // fill remaining height exactly, no empty top/bottom
-    var mainH = Math.max(168, gridH - headerH - bottomH - footerH - gap * 2);
-    var likelyW = Math.round((w - gap) * (1.95 / 2.95)); // sample hero grid 1.95fr/1fr
+    var padX = 20, padTop = 8, padBot = 6, gap = 14;
+    var x = left + padX, w = right - left - padX * 2;
+    var headerH = 74;
+    var footerH = 22;
+    var footerGap = 6;
+    var usableH = Math.max(360, panelH - padTop - padBot);
+    var remH = usableH - headerH - footerH - footerGap - gap * 2;
+    var bottomH = Math.max(92, Math.min(130, Math.round(remH * 0.30)));
+    var mainH = Math.max(200, remH - bottomH);
+    var likelyW = Math.round((w - gap) * (1.95 / 2.95));
     var weatherW = w - gap - likelyW;
-    var mainY = panelY + headerH;
+    var mainY = panelY + padTop + headerH + gap;
     var bottomY = mainY + mainH + gap;
-    var miniUnit = (w - gap * 2) / 3.2; var miniW = Math.floor(miniUnit); var miniW2 = Math.floor(miniUnit * 1.1); // sample bottom 1fr/1.1fr/1.1fr
+    var miniUnit = (w - gap * 2) / 3.2;
+    var miniW = Math.floor(miniUnit);
+    var miniW2 = Math.floor(miniUnit * 1.1);
     return {
-        x: x, w: w, gap: gap, gridH: headerH + mainH + bottomH + footerH + gap * 2,
-        header: { x: x, y: panelY, w: w, h: headerH },
+        x: x, w: w, gap: gap, gridH: headerH + gap + mainH + gap + bottomH + footerGap + footerH,
+        header: { x: x, y: panelY + padTop, w: w, h: headerH },
         likely: { x: x, y: mainY, w: likelyW, h: mainH },
         weather: { x: x + likelyW + gap, y: mainY, w: weatherW, h: mainH },
         next: { x: x, y: bottomY, w: miniW, h: bottomH },
         car: { x: x + miniW + gap, y: bottomY, w: miniW2, h: bottomH },
         home: { x: x + miniW + miniW2 + gap * 2, y: bottomY, w: w - miniW - miniW2 - gap * 2, h: bottomH },
-        footer: { x: x, y: bottomY + bottomH + 4, w: w, h: footerH },
-        feedTop: bottomY + bottomH + footerH + 8
+        footer: { x: x, y: bottomY + bottomH + footerGap, w: w, h: footerH },
+        feedTop: null
     };
+}
+function formatAgeShort(ageMs) {
+    if (typeof ageMs !== 'number' || !isFinite(ageMs) || ageMs < 0) return '';
+    var sec = Math.floor(ageMs / 1000);
+    if (sec < 60) return 'just now';
+    var min = Math.floor(sec / 60);
+    if (min < 60) return min + 'm ago';
+    var hr = Math.floor(min / 60);
+    if (hr < 48) return hr + 'h ago';
+    return Math.floor(hr / 24) + 'd ago';
+}
+function absentDataLabel(kind, status) {
+    var s = status && typeof status === 'object' ? status : {};
+    var k = String(kind || 'data');
+    var name = k === 'weather' ? 'Weather' : (k === 'route' ? 'Route' : (k === 'map' ? 'Map' : 'Data'));
+    if (s.pairNeeded) return name + ' unavailable · pair needed';
+    if (s.disabled) return name + ' unavailable · relay paused';
+    if (s.errorKind === 'oversize') return name + ' unavailable · relay data too large';
+    if (s.errorKind === 'timeout') return name + ' unavailable · relay timeout';
+    if (s.loadingInitial) return 'Loading ' + name.toLowerCase() + '…';
+    if (s.offline) return name + ' unavailable · offline' + (s.retryText ? ' · ' + s.retryText : '');
+    if (s.stale) return name + ' stale';
+    return name + ' unavailable';
+}
+function visibleRankedChips(ranked, selectedKey) {
+    var arr = Array.isArray(ranked) ? ranked : [];
+    var out = [], seen = {};
+    for (var i = 0; i < arr.length; i++) {
+        var r = arr[i];
+        if (!r || !r.key || seen[r.key]) continue;
+        var conf = num(r.confidence);
+        if (r.key === selectedKey || (conf !== null && conf >= 10)) {
+            seen[r.key] = 1;
+            out.push(r);
+        }
+    }
+    if (selectedKey && !seen[selectedKey]) {
+        for (var j = 0; j < arr.length; j++) {
+            if (arr[j] && arr[j].key === selectedKey) { out.unshift(arr[j]); break; }
+        }
+    }
+    if (out.length <= 3) return out;
+    var trimmed = out.slice(0, 3);
+    if (selectedKey && !trimmed.some(function (x) { return x.key === selectedKey; })) {
+        for (var k = 0; k < out.length; k++) {
+            if (out[k].key === selectedKey) { trimmed[2] = out[k]; break; }
+        }
+    }
+    return trimmed;
 }
 function greeting(ms) {
     var h = easternHour(ms || Date.now());
@@ -523,14 +577,21 @@ function dynamicCards(ctx) {
     var pool = [];
     function add(key,label,title,body,level,score,icon){ if(title) pool.push({key:key,label:label,title:title,body:body||'',level:level||'ok',score:score,icon:icon||'dot'}); }
     var car=ctx.carInfo, plan=ctx.plan, cal=ctx.calendar, w=ctx.weather, st=ctx.structured;
-    car.alerts.forEach(function(a){ add('car','CAR CHECK',a.text,[car.milestoneText,ctx.trips.text].filter(Boolean).join(' · '),a.level,a.level==='bad'?100:(a.level==='warn'?92:55),'car'); });
-    if(plan && /low/.test(plan.enough||'')) add('fuel','FUEL',plan.enough,'Range '+(plan.rangeMi===null?'?':plan.rangeMi+' mi')+' · '+(plan.fuelGal!==null?'Est '+plan.fuelGal+' gal':'') ,'bad',98,'fuel');
-    else if(car.rangeMi!==null && car.rangeMi<120) add('fuel','FUEL / RANGE',car.rangeMi+' mi range','Fuel soon · '+(plan&&plan.mpg?plan.mpg+' mpg avg':''),'warn',88,'fuel');
-    else if(car.rangeMi!==null) add('fuel','FUEL / RANGE',car.rangeMi+' mi range',(plan&&plan.enough?plan.enough:'')+(plan&&plan.mpg?' · '+plan.mpg+' mpg':''),'ok',48,'fuel');
+    var skipRange = !!ctx.heroShowsRange;
+    var skipRoute = !!ctx.heroShowsRoute;
+    car.alerts.forEach(function(a){
+        if (skipRange && /^Fuel (range low|soon):/i.test(a.text || '')) return;
+        add('car','CAR CHECK',a.text,[car.milestoneText,ctx.trips.text].filter(Boolean).join(' · '),a.level,a.level==='bad'?100:(a.level==='warn'?92:55),'car');
+    });
+    if(!skipRange){
+        if(plan && /low/.test(plan.enough||'')) add('fuel','FUEL',plan.enough,'Range '+(plan.rangeMi===null?'?':plan.rangeMi+' mi')+' · '+(plan.fuelGal!==null?'Est '+plan.fuelGal+' gal':'') ,'bad',98,'fuel');
+        else if(car.rangeMi!==null && car.rangeMi<120) add('fuel','FUEL / RANGE',car.rangeMi+' mi range','Fuel soon · '+(plan&&plan.mpg?plan.mpg+' mpg avg':''),'warn',88,'fuel');
+        else if(car.rangeMi!==null) add('fuel','FUEL / RANGE',car.rangeMi+' mi range',(plan&&plan.enough?plan.enough:'')+(plan&&plan.mpg?' · '+plan.mpg+' mpg':''),'ok',48,'fuel');
+    }
     if(cal.next){ var mins=cal.next.startTs?Math.round((cal.next.startTs-ctx.nowMs/1000)/60):null;
       add('next','NEXT',cal.text,cal.stale?'Calendar may be stale':'From calendar briefing',cal.stale?'warn':'ok',mins!==null&&mins<=180?94:78,'calendar'); }
-    if(plan) add('leave','LEAVE BY',plan.leaveBy,[plan.enough,plan.fuelGal!==null?'Est '+plan.fuelGal+' gal':''].filter(Boolean).join(' · '),'ok',ctx.mapKey==='calendar'?90:72,'route');
-    // Weather alert already shows as pill in weather card; no duplicate bottom weather card (0.6.5).
+    if(plan && !skipRoute) add('leave','LEAVE BY',plan.leaveBy,[plan.enough,plan.fuelGal!==null?'Est '+plan.fuelGal+' gal':''].filter(Boolean).join(' · '),'ok',ctx.mapKey==='calendar'?90:72,'route');
+    // Weather alert already shows as pill in weather card; no duplicate bottom weather card.
     if(ctx.gym) add('gym','GYM',ctx.gym.text,'Life Time Mount Laurel · regular hours','ok',76,'gym');
     st.items.forEach(function(i){
       var score=i.key==='package'?74:(i.key==='grades'?66:(i.key==='reminders'?64:58));
@@ -539,6 +600,7 @@ function dynamicCards(ctx) {
     });
     if(ctx.trips.lastTrip) add('trip','LAST TRIP',ctx.trips.lastTrip,[ctx.trips.todayMi!==null?'Today '+ctx.trips.todayMi+' mi':'',ctx.trips.yesterdayMi!==null?'Yesterday '+ctx.trips.yesterdayMi+' mi':''].filter(Boolean).join(' · '),'ok',62,'trip');
     if(ctx.family.text) add('family','HOME / FAMILY',ctx.family.text,'Adelphia · Oct 9, 2027','ok',44,'home');
+    if(car.milestoneText && !pool.some(function(c){ return c.key === 'car'; })) add('milestone','CAR CHECK',car.milestoneText,ctx.trips.text||'','ok',42,'car');
     if(!pool.length) add('next','NEXT','No briefing seeded yet','Muse updates calendar/home briefing','warn',10,'calendar');
     // Rotate equal-ish insight cards every 15 min, warnings pinned.
     var bucket=Math.floor(ctx.nowMs/900000);
@@ -590,7 +652,26 @@ function build(input) {
             (home.lines.join(' · ') || 'No home summary seeded yet'),
           body: family.text, level: structured.stale ? 'warn' : 'ok' }
     ];
-    var bottomCards = dynamicCards({nowMs:nowMs,carInfo:carInfo,plan:plan,calendar:calendar,weather:weather,structured:structured,alert:alertLine,gym:gym,trips:trips,family:family,mapKey:mapKey});
+    var heroShowsRoute = !!(route && plan);
+    var heroShowsRange = carInfo.rangeMi !== null;
+    var bottomCards = dynamicCards({
+        nowMs: nowMs, carInfo: carInfo, plan: plan, calendar: calendar,
+        weather: weather, structured: structured, alert: alertLine,
+        gym: gym, trips: trips, family: family, mapKey: mapKey,
+        heroShowsRoute: heroShowsRoute, heroShowsRange: heroShowsRange
+    });
+    var rankedChips = visibleRankedChips(dest.ranked, mapKey);
+    var rangeVerdict = '';
+    if (carInfo.rangeMi !== null) {
+        rangeVerdict = carInfo.rangeMi + ' mi range';
+        if (plan && plan.enough) rangeVerdict += ' · ' + plan.enough.replace(/^Range\s+/i, '');
+    } else if (route) {
+        rangeVerdict = 'Range unavailable';
+    }
+    var pollStatus = o.pollStatus || null;
+    var weatherAbsentText = absentDataLabel('weather', pollStatus);
+    var routeAbsentText = mapKey === 'calendar' ? 'Calendar location needed' : absentDataLabel('route', pollStatus);
+    var mapAbsentText = mapKey === 'calendar' ? 'Location needed' : absentDataLabel('map', pollStatus);
     if (gym) miniCards[2].body = [miniCards[2].body, gym.text].filter(Boolean).join(' · ');
     return {
         title: greeting(nowMs) + ' — ' + move.text,
@@ -600,8 +681,13 @@ function build(input) {
         movementText: move.text,
         time: time12(nowMs),
         destination: dest, mapKey: mapKey,
+        rankedChips: rankedChips,
+        rangeVerdict: rangeVerdict,
         weather: weather,
+        weatherAbsentText: weatherAbsentText,
         route: route,
+        routeAbsentText: routeAbsentText,
+        mapAbsentText: mapAbsentText,
         chips: car.chips,
         car: car.text,
         missing: car.missing,
@@ -612,7 +698,9 @@ function build(input) {
         alert: alertLine, miniCards: miniCards, bottomCards: bottomCards
     };
 }
-module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: welcomeGridLayout, movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
+module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: welcomeGridLayout,
+    formatAgeShort: formatAgeShort, absentDataLabel: absentDataLabel, visibleRankedChips: visibleRankedChips,
+    movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,
     routeInfo: routeInfo, time12: time12, homeLines: homeLines, calendarInfo: calendarInfo,
     structuredHome: structuredHome, routePlan: routePlan, carAlerts: carAlerts,

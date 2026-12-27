@@ -521,14 +521,15 @@ test('0.1.1 root-client parses buffered response even when socket then resets', 
     });
 });
 
-test('0.4.5 left nav has no top X7 AI brand mark, Feed first', function () {
+test('0.4.5 left nav has no top X7 AI brand mark, consistent 5-item rail', function () {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(main.indexOf('Compact top X7 AI brand mark'), -1);
     assert.strictEqual(main.indexOf("txt('X7 AI', railX"), -1);
-    assert.ok(main.indexOf('const itemStartY = panelY + 8;') >= 0);
-    const itemsIdx = main.indexOf("['navTerminal', 'terminal', 'Feed', true]");
-    assert.ok(itemsIdx > main.indexOf('No top brand mark'));
-    assert.ok(main.indexOf("['navMessages', 'messages', 'Messages', false]") > itemsIdx, 'Messages nav after Feed/Dash');
+    assert.ok(main.indexOf('const itemStartY = g.panelY + 8;') >= 0);
+    const homeIdx = main.indexOf("id: 'navHome', view: 'home', label: 'Home'");
+    const feedIdx = main.indexOf("id: 'navFeed', view: 'feed', label: 'Feed'");
+    const msgIdx = main.indexOf("id: 'navMessages', view: 'messages', label: 'Messages'");
+    assert.ok(homeIdx >= 0 && feedIdx > homeIdx && msgIdx > feedIdx, 'Home/Feed/Dash/Messages/More rail order');
 });
 
 test('0.1.1 service unit CollectMode is in [Unit], recmgr lists template', function () {
