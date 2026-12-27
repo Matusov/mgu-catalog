@@ -58,52 +58,92 @@ function welcomeGridLayout(left, right, panelY, panelH) {
         feedTop: null
     };
 }
-/* Closer-to-reference Home briefing + Muse terminal layout.
-   Targets briefing 63-66% and terminal 34-37% at both 1600x520 (panelH=474)
-   and 1600x600 (panelH=554), with rail ~126px (7.9%), map ~60.8%, weather ~27.7%,
-   small 10px (0.6%) gaps, two-row header (no clock), 3 taller bottom cards,
-   and a subtle navy-glass Muse terminal continuation underneath. */
+/* Car-scale Home type minimums (0.6.9 daylight rework). Single source of truth
+   for main.js Home rendering and tests. Nothing below 14px except attribution
+   (>=11) and version stamp (>=12). */
+var HOME_TYPE = {
+    greeting: { s520: 32, s600: 34 },
+    movementDate: { s520: 16, s600: 17 },
+    statusPill: { s520: 15, s600: 15 },
+    likelyLabel: { s520: 14, s600: 14 },
+    destination: { s520: 38, s600: 42 },
+    routeEta: { s520: 22, s600: 24 },
+    routeLeave: { s520: 17, s600: 18 },
+    routeBtnTitle: { s520: 18, s600: 19 },
+    routeBtnSub: { s520: 15, s600: 15 },
+    mapAbsentTitle: { s520: 22, s600: 24 },
+    mapAbsentSub: { s520: 16, s600: 17 },
+    mapAttr: { s520: 12, s600: 12 },
+    weatherLabel: { s520: 14, s600: 14 },
+    weatherTemp: { s520: 56, s600: 60 },
+    weatherCond: { s520: 20, s600: 22 },
+    weatherSub: { s520: 16, s600: 17 },
+    weatherAbsentTitle: { s520: 30, s600: 34 },
+    weatherAbsentSub: { s520: 17, s600: 18 },
+    hourlyTime: { s520: 15, s600: 16 },
+    hourlyTemp: { s520: 19, s600: 20 },
+    hourlyRain: { s520: 14, s600: 14 },
+    stripLabel: { s520: 14, s600: 14 },
+    chipText: { s520: 16, s600: 16 },
+    chipSub: { s520: 14, s600: 14 },
+    fuelRange: { s520: 22, s600: 24 },
+    fuelSuffix: { s520: 16, s600: 17 },
+    fuelSub: { s520: 14, s600: 15 },
+    healthText: { s520: 14, s600: 14 },
+    familyTitle: { s520: 18, s600: 19 },
+    familySub: { s520: 15, s600: 15 },
+    versionStamp: { s520: 12, s600: 12 },
+    termTitle: { s520: 18, s600: 18 },
+    termStatus: { s520: 15, s600: 15 },
+    termCall: { s520: 14, s600: 14 },
+    termBadge: { s520: 14, s600: 14 },
+    termBody: { s520: 21, s600: 22 },
+    termTime: { s520: 14, s600: 14 },
+    termInput: { s520: 16, s600: 16 },
+    railLabel: { s520: 14, s600: 14 }
+};
+/* Daylight car-scale Home briefing + Muse terminal layout (0.6.9).
+   Removes duplicate "X7 AI" header row and separate 16px health row so briefing
+   claims 70-73% of panelH at both 1600x520 (panelH=474, brief 71.5%) and
+   1600x600 (panelH=554, brief 70.0%), giving map/weather and Muse terminal
+   larger, daylight-readable scale while keeping rail at 126px. */
 function homeTerminalLayout(left, right, panelY, panelH) {
     var tall = panelH >= 530;
-    var padX = 24, padTop = tall ? 5 : 4, padBot = tall ? 6 : 4;
+    var padX = 14, padTop = tall ? 5 : 4, padBot = tall ? 4 : 4;
     var cardGap = 10;
     var hdrGap = tall ? 6 : 5;
     var stripGapTop = tall ? 7 : 6;
-    var healthH = 16;
-    var termGap = tall ? 8 : 7;
+    var termGap = tall ? 6 : 6;
     var x = left + padX, w = right - left - padX * 2;
-    var headerH = tall ? 62 : 58;
-    var stripH = tall ? 70 : 62;
+    var headerH = tall ? 46 : 44;
+    var stripH = tall ? 82 : 80;
     var headerY = panelY + padTop;
-    var row1H = tall ? 22 : 20;
-    var row2Y = headerY + row1H + 4;
-    var row2H = headerH - row1H - 4;
-    var mainH = tall ? 184 : 152;
-    // Clamp so briefing stays strictly within 63-66% even on slightly different panelH values
-    var targetBriefH = Math.round(panelH * 0.64);
-    var autoMainH = targetBriefH - padTop - headerH - hdrGap - stripGapTop - stripH - healthH;
-    if (panelH < 460 || panelH > 580) mainH = Math.max(130, autoMainH);
-    var mapW = Math.round((w - cardGap) * 0.687);
+    var mainH = tall ? 242 : 200;
+    // Clamp so briefing stays strictly within 70-73% on non-standard panelH values
+    var targetBriefH = Math.round(panelH * 0.712);
+    var autoMainH = targetBriefH - padTop - headerH - hdrGap - stripGapTop - stripH;
+    if (panelH < 460 || panelH > 580) mainH = Math.max(150, autoMainH);
+    var mapW = Math.round((w - cardGap) * 0.675);
     var weatherW = w - cardGap - mapW;
     var mainY = headerY + headerH + hdrGap;
     var stripY = mainY + mainH + stripGapTop;
-    var healthY = stripY + stripH;
-    var briefBottom = healthY + healthH;
+    var briefBottom = stripY + stripH;
     var termY = briefBottom + termGap;
     var termActualH = (panelY + panelH - padBot) - termY;
-    var stripDestW = Math.round((w - cardGap * 2) * 0.357);
+    var stripDestW = Math.round((w - cardGap * 2) * 0.39);
     var stripHomeW = weatherW;
     var stripFuelW = w - cardGap * 2 - stripDestW - stripHomeW;
     return {
-        x: x, w: w, gap: cardGap, hdrGap: hdrGap, termGap: termGap, tall: tall,
-        header: { x: x, y: headerY, w: w, h: headerH, row1H: row1H, row2Y: row2Y, row2H: row2H },
+        x: x, w: w, padX: padX, gap: cardGap, hdrGap: hdrGap, termGap: termGap, tall: tall,
+        header: { x: x, y: headerY, w: w, h: headerH },
         map: { x: x, y: mainY, w: mapW, h: mainH },
         weather: { x: x + mapW + cardGap, y: mainY, w: weatherW, h: mainH },
         strip: { x: x, y: stripY, w: w, h: stripH },
         stripDest: { x: x, y: stripY, w: stripDestW, h: stripH },
         stripFuel: { x: x + stripDestW + cardGap, y: stripY, w: stripFuelW, h: stripH },
         stripHome: { x: x + stripDestW + stripFuelW + cardGap * 2, y: stripY, w: stripHomeW, h: stripH },
-        health: { x: x, y: healthY, w: w, h: healthH },
+        // Health is folded into stripFuel (no separate 16px row)
+        health: { x: x + stripDestW + cardGap, y: stripY + stripH - 22, w: stripFuelW, h: 18, foldedInStrip: true },
         terminal: { x: x, y: termY, w: w, h: termActualH },
         briefHeight: briefBottom - panelY,
         terminalZoneHeight: (panelY + panelH) - briefBottom,
@@ -753,7 +793,7 @@ function build(input) {
     };
 }
 module.exports = { greeting: greeting, dateLabel: dateLabel, welcomeGridLayout: welcomeGridLayout,
-    homeTerminalLayout: homeTerminalLayout,
+    homeTerminalLayout: homeTerminalLayout, HOME_TYPE: HOME_TYPE,
     formatAgeShort: formatAgeShort, absentDataLabel: absentDataLabel, visibleRankedChips: visibleRankedChips,
     movement: movement, carLine: carLine, predictDestination: predictDestination, currentLocation: currentLocation, PLACES: PLACES,
     carEssentials: carEssentials, destination: destination, weatherInfo: weatherInfo,

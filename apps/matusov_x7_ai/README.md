@@ -1,6 +1,13 @@
-# X7 AI (`matusov_x7_ai`) v0.6.8
+# X7 AI (`matusov_x7_ai`) v0.6.9
 
 Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **Feed**, **Dash**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.6.9
+- **Daylight car-scale Home rework**: briefing expanded to **~70-73%** of `panelH` (**71.5%** at `1600x520`, **70.0%** at `1600x600`) with Muse terminal underneath (**~27-30%**) using larger **21-22px** transcript rows (`41-44px` tall).
+- **Duplicate header removed**: BMW status bar already shows `X7 AI` + clock; Home now uses a single **44px** (`46px` at 600) header with BMW roundel, **32-34px** greeting, **16-17px** movement/date, and honest **15px** status pill only.
+- **Daylight-readable type & palette**: `padX` 24 -> 14, destination **38-42px**, route **22-24px**, route button **46-50px** (`18px` bold), weather temp **56-60px** with larger sun/cloud icon on brighter blue gradient (`#2a5d96` -> `#1d4470`), hourly **15px / 19-20px bold**, strip chips **38px** (`16px` bold), fuel range **22-24px** (`11px` bar), folded `SYSTEM HEALTH` inside fuel card (no separate 16px row), `14px` rail labels (`#b9cadd` inactive, `#2c5a8f` active).
+- **Brighter absent states**: unavailable map uses a steel-navy gradient with grid lines and **22px** honest reason text (never empty black) plus **5px** schematic polyline when points exist; unavailable weather uses **30px** title + **17px** reason/retry.
+- **Preserved**: five-item rail, no Music, no header clock, honest OSM/OSRM attribution, setup-needed labels (`Type to Muse: setup needed`, `Call Muse · setup needed`), Feed newest-bottom, Dash, read-only Messages (no Tapback), stale/offline states, near-idle cadence.
 
 ## What's New in 0.6.8
 - **Approved closer Home + Muse terminal**: briefing about 64% of panel height with Muse terminal underneath about 36%; reference-matched rail/map/weather/bottom cards, **no Music**, **no header clock**, honest OSM/OSRM attribution, real Feed transcript newest at bottom. Typed chat and automatic Call Muse remain clearly setup-needed; no fake send/call controls.
@@ -82,10 +89,10 @@ Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.6.8)
+## Views (v0.6.9)
 | Nav | View | Purpose |
 |---|---|---|
-| **Home** | `home` | Welcome briefing grid: greeting/date/movement/time + honest relay status, Likely Next + dynamic map/schematic + ETA + ranked chips (`>= 10%`, max 3), static Weather + next 6 hours, 3 deduplicated bottom cards, footer with updated/stale age and version `0.6.8`. No Feed sliver, no 500ms tick. |
+| **Home** | `home` | Daylight car-scale Home briefing (**70-73%**) + Muse terminal (**27-30%**): single 44px header (roundel, 32-34px greeting, movement/date, status pill), Likely Next (38-42px) + map/schematic, bright blue Weather (56-60px + hourly), 3 bottom cards with folded `SYSTEM HEALTH` and version `0.6.9`, 21-22px Muse terminal rows, setup-needed labels, 14px rail labels. No clock, no Music, no 500ms tick. |
 | **Feed** | `feed` | Full-height activity feed, newest at bottom, 12-hour Eastern times, tap to expand details/raw, preserves user scroll & expand state, honest empty/offline/pair/error states. |
 | **Dash** | `dashboard` | Fuel/range hero, recent trips (with last sample date/age or honest snapshot explanation), two-column Trip Computer + Head Unit, TPMS readout, fallback card on render error. Foreground `2s` cadence. |
 | **Messages** | `messages` | Embedded read-only BMW Messages with reaction badges/who reacted, direct link taps, no Tapback reply, shared 5-item rail, back to Home, status-aware empty state. |
@@ -95,9 +102,9 @@ Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **
 | **Capture** (under More) | `capture` | Preset buttons (`seat`, `wifi`, `faults`, `battery`, `trip`, `all`), start/stop button, running state, event/dropped counts, last events, and **Offline Spool** status below. |
 | **Faults** (under More) | `faults` | Manual **Scan Faults** button (`uds-dtc.js`, read-only functional `0xDF` UDS `19 02 0C`), cached scrollable DTC list, stale age, answered/total ECUs, Copy to Feed, **no clear button** (`0x14` excluded). |
 | **Coding** (under More) | `coding` | Selectable G07 coding catalog (`unknown/not read`), preview detail pane, **Prepare Request** (local record only). Zero write buttons, zero UDS writes. |
-| **Settings** (under More) | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper**, **Alerts: ON/OFF**, **Low Power: ON/OFF**, version `0.6.8`. |
+| **Settings** (under More) | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper**, **Alerts: ON/OFF**, **Low Power: ON/OFF**, version `0.6.9`. |
 
-## Offline, Loading, Stale & Refresh Cadence (v0.6.8)
+## Offline, Loading, Stale & Refresh Cadence (v0.6.9)
 - **Home**: static weather icon, **no 500ms redraw or stats sampling**, clock updates at most once per minute.
 - **Feed / Messages / More / Signals / Capture / Faults / Coding / Settings**: no stats sampling timer (`0ms`).
 - **Dash**: bounded `2s` foreground stats cadence.
@@ -183,8 +190,8 @@ Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **
 ## Coding Catalog Note
 `~/workspace/bmw-ai/x7-coding-guidelines.md` was not present during this build, so `CODING_CATALOG` uses a predetermined generic BMW X7 (G07) read-only reference list (all `unknown/not read`).
 
-## Car Test Steps (v0.6.8)
-1. Verify app installs cleanly and opens directly to **Home** showing version `0.6.8` in footer.
+## Car Test Steps (v0.6.9)
+1. Verify app installs cleanly and opens directly to **Home** showing version `0.6.9` in Home & Family card.
 2. Confirm the **same 5-item left rail** (**Home**, **Feed**, **Dash**, **Messages**, **More**) appears identically on every view including **Messages** and every tool under **More** (with **More** active). Confirm no old 9-icon rail appears after tapping **Dash**.
 3. On **Home** at `1600x520` / `1600x600`: verify no Feed sliver, no fake LTE/signal/Wi-Fi icons, no fake Call Muse button, static weather icon, readable fonts, no `0%` destination chips, route/leave/range shown once (not repeated in bottom cards), ETA pill shows actual arrival time, and offline/oversize/stale states are labeled honestly with age.
 4. On **Feed**: verify full-height layout, newest at bottom, 12-hour Eastern times, scrolling up stays where left across redraws, expand/collapse stays open, and empty/offline states are honest.
