@@ -1540,14 +1540,14 @@
       "id": "matusov_x7_ai",
       "kind": "app",
       "title": "X7 AI",
-      "description": "X7 AI 0.6.7: Consistent 5-item rail (Home, Feed, Dash, Messages, More) with 6-tool More grid, full-height Feed preserving scroll, redesigned readable Home welcome (no Feed sliver, no fake phone status, deduped route/chips, static weather), hardened Dash with fallback card, oversize HTTP error classification, stale briefing/dashboard persistence, near-idle cadence. Read-only, no Tapback reply.",
+      "description": "X7 AI 0.6.8: Approved closer Home briefing (about 64%) with Muse terminal underneath (about 36%), five-item rail, no Music, no header clock, honest OSM/OSRM map attribution, real Feed transcript newest at bottom, typed chat and Call Muse clearly setup-needed. Preserves 0.6.7 nav, Feed, Dash, Messages, stale/offline states and near-idle behavior. Read-only, no Tapback reply.",
       "author": "Matusov",
-      "version": "0.6.7",
+      "version": "0.6.8",
       "artifact": {
-        "name": "matusov_x7_ai@0.6.7.tgz",
-        "size": 1319536,
-        "sha256": "355040be168c7ef839524e17322277019e3c2c6ce7b468cb66929442fd1d4d2b",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/953360977"
+        "name": "matusov_x7_ai@0.6.8.tgz",
+        "size": 1327306,
+        "sha256": "b635f60df89e99cfb780a44aa6ba9c2d15e10b7da34e1280b185416fef433da0",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/953607468"
       },
       "mguHmi": [
         "ID7"
