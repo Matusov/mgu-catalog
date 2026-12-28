@@ -1,8 +1,8 @@
 {
   "id": "matusov_x7_ai",
   "title": "X7 AI",
-  "description": "X7 AI 0.6.9: Daylight car-scale Home rework — briefing ~71% (single 44px header, no duplicate X7 AI row, larger destination/weather/strip text, brighter steel-navy + blue weather palette, bright absent-map/weather fallbacks), Muse terminal ~29% (21-22px transcript rows), 14px rail labels. Preserves five-item rail, no Music, no header clock, honest OSM/OSRM attribution, setup-needed labels, Feed, Dash, Messages, stale/offline states, and near-idle behavior. Read-only, no Tapback reply.",
-  "version": "0.6.9",
+  "description": "X7 AI 0.6.10 (lean terminal): Full-screen Muse terminal transcript with live CPU stats panel (CPU total/cores, RAM, load/uptime, top processes, Wi-Fi/disk/thermal) as default view (newest at bottom, daylight-readable text, borderless soft-fill rows, no briefing/dashboard/map/weather/fuel/family cards). Lean 3-item left rail (Terminal, Messages, More) with neutral active fill and one Live indicator at bottom of nav. Requests lean poll payload (lines/commands/status only, relay v49 lean poll). Preserves read-only embedded Messages (no Tapback reply), Stats/Signals/Capture/Faults/Coding/Settings under More, root helper, anomaly/fault safety, and near-idle timers.",
+  "version": "0.6.10",
   "vendor": "custom",
   "loggingId": "MXAI",
   "mguHmi": [

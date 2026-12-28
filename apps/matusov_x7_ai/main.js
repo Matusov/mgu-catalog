@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.6.9 — Home welcome (daylight car-scale rework), Feed, Dash, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.6.10 — Lean terminal-first car preview: Terminal, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -42,16 +42,13 @@ const spoolAlerts = require('./spool-alerts');
 const panelsUi = require('./panels-ui');
 const rootClient = require('./root-client');
 const feedUi = require('./feed-ui');
-const feedAvatar = require('./feed-avatar');
 const anomalyEngine = require('./anomaly-engine');
-const briefingUi = require('./briefing');
-const dashboardUi = require('./dashboard');
 let messagesApp = null;
 try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null; }
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
 
-const APP_VERSION = '0.6.9';
+const APP_VERSION = '0.6.10';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -62,7 +59,6 @@ const POLL_INTERVAL_MS = POLL_INTERVAL_LP_FG_MS;
 const POLL_TIMEOUT_MS = 6000;
 const PERSIST_CACHE_MAX_BYTES = 32768;
 const STATS_REFRESH_MS = 500;
-const DASH_REFRESH_MS = 2000;
 const STATS_SLOW_CACHE_MS = 5000;
 const STATS_DISK_CACHE_MS = 120000;
 const MINIMAL_SIGNAL_THROTTLE_MS = 5000;
@@ -98,12 +94,12 @@ const LAN_URL_CANDIDATES = [
     'http://192.168.1.177:8791'
 ];
 const PAIR_TIMEOUT_MS = 2500;
-const NAV_RAIL_W = 126;
+const NAV_RAIL_W = 122;
 const HEADER_H = 88;
 const PAIR_CODE_LEN = 8;
-const PRIMARY_NAV = ['home', 'feed', 'dashboard', 'messages', 'more'];
+const PRIMARY_NAV = ['terminal', 'messages', 'more'];
 const TOOL_VIEWS = ['status', 'signals', 'capture', 'faults', 'coding', 'settings'];
-const VIEWS = ['home', 'feed', 'dashboard', 'messages', 'more', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
+const VIEWS = ['terminal', 'messages', 'more', 'status', 'signals', 'capture', 'faults', 'coding', 'settings'];
 const MORE_TOOLS = [
     { view: 'status', id: 'moreStatus', title: 'Stats', desc: 'CPU, RAM, disk, network, thermal' },
     { view: 'signals', id: 'moreSignals', title: 'Signals', desc: 'Read-only SOME/IP telemetry & 12V' },
@@ -246,8 +242,6 @@ const SETTINGS_KEYS = {
     anomalyPending: 'x7_anomaly_pending',
     anomalyPrevFaultCount: 'x7_anomaly_prev_fault_count',
     dtcScan: 'x7_dtc_scan',
-    lastBriefing: 'x7_last_briefing',
-    lastDashboard: 'x7_last_dashboard',
     lastPollOkTs: 'x7_last_poll_ok_ts',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
@@ -349,8 +343,8 @@ function relayPillState(connected, pairNeeded, disabled, errorKind) {
 function validView(view) {
     const v = String(view || '').trim().toLowerCase();
     if (v === 'sensors') return 'status';
-    if (v === 'terminal') return 'home';
-    return VIEWS.indexOf(v) >= 0 ? v : 'home';
+    if (v === 'home' || v === 'feed' || v === 'dashboard' || v === 'dash') return 'terminal';
+    return VIEWS.indexOf(v) >= 0 ? v : 'terminal';
 }
 
 function isToolView(view) {
@@ -365,9 +359,7 @@ function activeRailKey(view) {
 function primaryRailItems(activeView) {
     const activeKey = activeRailKey(activeView);
     return [
-        { id: 'navHome', view: 'home', label: 'Home', active: activeKey === 'home' },
-        { id: 'navFeed', view: 'feed', label: 'Feed', active: activeKey === 'feed' },
-        { id: 'navDashboard', view: 'dashboard', label: 'Dash', active: activeKey === 'dashboard' },
+        { id: 'navTerminal', view: 'terminal', label: 'Terminal', active: activeKey === 'terminal' },
         { id: 'navMessages', view: 'messages', label: 'Messages', active: activeKey === 'messages' },
         { id: 'navMore', view: 'more', label: 'More', active: activeKey === 'more' }
     ];
@@ -376,7 +368,7 @@ function primaryRailItems(activeView) {
 function navView(state, nextView) {
     let target = String(nextView || '').trim().toLowerCase();
     if (target === 'sensors') target = 'status';
-    if (target === 'terminal') target = 'home';
+    if (target === 'home' || target === 'feed' || target === 'dashboard' || target === 'dash') target = 'terminal';
     const cur = validView(state && state.activeView);
     if (VIEWS.indexOf(target) < 0) return cur;
     if (state && typeof state === 'object') state.activeView = target;
@@ -387,7 +379,7 @@ function backAction(state) {
     if (state && state.keypad && state.keypad.open) return 'closeKeypad';
     const cur = validView(state && state.activeView);
     if (TOOL_VIEWS.indexOf(cur) >= 0) return 'more';
-    if (cur !== 'home') return 'home';
+    if (cur !== 'terminal') return 'terminal';
     return 'exit';
 }
 
@@ -747,13 +739,13 @@ function computePollIntervalMs(opts) {
 function shouldRunStatsTick(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     if (o.pageVisible !== true) return false;
-    return o.activeView === 'status' || o.activeView === 'dashboard';
+    return o.activeView === 'status' || o.activeView === 'terminal';
 }
 
 function computeStatsIntervalMs(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     if (!shouldRunStatsTick(o)) return 0;
-    return o.activeView === 'dashboard' ? DASH_REFRESH_MS : STATS_REFRESH_MS;
+    return STATS_REFRESH_MS;
 }
 
 function shouldRenderAfterPoll(prevKey, nextKey, pageVisible) {
@@ -794,36 +786,774 @@ function classifyPollError(err) {
     };
 }
 
-function stripMapBytes(briefing) {
-    if (!briefing || typeof briefing !== 'object') return null;
-    const out = {};
-    const keys = Object.keys(briefing);
-    for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        if (k === 'routes' && briefing.routes && typeof briefing.routes === 'object') {
-            const routes = {};
-            const rKeys = Object.keys(briefing.routes);
-            for (let j = 0; j < rKeys.length; j++) {
-                const rk = rKeys[j];
-                const r = briefing.routes[rk];
-                if (!r || typeof r !== 'object') continue;
-                const rc = Object.assign({}, r);
-                if (Array.isArray(rc.points)) rc.points = rc.points.slice(0, 200);
-                if (rc.map && typeof rc.map === 'object') {
-                    const mc = Object.assign({}, rc.map);
-                    delete mc.imageGzipB64;
-                    delete mc.imageB64;
-                    delete mc.rgba;
-                    rc.map = mc;
-                }
-                routes[rk] = rc;
+function formatAgeShort(ms) {
+    const v = Number(ms);
+    if (!isFinite(v) || v < 0) return '';
+    const sec = Math.floor(v / 1000);
+    if (sec < 60) return sec < 5 ? 'now' : (sec + 's');
+    const min = Math.floor(sec / 60);
+    if (min < 60) return min + 'm';
+    const hr = Math.floor(min / 60);
+    if (hr < 48) return hr + 'h';
+    return Math.floor(hr / 24) + 'd';
+}
+
+function buildPollPath(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const since = (typeof o.since === 'number' && isFinite(o.since) && o.since >= 0) ? Math.floor(o.since) : 0;
+    const version = String(o.version || APP_VERSION);
+    return '/x7poll?since=' + encodeURIComponent(String(since)) +
+        '&v=' + encodeURIComponent(version) +
+        '&lean=1&include=lines&briefing=0&dashboard=0&map=0';
+}
+
+function drawNavIconShared(cv, kind, cx, cy, color, disc) {
+    const lw = 1.9;
+    if (kind === 'terminal') {
+        cv.strokeRoundRect(cx - 11, cy - 9, 22, 18, 4, lw, color);
+        cv.polyline([[cx - 6.5, cy - 3.5], [cx - 2.2, cy], [cx - 6.5, cy + 3.5]], 1.9, color);
+        cv.line(cx + 0.5, cy + 3.5, cx + 6.5, cy + 3.5, 1.9, color);
+    } else if (kind === 'messages') {
+        cv.strokeRoundRect(cx - 10.5, cy - 8, 21, 15.5, 7, lw, color);
+        cv.polyline([[cx - 4.5, cy + 7.5], [cx - 4.5, cy + 12], [cx + 2, cy + 7.5]], 1.8, color);
+        disc(cx - 4.5, cy - 0.5, 1.5, color); disc(cx, cy - 0.5, 1.5, color); disc(cx + 4.5, cy - 0.5, 1.5, color);
+    } else if (kind === 'more') {
+        for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < 2; c++) {
+                cv.strokeRoundRect(cx - 8.5 + c * 10, cy - 8.5 + r * 10, 7, 7, 1.8, 1.8, color);
             }
-            out.routes = routes;
-        } else if (k !== 'imageGzipB64' && k !== 'imageB64' && k !== 'rgba') {
-            out[k] = briefing[k];
+        }
+    } else if (kind === 'status') {
+        cv.strokeRoundRect(cx - 11, cy - 7.5, 22, 15, 3.5, lw, color);
+        cv.polyline([[cx - 7, cy + 1], [cx - 3.5, cy + 1], [cx - 1, cy - 4.5], [cx + 2, cy + 4.5], [cx + 4.5, cy + 1], [cx + 7, cy + 1]], 1.8, color);
+    } else if (kind === 'signals') {
+        cv.line(cx - 7, cy + 6, cx - 7, cy + 2, 2.5, color);
+        cv.line(cx - 2, cy + 6, cx - 2, cy - 2.5, 2.5, color);
+        cv.line(cx + 3, cy + 6, cx + 3, cy - 6, 2.5, color);
+        cv.line(cx + 8, cy + 6, cx + 8, cy - 1, 2.5, color);
+    } else if (kind === 'capture') {
+        cv.arc(cx, cy, 7.5, 9.5, 0, 360, color);
+        disc(cx, cy, 3.8, color);
+    } else if (kind === 'faults') {
+        cv.polyline([[cx, cy - 8], [cx + 10, cy + 7.5], [cx - 10, cy + 7.5], [cx, cy - 8]], 1.9, color);
+        cv.line(cx, cy - 2.5, cx, cy + 2, 1.9, color);
+        disc(cx, cy + 4.8, 1.2, color);
+    } else if (kind === 'coding') {
+        cv.polyline([[cx - 4.5, cy - 5.5], [cx - 10, cy], [cx - 4.5, cy + 5.5]], 1.9, color);
+        cv.polyline([[cx + 4.5, cy - 5.5], [cx + 10, cy], [cx + 4.5, cy + 5.5]], 1.9, color);
+        cv.line(cx + 2, cy - 6.5, cx - 2, cy + 6.5, 1.8, color);
+    } else if (kind === 'settings') {
+        cv.arc(cx, cy, 4.2, 6.8, 0, 360, color);
+        for (let a = 0; a < 8; a++) {
+            const th = a * Math.PI / 4;
+            cv.line(cx + Math.sin(th) * 7.8, cy - Math.cos(th) * 7.8,
+                    cx + Math.sin(th) * 10.5, cy - Math.cos(th) * 10.5, 1.9, color);
+        }
+        disc(cx, cy, 1.8, color);
+    }
+}
+
+function renderPrimaryRail(cv, g, opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const railX = g.railX, railW = g.railW;
+    const fillBg = o.fillBg || UI_THEME.railBg;
+    const activeBg = o.activeBg || UI_THEME.activePill;
+    const pillBg = o.pillBg || UI_THEME.livePillBg;
+    const activeView = o.activeView || 'terminal';
+    const onSwitchView = typeof o.onSwitchView === 'function' ? o.onSwitchView : function () {};
+    const railLabelSize = 15;
+    cv.fillRect(railX, 0, railW, g.fullH, fillBg);
+    cv.fillRect(railX + railW - 1, 0, 1, g.fullH, '#ffffff1a');
+    const items = primaryRailItems(activeView);
+    const statusReserve = 58;
+    const itemStartY = g.panelY + 2;
+    const availRailH = Math.max(240, (g.panelY + g.panelH - statusReserve) - itemStartY);
+    const itemStep = Math.min(92, Math.floor(availRailH / items.length));
+    const itemH = Math.max(70, itemStep - 10);
+    for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const y = itemStartY + 10 + i * itemStep;
+        const active = it.active;
+        const col = active ? '#f5f7fa' : '#c0c9d6';
+        if (active) {
+            const ax = railX + 10, aw = railW - 20;
+            g.rr(ax, y, aw, itemH, 12, activeBg);
+        }
+        const iconCy = y + Math.round(itemH * 0.36);
+        const labelY = y + Math.round(itemH * 0.77);
+        drawNavIconShared(cv, it.view, railX + railW / 2, iconCy, col, g.disc);
+        g.txt(it.label, railX + railW / 2, labelY, railLabelSize, col, active, 'center');
+        (function (viewId) {
+            if (typeof g.navBtn === 'function') {
+                g.navBtn(it.id, railX, y, railW, itemH, function () { onSwitchView(viewId); }, 12);
+            }
+        })(it.view);
+    }
+    // One Live / connection status indicator at bottom of nav rail only.
+    const pill = relayPillState(!!o.connected, !!o.pairNeeded, !!o.disabled, o.errorKind || '');
+    const bottomCx = railX + railW / 2;
+    const pH = 30, pW = Math.min(railW - 16, Math.max(82, pill.width + 8));
+    const pX = railX + Math.round((railW - pW) / 2);
+    const pY = g.panelY + g.panelH - 14 - pH;
+    g.rr(pX, pY, pW, pH, 15, pillBg);
+    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(pX, pY, pW, pH, 15, 1, '#ffffff22');
+    const dotR = 4, gap = 6;
+    const lw = g.measureW(pill.label, 13, false);
+    const gx = Math.round(bottomCx - (dotR * 2 + gap + lw) / 2);
+    g.disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
+    g.txt(pill.label, gx + dotR * 2 + gap, pY + 20, 13, '#edf2f7', false, 'left');
+    return { items: items, pill: pill };
+}
+
+const TERM_STATS_MAX_PROCS_COMPACT = 4;
+const TERM_STATS_MAX_PROCS_TALL = 5;
+const TERM_STATS_MAX_CORES = 8;
+
+function formatCompactRate(bytesPerSec) {
+    if (bytesPerSec === null || bytesPerSec === undefined || typeof bytesPerSec !== 'number' || !isFinite(bytesPerSec) || bytesPerSec < 0) {
+        return 'n/a';
+    }
+    if (bytesPerSec < 1024) return Math.round(bytesPerSec) + 'B/s';
+    const kb = bytesPerSec / 1024;
+    if (kb < 100) return (Math.round(kb * 10) / 10) + 'K/s';
+    if (kb < 1024) return Math.round(kb) + 'K/s';
+    const mb = kb / 1024;
+    if (mb < 100) return (Math.round(mb * 10) / 10) + 'M/s';
+    return Math.round(mb) + 'M/s';
+}
+
+function pickPrimaryNetIface(net) {
+    const ifaces = (net && Array.isArray(net.ifaces)) ? net.ifaces : [];
+    for (let i = 0; i < ifaces.length; i++) {
+        if (ifaces[i] && ifaces[i].name === 'wlan0') return ifaces[i];
+    }
+    for (let j = 0; j < ifaces.length; j++) {
+        if (ifaces[j] && ifaces[j].name && ifaces[j].name !== 'lo') return ifaces[j];
+    }
+    return null;
+}
+
+function wifiSignalColor(dbm) {
+    if (typeof dbm !== 'number' || !isFinite(dbm)) return '#9aa6b6';
+    if (dbm >= -65) return UI_THEME.liveDot;
+    if (dbm >= -78) return '#ff9f0a';
+    return UI_THEME.errDot;
+}
+
+function thermalColor(tempC) {
+    if (typeof tempC !== 'number' || !isFinite(tempC)) return '#9aa6b6';
+    if (tempC < 65) return UI_THEME.liveDot;
+    if (tempC < 80) return '#ff9f0a';
+    return UI_THEME.errDot;
+}
+
+function terminalStatsSignature(stats) {
+    const s = stats && typeof stats === 'object' ? stats : null;
+    if (!s) return 'none';
+    const cpu = s.cpu || {};
+    const cores = Array.isArray(cpu.coresPct) ? cpu.coresPct.slice(0, TERM_STATS_MAX_CORES) : [];
+    const coreKey = cores.map(function (c) {
+        return (c && typeof c.pct === 'number' && isFinite(c.pct)) ? Math.round(c.pct) : 'x';
+    }).join(',');
+    const mem = s.memory || {};
+    const la = Array.isArray(cpu.loadAvg) ? cpu.loadAvg : [];
+    const laKey = [0, 1, 2].map(function (i) {
+        return (typeof la[i] === 'number' && isFinite(la[i])) ? la[i].toFixed(2) : 'x';
+    }).join('/');
+    const sys = s.system || {};
+    const procs = Array.isArray(s.topProcesses) ? s.topProcesses.slice(0, TERM_STATS_MAX_PROCS_TALL) : [];
+    const procKey = procs.map(function (p) {
+        return p ? (String(p.name || '') + ':' + (typeof p.cpuPct === 'number' ? p.cpuPct.toFixed(1) : 'x')) : '';
+    }).join('|');
+    const net = s.network || {};
+    const primaryIf = pickPrimaryNetIface(net);
+    const dk = s.disk || {};
+    const th = s.thermal || {};
+    return [
+        cpu.warming ? 1 : 0,
+        (typeof cpu.overallPct === 'number' && isFinite(cpu.overallPct)) ? Math.round(cpu.overallPct) : 'x',
+        coreKey,
+        mem.available ? 1 : 0,
+        (typeof mem.usedPct === 'number' && isFinite(mem.usedPct)) ? Math.round(mem.usedPct) : 'x',
+        mem.available ? formatBytes(mem.usedBytes) : 'x',
+        laKey,
+        formatUptime(sys.uptimeSec),
+        typeof sys.procCount === 'number' ? sys.procCount : 'x',
+        procKey,
+        net.wlan0Ip || '',
+        typeof net.wifiSignalDbm === 'number' ? net.wifiSignalDbm : 'x',
+        primaryIf ? formatCompactRate(primaryIf.rxPerSec) : 'x',
+        primaryIf ? formatCompactRate(primaryIf.txPerSec) : 'x',
+        (dk.root && typeof dk.root.usePct === 'number') ? dk.root.usePct : 'x',
+        (dk.varOpt && typeof dk.varOpt.usePct === 'number') ? dk.varOpt.usePct : 'x',
+        (dk.varOpt && dk.varOpt.sameAs) || '',
+        (th.available && typeof th.maxC === 'number' && isFinite(th.maxC)) ? Math.round(th.maxC) : 'x'
+    ].join(';');
+}
+
+function renderTerminalStatsPanel(cv, rect, stats, helpers) {
+    const h = helpers || {};
+    const txt = h.txt;
+    const measureW = h.measureW || function (s, size) { return String(s || '').length * size * 0.56; };
+    const rr = h.rr;
+    const hasBg = !!h.hasBg;
+    const x = rect.x, y = rect.y, w = rect.w, H = rect.h;
+    const tall = H >= 510;
+    const s = stats && typeof stats === 'object' ? stats : {};
+    const cpu = s.cpu && typeof s.cpu === 'object' ? s.cpu : {};
+    const mem = s.memory && typeof s.memory === 'object' ? s.memory : {};
+    const sys = s.system && typeof s.system === 'object' ? s.system : {};
+    const net = s.network && typeof s.network === 'object' ? s.network : {};
+    const dk = s.disk && typeof s.disk === 'object' ? s.disk : {};
+    const th = s.thermal && typeof s.thermal === 'object' ? s.thermal : {};
+    const procs = Array.isArray(s.topProcesses) ? s.topProcesses : [];
+
+    // Borderless charcoal stats column slightly darker than transcript
+    cv.fillRect(x, y, w, H, hasBg ? '#0a0e14e0' : '#12161d');
+    cv.fillRect(x + w - 1, y, 1, H, '#ffffff18');
+
+    const padX = tall ? 13 : 12;
+    const padY = tall ? 12 : 9;
+    const gap = tall ? 10 : 7;
+    const cardX = x + padX;
+    const cardW = w - padX * 2;
+    const innerPadX = 13;
+    const ix = cardX + innerPadX;
+    const iw = cardW - innerPadX * 2;
+    const cardBg = hasBg ? '#181e28d8' : '#1c212b';
+
+    const drawBar = function (bx, by, bw, bh, pct) {
+        const r = Math.max(2, Math.floor(bh / 2));
+        rr(bx, by, bw, bh, r, '#28303e');
+        if (typeof pct === 'number' && isFinite(pct) && pct > 0) {
+            const clamped = Math.max(0, Math.min(100, pct));
+            const fillW = Math.max(r * 2, Math.round(bw * clamped / 100));
+            rr(bx, by, Math.min(bw, fillW), bh, r, barColorForPercent(clamped));
+        }
+    };
+
+    const cpuH = tall ? 124 : 108;
+    const memH = tall ? 108 : 96;
+    const topH = tall ? 142 : 116;
+    const netH = Math.max(92, H - padY * 2 - gap * 3 - cpuH - memH - topH);
+
+    // 1. CPU card (total + per-core grid)
+    let cy = y + padY;
+    rr(cardX, cy, cardW, cpuH, 10, cardBg);
+    const cpuPct = (typeof cpu.overallPct === 'number' && isFinite(cpu.overallPct)) ? cpu.overallPct : null;
+    const cpuLbl = cpuPct !== null
+        ? (Math.round(cpuPct) + '%')
+        : (cpu.warming ? 'warming…' : 'n/a');
+    txt('CPU', ix, cy + (tall ? 23 : 20), 14, '#c4cfde', true, 'left');
+    txt(cpuLbl, ix + iw, cy + (tall ? 23 : 20), cpuPct !== null ? 16 : 14, cpuPct !== null ? barColorForPercent(cpuPct) : '#9aa6b6', true, 'right');
+    drawBar(ix, cy + (tall ? 31 : 27), iw, tall ? 8 : 7, cpuPct);
+
+    const allCores = Array.isArray(cpu.coresPct) ? cpu.coresPct : [];
+    const cores = allCores.slice(0, TERM_STATS_MAX_CORES);
+    const coreTop = cy + (tall ? 51 : 43);
+    if (cores.length === 0) {
+        txt(cpu.warming ? 'Per-core: warming…' : 'Per-core: n/a', ix, coreTop + (tall ? 32 : 26), 14, '#9aa6b6', false, 'left');
+    } else {
+        const useFourCols = cores.length > 4;
+        const colsN = useFourCols ? 4 : (cores.length <= 2 ? cores.length : 2);
+        const rowsN = Math.ceil(cores.length / colsN);
+        const cGapX = useFourCols ? 8 : 14;
+        const cellW = Math.floor((iw - cGapX * (colsN - 1)) / colsN);
+        const availH = cpuH - (tall ? 60 : 48);
+        const cellH = Math.max(tall ? 30 : 28, Math.floor(availH / rowsN));
+        const cFont = useFourCols ? 12 : 13;
+        const barH = tall ? 6 : 5;
+        for (let ci = 0; ci < cores.length; ci++) {
+            const cr = Math.floor(ci / colsN);
+            const cc = ci % colsN;
+            const cX = ix + cc * (cellW + cGapX);
+            const cY = coreTop + cr * cellH;
+            const core = cores[ci] || {};
+            const cName = 'C' + String(core.name || ci).replace(/^cpu/, '');
+            const hasVal = typeof core.pct === 'number' && isFinite(core.pct);
+            const cVal = hasVal ? (Math.round(core.pct) + '%') : (cpu.warming ? '…' : 'n/a');
+            const textBaseY = cY + (tall ? 17 : 15);
+            txt(cName, cX, textBaseY, cFont, '#9aa6b6', false, 'left');
+            txt(cVal, cX + cellW, textBaseY, cFont, hasVal ? '#eef2f7' : '#8b97a8', hasVal, 'right');
+            drawBar(cX, textBaseY + 5, cellW, barH, hasVal ? core.pct : null);
         }
     }
-    return out;
+
+    // 2. RAM + Load + Uptime / Procs card
+    cy += cpuH + gap;
+    rr(cardX, cy, cardW, memH, 10, cardBg);
+    const memPct = (typeof mem.usedPct === 'number' && isFinite(mem.usedPct)) ? mem.usedPct : null;
+    const memPctStr = memPct !== null ? (Math.round(memPct) + '%') : 'n/a';
+    const memUsedStr = mem.available ? (formatBytes(mem.usedBytes) + ' / ' + formatBytes(mem.totalBytes)) : 'n/a';
+    txt('RAM', ix, cy + (tall ? 23 : 20), 14, '#c4cfde', true, 'left');
+    txt(memPctStr, ix + iw, cy + (tall ? 23 : 20), 14, memPct !== null ? barColorForPercent(memPct) : '#9aa6b6', true, 'right');
+    if (mem.available) {
+        const pctW = Math.round(measureW(memPctStr, 14, true));
+        txt(feedUi.fitText(memUsedStr, Math.max(40, iw - 44 - pctW - 18), function (line) {
+            return measureW(line, 14, false);
+        }), ix + iw - pctW - 14, cy + (tall ? 23 : 20), 14, '#e6ecf5', false, 'right');
+    }
+    drawBar(ix, cy + (tall ? 31 : 27), iw, tall ? 8 : 7, memPct);
+    cv.fillRect(ix, cy + (tall ? 49 : 44), iw, 1, '#ffffff12');
+
+    const loadArr = Array.isArray(cpu.loadAvg) ? cpu.loadAvg : null;
+    const loadText = loadArr
+        ? [0, 1, 2].map(function (i) {
+            return (typeof loadArr[i] === 'number' && isFinite(loadArr[i])) ? loadArr[i].toFixed(2) : 'n/a';
+        }).join(' / ')
+        : 'n/a';
+    txt('Load', ix, cy + (tall ? 71 : 64), 14, '#9aa6b6', false, 'left');
+    txt(loadText, ix + iw, cy + (tall ? 71 : 64), 14, loadArr ? '#f0f4f8' : '#9aa6b6', false, 'right');
+
+    const upText = (typeof sys.uptimeSec === 'number' && isFinite(sys.uptimeSec)) ? ('Up ' + formatUptime(sys.uptimeSec)) : 'Up n/a';
+    const procText = (typeof sys.procCount === 'number' && isFinite(sys.procCount)) ? (sys.procCount + ' procs') : 'procs n/a';
+    txt(upText, ix, cy + (tall ? 95 : 86), 14, '#cfd7e3', false, 'left');
+    txt(procText, ix + iw, cy + (tall ? 95 : 86), 14, '#cfd7e3', false, 'right');
+
+    // 3. Top processes card
+    cy += memH + gap;
+    rr(cardX, cy, cardW, topH, 10, cardBg);
+    const maxProcs = tall ? TERM_STATS_MAX_PROCS_TALL : TERM_STATS_MAX_PROCS_COMPACT;
+    txt('Top CPU', ix, cy + (tall ? 22 : 20), 14, '#c4cfde', true, 'left');
+    txt('CPU%', ix + iw, cy + (tall ? 22 : 20), 13, '#8f9bad', false, 'right');
+    const shownProcs = procs.slice(0, maxProcs);
+    if (shownProcs.length === 0) {
+        txt(cpu.warming ? 'Warming…' : 'n/a', ix, cy + (tall ? 52 : 46), 14, '#9aa6b6', false, 'left');
+    } else {
+        const pStartY = cy + (tall ? 45 : 42);
+        const pStep = tall ? 22 : 21;
+        for (let pi = 0; pi < shownProcs.length; pi++) {
+            const p = shownProcs[pi] || {};
+            const py = pStartY + pi * pStep;
+            const pctStr = (typeof p.cpuPct === 'number' && isFinite(p.cpuPct)) ? (p.cpuPct.toFixed(1) + '%') : 'n/a';
+            const pctW = Math.round(measureW(pctStr, 14, true));
+            const nameText = feedUi.fitText(String(p.name || 'proc'), Math.max(40, iw - pctW - 10), function (line) {
+                return measureW(line, 14, false);
+            });
+            txt(nameText, ix, py, 14, '#e6ecf5', false, 'left');
+            txt(pctStr, ix + iw, py, 14, (typeof p.cpuPct === 'number' && p.cpuPct >= 25) ? '#ffd60a' : '#cfd7e3', true, 'right');
+        }
+    }
+
+    // 4. Network / Wi-Fi / Disk (if available) / Thermal (if available)
+    cy += topH + gap;
+    rr(cardX, cy, cardW, netH, 10, cardBg);
+    const infoRows = [];
+    infoRows.push({
+        label: 'wlan0',
+        val: net.wlan0Ip || 'n/a',
+        col: net.wlan0Ip ? '#f0f4f8' : '#9aa6b6'
+    });
+    if (typeof net.wifiSignalDbm === 'number' && isFinite(net.wifiSignalDbm)) {
+        infoRows.push({
+            label: 'Wi-Fi',
+            val: net.wifiSignalDbm + ' dBm',
+            col: wifiSignalColor(net.wifiSignalDbm)
+        });
+    }
+    const primaryIf = pickPrimaryNetIface(net);
+    const hasRates = !!(primaryIf && (
+        (typeof primaryIf.rxPerSec === 'number' && isFinite(primaryIf.rxPerSec)) ||
+        (typeof primaryIf.txPerSec === 'number' && isFinite(primaryIf.txPerSec))
+    ));
+    if (hasRates) {
+        infoRows.push({
+            label: 'Net',
+            val: 'rx ' + formatCompactRate(primaryIf.rxPerSec) + ' \u00b7 tx ' + formatCompactRate(primaryIf.txPerSec),
+            col: '#d9e1ec'
+        });
+    } else if (primaryIf && (typeof primaryIf.rxBytes === 'number' || typeof primaryIf.txBytes === 'number')) {
+        infoRows.push({
+            label: 'Net',
+            val: 'rx ' + formatBytes(primaryIf.rxBytes) + ' \u00b7 tx ' + formatBytes(primaryIf.txBytes),
+            col: '#b8c3d2'
+        });
+    } else {
+        infoRows.push({ label: 'Net', val: 'n/a', col: '#9aa6b6' });
+    }
+    const hasRootDisk = !!(dk.available && dk.root && typeof dk.root.usePct === 'number' && isFinite(dk.root.usePct));
+    const hasVarOptDisk = !!(dk.available && dk.varOpt && typeof dk.varOpt.usePct === 'number' && isFinite(dk.varOpt.usePct) && dk.varOpt.sameAs !== '/');
+    if (hasRootDisk || hasVarOptDisk) {
+        const parts = [];
+        let worstDisk = 0;
+        if (hasRootDisk) { parts.push('/ ' + dk.root.usePct + '%'); worstDisk = Math.max(worstDisk, dk.root.usePct); }
+        if (hasVarOptDisk) { parts.push('/var/opt ' + dk.varOpt.usePct + '%'); worstDisk = Math.max(worstDisk, dk.varOpt.usePct); }
+        infoRows.push({
+            label: 'Disk',
+            val: parts.join(' \u00b7 '),
+            col: worstDisk >= 85 ? UI_THEME.errDot : (worstDisk >= 70 ? '#ff9f0a' : '#e6ecf5')
+        });
+    }
+    if (th.available && typeof th.maxC === 'number' && isFinite(th.maxC)) {
+        infoRows.push({
+            label: 'Temp',
+            val: 'max ' + Math.round(th.maxC) + '\u00b0C',
+            col: thermalColor(th.maxC)
+        });
+    }
+
+    const rStep = infoRows.length > 0 ? Math.min(tall ? 24 : 21, Math.floor((netH - 12) / Math.max(infoRows.length, 4))) : 21;
+    const rStart = cy + (tall ? 23 : 20);
+    for (let ri = 0; ri < infoRows.length; ri++) {
+        const row = infoRows[ri];
+        const ry = rStart + ri * rStep;
+        if (ry > cy + netH - 6) break;
+        txt(row.label, ix, ry, 14, '#9aa6b6', false, 'left');
+        const lblW = Math.round(measureW(row.label, 14, false));
+        const valText = feedUi.fitText(String(row.val || 'n/a'), Math.max(40, iw - lblW - 10), function (line) {
+            return measureW(line, 14, false);
+        });
+        txt(valText, ix + iw, ry, 14, row.col, row.label === 'Temp' || row.label === 'Wi-Fi', 'right');
+    }
+
+    return {
+        rect: { x: x, y: y, w: w, h: H },
+        shownProcs: shownProcs.length,
+        infoRowCount: infoRows.length,
+        hasDisk: hasRootDisk || hasVarOptDisk,
+        hasThermal: !!(th.available && typeof th.maxC === 'number' && isFinite(th.maxC))
+    };
+}
+
+function computeTerminalLayout(left, right, panelY, panelH, hasBanner) {
+    const tall = panelH >= 510;
+    const headerH = tall ? 50 : 46;
+    const bannerH = hasBanner ? (tall ? 38 : 34) : 0;
+    const footerH = tall ? 38 : 34;
+    const padX = tall ? 22 : 20;
+    const totalW = Math.max(200, right - left);
+    const statsW = totalW >= 900 ? Math.min(340, Math.max(300, Math.round(totalW * 0.222))) : 0;
+    const termLeft = left + statsW;
+    const contentW = Math.max(200, right - termLeft);
+    const bodyTop = panelY + headerH + bannerH;
+    const footerY = panelY + panelH - footerH;
+    const bodyBottom = Math.max(bodyTop + 80, footerY);
+    return {
+        tall: tall,
+        left: termLeft,
+        right: right,
+        fullLeft: left,
+        totalW: totalW,
+        panelY: panelY,
+        panelH: panelH,
+        padX: padX,
+        contentW: contentW,
+        statsPanel: statsW > 0 ? { x: left, y: panelY, w: statsW, h: panelH } : null,
+        header: { x: termLeft, y: panelY, w: contentW, h: headerH },
+        banner: { x: termLeft, y: panelY + headerH, w: contentW, h: bannerH },
+        body: { x: termLeft, y: bodyTop, w: contentW, h: bodyBottom - bodyTop, bottom: bodyBottom },
+        footer: { x: termLeft, y: footerY, w: contentW, h: footerH },
+        type: {
+            headerTitle: tall ? 26 : 24,
+            headerMeta: tall ? 16 : 15,
+            banner: tall ? 16 : 15,
+            bodyMsg: tall ? 25 : 24,
+            lineHMsg: tall ? 33 : 31,
+            bodySys: tall ? 22 : 21,
+            lineHSys: tall ? 29 : 28,
+            role: tall ? 17 : 16,
+            time: tall ? 16 : 15,
+            footer: tall ? 16 : 15,
+            emptyTitle: tall ? 28 : 26,
+            emptySub: tall ? 20 : 18
+        }
+    };
+}
+
+function buildTerminalEntries(lines) {
+    const arr = Array.isArray(lines) ? lines.slice(-MAX_LINES) : [];
+    const indexed = [];
+    for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (!e || typeof e !== 'object') continue;
+        const text = cleanText(e.text);
+        if (!text) continue;
+        const role = validRole(e.role);
+        indexed.push({
+            idx: i,
+            id: typeof e.id === 'number' ? e.id : null,
+            role: role,
+            speaker: role === 'x7' ? 'Muse' : (role === 'you' ? 'Alex' : 'Sys'),
+            text: text,
+            ts: Number(e.ts) || 0,
+            time: feedUi.formatTime(e.ts)
+        });
+    }
+    indexed.sort(function (a, b) {
+        const dt = (a.ts || 0) - (b.ts || 0);
+        return dt !== 0 ? dt : a.idx - b.idx;
+    });
+    return indexed;
+}
+
+function terminalStatusBanner(pollStatus) {
+    const p = pollStatus && typeof pollStatus === 'object' ? pollStatus : {};
+    if (p.pairNeeded) {
+        return { kind: 'pair', accent: '#d29922', bg: '#2b2416', fg: '#f6d58c', text: 'Pairing code needed · open More > Settings' };
+    }
+    if (p.disabled) {
+        return { kind: 'paused', accent: '#ff5f57', bg: '#2c1b1e', fg: '#f5b5b2', text: 'Relay paused (kill switch active)' };
+    }
+    if (p.errorKind === 'oversize') {
+        return { kind: 'oversize', accent: '#ff5f57', bg: '#2c1b1e', fg: '#f5b5b2', text: (p.errorText || 'Relay data too large (> 256 KB)') + (p.retryText ? ' · ' + p.retryText : '') };
+    }
+    if (p.errorKind === 'timeout') {
+        return { kind: 'timeout', accent: '#ffd60a', bg: '#2a2618', fg: '#f5e299', text: 'Relay timed out' + (p.retryText ? ' · ' + p.retryText : '') };
+    }
+    if (p.offline && !p.loadingInitial) {
+        return { kind: 'offline', accent: '#ffd60a', bg: '#2a2618', fg: '#f5e299', text: 'Offline' + (p.okAgeText ? ' · last ok ' + p.okAgeText + ' ago' : '') + (p.retryText ? ' · ' + p.retryText : '') };
+    }
+    return null;
+}
+
+function renderTerminalView(cv, rect, data, helpers) {
+    const d = data && typeof data === 'object' ? data : {};
+    const h = helpers || {};
+    const txt = h.txt;
+    const measureW = h.measureW || function (s, size) { return String(s || '').length * size * 0.56; };
+    const rr = h.rr;
+    const btn = h.btn || function () {};
+    const hasBg = !!d.hasBg;
+    const pollStatus = d.pollStatus || {};
+    const entries = buildTerminalEntries(d.lines);
+    const banner = entries.length ? terminalStatusBanner(pollStatus) : null;
+    const L = computeTerminalLayout(rect.left, rect.right, rect.panelY, rect.panelH, !!banner);
+    const T = L.type;
+    const fullH = d.fullH || (rect.panelY + rect.panelH);
+
+    // Base daylight-friendly charcoal surface (neutral, zero blue dashboard chrome)
+    if (!hasBg) cv.fillRect(L.left, 0, L.contentW, fullH, '#161a22');
+    else cv.fillRect(L.left, 0, L.contentW, fullH, '#0f131bcc');
+
+    const innerX = L.left + L.padX;
+    const innerW = L.contentW - L.padX * 2;
+    const bodyTop = L.body.y;
+    const bodyBottom = L.body.bottom;
+    const bodyH = L.body.h;
+
+    let scrollY = Math.max(0, Number(d.scrollY) || 0);
+    let maxScrollY = 0;
+    let autoScroll = d.autoScroll !== false;
+    let totalContentH = 0;
+
+    if (!entries.length) {
+        const emptyH = Math.min(bodyH - 28, L.tall ? 170 : 152);
+        const emptyY = bodyTop + Math.max(18, Math.round((bodyH - emptyH) * 0.36));
+        rr(innerX, emptyY, innerW, emptyH, 16, '#202632');
+        let emptyHead = 'Waiting for Muse';
+        let emptySub = 'Transcript updates automatically here, newest at bottom.';
+        let accentCol = '#45d483';
+        if (pollStatus.pairNeeded) {
+            emptyHead = 'Pairing code needed';
+            emptySub = 'Open More > Settings and enter the 8-digit code from Mac mini.';
+            accentCol = '#d29922';
+        } else if (pollStatus.disabled) {
+            emptyHead = 'Relay paused';
+            emptySub = 'Kill switch is active on the relay. Retrying automatically.';
+            accentCol = '#ff5f57';
+        } else if (pollStatus.errorKind === 'oversize') {
+            emptyHead = 'Relay response too large';
+            emptySub = pollStatus.errorText || 'Response exceeded 256 KB cap.';
+            accentCol = '#ff5f57';
+        } else if (pollStatus.errorKind === 'timeout') {
+            emptyHead = 'Relay timed out';
+            emptySub = 'Waiting to reconnect' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.';
+            accentCol = '#ffd60a';
+        } else if (pollStatus.offline && !pollStatus.loadingInitial) {
+            emptyHead = 'Relay offline';
+            emptySub = 'Waiting to reconnect' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.';
+            accentCol = '#ffd60a';
+        } else if (pollStatus.loadingInitial) {
+            emptyHead = 'Connecting to relay';
+            emptySub = 'Loading terminal transcript…';
+            accentCol = '#b4bfce';
+        }
+        rr(innerX + 18, emptyY + 26, 4, emptyH - 52, 2, accentCol);
+        txt(emptyHead, innerX + 40, emptyY + Math.round(emptyH * 0.42), T.emptyTitle, '#f5f7fa', true, 'left');
+        const subLines = feedUi.wrapMeasured(emptySub, innerW - 64, function (line) { return measureW(line, T.emptySub, false); }).slice(0, 2);
+        let sy = emptyY + Math.round(emptyH * 0.70);
+        for (let si = 0; si < subLines.length; si++) {
+            txt(subLines[si], innerX + 40, sy, T.emptySub, '#c6cfdc', false, 'left');
+            sy += T.emptySub + 8;
+        }
+    } else {
+        const roleColW = L.tall ? 84 : 80;
+        const timeColW = L.tall ? 114 : 106;
+        const rowPadX = 16;
+        const rowGap = 6;
+        const textX = innerX + rowPadX + roleColW;
+        const textW = Math.max(200, innerW - rowPadX * 2 - roleColW - timeColW);
+        const layouts = [];
+        totalContentH = 10;
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i];
+            const isMsg = e.role === 'x7' || e.role === 'you';
+            const fontSize = isMsg ? T.bodyMsg : T.bodySys;
+            const lineH = isMsg ? T.lineHMsg : T.lineHSys;
+            const wrapped = feedUi.wrapMeasured(e.text, textW, function (line) {
+                return measureW(line, fontSize, false);
+            });
+            const rowPadY = isMsg ? 12 : 9;
+            const rowH = Math.max(isMsg ? 52 : 42, rowPadY * 2 + wrapped.length * lineH);
+            layouts.push({
+                entry: e,
+                y: totalContentH,
+                h: rowH,
+                wrapped: wrapped,
+                fontSize: fontSize,
+                lineH: lineH,
+                padY: rowPadY,
+                isMsg: isMsg
+            });
+            totalContentH += rowH + rowGap;
+        }
+        totalContentH += 6;
+        maxScrollY = Math.max(0, totalContentH - bodyH);
+        const hasNewItems = entries.length > (Number(d.lastLineCount) || 0) || (typeof d.lastEntryId === 'number' && entries[entries.length - 1].id !== d.lastEntryId);
+        const scrollRes = feedUi.computeFeedScroll({
+            prevMaxScrollY: Number(d.prevMaxScrollY) || 0,
+            prevScrollY: Number(d.scrollY) || 0,
+            nextMaxScrollY: maxScrollY,
+            firstOpen: !d.openedOnce,
+            hasNewItems: hasNewItems,
+            autoScroll: d.autoScroll
+        });
+        scrollY = scrollRes.scrollY;
+        autoScroll = scrollRes.autoScroll;
+
+        if (typeof cv.clip === 'function') cv.clip(L.left, bodyTop, L.contentW, bodyH);
+        const anchorOffset = totalContentH < bodyH ? (bodyH - totalContentH) : 0;
+        for (let li = 0; li < layouts.length; li++) {
+            const row = layouts[li];
+            const ry = bodyTop + anchorOffset + row.y - scrollY;
+            if (ry + row.h < bodyTop || ry > bodyBottom) continue;
+            const e = row.entry;
+            const isMuse = e.role === 'x7';
+            const isAlex = e.role === 'you';
+            const rowBg = isMuse ? '#1e2824' : (isAlex ? '#232833' : '#1b2029');
+            const barCol = isMuse ? '#45d483' : (isAlex ? '#d9e0ea' : '#7f8b9b');
+            const roleFg = isMuse ? '#7ee8a8' : (isAlex ? '#f0f4f8' : '#b2bccb');
+            const bodyFg = row.isMsg ? '#ffffff' : '#d2dae5';
+            rr(innerX, ry, innerW, row.h, 10, rowBg);
+            rr(innerX, ry + 6, 4, Math.max(16, row.h - 12), 2, barCol);
+            const firstBaseY = ry + row.padY + Math.round(row.fontSize * 0.86);
+            txt(e.speaker, innerX + rowPadX, firstBaseY - 1, T.role, roleFg, true, 'left');
+            for (let wi = 0; wi < row.wrapped.length; wi++) {
+                txt(row.wrapped[wi], textX, firstBaseY + wi * row.lineH, row.fontSize, bodyFg, false, 'left');
+            }
+            txt(e.time || '', innerX + innerW - rowPadX, firstBaseY - 1, T.time, '#b2bccb', false, 'right');
+        }
+        if (typeof cv.noclip === 'function') cv.noclip();
+
+        if (maxScrollY > 0) {
+            const trackH = Math.max(40, bodyH - 16);
+            const barH = Math.max(32, Math.round(trackH * bodyH / totalContentH));
+            const barY = bodyTop + 8 + Math.round((trackH - barH) * (scrollY / maxScrollY));
+            rr(L.right - 10, barY, 5, barH, 3, d.scrollbarActive ? '#d5dde8aa' : '#ffffff3d');
+        }
+    }
+
+    // Header drawn after clipped transcript so nothing scrolls behind it
+    cv.fillRect(L.left, 0, L.contentW, L.header.y + L.header.h, hasBg ? '#0e121af0' : '#13171f');
+    const hdrMidY = L.header.y + Math.round(L.header.h / 2);
+    txt('Terminal', innerX, hdrMidY + Math.round(T.headerTitle * 0.34), T.headerTitle, '#f5f7fa', true, 'left');
+    const titleW = Math.round(measureW('Terminal', T.headerTitle, true));
+    const metaText = (maxScrollY > 0 && scrollY < maxScrollY - 12)
+        ? ('Scrolled up · ' + entries.length + ' entries')
+        : (entries.length ? ('Muse · newest at bottom') : '');
+    if (metaText) {
+        txt(metaText, innerX + titleW + 18, hdrMidY + 6, T.headerMeta, '#b4bfce', false, 'left');
+    }
+    if (maxScrollY > 0 && scrollY < maxScrollY - 12 && typeof h.onJumpBottom === 'function') {
+        const jW = 112, jH = 30;
+        const jX = L.right - L.padX - jW;
+        const jY = hdrMidY - Math.round(jH / 2);
+        rr(jX, jY, jW, jH, 15, '#262c38');
+        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(jX, jY, jW, jH, 15, 1, '#ffffff2c');
+        txt('Latest ↓', jX + jW / 2, jY + 20, 15, '#f2f5f9', true, 'center');
+        btn('termJumpBottom', jX, jY, jW, jH, h.onJumpBottom, 15);
+    }
+    cv.fillRect(L.left, L.header.y + L.header.h - 1, L.contentW, 1, '#ffffff18');
+
+    // Optional concise status banner (offline / pair / paused / timeout / oversize)
+    if (banner) {
+        cv.fillRect(L.banner.x, L.banner.y, L.banner.w, L.banner.h, banner.bg);
+        cv.fillRect(L.banner.x, L.banner.y, 4, L.banner.h, banner.accent);
+        const bText = feedUi.fitText(banner.text, innerW - 12, function (line) { return measureW(line, T.banner, false); });
+        txt(bText, innerX, L.banner.y + Math.round(L.banner.h / 2) + 5, T.banner, banner.fg, false, 'left');
+        cv.fillRect(L.banner.x, L.banner.y + L.banner.h - 1, L.banner.w, 1, '#ffffff18');
+    }
+
+    // Quiet honest footer line (no fake input box, no fake call button)
+    cv.fillRect(L.footer.x, L.footer.y, L.footer.w, L.footer.h, hasBg ? '#0e121af0' : '#13171f');
+    cv.fillRect(L.footer.x, L.footer.y, L.footer.w, 1, '#ffffff14');
+    const footLeft = 'Type / call setup needed · read-only';
+    txt(footLeft, innerX, L.footer.y + Math.round(L.footer.h / 2) + 5, T.footer, '#aeb8c6', false, 'left');
+    if (pollStatus.stale && pollStatus.okAgeText) {
+        txt('Saved ' + pollStatus.okAgeText + ' ago', L.right - L.padX, L.footer.y + Math.round(L.footer.h / 2) + 5, T.footer, '#c9b37c', false, 'right');
+    }
+
+    let statsRes = null;
+    if (L.statsPanel) {
+        statsRes = renderTerminalStatsPanel(cv, L.statsPanel, d.stats || null, {
+            txt: txt,
+            measureW: measureW,
+            rr: rr,
+            hasBg: hasBg
+        });
+    }
+
+    return {
+        layout: L,
+        statsResult: statsRes,
+        scrollY: scrollY,
+        maxScrollY: maxScrollY,
+        autoScroll: autoScroll,
+        entryCount: entries.length,
+        lastEntryId: entries.length ? entries[entries.length - 1].id : null,
+        totalContentH: totalContentH,
+        hasBanner: !!banner
+    };
+}
+
+function renderMoreView(cv, rect, data, helpers) {
+    const d = data && typeof data === 'object' ? data : {};
+    const h = helpers || {};
+    const txt = h.txt;
+    const measureW = h.measureW || function (s, size) { return String(s || '').length * size * 0.56; };
+    const rr = h.rr;
+    const disc = h.disc;
+    const btn = h.btn || function () {};
+    const hasBg = !!d.hasBg;
+    const fullH = d.fullH || (rect.panelY + rect.panelH);
+    const left = rect.left, right = rect.right, panelY = rect.panelY, panelH = rect.panelH;
+    if (!hasBg) cv.fillRect(left, 0, right - left, fullH, '#161a22');
+    const padX = 28, innerX = left + padX, innerW = right - left - padX * 2;
+    txt('Tools & Settings', innerX + 2, panelY + 50, 30, '#f5f7fa', true, 'left');
+    txt('X7 AI ' + APP_VERSION, innerX + innerW - 2, panelY + 48, 15, '#aeb8c6', false, 'right');
+    cv.fillRect(innerX, panelY + 68, innerW, 1, '#ffffff18');
+
+    const gridTop = panelY + 86;
+    const gridH = Math.max(260, panelH - 110);
+    const cols = 3, rows = 2, gapX = 18, gapY = 18;
+    const tileW = Math.floor((innerW - gapX * (cols - 1)) / cols);
+    const tileH = Math.floor((gridH - gapY * (rows - 1)) / rows);
+    for (let ti = 0; ti < MORE_TOOLS.length; ti++) {
+        const tool = MORE_TOOLS[ti];
+        const r = Math.floor(ti / cols), c = ti % cols;
+        const tx = innerX + c * (tileW + gapX);
+        const ty = gridTop + r * (tileH + gapY);
+        rr(tx, ty + 3, tileW, tileH, 16, '#00000050');
+        rr(tx, ty, tileW, tileH, 16, hasBg ? SOFT_THEME.settingsGlass : '#202632');
+        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(tx, ty, tileW, tileH, 16, 1, '#ffffff1a');
+        disc(tx + 44, ty + 48, 22, '#ffffff14');
+        drawNavIconShared(cv, tool.view, tx + 44, ty + 48, '#e6ecf5', disc);
+        txt(tool.title, tx + 82, ty + 56, 23, '#f5f7fa', true, 'left');
+        txt(feedUi.fitText(tool.desc, tileW - 44, function (line) { return measureW(line, 16, false); }), tx + 24, ty + Math.min(tileH - 28, 112), 16, '#b8c2d0', false, 'left');
+        (function (vId, bId) {
+            btn(bId, tx, ty, tileW, tileH, function () { if (typeof h.onSelectTool === 'function') h.onSelectTool(vId); }, 16);
+        })(tool.view, tool.id);
+    }
 }
 
 function serializeCapped(obj, maxBytes) {
@@ -6028,34 +6758,6 @@ function loadState(settings) {
             dtcScan = dtcParsed;
         }
     } catch (e) { dtcScan = null; }
-    let lastBriefing = null;
-    let lastBriefingTs = 0;
-    try {
-        const lbRaw = get(SETTINGS_KEYS.lastBriefing);
-        const lbParsed = typeof lbRaw === 'string' ? JSON.parse(lbRaw) : lbRaw;
-        if (lbParsed && typeof lbParsed === 'object') {
-            if (lbParsed.data && typeof lbParsed.data === 'object') {
-                lastBriefing = stripMapBytes(lbParsed.data);
-                lastBriefingTs = Number(lbParsed.ts) || 0;
-            } else {
-                lastBriefing = stripMapBytes(lbParsed);
-            }
-        }
-    } catch (e) { lastBriefing = null; lastBriefingTs = 0; }
-    let lastDashboard = null;
-    let lastDashboardTs = 0;
-    try {
-        const ldRaw = get(SETTINGS_KEYS.lastDashboard);
-        const ldParsed = typeof ldRaw === 'string' ? JSON.parse(ldRaw) : ldRaw;
-        if (ldParsed && typeof ldParsed === 'object') {
-            if (ldParsed.data && typeof ldParsed.data === 'object') {
-                lastDashboard = ldParsed.data;
-                lastDashboardTs = Number(ldParsed.ts) || 0;
-            } else {
-                lastDashboard = ldParsed;
-            }
-        }
-    } catch (e) { lastDashboard = null; lastDashboardTs = 0; }
     const lastPollOkRaw = Number(get(SETTINGS_KEYS.lastPollOkTs));
     const lastPollOkTs = isFinite(lastPollOkRaw) && lastPollOkRaw > 0 ? Math.floor(lastPollOkRaw) : 0;
     return {
@@ -6074,10 +6776,6 @@ function loadState(settings) {
         anomalyPending: anomalyPending,
         anomalyPrevFaultCount: anomalyPrevFaultCount,
         dtcScan: dtcScan,
-        lastBriefing: lastBriefing,
-        lastBriefingTs: lastBriefingTs,
-        lastDashboard: lastDashboard,
-        lastDashboardTs: lastDashboardTs,
         lastPollOkTs: lastPollOkTs,
         bg: bgTheme.loadBgSettings(settings)
     };
@@ -6113,15 +6811,6 @@ function saveState(settings, state) {
                 ecus: Array.isArray(state.dtcScan.ecus) ? state.dtcScan.ecus.slice(0, 120) : []
             });
             set(SETTINGS_KEYS.dtcScan, JSON.stringify(dtcCopy));
-        }
-        if (state.briefing && typeof state.briefing === 'object') {
-            const stripped = stripMapBytes(state.briefing);
-            const bJson = serializeCapped({ ts: state.briefingTs || Date.now(), data: stripped }, PERSIST_CACHE_MAX_BYTES);
-            if (bJson) set(SETTINGS_KEYS.lastBriefing, bJson);
-        }
-        if (state.dashboard && typeof state.dashboard === 'object') {
-            const dJson = serializeCapped({ ts: state.dashboardTs || Date.now(), data: state.dashboard }, PERSIST_CACHE_MAX_BYTES);
-            if (dJson) set(SETTINGS_KEYS.lastDashboard, dJson);
         }
         if (typeof state.lastPollOkTs === 'number' && state.lastPollOkTs > 0) {
             set(SETTINGS_KEYS.lastPollOkTs, String(Math.floor(state.lastPollOkTs)));
@@ -6277,7 +6966,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             const saved = loadState(ctx.settings);
             const state = {
-                activeView: 'home',
+                activeView: 'terminal',
                 lines: saved.lines,
                 lastId: saved.lastId,
                 token: saved.token,
@@ -6295,17 +6984,14 @@ if (mgu && typeof mgu.run === 'function') {
                 lastPollOkTs: saved.lastPollOkTs || 0,
                 lastPollErrorKind: '',
                 lastPollErrorText: '',
-                briefing: saved.lastBriefing || null,
-                briefingTs: saved.lastBriefingTs || 0,
-                dashboard: saved.lastDashboard || null,
-                dashboardTs: saved.lastDashboardTs || 0,
                 note: '',
                 noteUntil: 0,
                 scrollY: 0,
                 maxScrollY: 0,
                 autoScroll: true,
-                feedOpenedOnce: false,
-                feedLastLineCount: saved.lines.length,
+                termOpenedOnce: false,
+                termLastLineCount: saved.lines.length,
+                termLastEntryId: null,
                 scrollbarUntil: 0,
                 rawSignals: {},
                 fieldStore: {},
@@ -6347,12 +7033,6 @@ if (mgu && typeof mgu.run === 'function') {
                 captureState: null,
                 captureTimer: null,
                 keypad: createKeypadState(''),
-                expandedFeedKey: '',
-                mapDestOverride: '',
-                mapImageId: '',
-                mapImageDest: '',
-                callBusy: false,
-                callStatus: '',
                 anomalyGate: saved.anomalyGate || { lastAt: 0, day: '', count: 0 },
                 anomalyPending: saved.anomalyPending || null,
                 anomalyPrevFaultCount: (typeof saved.anomalyPrevFaultCount === 'number' ? saved.anomalyPrevFaultCount : null),
@@ -6577,8 +7257,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             function sampleCurrentStats(forceRender) {
                 const prev = state.stats;
-                const prevCpuDisp = (prev && prev.cpu && prev.cpu.overallPct !== null) ? Math.round(prev.cpu.overallPct) : null;
-                const prevMemDisp = (prev && prev.memory && prev.memory.usedPct !== null) ? Math.round(prev.memory.usedPct) : null;
+                const prevTermSig = terminalStatsSignature(prev);
                 const leaseInfo = getCachedLease();
                 const next = sampleSystemStats({
                     fs: fs,
@@ -6616,9 +7295,14 @@ if (mgu && typeof mgu.run === 'function') {
                     sysLine(alRes.fired[ai].message);
                 }
                 if (!pageVisible) return;
-                if (state.activeView === 'status' || state.activeView === 'dashboard') {
-                    if (state.activeView === 'status') refreshDiskCache(false);
+                if (state.activeView === 'status') {
+                    refreshDiskCache(false);
                     requestRender();
+                } else if (state.activeView === 'terminal') {
+                    refreshDiskCache(false);
+                    if (forceRender || terminalStatsSignature(next) !== prevTermSig) {
+                        requestRender();
+                    }
                 } else if (forceRender) {
                     requestRender();
                 }
@@ -6761,82 +7445,7 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
-            let feedAvatarReady = false;
-            function ensureFeedAvatar() {
-                if (feedAvatarReady || !record || !zlibMod) return feedAvatarReady;
-                try {
-                    const rgba = zlibMod.gunzipSync(Buffer.from(feedAvatar.GZIP_B64, 'base64'));
-                    record.setImage(feedAvatar.SLOT, feedAvatar.W, feedAvatar.H, rgba);
-                    feedAvatarReady = true;
-                } catch (e) { log.info('x7ai feed avatar unavailable: ' + String(e && e.message || e)); }
-                return feedAvatarReady;
-            }
-            const MAP_SLOT = 9350;
-            let mapImageReady = false;
-            function ensureRouteMap(targetDest) {
-                // Dynamic map: if destination changes, clear stale map immediately.
-                // If metadata arrives without image and mapId matches, keep existing image.
-                // Validate dimensions and byte length before calling record.setImage.
-                try {
-                    const routes = state.briefing && state.briefing.routes ? state.briefing.routes : {};
-                    const dest = targetDest || state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
-                    if (state.mapImageDest && state.mapImageDest !== dest) {
-                        state.mapImageId = '';
-                        state.mapImageDest = '';
-                        mapImageReady = false;
-                    }
-                    const route = routes[dest] || (dest === 'work' ? routes.plymouth : null);
-                    const map = route && route.map ? route.map : null;
-                    if (!map) return false;
-                    if (!map.imageGzipB64) {
-                        return !!(mapImageReady && state.mapImageDest === dest && map.id && map.id === state.mapImageId);
-                    }
-                    if (!record || !zlibMod) return false;
-                    if (map.id !== state.mapImageId || state.mapImageDest !== dest || !mapImageReady) {
-                        const mw = Number(map.w), mh = Number(map.h);
-                        if (!isFinite(mw) || !isFinite(mh) || mw <= 0 || mh <= 0 || mw > 1024 || mh > 1024 || Math.floor(mw) !== mw || Math.floor(mh) !== mh) {
-                            log.info('x7ai route map invalid dims: ' + mw + 'x' + mh);
-                            return false;
-                        }
-                        const rgba = zlibMod.gunzipSync(Buffer.from(map.imageGzipB64, 'base64'));
-                        const expected = mw * mh * 4;
-                        if (!rgba || rgba.length !== expected) {
-                            log.info('x7ai route map invalid byte length: ' + (rgba ? rgba.length : 0) + ' != ' + expected);
-                            return false;
-                        }
-                        record.setImage(MAP_SLOT, mw, mh, rgba);
-                        state.mapImageId = map.id || (dest + ':' + mw + 'x' + mh);
-                        state.mapImageDest = dest;
-                        mapImageReady = true;
-                    }
-                    return mapImageReady && state.mapImageDest === dest;
-                } catch (e) {
-                    log.info('x7ai route map unavailable: ' + String(e && e.message || e));
-                    return false;
-                }
-            }
-            async function sendCallRequest() {
-                if (state.callBusy) return;
-                if (!state.token) { sysLine('Call request failed: relay pairing needed'); requestRender(); return; }
-                state.callBusy = true; state.callStatus = 'Sending request'; requestRender();
-                const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
-                let sent = false, setupNeeded = true;
-                for (let i = 0; i < order.length && !sent; i++) {
-                    try {
-                        const res = await httpJson('POST', order[i].url, '/x7call', {
-                            token: state.token,
-                            body: { source: 'x7_ai_feed', version: APP_VERSION, ts: Math.floor(Date.now() / 1000) },
-                            timeoutMs: 5000
-                        });
-                        sent = true; state.lastEndpoint = order[i].name;
-                        setupNeeded = !res.data || res.data.trigger_setup_needed !== false;
-                    } catch (e) {}
-                }
-                state.callBusy = false;
-                state.callStatus = sent ? 'Request sent' : 'Request failed';
-                sysLine(sent ? ('Call request sent to relay. Phone trigger setup ' + (setupNeeded ? 'needed before Muse opens automatically.' : 'is ready.')) : 'Call request failed: relay unreachable');
-                saveState(ctx.settings, state); requestRender();
-            }
+
             function syncActiveBackground() {
                 if (!record || !state.bg || state.bg.mode === 'default') return false;
                 const key = bgTheme.bgActiveKey(state.bg);
@@ -6954,134 +7563,16 @@ if (mgu && typeof mgu.run === 'function') {
             // ---- Embedded BMW Messages view (read-only, reaction badges) ----
             let msgHandlers = null;
             let msgStarting = null;
-            function drawNavIconShared(cv, kind, cx, cy, color, disc) {
-                const lw = 1.9;
-                if (kind === 'home') {
-                    cv.polyline([[cx - 10, cy + 1], [cx, cy - 9], [cx + 10, cy + 1]], lw, color);
-                    cv.polyline([[cx - 7, cy - 1], [cx - 7, cy + 8], [cx + 7, cy + 8], [cx + 7, cy - 1]], 1.8, color);
-                } else if (kind === 'feed' || kind === 'terminal') {
-                    cv.strokeRoundRect(cx - 8.5, cy - 10, 17, 20, 3.5, lw, color);
-                    cv.line(cx - 4.5, cy - 5, cx + 4.5, cy - 5, 1.7, color);
-                    cv.line(cx - 4.5, cy, cx + 4.5, cy, 1.7, color);
-                    cv.line(cx - 4.5, cy + 5, cx + 2, cy + 5, 1.7, color);
-                } else if (kind === 'dashboard') {
-                    cv.arc(cx, cy + 3, 8.5, 10.5, 180, 360, color);
-                    cv.line(cx, cy + 3, cx + 5, cy - 3.5, 1.8, color);
-                    disc(cx, cy + 3, 1.8, color);
-                } else if (kind === 'messages') {
-                    cv.strokeRoundRect(cx - 10.5, cy - 8, 21, 15.5, 7, lw, color);
-                    cv.polyline([[cx - 4.5, cy + 7.5], [cx - 4.5, cy + 12], [cx + 2, cy + 7.5]], 1.8, color);
-                    disc(cx - 4.5, cy - 0.5, 1.5, color); disc(cx, cy - 0.5, 1.5, color); disc(cx + 4.5, cy - 0.5, 1.5, color);
-                } else if (kind === 'more') {
-                    for (let r = 0; r < 2; r++) {
-                        for (let c = 0; c < 2; c++) {
-                            cv.strokeRoundRect(cx - 8.5 + c * 10, cy - 8.5 + r * 10, 7, 7, 1.8, 1.8, color);
-                        }
-                    }
-                } else if (kind === 'status') {
-                    cv.strokeRoundRect(cx - 11, cy - 7.5, 22, 15, 3.5, lw, color);
-                    cv.polyline([[cx - 7, cy + 1], [cx - 3.5, cy + 1], [cx - 1, cy - 4.5], [cx + 2, cy + 4.5], [cx + 4.5, cy + 1], [cx + 7, cy + 1]], 1.8, color);
-                } else if (kind === 'signals') {
-                    cv.line(cx - 7, cy + 6, cx - 7, cy + 2, 2.5, color);
-                    cv.line(cx - 2, cy + 6, cx - 2, cy - 2.5, 2.5, color);
-                    cv.line(cx + 3, cy + 6, cx + 3, cy - 6, 2.5, color);
-                    cv.line(cx + 8, cy + 6, cx + 8, cy - 1, 2.5, color);
-                } else if (kind === 'capture') {
-                    cv.arc(cx, cy, 7.5, 9.5, 0, 360, color);
-                    disc(cx, cy, 3.8, color);
-                } else if (kind === 'faults') {
-                    cv.polyline([[cx, cy - 8], [cx + 10, cy + 7.5], [cx - 10, cy + 7.5], [cx, cy - 8]], 1.9, color);
-                    cv.line(cx, cy - 2.5, cx, cy + 2, 1.9, color);
-                    disc(cx, cy + 4.8, 1.2, color);
-                } else if (kind === 'coding') {
-                    cv.polyline([[cx - 4.5, cy - 5.5], [cx - 10, cy], [cx - 4.5, cy + 5.5]], 1.9, color);
-                    cv.polyline([[cx + 4.5, cy - 5.5], [cx + 10, cy], [cx + 4.5, cy + 5.5]], 1.9, color);
-                    cv.line(cx + 2, cy - 6.5, cx - 2, cy + 6.5, 1.8, color);
-                } else if (kind === 'settings') {
-                    cv.arc(cx, cy, 4.2, 6.8, 0, 360, color);
-                    for (let a = 0; a < 8; a++) {
-                        const th = a * Math.PI / 4;
-                        cv.line(cx + Math.sin(th) * 7.8, cy - Math.cos(th) * 7.8,
-                                cx + Math.sin(th) * 10.5, cy - Math.cos(th) * 10.5, 1.9, color);
-                    }
-                    disc(cx, cy, 1.8, color);
-                }
-            }
-
             function drawPrimaryRail(cv, g, opts) {
-                const railX = g.railX, railW = g.railW;
-                const isHome = state.activeView === 'home';
-                const fillBg = opts && opts.fillBg ? opts.fillBg : (isHome ? '#0b1e34' : UI_THEME.railBg);
-                const activeBg = opts && opts.activeBg ? opts.activeBg : (isHome ? '#2c5a8f' : UI_THEME.activePill);
-                const pillBg = opts && opts.pillBg ? opts.pillBg : UI_THEME.livePillBg;
-                const railLabelSize = (briefingUi.HOME_TYPE && briefingUi.HOME_TYPE.railLabel) ? briefingUi.HOME_TYPE.railLabel.s520 : 14;
-                cv.fillRect(railX, 0, railW, g.fullH, fillBg);
-                if (isHome) {
-                    if (typeof cv.gradientRect === 'function') {
-                        cv.gradientRect(railX, 0, railW, g.fullH, [
-                            [0.0, '#0f253f'],
-                            [0.5, '#0b1d33'],
-                            [1.0, '#081628']
-                        ]);
-                    }
-                    cv.fillRect(railX + railW - 1, 0, 1, g.fullH, '#7cb6f54d');
-                } else {
-                    if (typeof cv.gradientRect === 'function') cv.gradientRect(railX + railW - 3, 0, 3, g.fullH, M_EDGE_STOPS);
-                    else cv.fillRect(railX + railW - 1, 0, 1, g.fullH, UI_THEME.divider);
-                }
-                const items = primaryRailItems(state.activeView);
-                const statusReserve = 52;
-                const itemStartY = g.panelY + 2;
-                const availRailH = Math.max(290, (g.panelY + g.panelH - statusReserve) - itemStartY);
-                const itemStep = Math.min(isHome ? 68 : 74, Math.floor(availRailH / items.length));
-                const itemH = Math.max(52, itemStep - 6);
-                for (let i = 0; i < items.length; i++) {
-                    const it = items[i];
-                    const y = itemStartY + i * itemStep;
-                    const active = it.active;
-                    const col = active ? '#ffffff' : '#b9cadd';
-                    if (active) {
-                        const ax = railX + 8, aw = railW - 16;
-                        g.rr(ax, y, aw, itemH, 10, activeBg);
-                        if (isHome && typeof cv.strokeRoundRect === 'function') {
-                            cv.strokeRoundRect(ax, y, aw, itemH, 10, 1.5, '#8ac2ff99');
-                            g.rr(ax, y + 7, 4, Math.max(12, itemH - 14), 2, '#62bcff');
-                        }
-                    }
-                    const iconCy = y + Math.round(itemH * 0.35);
-                    const labelY = y + Math.round(itemH * 0.80);
-                    drawNavIconShared(cv, it.view, railX + railW / 2, iconCy, col, g.disc);
-                    g.txt(it.label, railX + railW / 2, labelY, railLabelSize, col, active, 'center');
-                    (function (viewId) {
-                        g.navBtn(it.id, railX, y, railW, itemH, function () { switchView(viewId); }, 10);
-                    })(it.view);
-                }
-                const pill = relayPillState(state.connected, state.pairNeeded, state.disabled, state.lastPollErrorKind);
-                const bottomCx = railX + railW / 2;
-                if (isHome) {
-                    const statusLabel = state.connected ? 'Connected' : pill.label;
-                    const statusCol = state.connected ? '#3de66b' : pill.dot;
-                    const iconY = g.panelY + g.panelH - 32;
-                    if (state.connected && typeof cv.arc === 'function') {
-                        cv.arc(bottomCx, iconY + 7, 13, 15.2, 222, 318, '#3de66b');
-                        cv.arc(bottomCx, iconY + 7, 8, 10.2, 220, 320, '#3de66b');
-                        g.disc(bottomCx, iconY + 5, 2.5, '#3de66b');
-                    } else {
-                        g.disc(bottomCx, iconY + 2, 5, statusCol);
-                    }
-                    g.txt(statusLabel, bottomCx, g.panelY + g.panelH - 10, 14, state.connected ? '#7ff09d' : '#f2f6fc', true, 'center');
-                } else {
-                    const pH = 26, pW = Math.min(railW - 12, Math.max(74, pill.width));
-                    const pX = railX + Math.round((railW - pW) / 2);
-                    const pY = g.panelY + g.panelH - 8 - pH;
-                    g.rr(pX, pY, pW, pH, 13, pillBg);
-                    cv.strokeRoundRect(pX, pY, pW, pH, 13, 1, UI_THEME.divider);
-                    const dotR = 3.5, gap = 5;
-                    const lw = g.measureW(pill.label, 12, false);
-                    const gx = Math.round(bottomCx - (dotR * 2 + gap + lw) / 2);
-                    g.disc(gx + dotR, pY + pH / 2, dotR, pill.dot);
-                    g.txt(pill.label, gx + dotR * 2 + gap, pY + 17, 12, '#e6ecf8', false, 'left');
-                }
+                const o = Object.assign({}, opts || {}, {
+                    activeView: state.activeView,
+                    connected: state.connected,
+                    pairNeeded: state.pairNeeded,
+                    disabled: state.disabled,
+                    errorKind: state.lastPollErrorKind,
+                    onSwitchView: switchView
+                });
+                return renderPrimaryRail(cv, g, o);
             }
 
             function drawMessagesRail(cv, g) {
@@ -7090,7 +7581,7 @@ if (mgu && typeof mgu.run === 'function') {
             function getPollStatusSnapshot(nowMs) {
                 const now = nowMs || Date.now();
                 const offline = !state.connected;
-                const hasData = !!(state.briefing || state.dashboard);
+                const hasData = state.lines && state.lines.length > 0;
                 const okAgeMs = state.lastPollOkTs > 0 ? Math.max(0, now - state.lastPollOkTs) : -1;
                 const loadingInitial = !state.firstPollDone && (now - state.startedAtMs) < 15000 && !state.lastPollErrorKind;
                 const retrySec = Math.round((state.lastPollIntervalMs || POLL_INTERVAL_LP_FG_MS) / 1000);
@@ -7104,7 +7595,7 @@ if (mgu && typeof mgu.run === 'function') {
                     loadingInitial: loadingInitial,
                     stale: hasData && (offline || okAgeMs >= 5 * 60 * 1000),
                     okAgeMs: okAgeMs,
-                    okAgeText: okAgeMs >= 0 ? briefingUi.formatAgeShort(okAgeMs) : '',
+                    okAgeText: okAgeMs >= 0 ? formatAgeShort(okAgeMs) : '',
                     retryText: offline ? ('retrying ' + retrySec + 's') : ''
                 };
             }
@@ -7122,7 +7613,7 @@ if (mgu && typeof mgu.run === 'function') {
                     getSpeed: function () { return decodeSpeed(state.rawSignals && state.rawSignals.speed); },
                     getConnectionState: function () { return getPollStatusSnapshot(Date.now()); },
                     drawRail: drawMessagesRail,
-                    onBack: function () { switchView('home'); }
+                    onBack: function () { switchView('terminal'); }
                 }).then(function (h) {
                     msgHandlers = h;
                     if (state.activeView === 'messages' && pageVisible && h) h.activate();
@@ -7144,12 +7635,9 @@ if (mgu && typeof mgu.run === 'function') {
                         if (h && state.activeView === 'messages' && pageVisible) h.activate();
                     });
                 }
-                if (state.activeView === 'feed') {
-                    maybeAnomalySnapshot('feed');
-                }
                 if (state.activeView === 'settings') ensureBgSettingsAssets();
-                if (state.activeView === 'status' || state.activeView === 'dashboard' || state.activeView === 'faults') {
-                    if (state.activeView === 'status') refreshDiskCache(false);
+                if (state.activeView === 'status' || state.activeView === 'terminal' || state.activeView === 'faults') {
+                    if (state.activeView === 'status' || state.activeView === 'terminal') refreshDiskCache(false);
                     sampleCurrentStats(true);
                 }
                 if (state.activeView === 'signals' && v12Reader && shouldPollV12()) {
@@ -7204,20 +7692,6 @@ if (mgu && typeof mgu.run === 'function') {
 
                 const pill = relayPillState(state.connected, state.pairNeeded, state.disabled, state.lastPollErrorKind);
 
-                function drawPill(xRight, centerY) {
-                    const pW = Math.max(70, pill.width);
-                    const pH = 30;
-                    const pX = xRight - pW;
-                    const pY = Math.round(centerY - pH / 2);
-                    rr(pX, pY, pW, pH, 15, hasBg ? '#070a10d4' : UI_THEME.livePillBg);
-                    cv.strokeRoundRect(pX, pY, pW, pH, 15, 1, UI_THEME.divider);
-                    const dotR = 4.5, gap = 7;
-                    const lw = measureW(pill.label, pill.fontSize, false);
-                    const gx = pX + Math.round((pW - (dotR * 2 + gap + lw)) / 2);
-                    disc(gx + dotR, centerY, dotR, pill.dot);
-                    txt(pill.label, gx + dotR * 2 + gap, pY + 20, pill.fontSize, '#e6ecf8', false, 'left');
-                }
-
                 function drawNavIcon(kind, cx, cy, color) {
                     drawNavIconShared(cv, kind, cx, cy, color, disc);
                 }
@@ -7233,14 +7707,16 @@ if (mgu && typeof mgu.run === 'function') {
                     });
                 }
 
-                // Live snapshot & cached lease/stats summary for views and sidebar
-                const snap = buildSnapshot(state.rawSignals, Date.now(), {
+                // Lazy snapshot/stats: zero /proc reads while on lean Terminal/More/Settings.
+                const needsStats = state.activeView === 'status' || state.activeView === 'faults';
+                const needsSnap = needsStats || state.activeView === 'signals' || state.activeView === 'capture';
+                const snap = needsSnap ? buildSnapshot(state.rawSignals, Date.now(), {
                     fieldStore: state.fieldStore,
                     fieldTs: state.fieldTs,
                     v12: state.v12State
-                });
-                const leaseInfo = getCachedLease();
-                const stats = state.stats || sampleSystemStats({
+                }) : null;
+                const leaseInfo = needsStats ? getCachedLease() : state.cachedLease;
+                const stats = needsStats ? (state.stats || sampleSystemStats({
                     fs: fs,
                     os: osMod,
                     nowMs: Date.now(),
@@ -7249,8 +7725,8 @@ if (mgu && typeof mgu.run === 'function') {
                     leaseInfo: leaseInfo,
                     relay: state,
                     capture: state.captureState
-                });
-                if (!state.stats) state.stats = stats;
+                })) : (state.stats || {});
+                if (needsStats && !state.stats) state.stats = stats;
                 const divCol = hasBg ? ST.divider : UI_THEME.divider;
 
                 const drawMeterBar = function (bx, by, bw, bh, pct) {
@@ -7263,804 +7739,54 @@ if (mgu && typeof mgu.run === 'function') {
                     }
                 };
 
-                if (state.activeView === 'home') {
-                    // Home 0.6.9 daylight car-scale rework: briefing 70-73% + Muse terminal 27-30%.
-                    // Single header row (NO duplicate "X7 AI" row, NO clock, NO Music, NO fake LTE/Q102/mic/M badge).
-                    if (typeof cv.gradientRect === 'function') {
-                        cv.gradientRect(left, 0, right - left, fullH, [
-                            [0.0, '#0d2138'],
-                            [0.5, '#0b1d33'],
-                            [1.0, '#0a1a2e']
-                        ]);
-                    } else {
-                        cv.fillRect(left, 0, right - left, fullH, hasBg ? ST.panelGlassStrong : '#0d2138');
-                    }
-                    if (hasBg) cv.fillRect(left, 0, right - left, fullH, '#0d2138b8');
-                    disc(left + (right - left) * 0.72, 24, 340, '#2a6bb822');
-                    disc(left + (right - left) * 0.22, 10, 260, '#1e52941a');
-                    const nowMs = Date.now();
-                    const pollStatus = getPollStatusSnapshot(nowMs);
-                    const briefFaultFresh = state.dtcScan && state.dtcScan.ok && typeof state.dtcScan.ts === 'number' && (nowMs - state.dtcScan.ts) < 7 * 24 * 3600 * 1000;
-                    const brief = briefingUi.build({
-                        snap: snap,
-                        dashboard: state.dashboard || null,
-                        briefing: state.briefing || null,
-                        nowMs: nowMs,
-                        mapDestOverride: state.mapDestOverride || '',
-                        faultFresh: !!briefFaultFresh,
-                        faultCount: briefFaultFresh ? state.dtcScan.dtcCount : null,
-                        pollStatus: pollStatus
+                if (state.activeView === 'terminal') {
+                    const termRes = renderTerminalView(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        fullH: fullH,
+                        hasBg: hasBg,
+                        lines: state.lines,
+                        stats: state.stats || null,
+                        pollStatus: getPollStatusSnapshot(Date.now()),
+                        scrollY: state.scrollY,
+                        prevMaxScrollY: state.maxScrollY,
+                        autoScroll: state.autoScroll,
+                        openedOnce: state.termOpenedOnce,
+                        lastLineCount: state.termLastLineCount,
+                        lastEntryId: state.termLastEntryId,
+                        scrollbarActive: Date.now() < state.scrollbarUntil
+                    }, {
+                        txt: txt,
+                        measureW: measureW,
+                        rr: rr,
+                        btn: navBtn,
+                        onJumpBottom: function () {
+                            state.scrollY = state.maxScrollY || 0;
+                            state.autoScroll = true;
+                            requestRender();
+                        }
                     });
-                    const G = briefingUi.homeTerminalLayout(left, right, panelY, panelH);
-                    const HT = briefingUi.HOME_TYPE;
-                    const tallHome = G.tall;
-                    const ts = function (k) { return tallHome ? HT[k].s600 : HT[k].s520; };
-                    const cardBorderCol = 'rgba(140,190,245,0.45)';
-                    const drawCard = function (b, topCol, botCol, edgeCol, radius) {
-                        const r = radius || 12;
-                        rr(b.x, b.y + 2, b.w, b.h, r, '#00000044');
-                        rr(b.x, b.y, b.w, b.h, r, botCol || '#16304f');
-                        if (typeof cv.gradientRect === 'function') {
-                            cv.gradientRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, [
-                                [0.0, topCol || '#1b3a5e'],
-                                [1.0, botCol || '#16304f']
-                            ]);
-                        }
-                        cv.fillRect(b.x + r, b.y + 1, b.w - r * 2, 1.5, '#c8e4ff40');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, edgeCol || cardBorderCol);
-                    };
-
-                    // Status metadata reused across top-right pill + terminal header + fuel card health
-                    let hdrLabel = 'Connecting\u2026';
-                    let hdrDot = '#c3d5ea';
-                    let hdrTextCol = '#e6f0fc';
-                    if (pollStatus.disabled) {
-                        hdrLabel = 'Relay paused';
-                        hdrDot = '#ff6961';
-                        hdrTextCol = '#ffb0ab';
-                    } else if (pollStatus.pairNeeded) {
-                        hdrLabel = 'Pair needed';
-                        hdrDot = '#ffd60a';
-                        hdrTextCol = '#ffe980';
-                    } else if (pollStatus.connected && pollStatus.stale) {
-                        hdrLabel = 'Stale' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
-                        hdrDot = '#ffb340';
-                        hdrTextCol = '#ffd999';
-                    } else if (pollStatus.connected) {
-                        hdrLabel = 'Live' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
-                        hdrDot = '#3ce66e';
-                        hdrTextCol = '#a3f7bc';
-                    } else if (pollStatus.errorKind === 'oversize') {
-                        hdrLabel = 'Too large';
-                        hdrDot = '#ff6961';
-                        hdrTextCol = '#ffb0ab';
-                    } else if (pollStatus.errorKind === 'timeout') {
-                        hdrLabel = 'Timeout' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
-                        hdrDot = '#ffb340';
-                        hdrTextCol = '#ffd999';
-                    } else if (!pollStatus.loadingInitial) {
-                        hdrLabel = 'Offline' + (pollStatus.okAgeText ? ' \u00b7 ' + pollStatus.okAgeText : '');
-                        hdrDot = '#ffb340';
-                        hdrTextCol = '#ffd999';
-                    }
-
-                    // Single Header Row (44px at 520, 46px at 600): NO duplicate "X7 AI", NO clock, NO duplicate temp
-                    const H = G.header;
-                    const hdrMidY = H.y + Math.round(H.h / 2);
-                    const roundelR = tallHome ? 18 : 17;
-                    const roundelX = H.x + roundelR;
-                    const roundelY = hdrMidY;
-                    disc(roundelX, roundelY, roundelR, '#dce4ee');
-                    disc(roundelX, roundelY, roundelR - 1.6, '#0a121c');
-                    if (typeof cv.arc === 'function') {
-                        const innerR = roundelR - 4.8;
-                        cv.arc(roundelX, roundelY, 0, innerR, 270, 360, '#ffffff');
-                        cv.arc(roundelX, roundelY, 0, innerR, 90, 180, '#ffffff');
-                        cv.arc(roundelX, roundelY, 0, innerR, 0, 90, '#3694e8');
-                        cv.arc(roundelX, roundelY, 0, innerR, 180, 270, '#3694e8');
-                        cv.arc(roundelX, roundelY, innerR, innerR + 1.0, 0, 360, '#dce4ee');
-                    }
-                    const fullDateMap = { Sun: 'Sunday,', Mon: 'Monday,', Tue: 'Tuesday,', Wed: 'Wednesday,', Thu: 'Thursday,', Fri: 'Friday,', Sat: 'Saturday,' };
-                    const dateParts = String(brief.dateLabel || '').split(' ');
-                    const fullDateText = (dateParts.length >= 3 && fullDateMap[dateParts[0]])
-                        ? (fullDateMap[dateParts[0]] + ' ' + dateParts.slice(1).join(' '))
-                        : brief.dateLabel;
-                    const greetSize = ts('greeting');
-                    const moveSize = ts('movementDate');
-                    const statusSize = ts('statusPill');
-                    const statusH = tallHome ? 32 : 30;
-                    const statusW = Math.round(measureW(hdrLabel, statusSize, true) + 32);
-                    const statusX = H.x + H.w - statusW;
-                    const statusY = hdrMidY - Math.round(statusH / 2);
-                    rr(statusX, statusY, statusW, statusH, Math.round(statusH / 2), '#173454');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(statusX, statusY, statusW, statusH, Math.round(statusH / 2), 1.5, cardBorderCol);
-                    disc(statusX + 13, hdrMidY, 4.5, hdrDot);
-                    txt(hdrLabel, statusX + 24, hdrMidY + 5.5, statusSize, hdrTextCol, true, 'left');
-
-                    const greetX = roundelX + roundelR + 12;
-                    const greetMaxW = Math.max(220, statusX - greetX - 20);
-                    const greetTxt = feedUi.fitText(brief.greeting, greetMaxW, function (line) { return measureW(line, greetSize, true); });
-                    const greetBaseY = hdrMidY + Math.round(greetSize * 0.35);
-                    txt(greetTxt, greetX, greetBaseY, greetSize, '#ffffff', true, 'left');
-                    const greetW = Math.round(measureW(greetTxt, greetSize, true));
-                    const moveX = greetX + greetW + 18;
-                    const moveMaxW = statusX - moveX - 16;
-                    if (moveMaxW > 120) {
-                        txt(feedUi.fitText(brief.movementText + ' \u00b7 ' + fullDateText, moveMaxW, function (line) { return measureW(line, moveSize, false); }), moveX, greetBaseY - 2, moveSize, '#c3d5ea', false, 'left');
-                    }
-
-                    // Main Left: Full-bleed Map Hero Card with bright steel-navy absent state & larger overlaid destination
-                    const M = G.map;
-                    drawCard(M, '#1f426b', '#16304f', cardBorderCol, 12);
-                    const mapPad = 2;
-                    const mapX = M.x + mapPad, mapY = M.y + mapPad;
-                    const mapW = M.w - mapPad * 2, mapH = M.h - mapPad * 2;
-                    const hasMapImg = ensureRouteMap(brief.mapKey) && typeof cv.image === 'function';
-                    const activeRouteObj = (state.briefing && state.briefing.routes && (state.briefing.routes[brief.mapKey] || (brief.mapKey === 'work' ? state.briefing.routes.plymouth : null))) || null;
-                    const isStylePreview = !!(activeRouteObj && activeRouteObj.map && activeRouteObj.map.stylePreview);
-                    if (typeof cv.clip === 'function') cv.clip(mapX, mapY, mapW, mapH);
-                    if (hasMapImg) {
-                        cv.image(MAP_SLOT, mapX, mapY, mapW, mapH);
-                    } else {
-                        // Steel-navy map fallback gradient (never empty black!) + subtle street grid
-                        if (typeof cv.gradientRect === 'function') {
-                            cv.gradientRect(mapX, mapY, mapW, mapH, [
-                                [0.0, '#1f4169'],
-                                [0.55, '#193558'],
-                                [1.0, '#132a47']
-                            ]);
-                        } else {
-                            cv.fillRect(mapX, mapY, mapW, mapH, '#193558');
-                        }
-                        if (typeof cv.line === 'function') {
-                            const gridStep = 44;
-                            for (let gx = mapX + 24; gx < mapX + mapW; gx += gridStep) {
-                                cv.line(gx, mapY, gx, mapY + mapH, 1, '#8cc2f51a');
-                            }
-                            for (let gy = mapY + 20; gy < mapY + mapH; gy += gridStep) {
-                                cv.line(mapX, gy, mapX + mapW, gy, 1, '#8cc2f51a');
-                            }
-                        }
-                        if (brief.route && brief.route.points && brief.route.points.length > 1 && typeof cv.polyline === 'function') {
-                            const pts = brief.route.points.map(function (pt) { return [mapX + Math.round(mapW * 0.42) + pt[0] * (mapW * 0.52), mapY + 22 + pt[1] * (mapH - 44)]; });
-                            cv.polyline(pts, 7, '#0f2847');
-                            cv.polyline(pts, 5, '#42b8ff');
-                            if (pts.length >= 2) {
-                                cv.polyline([pts[pts.length - 2], pts[pts.length - 1]], 5, '#45eb8a');
-                            }
-                            disc(pts[0][0], pts[0][1], 8, '#ffffff');
-                            disc(pts[0][0], pts[0][1], 4.5, '#2f8ff0');
-                            disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 8, '#45eb8a');
-                            disc(pts[pts.length - 1][0], pts[pts.length - 1][1], 4, '#ffffff');
-                        } else {
-                            const absentCx = mapX + Math.round(mapW * 0.70);
-                            const absentCy = mapY + Math.round(mapH * 0.44);
-                            const absentMaxW = Math.round(mapW * 0.52);
-                            txt(feedUi.fitText(brief.mapAbsentText || 'Map unavailable', absentMaxW, function (line) { return measureW(line, ts('mapAbsentTitle'), true); }), absentCx, absentCy, ts('mapAbsentTitle'), '#ffffff', true, 'center');
-                            const mapSub = pollStatus.errorKind === 'oversize'
-                                ? 'Relay response exceeded 256 KB'
-                                : (pollStatus.pairNeeded ? 'Pair relay in More > Settings' : (pollStatus.offline ? (pollStatus.retryText ? ('Auto-retry \u00b7 ' + pollStatus.retryText) : 'Retrying automatically') : 'Typical route \u00b7 not live traffic'));
-                            txt(feedUi.fitText(mapSub, absentMaxW, function (line) { return measureW(line, ts('mapAbsentSub'), false); }), absentCx, absentCy + 28, ts('mapAbsentSub'), '#c3d5ea', false, 'center');
-                        }
-                    }
-                    // Reduced left scrim (46% width) so map & route shine through brightly
-                    if (typeof cv.gradientRect === 'function') {
-                        cv.gradientRect(mapX, mapY, Math.round(mapW * 0.46), mapH, [
-                            [0.0, '#0a1c33e6'],
-                            [0.56, '#0a1c33b8'],
-                            [1.0, '#0a1c3300']
-                        ]);
-                    } else {
-                        cv.fillRect(mapX, mapY, Math.round(mapW * 0.40), mapH, '#0a1c33d0');
-                    }
-                    if (typeof cv.noclip === 'function') cv.noclip();
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(M.x, M.y, M.w, M.h, 12, 1.5, cardBorderCol);
-
-                    const destName = (brief.destination.headline || '').replace(/^(Likely next:|Maybe next:|If heading to work:)\s*/i, '');
-                    const overlayX = M.x + 18;
-                    const overlayMaxW = Math.round(M.w * 0.41);
-                    txt(feedUi.fitText('LIKELY NEXT', overlayMaxW, function (line) { return measureW(line, ts('likelyLabel'), true); }), overlayX, M.y + (tallHome ? 27 : 24), ts('likelyLabel'), '#8fd8ff', true, 'left');
-                    const destSize = ts('destination');
-                    txt(feedUi.fitText(destName || 'Destination', overlayMaxW, function (line) { return measureW(line, destSize, true); }), overlayX, M.y + (tallHome ? 68 : 62), destSize, '#ffffff', true, 'left');
-                    if (brief.route) {
-                        const etaSize = ts('routeEta');
-                        const etaText = brief.route.minutes + ' min' + (brief.route.miles !== null ? ' \u00b7 ' + brief.route.miles + ' mi' : '');
-                        txt(etaText, overlayX, M.y + (tallHome ? 98 : 90), etaSize, '#f2f8ff', true, 'left');
-                        const leaveShort = brief.routePlan
-                            ? brief.routePlan.leaveBy.replace('Leave now, arrive about', 'Arrive ~')
-                            : 'Typical route \u00b7 not live traffic';
-                        txt(feedUi.fitText(leaveShort, overlayMaxW, function (line) { return measureW(line, ts('routeLeave'), false); }), overlayX, M.y + (tallHome ? 122 : 113), ts('routeLeave'), '#cfe2f6', false, 'left');
-                    } else {
-                        const rUnavailTxt = feedUi.fitText(brief.routeAbsentText || 'Route unavailable', overlayMaxW, function (line) { return measureW(line, ts('routeEta'), true); });
-                        txt(rUnavailTxt, overlayX, M.y + (tallHome ? 98 : 90), ts('routeEta'), '#ffffff', true, 'left');
-                        const routeSub = pollStatus.errorKind === 'oversize'
-                            ? 'Relay data exceeded 256 KB'
-                            : (pollStatus.pairNeeded ? 'Pair in More > Settings' : 'Typical route \u00b7 not live traffic');
-                        txt(feedUi.fitText(routeSub, overlayMaxW, function (line) { return measureW(line, ts('routeLeave'), false); }), overlayX, M.y + (tallHome ? 122 : 113), ts('routeLeave'), pollStatus.errorKind === 'oversize' ? '#ffb0ab' : '#c3d5ea', false, 'left');
-                    }
-
-                    // Prominent daylight-readable route button (46px at 520, 50px at 600)
-                    const btnH = tallHome ? 50 : 46;
-                    const btnY = M.y + M.h - btnH - 12;
-                    const btnW = Math.min(340, overlayMaxW);
-                    rr(overlayX, btnY, btnW, btnH, 10, '#102844ee');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(overlayX, btnY, btnW, btnH, 10, 1.5, 'rgba(155,205,255,0.52)');
-                    if (typeof cv.polyline === 'function') {
-                        const ax = overlayX + 20, ay = btnY + Math.round(btnH / 2);
-                        cv.polyline([[ax - 5, ay + 9], [ax - 5, ay - 2], [ax + 6, ay - 7]], 2.6, '#ffffff');
-                        cv.polyline([[ax + 0.5, ay - 10], [ax + 7, ay - 7], [ax + 4, ay - 0.5]], 2.4, '#ffffff');
-                    }
-                    const routeBtnTitle = feedUi.fitText('Route to ' + (destName || 'destination'), btnW - 46, function (line) { return measureW(line, ts('routeBtnTitle'), true); });
-                    txt(routeBtnTitle, overlayX + 38, btnY + Math.round(btnH * 0.44), ts('routeBtnTitle'), '#ffffff', true, 'left');
-                    const routeBtnSub = brief.route ? 'Typical route \u00b7 not live traffic' : (pollStatus.offline ? 'Waiting for relay' : 'Route pending');
-                    txt(feedUi.fitText(routeBtnSub, btnW - 46, function (line) { return measureW(line, ts('routeBtnSub'), false); }), overlayX + 38, btnY + Math.round(btnH * 0.84), ts('routeBtnSub'), '#c3d5ea', false, 'left');
-
-                    // Honest attribution bottom-right (>=11px)
-                    const attrSize = ts('mapAttr');
-                    const attrText = isStylePreview ? 'Map style preview \u00b7 OSM/OSRM fallback' : '\u00a9 OpenStreetMap \u00b7 OSRM';
-                    const attrW = Math.round(measureW(attrText, attrSize, false) + 16);
-                    const attrX = M.x + M.w - attrW - 10;
-                    const attrY = M.y + M.h - 26;
-                    rr(attrX, attrY, attrW, 20, 6, '#0b2038e0');
-                    txt(attrText, attrX + 8, attrY + 14.5, attrSize, '#dce9f8', false, 'left');
-                    if (brief.route && brief.routePlan && brief.routePlan.arrive && !isStylePreview && !hasMapImg) {
-                        const etaPillText = 'Schematic \u00b7 map unavailable';
-                        const epW = Math.round(measureW(etaPillText, 12, false) + 16);
-                        rr(M.x + M.w - epW - 10, M.y + 10, epW, 22, 6, '#0b2038e0');
-                        txt(etaPillText, M.x + M.w - epW - 2, M.y + 25, 12, '#dce9f8', false, 'left');
-                    }
-
-                    // Main Right: Bright blue Weather Card (#2a5d96 -> #1d4470, large sun/cloud + big 56-60px temp)
-                    const W = G.weather;
-                    drawCard(W, '#2a5d96', '#1d4470', 'rgba(165,210,255,0.55)', 12);
-                    const drawWeatherIconStatic = function (kind, cx, cy, sc) {
-                        if (kind === 'sun' || kind === 'partly') {
-                            const sx = cx + (kind === 'partly' ? 12 : 0) * sc;
-                            const sy = cy - (kind === 'partly' ? 9 : 0) * sc;
-                            disc(sx, sy, 29 * sc, '#ffe07824');
-                            disc(sx, sy, 21 * sc, '#ffdc643d');
-                            disc(sx, sy, 16.5 * sc, '#f5a824');
-                            disc(sx - 0.5 * sc, sy - 0.5 * sc, 15 * sc, '#ffd242');
-                            disc(sx - 3 * sc, sy - 3 * sc, 10 * sc, '#ffe888');
-                            disc(sx - 4.8 * sc, sy - 4.8 * sc, 5 * sc, '#fff9d6');
-                        }
-                        if (kind !== 'sun') {
-                            disc(cx - 16 * sc, cy + 15 * sc, 11.5 * sc, '#0c1f3834');
-                            disc(cx - 2 * sc, cy + 16 * sc, 13.5 * sc, '#0c1f3838');
-                            disc(cx + 13 * sc, cy + 15 * sc, 10.5 * sc, '#0c1f3830');
-                            disc(cx - 19 * sc, cy + 8 * sc, 12.5 * sc, '#8fa9c4');
-                            disc(cx - 4 * sc, cy + 9 * sc, 14.5 * sc, '#9db6cf');
-                            disc(cx + 12 * sc, cy + 8 * sc, 11.5 * sc, '#89a3bf');
-                            rr(cx - 25 * sc, cy + 7 * sc, 44 * sc, 13 * sc, 6.5 * sc, '#97b0c9');
-                            disc(cx - 17.5 * sc, cy + 5.5 * sc, 12.5 * sc, '#d6e2ee');
-                            disc(cx - 2.5 * sc, cy - 1 * sc, 18 * sc, '#e8f0f7');
-                            disc(cx + 12.5 * sc, cy + 5.5 * sc, 11.5 * sc, '#d0ddea');
-                            rr(cx - 24 * sc, cy + 4 * sc, 42 * sc, 13.5 * sc, 6.5 * sc, '#e0eaf4');
-                            if (kind === 'partly') disc(cx + 5 * sc, cy - 3 * sc, 10 * sc, '#fff8e355');
-                            disc(cx - 5.5 * sc, cy - 4.5 * sc, 13 * sc, '#f5f9fc');
-                            disc(cx - 16 * sc, cy + 2 * sc, 8.8 * sc, '#eef4f9');
-                            disc(cx + 9 * sc, cy + 2 * sc, 8.2 * sc, '#e9f1f7');
-                            disc(cx - 7 * sc, cy - 7 * sc, 7.2 * sc, '#ffffff');
-                        }
-                        if ((kind === 'rain' || kind === 'storm') && typeof cv.polyline === 'function') {
-                            for (let di = 0; di < 3; di++) {
-                                const dx = cx - 16 * sc + di * 14 * sc;
-                                cv.polyline([[dx, cy + 24 * sc],[dx - 4 * sc, cy + 34 * sc]], Math.max(1.8, 2.5 * sc), '#6ec0ff');
-                            }
-                        }
-                        if (kind === 'storm' && typeof cv.polyline === 'function') {
-                            cv.polyline([[cx + 4 * sc, cy + 22 * sc],[cx - 4 * sc, cy + 36 * sc],[cx + 2 * sc, cy + 36 * sc],[cx - 4 * sc, cy + 47 * sc]], Math.max(1.9, 2.8 * sc), '#ffd60a');
-                        }
-                        if (kind === 'snow') {
-                            for (let si2 = 0; si2 < 4; si2++) disc(cx - 16 * sc + si2 * 11 * sc, cy + 27 * sc + (si2 % 2) * 5 * sc, Math.max(1.8, 2.5 * sc), '#ffffff');
-                        }
-                        if (kind === 'fog' && typeof cv.polyline === 'function') {
-                            for (let fi = 0; fi < 3; fi++) cv.polyline([[cx - 22 * sc, cy + (23 + fi * 7) * sc],[cx + 22 * sc, cy + (23 + fi * 7) * sc]], Math.max(1.7, 2.3 * sc), '#c4d6e8');
-                        }
-                    };
-                    const hasWeather = brief.weather.tempF !== null || (brief.weather.hourly && brief.weather.hourly.length > 0);
-                    if (!hasWeather) {
-                        txt('WEATHER', W.x + 18, W.y + 26, ts('weatherLabel'), '#b3e6ff', true, 'left');
-                        txt(feedUi.fitText('Weather unavailable', W.w - 36, function (line) { return measureW(line, ts('weatherAbsentTitle'), true); }), W.x + 18, W.y + (tallHome ? 76 : 68), ts('weatherAbsentTitle'), '#ffffff', true, 'left');
-                        const wxReason = pollStatus.errorKind === 'oversize'
-                            ? 'Relay data exceeded 256 KB limit'
-                            : (pollStatus.pairNeeded ? 'Pair relay in More > Settings'
-                                : (pollStatus.errorKind === 'timeout' ? ('Relay timeout' + (pollStatus.retryText ? ' \u00b7 ' + pollStatus.retryText : ''))
-                                    : (pollStatus.offline ? ('Offline' + (pollStatus.retryText ? ' \u00b7 ' + pollStatus.retryText : '')) : 'No weather data in briefing')));
-                        txt(feedUi.fitText(wxReason, W.w - 36, function (line) { return measureW(line, ts('weatherAbsentSub'), false); }), W.x + 18, W.y + (tallHome ? 108 : 98), ts('weatherAbsentSub'), '#dcebfa', false, 'left');
-                        if (pollStatus.okAgeText) {
-                            txt('Last relay sync: ' + pollStatus.okAgeText, W.x + 18, W.y + (tallHome ? 134 : 122), 15, '#c3d5ea', false, 'left');
-                        }
-                        cv.fillRect(W.x + 18, W.y + (tallHome ? 156 : 144), W.w - 36, 1.5, '#d8ebff33');
-                        txt('Hourly forecast unavailable', W.x + 18, W.y + (tallHome ? 188 : 172), 15, '#c3d5ea', false, 'left');
-                    } else {
-                        txt('WEATHER', W.x + 18, W.y + (tallHome ? 22 : 20), ts('weatherLabel'), '#b3e6ff', true, 'left');
-                        const wxTempSize = ts('weatherTemp');
-                        txt(brief.weather.tempF === null ? '\u2014' : brief.weather.tempF + '\u00b0F', W.x + 18, W.y + (tallHome ? 82 : 72), wxTempSize, '#ffffff', true, 'left');
-                        txt(brief.weather.label, W.x + 18, W.y + (tallHome ? 111 : 98), ts('weatherCond'), '#ffffff', true, 'left');
-                        const locParts = ['Evesham'];
-                        if (brief.weather.feelsF !== null) locParts.push('Feels ' + brief.weather.feelsF + '\u00b0');
-                        if (brief.weather.windMph !== null) locParts.push(brief.weather.windMph + ' mph');
-                        txt(feedUi.fitText(locParts.join(' \u00b7 '), W.w - 156, function (line) { return measureW(line, ts('weatherSub'), false); }), W.x + 18, W.y + (tallHome ? 134 : 118), ts('weatherSub'), '#dcebfa', false, 'left');
-                        drawWeatherIconStatic(brief.weather.icon, W.x + W.w - (tallHome ? 88 : 82), W.y + (tallHome ? 72 : 62), tallHome ? 1.50 : 1.36);
-
-                        if (brief.alert) {
-                            const aw = Math.min(200, Math.round(measureW('\u26a0 ' + brief.alert, 14, true) + 18));
-                            rr(W.x + W.w - aw - 14, W.y + (tallHome ? 116 : 102), aw, 22, 11, '#ffb34044');
-                            txt(feedUi.fitText('\u26a0 ' + brief.alert, aw - 12, function (line) { return measureW(line, 14, true); }), W.x + W.w - aw - 5, W.y + (tallHome ? 132 : 118), 14, '#ffe29c', true, 'left');
-                        }
-
-                        const wxDivY = W.y + (tallHome ? 145 : 127);
-                        cv.fillRect(W.x + 14, wxDivY, W.w - 28, 1.5, '#d8ebff44');
-                        const hourly5 = (brief.weather.hourly || []).slice(0, 5);
-                        if (!hourly5.length) {
-                            txt('Hourly forecast unavailable', W.x + 18, wxDivY + 34, 15, '#dcebfa', false, 'left');
-                        } else {
-                            const cellW = (W.w - 28) / hourly5.length;
-                            const miniCodeKind = function (code) {
-                                const c = Number(code);
-                                if (c === 0 || c === 1) return 'sun';
-                                if (c === 2) return 'partly';
-                                if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
-                                if (c >= 95) return 'storm';
-                                if (c >= 51) return 'rain';
-                                if (c === 45 || c === 48) return 'fog';
-                                return 'cloud';
-                            };
-                            hourly5.forEach(function (h, hi) {
-                                const cx = W.x + 14 + Math.round(cellW * (hi + 0.5));
-                                txt(h.time || '--', cx, wxDivY + (tallHome ? 22 : 19), ts('hourlyTime'), '#dcebfa', false, 'center');
-                                drawWeatherIconStatic(miniCodeKind(h.code), cx, wxDivY + (tallHome ? 43 : 38), tallHome ? 0.38 : 0.34);
-                                txt(h.tempF === null ? '\u2014' : h.tempF + '\u00b0', cx, wxDivY + (tallHome ? 70 : 63), ts('hourlyTemp'), '#ffffff', true, 'center');
-                                if (tallHome && h.rainPct !== null) {
-                                    txt(h.rainPct + '%', cx, wxDivY + 89, ts('hourlyRain'), h.rainPct >= 30 ? '#a8e6ff' : '#c3d5ea', false, 'center');
-                                }
-                            });
-                        }
-                    }
-
-                    // Vector mini icons for bottom briefing cards
-                    const drawMiniIcon = function (kind, cx, cy, col) {
-                        const k = String(kind || '');
-                        if (k === 'calendar' || k === 'next') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 7, cy - 6, 14, 12, 2, 1.6, col);
-                            cv.fillRect(cx - 7, cy - 2, 14, 1.3, col);
-                        } else if (k === 'home' || k === 'family') {
-                            if (typeof cv.polyline === 'function') {
-                                cv.polyline([[cx - 8, cy + 1], [cx, cy - 7], [cx + 8, cy + 1]], 1.9, col);
-                                cv.polyline([[cx - 5.5, cy - 1], [cx - 5.5, cy + 7], [cx + 5.5, cy + 7], [cx + 5.5, cy - 1]], 1.7, col);
-                            }
-                        } else if (k === 'fuel') {
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cx - 7, cy - 8.5, 11.5, 16.5, 2, 1.8, col);
-                            cv.fillRect(cx - 4.4, cy - 5, 6.4, 4.4, col);
-                        } else if (k === 'car') {
-                            if (typeof cv.polyline === 'function') cv.polyline([[cx - 8.5, cy + 2], [cx - 5, cy - 3], [cx + 4, cy - 3], [cx + 8.5, cy + 2]], 1.7, col);
-                            cv.fillRect(cx - 9.5, cy + 2, 19, 2.0, col);
-                            disc(cx - 5, cy + 5.5, 2.0, col); disc(cx + 5, cy + 5.5, 2.0, col);
-                        } else {
-                            disc(cx, cy, 4.5, col);
-                        }
-                    };
-
-                    // Bottom 3 daylight-readable briefing cards (aligned with Map / Weather edges; health folded into Fuel)
-                    const SD = G.stripDest, SF = G.stripFuel, SH = G.stripHome;
-                    drawCard(SD, '#1b3a5e', '#16304f', cardBorderCol, 10);
-                    drawCard(SF, '#1b3a5e', '#16304f', cardBorderCol, 10);
-                    drawCard(SH, '#1b3a5e', '#16304f', cardBorderCol, 10);
-
-                    // Card 1: ROUTE & DESTINATION (chips height 38px, 16px bold, 14px sub)
-                    const sdPad = 12;
-                    txt('ROUTE & DESTINATION', SD.x + sdPad, SD.y + 18, ts('stripLabel'), '#a9c8e8', true, 'left');
-                    drawMiniIcon('car', SD.x + SD.w - 22, SD.y + 13, '#a9c8e8');
-                    const rankedAll = Array.isArray(brief.destination && brief.destination.ranked) ? brief.destination.ranked.slice(0, 4) : [];
-                    const routesMap = (state.briefing && state.briefing.routes) || {};
-                    const chipGap = 6;
-                    const chipAreaW = SD.w - sdPad * 2;
-                    const colCount = Math.max(1, rankedAll.length);
-                    const chipH = 38;
-                    const chipY = SD.y + 23;
-                    const subY = SD.y + (tallHome ? 76 : 75);
-                    let curChipX = SD.x + sdPad;
-                    for (let rki = 0; rki < rankedAll.length; rki++) {
-                        const rk = rankedAll[rki];
-                        const active = brief.mapKey === rk.key;
-                        const baseName = rk.key === 'calendar' ? 'Calendar' : rk.name;
-                        const hasPct = typeof rk.confidence === 'number' && rk.confidence > 0;
-                        const labelRaw = hasPct ? (baseName + ' ' + rk.confidence + '%') : baseName;
-                        const colW = Math.floor((chipAreaW - chipGap * (colCount - 1)) / colCount);
-                        const label = feedUi.fitText(labelRaw, colW - 8, function (line) { return measureW(line, ts('chipText'), true); });
-                        const chipW = colW;
-                        rr(curChipX, chipY, chipW, chipH, 10, active ? '#2f8ff0' : '#24466e');
-                        if (!active && typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(curChipX, chipY, chipW, chipH, 10, 1.2, 'rgba(155,205,255,0.40)');
-                        txt(label, curChipX + Math.round(chipW / 2), chipY + Math.round(chipH * 0.66), ts('chipText'), active ? '#ffffff' : '#dcebfb', true, 'center');
-                        (function (key) { navBtn('mapDest-' + key, curChipX, chipY, chipW, chipH, function () { state.mapDestOverride = key; requestRender(); pollOnce(); }, 10); })(rk.key);
-
-                        const rt = routesMap[rk.key] || (rk.key === 'work' ? routesMap.plymouth : null);
-                        let subText = '';
-                        if (rt && typeof rt.minutes === 'number') {
-                            subText = Math.round(rt.minutes) + 'm' + (typeof rt.miles === 'number' ? ' \u00b7 ' + (Math.round(rt.miles * 10) / 10) + ' mi' : '');
-                        } else if (rk.key === 'home') {
-                            subText = 'Evesham';
-                        } else if (rk.key === 'calendar') {
-                            subText = (brief.calendar && brief.calendar.next) ? 'Event' : 'No event';
-                        } else {
-                            subText = '--';
-                        }
-                        txt(feedUi.fitText(subText, colW + 2, function (line) { return measureW(line, ts('chipSub'), false); }), curChipX + Math.round(chipW / 2), subY, ts('chipSub'), active ? '#ffffff' : '#c3d5ea', false, 'center');
-                        curChipX += chipW + chipGap;
-                    }
-
-                    // Card 2: FUEL / RANGE + folded SYSTEM HEALTH (no separate 16px health row)
-                    const sfPad = 14;
-                    const rangeMi = brief.carInfo ? brief.carInfo.rangeMi : null;
-                    const fuelWarn = rangeMi !== null && rangeMi < 100;
-                    const fuelBad = rangeMi !== null && rangeMi < 50;
-                    const fuelCol = fuelBad ? '#ff544a' : (fuelWarn ? '#ffb340' : '#3ce66e');
-                    if (rangeMi !== null) {
-                        const rTxt = rangeMi + ' mi range';
-                        txt(rTxt, SF.x + sfPad, SF.y + 27, ts('fuelRange'), '#ffffff', true, 'left');
-                        const rW = Math.round(measureW(rTxt, ts('fuelRange'), true));
-                        const suffix = fuelBad ? ' \u00b7 Low fuel' : (fuelWarn ? ' \u00b7 Fuel soon' : ' \u00b7 OK');
-                        txt(feedUi.fitText(suffix, SF.w - sfPad * 2 - rW - 26, function (line) { return measureW(line, ts('fuelSuffix'), true); }), SF.x + sfPad + rW + 4, SF.y + 26, ts('fuelSuffix'), fuelCol, true, 'left');
-                    } else {
-                        txt('Range unavailable', SF.x + sfPad, SF.y + 27, ts('fuelRange'), '#dcebfa', true, 'left');
-                    }
-                    drawMiniIcon('fuel', SF.x + SF.w - 22, SF.y + 21, rangeMi !== null ? fuelCol : '#a9c8e8');
-
-                    const barX = SF.x + sfPad, barW = SF.w - sfPad * 2;
-                    const barY = SF.y + 39, barH = 11;
-                    rr(barX, barY, barW, barH, Math.round(barH / 2), '#33506f');
-                    if (rangeMi !== null) {
-                        const pct = Math.max(0.06, Math.min(1, rangeMi / 400));
-                        const fillW = Math.max(14, Math.round(barW * pct));
-                        rr(barX, barY, fillW, barH, Math.round(barH / 2), fuelCol);
-                        if (fuelWarn) rr(barX + 1, barY + 1, Math.max(10, fillW - 2), Math.max(3, Math.floor(barH / 2)), 2, '#ffd08088');
-                    }
-
-                    let healthText = 'SYSTEM HEALTH: ALL OK';
-                    let healthCol = '#5cf088';
-                    if (pollStatus.disabled) { healthText = 'SYSTEM HEALTH: PAUSED'; healthCol = '#ff857d'; }
-                    else if (pollStatus.pairNeeded) { healthText = 'SYSTEM HEALTH: PAIR'; healthCol = '#ffe366'; }
-                    else if (pollStatus.errorKind === 'oversize') { healthText = 'SYSTEM HEALTH: TOO BIG'; healthCol = '#ff857d'; }
-                    else if (pollStatus.errorKind === 'timeout') { healthText = 'SYSTEM HEALTH: TIMEOUT'; healthCol = '#ffc966'; }
-                    else if (pollStatus.offline && !pollStatus.loadingInitial) { healthText = 'SYSTEM HEALTH: OFFLINE'; healthCol = '#ffc966'; }
-                    else if (pollStatus.stale) { healthText = 'SYSTEM HEALTH: STALE'; healthCol = '#ffc966'; }
-                    else if (briefFaultFresh && state.dtcScan.dtcCount > 0) { healthText = 'HEALTH: ' + state.dtcScan.dtcCount + ' DTC'; healthCol = '#ffc966'; }
-
-                    const rawSvcText = (brief.carInfo && brief.carInfo.serviceText) ? brief.carInfo.serviceText
-                        : ((brief.carInfo && brief.carInfo.milestoneText) ? brief.carInfo.milestoneText : '');
-                    const svcLeftText = rawSvcText || (rangeMi !== null ? 'No service data' : 'No range data');
-                    const healthW = Math.round(measureW(healthText, ts('healthText'), true) + 12);
-                    txt(feedUi.fitText(svcLeftText, Math.max(80, barW - healthW), function (line) { return measureW(line, ts('fuelSub'), false); }), SF.x + sfPad, SF.y + (tallHome ? 73 : 71), ts('fuelSub'), '#c3d5ea', false, 'left');
-                    txt(healthText, SF.x + SF.w - sfPad, SF.y + (tallHome ? 73 : 71), ts('healthText'), healthCol, true, 'right');
-
-                    // Card 3: HOME & FAMILY + version stamp (>=12px)
-                    const shPad = 14;
-                    txt('HOME & FAMILY', SH.x + shPad, SH.y + 18, ts('stripLabel'), '#6df0a4', true, 'left');
-                    txt('X7 AI ' + APP_VERSION, SH.x + SH.w - shPad, SH.y + 18, ts('versionStamp'), '#a9c8e8', false, 'right');
-                    const dyn = brief.bottomCards || [];
-                    const hasPkg = dyn.some(function (c) { return c.key === 'package'; });
-                    const familyCard = dyn.find(function (c) { return c.key === 'family'; }) || null;
-                    const homeCard = familyCard || dyn.find(function (c) { return c.key === 'package' || c.key === 'home' || c.key === 'next'; }) || null;
-                    const famTitle = (brief.family && brief.family.batMitzvahDays > 0 && !hasPkg)
-                        ? ('Maya Bat Mitzvah \u00b7 Oct 9, 2027 (' + brief.family.batMitzvahDays + 'd)')
-                        : (homeCard ? homeCard.title : 'No home briefing');
-                    const famSub = (brief.family && brief.family.batMitzvahDays > 0 && !hasPkg)
-                        ? 'Adelphia, NJ'
-                        : ((homeCard && homeCard.body) ? homeCard.body : 'Adelphia, NJ');
-                    drawMiniIcon('home', SH.x + shPad + 9, SH.y + 44, '#8fd8ff');
-                    txt(feedUi.fitText(famTitle, SH.w - shPad * 2 - 28, function (line) { return measureW(line, ts('familyTitle'), true); }), SH.x + shPad + 26, SH.y + 49, ts('familyTitle'), '#ffffff', true, 'left');
-                    txt(feedUi.fitText(famSub, SH.w - shPad * 2 - 28, function (line) { return measureW(line, ts('familySub'), false); }), SH.x + shPad + 26, SH.y + (tallHome ? 73 : 71), ts('familySub'), '#c3d5ea', false, 'left');
-
-                    // =========================================================================
-                    // Muse Terminal Card (daylight-readable steel-navy continuation, 27-30%)
-                    // =========================================================================
-                    const T = G.terminal;
-                    drawCard(T, '#173457', '#122a47', cardBorderCol, 12);
-                    cv.fillRect(T.x + 14, T.y + 1, T.w - 28, 2, '#55aaff66');
-
-                    // Single 30px Terminal Header
-                    const tHdrH = 30;
-                    const tHdrMidY = T.y + Math.round(tHdrH / 2) + 1;
-                    const avR = 10;
-                    const avX = T.x + 14 + avR;
-                    if (ensureFeedAvatar() && typeof cv.image === 'function') {
-                        cv.image(feedAvatar.SLOT, avX - avR, tHdrMidY - avR, avR * 2, avR * 2);
-                    } else {
-                        disc(avX, tHdrMidY, avR, '#1e4d80');
-                        txt('M', avX, tHdrMidY + 5, 14, '#8fd8ff', true, 'center');
-                    }
-                    txt('Muse terminal', avX + avR + 9, tHdrMidY + 6, ts('termTitle'), '#ffffff', true, 'left');
-                    const mtW = Math.round(measureW('Muse terminal', ts('termTitle'), true));
-                    const termConnX = avX + avR + 9 + mtW + 14;
-                    disc(termConnX, tHdrMidY, 4, hdrDot);
-                    const termConnText = pollStatus.connected
-                        ? (pollStatus.stale ? 'Relay stale' : 'Relay live')
-                        : (pollStatus.pairNeeded ? 'Pair needed' : (pollStatus.disabled ? 'Paused' : 'Offline'));
-                    const isSampleTx = !!(state.previewSampleTranscript);
-
-                    // Honest Call Muse pill right side (wired ONLY to existing sendCallRequest -> /x7call, setup needed!)
-                    const callLabel = state.callBusy ? 'Sending request\u2026' : (state.callStatus === 'Request sent' ? 'Requested \u00b7 trigger setup needed' : 'Call Muse \u00b7 setup needed');
-                    const callW = Math.max(222, Math.round(measureW(callLabel, ts('termCall'), true) + 38));
-                    const callH = 22;
-                    const callX = T.x + T.w - callW - 12;
-                    const callY = tHdrMidY - Math.round(callH / 2);
-                    rr(callX, callY, callW, callH, Math.round(callH / 2), state.callBusy ? '#27578c' : '#1e436e');
-                    if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(callX, callY, callW, callH, Math.round(callH / 2), 1.5, '#74beff99');
-                    disc(callX + 13, tHdrMidY, 4, state.callStatus === 'Request sent' ? '#3ce66e' : '#7ad6ff');
-                    txt(callLabel, callX + 24, tHdrMidY + 5, ts('termCall'), '#ffffff', true, 'left');
-                    navBtn('termCallMuse', callX, callY, callW, callH, function () { sendCallRequest(); }, Math.round(callH / 2));
-
-                    // Combined honest setup line in header at 520 (where separate input row is dropped to preserve huge 21px rows)
-                    const hdrNoteMaxW = Math.max(120, callX - (termConnX + 12) - 16);
-                    const txNote = tallHome
-                        ? (isSampleTx ? ' \u00b7 Sample preview transcript' : ' \u00b7 Feed replies (newest bottom)')
-                        : (' \u00b7 Type to Muse: setup needed' + (isSampleTx ? ' \u00b7 Sample' : ''));
-                    txt(feedUi.fitText(termConnText + txNote, hdrNoteMaxW, function (line) { return measureW(line, ts('termStatus'), false); }), termConnX + 11, tHdrMidY + 5.5, ts('termStatus'), isSampleTx ? '#ffe099' : '#c3d5ea', false, 'left');
-
-                    cv.fillRect(T.x + 10, T.y + tHdrH, T.w - 20, 1, '#98c7f533');
-
-                    // Transcript area: latest 2 huge messages at 21-22px; at 600 also includes dedicated 32px honest input/call row
-                    const tInputH = tallHome ? 32 : 0;
-                    const tInputY = tallHome ? (T.y + T.h - tInputH - 3) : (T.y + T.h);
-                    const tBodyTop = T.y + tHdrH + 3;
-                    const tBodyBot = tallHome ? (tInputY - 3) : (T.y + T.h - 3);
-                    const tBodyH = Math.max(56, tBodyBot - tBodyTop);
-                    const maxTxItems = 2;
-                    const txData = feedUi.buildTerminalTranscript(state.lines, { maxItems: maxTxItems, includeSysCalls: true });
-                    const txItems = txData.items;
-                    const txFont = ts('termBody');
-
-                    if (!txItems.length) {
-                        const emptyRowH = Math.min(tBodyH - 4, 62);
-                        const emptyRowY = tBodyTop + Math.round((tBodyH - emptyRowH) / 2);
-                        rr(T.x + 10, emptyRowY, T.w - 20, emptyRowH, 8, '#1a3a5f');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(T.x + 10, emptyRowY, T.w - 20, emptyRowH, 8, 1.2, '#8cc2f555');
-                        txt(feedUi.fitText('No Muse replies in Feed yet. Replies via relay poll appear here newest at bottom.', T.w - 48, function (line) { return measureW(line, txFont, false); }), T.x + 22, emptyRowY + Math.round(emptyRowH * 0.48), txFont, '#ffffff', false, 'left');
-                        txt(feedUi.fitText('Tap Call Muse to request a call (Phone trigger setup needed).', T.w - 48, function (line) { return measureW(line, 14, false); }), T.x + 22, emptyRowY + Math.round(emptyRowH * 0.84), 14, '#c3d5ea', false, 'left');
-                    } else {
-                        const rowGap = 4;
-                        const maxRows = txItems.length;
-                        const maxRowH = 44;
-                        const rowH = Math.min(maxRowH, Math.floor((tBodyH - rowGap * (maxRows - 1)) / maxRows));
-                        const totalRowsH = rowH * maxRows + rowGap * (maxRows - 1);
-                        let ry = tBodyTop + Math.round((tBodyH - totalRowsH) / 2);
-                        for (let ti = 0; ti < txItems.length; ti++) {
-                            const msg = txItems[ti];
-                            const isAlex = msg.role === 'alex';
-                            const isMuse = msg.role === 'muse';
-                            const rowBg = isAlex ? '#1d426e' : (isMuse ? '#18395e' : '#2e291c');
-                            const accent = isAlex ? '#4daeff' : (isMuse ? '#3ee680' : '#ffc254');
-                            const badgeFg = isAlex ? '#99d1ff' : (isMuse ? '#85f5ad' : '#ffe099');
-                            const edgeCol = isAlex ? '#5caeff55' : (isMuse ? '#4ae08550' : '#ffc25455');
-                            const rx = T.x + 10, rw = T.w - 20;
-                            rr(rx, ry, rw, rowH, 8, rowBg);
-                            rr(rx, ry + 3, 4, rowH - 6, 2, accent);
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(rx, ry, rw, rowH, 8, 1.2, edgeCol);
-                            const midY = ry + Math.round(rowH / 2);
-                            const badgeText = isAlex ? 'ALEX' : (isMuse ? 'MUSE' : 'SYS');
-                            rr(rx + 12, midY - 12, 60, 24, 6, isAlex ? '#3592f538' : (isMuse ? '#2fc46d36' : '#ffb34038'));
-                            txt(badgeText, rx + 42, midY + 5, ts('termBadge'), badgeFg, true, 'center');
-                            const textX = rx + 84;
-                            const timeRightX = rx + rw - 14;
-                            const timeTxt = msg.time || '--:--';
-                            const timeSlotW = Math.round(measureW(timeTxt, ts('termTime'), false) + 18);
-                            const maxMsgW = Math.max(120, timeRightX - timeSlotW - textX);
-                            const msgLine = feedUi.fitText(msg.text, maxMsgW, function (line) { return measureW(line, txFont, false); });
-                            txt(msgLine, textX, midY + Math.round(txFont * 0.34), txFont, '#ffffff', false, 'left');
-                            txt(timeTxt, timeRightX, midY + 5, ts('termTime'), '#c3d5ea', false, 'right');
-                            ry += rowH + rowGap;
-                        }
-                    }
-
-                    // Dedicated honest input/call row on 1600x600 where extra height allows full 32px row
-                    if (tallHome) {
-                        const inpGap = 10;
-                        const inpW = Math.round((T.w - 20 - inpGap) * 0.56);
-                        const inpX = T.x + 10;
-                        rr(inpX, tInputY, inpW, tInputH, 8, '#0f243d');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(inpX, tInputY, inpW, tInputH, 8, 1.2, '#8cc2f555');
-                        const inputPlaceholder = feedUi.fitText('Type to Muse: setup needed (no keyboard / chat endpoint)', inpW - 28, function (line) { return measureW(line, ts('termInput'), false); });
-                        txt(inputPlaceholder, inpX + 14, tInputY + Math.round(tInputH / 2) + 5.5, ts('termInput'), '#c3d5ea', false, 'left');
-
-                        const statX = inpX + inpW + inpGap;
-                        const statW = (T.x + T.w - 10) - statX;
-                        rr(statX, tInputY, statW, tInputH, 8, '#193556');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(statX, tInputY, statW, tInputH, 8, 1.2, '#ffc25466');
-                        disc(statX + 14, tInputY + Math.round(tInputH / 2), 4, state.callStatus === 'Request sent' ? '#3ce66e' : '#ffc254');
-                        const capStatus = state.callBusy
-                            ? 'Sending /x7call request to relay\u2026'
-                            : (state.callStatus === 'Request sent'
-                                ? 'Request logged \u00b7 Phone trigger setup needed'
-                                : 'Tap Call Muse \u00b7 Phone trigger setup needed');
-                        txt(feedUi.fitText(capStatus, statW - 36, function (line) { return measureW(line, ts('termInput'), true); }), statX + 26, tInputY + Math.round(tInputH / 2) + 5.5, ts('termInput'), state.callStatus === 'Request sent' ? '#a3f7bc' : '#ffe099', true, 'left');
-                    }
-
-                } else if (state.activeView === 'feed') {
-                    // Dedicated full-height Feed view. Preserves user scroll; auto-scrolls only on first open or new items while at bottom.
-                    const feedBg = hasBg ? ST.panelGlassStrong : UI_THEME.chatBg;
-                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    const nowMs = Date.now();
-                    const pollStatus = getPollStatusSnapshot(nowMs);
-                    const padX = 28, innerX = left + padX, innerW = right - left - padX * 2;
-                    const bodyTop = panelY + 92, bodyBottom = bottom - 10, bodyH = Math.max(120, bodyBottom - bodyTop);
-                    const cards = feedUi.buildCards(state.lines);
-                    const cardX = innerX, cardW = innerW, railX2 = cardX + 18, contentX = cardX + 158;
-
-                    if (!cards.length) {
-                        rr(cardX, bodyTop + 16, cardW, 140, 16, hasBg ? '#0a0f18b8' : '#1b2230');
-                        if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, bodyTop + 16, cardW, 140, 16, 1, '#ffffff22');
-                        const emptyHead = pollStatus.pairNeeded ? 'Pairing needed'
-                            : (pollStatus.disabled ? 'Relay paused'
-                                : (pollStatus.errorKind === 'oversize' ? 'Relay data too large'
-                                    : (pollStatus.offline && !pollStatus.loadingInitial ? 'Relay offline' : 'No feed entries yet')));
-                        const emptyBody = pollStatus.pairNeeded ? 'Open More > Settings and enter the 8-digit pairing code.'
-                            : (pollStatus.disabled ? 'Relay kill switch is currently active.'
-                                : (pollStatus.errorKind === 'oversize' ? (pollStatus.errorText || 'Response exceeded 256 KB cap.')
-                                    : (pollStatus.offline && !pollStatus.loadingInitial ? ('Waiting to reconnect' + (pollStatus.retryText ? ' (' + pollStatus.retryText + ')' : '') + '.') : 'Replies, diagnostics, and events will appear here newest at bottom.')));
-                        txt(emptyHead, cardX + 28, bodyTop + 68, 22, '#ffffff', true, 'left');
-                        txt(emptyBody, cardX + 28, bodyTop + 102, 16, '#aeb6c4', false, 'left');
-                    } else {
-                        const layouts = [];
-                        let contentH = 8;
-                        for (let i = 0; i < cards.length; i++) {
-                            const card = cards[i], expanded = state.expandedFeedKey === card.key;
-                            const graphicW = card.graphic ? 210 : 0;
-                            const textW = Math.max(120, cardW - (contentX - cardX) - 64 - graphicW);
-                            const measureBody = function (line) {
-                                const parts = feedUi.segments(line);
-                                let w = 0;
-                                for (let pi = 0; pi < parts.length; pi++) w += measureW(parts[pi].text, 16, parts[pi].kind !== 'plain');
-                                return w;
-                            };
-                            const bodyFont = card.source === 'Muse' ? 19 : 16;
-                            const bodyLines = feedUi.wrapMeasured(card.body, textW, measureBody).slice(0, expanded ? 12 : 4);
-                            let h = 52 + bodyLines.length * (bodyFont + 5) + 10;
-                            let detailLines = [];
-                            if (expanded) {
-                                const rawDetailLines = card.details.concat(['RAW  ' + card.raw]);
-                                for (let di2 = 0; di2 < rawDetailLines.length; di2++) {
-                                    const isRaw = rawDetailLines[di2].indexOf('RAW  ') === 0;
-                                    const wrapped = feedUi.wrapMeasured(rawDetailLines[di2], textW, function (line) { return measureW(line, isRaw ? 13 : 15, false); });
-                                    for (let wi = 0; wi < wrapped.length; wi++) detailLines.push({ text: wrapped[wi], raw: isRaw });
-                                }
-                                h += 22 + detailLines.length * 21 + 12;
-                            }
-                            layouts.push({ card: card, y: contentH, h: h, bodyLines: bodyLines, detailLines: detailLines, expanded: expanded, graphicW: graphicW, textW: textW, bodyFont: bodyFont });
-                            contentH += h + 8;
-                        }
-                        const prevMax = state.maxScrollY || 0;
-                        const nextMax = Math.max(0, contentH - bodyH);
-                        const hasNewItems = state.lines.length > (state.feedLastLineCount || 0);
-                        const scrollRes = feedUi.computeFeedScroll({
-                            prevMaxScrollY: prevMax,
-                            prevScrollY: state.scrollY,
-                            nextMaxScrollY: nextMax,
-                            firstOpen: !state.feedOpenedOnce,
-                            hasNewItems: hasNewItems,
-                            autoScroll: state.autoScroll
-                        });
-                        state.feedOpenedOnce = true;
-                        state.feedLastLineCount = state.lines.length;
-                        state.maxScrollY = nextMax;
-                        state.scrollY = scrollRes.scrollY;
-                        state.autoScroll = scrollRes.autoScroll;
-
-                        if (typeof cv.clip === 'function') cv.clip(left, bodyTop, right - left, bodyH);
-                        if (layouts.length > 1 && typeof cv.line === 'function') {
-                            for (let li = 0; li < layouts.length - 1; li++) {
-                                const a = layouts[li], b = layouts[li + 1];
-                                cv.line(railX2, bodyTop + a.y + 26 - state.scrollY, railX2, bodyTop + b.y + 26 - state.scrollY, 2, a.card.color + '88');
-                            }
-                        }
-                        for (let i = 0; i < layouts.length; i++) {
-                            const FL = layouts[i], card = FL.card, y = bodyTop + FL.y - state.scrollY;
-                            if (y + FL.h < bodyTop || y > bodyBottom) continue;
-                            rr(cardX, y, cardW, FL.h, 16, hasBg ? '#0a0f18b8' : '#232936');
-                            if (typeof cv.strokeRoundRect === 'function') cv.strokeRoundRect(cardX, y, cardW, FL.h, 16, 1, '#ffffff22');
-                            disc(railX2, y + 26, 6, card.color);
-                            txt(card.time, cardX + 34, y + 32, 14, card.color, false, 'left');
-                            disc(contentX - 24, y + 26, 17, card.color + '33');
-                            if (card.icon === 'muse' && ensureFeedAvatar() && typeof cv.image === 'function') cv.image(feedAvatar.SLOT, contentX - 41, y + 9, 34, 34);
-                            else txt(card.source.slice(0, 1), contentX - 24, y + 32, 15, card.color, true, 'center');
-                            txt(card.category, contentX, y + 22, 13, card.color, true, 'left');
-                            txt(feedUi.fitText(card.title, FL.textW || 600, function (line) { return measureW(line, 20, true); }), contentX, y + 45, 20, '#ffffff', true, 'left');
-                            txt(FL.expanded ? '\u2304' : '\u203a', cardX + cardW - 24, y + 40, 24, UI_THEME.muted, false, 'center');
-                            let by = y + 68;
-                            for (let bi = 0; bi < FL.bodyLines.length; bi++) {
-                                const segs = feedUi.segments(FL.bodyLines[bi]);
-                                let bx = contentX;
-                                for (let si = 0; si < segs.length; si++) {
-                                    const col = segs[si].kind === 'warn' ? '#ffb340' : (segs[si].kind === 'good' ? '#30d158' : (segs[si].kind === 'value' ? '#64d2ff' : '#c9d1d9'));
-                                    txt(segs[si].text, bx, by, FL.bodyFont, col, segs[si].kind !== 'plain', 'left');
-                                    bx += measureW(segs[si].text, FL.bodyFont, segs[si].kind !== 'plain');
-                                }
-                                by += FL.bodyFont + 6;
-                            }
-                            if (card.graphic === 'wifi') {
-                                const gx = cardX + cardW - 238, gy = y + FL.h - 46;
-                                txt('off/on', gx + 62, gy - 26, 13, '#ffb340', true, 'center');
-                                if (typeof cv.polyline === 'function') cv.polyline([[gx, gy], [gx + 38, gy - 8], [gx + 66, gy + 16], [gx + 96, gy - 22], [gx + 132, gy + 8], [gx + 164, gy - 26], [gx + 205, gy - 28]], 3, '#30d158');
-                                disc(gx + 66, gy + 16, 5, '#ffb340'); disc(gx + 164, gy - 26, 5, '#30d158');
-                            }
-                            if (FL.expanded) {
-                                let dy = by + 8;
-                                txt('FULL DETAILS', contentX, dy, 13, card.color, true, 'left'); dy += 22;
-                                for (let di = 0; di < FL.detailLines.length; di++) {
-                                    const rawLine = !!FL.detailLines[di].raw;
-                                    txt(FL.detailLines[di].text, contentX, dy, rawLine ? 13 : 15, rawLine ? '#8b949e' : '#c9d1d9', false, 'left');
-                                    dy += 21;
-                                }
-                            }
-                            (function (key) {
-                                const hitTop = Math.max(bodyTop, y);
-                                const hitBot = Math.min(bodyBottom, y + FL.h);
-                                if (hitBot > hitTop + 8) {
-                                    navBtn('feedCard_' + key.replace(/[^A-Za-z0-9_-]/g, '_'), cardX, hitTop, cardW, hitBot - hitTop, function () {
-                                        state.expandedFeedKey = state.expandedFeedKey === key ? '' : key;
-                                        requestRender();
-                                    }, 16);
-                                }
-                            })(card.key);
-                        }
-                        if (typeof cv.noclip === 'function') cv.noclip();
-                        if (state.maxScrollY > 0) {
-                            const trackH = bodyH - 18, barH = Math.max(28, Math.round(trackH * bodyH / contentH));
-                            const barY = bodyTop + 9 + Math.round((trackH - barH) * state.scrollY / state.maxScrollY);
-                            rr(right - 12, barY, 5, barH, 3, Date.now() < state.scrollbarUntil ? UI_THEME.scrollbar : '#ffffff38');
-                        }
-                    }
-
-                    // Draw header AFTER clipped cards with an opaque backing strip so no scrolled card can ever appear under header.
-                    cv.fillRect(left, 0, right - left, bodyTop, feedBg);
-                    cv.fillRect(innerX, bodyTop - 1, innerW, 1, '#ffffff18');
-                    txt('F E E D', innerX + 2, panelY + 24, 13, '#6eb8ff', true, 'left');
-                    txt('Activity Feed', innerX + 2, panelY + 58, 32, '#ffffff', true, 'left');
-                    for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
-                        rr(innerX + 2 + bi * 50, panelY + 68, 44, 4, 2, M_BAR_COLORS[bi]);
-                    }
-                    const feedMeta = pollStatus.connected
-                        ? ('Live' + (pollStatus.okAgeText ? ' \u00b7 updated ' + pollStatus.okAgeText : ''))
-                        : (pollStatus.errorKind === 'oversize' ? (pollStatus.errorText || 'Relay data too large')
-                            : (pollStatus.pairNeeded ? 'Pair needed'
-                                : (pollStatus.disabled ? 'Relay paused'
-                                    : ('Offline' + (pollStatus.okAgeText ? ' \u00b7 last ' + pollStatus.okAgeText : '')))));
-                    txt(feedMeta, innerX + innerW - Math.max(70, pill.width) - 18, panelY + 50, 15, pollStatus.connected ? '#aeb6c4' : '#ffb340', false, 'right');
-                    drawPill(innerX + innerW, panelY + 46);
+                    state.termOpenedOnce = true;
+                    state.termLastLineCount = termRes.entryCount;
+                    state.termLastEntryId = termRes.lastEntryId;
+                    state.maxScrollY = termRes.maxScrollY;
+                    state.scrollY = termRes.scrollY;
+                    state.autoScroll = termRes.autoScroll;
 
                 } else if (state.activeView === 'more') {
-                    // Clean 3x2 tools grid for Stats, Signals, Capture, Faults, Coding, Settings
-                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    const padX = 28, innerX = left + padX, innerW = right - left - padX * 2;
-                    txt('M O R E', innerX + 2, panelY + 24, 13, '#6eb8ff', true, 'left');
-                    txt('Tools & Settings', innerX + 2, panelY + 58, 32, '#ffffff', true, 'left');
-                    for (let bi = 0; bi < M_BAR_COLORS.length; bi++) {
-                        rr(innerX + 2 + bi * 50, panelY + 68, 44, 4, 2, M_BAR_COLORS[bi]);
-                    }
-                    txt('X7 AI ' + APP_VERSION, innerX + innerW - Math.max(70, pill.width) - 18, panelY + 50, 15, '#aeb6c4', false, 'right');
-                    drawPill(innerX + innerW, panelY + 46);
-
-                    const gridTop = panelY + 92;
-                    const gridH = Math.max(260, panelH - 120);
-                    const cols = 3, rows = 2, gapX = 18, gapY = 18;
-                    const tileW = Math.floor((innerW - gapX * (cols - 1)) / cols);
-                    const tileH = Math.floor((gridH - gapY * (rows - 1)) / rows);
-                    for (let ti = 0; ti < MORE_TOOLS.length; ti++) {
-                        const tool = MORE_TOOLS[ti];
-                        const r = Math.floor(ti / cols), c = ti % cols;
-                        const tx = innerX + c * (tileW + gapX);
-                        const ty = gridTop + r * (tileH + gapY);
-                        rr(tx, ty + 3, tileW, tileH, 18, '#00000055');
-                        rr(tx, ty, tileW, tileH, 18, hasBg ? ST.settingsGlass : SOFT_THEME.cardBg);
-                        cv.strokeRoundRect(tx, ty, tileW, tileH, 18, 1, SOFT_THEME.cardEdge);
-                        disc(tx + 44, ty + 46, 22, '#64d2ff22');
-                        drawNavIcon(tool.view, tx + 44, ty + 46, '#64d2ff');
-                        txt(tool.title, tx + 82, ty + 54, 22, '#ffffff', true, 'left');
-                        txt(feedUi.fitText(tool.desc, tileW - 44, function (line) { return measureW(line, 15, false); }), tx + 24, ty + Math.min(tileH - 28, 108), 15, '#aeb6c4', false, 'left');
-                        (function (vId, bId) {
-                            navBtn(bId, tx, ty, tileW, tileH, function () { switchView(vId); }, 18);
-                        })(tool.view, tool.id);
-                    }
+                    renderMoreView(cv, {
+                        left: left, right: right, panelY: panelY, panelH: panelH
+                    }, {
+                        fullH: fullH,
+                        hasBg: hasBg
+                    }, {
+                        txt: txt,
+                        measureW: measureW,
+                        rr: rr,
+                        disc: disc,
+                        btn: navBtn,
+                        onSelectTool: switchView
+                    });
 
                 } else if (state.activeView === 'status') {
                     // Messages-style dark glass Live Computer Stats panel (read-only, no controls)
@@ -8081,8 +7807,7 @@ if (mgu && typeof mgu.run === 'function') {
                            (loadArr[1] !== null ? loadArr[1].toFixed(2) : 'n/a') + ' / ' +
                            (loadArr[2] !== null ? loadArr[2].toFixed(2) : 'n/a'))
                         : 'load n/a';
-                    txt(loadHdr + '  \u00b7  0.5s live', innerX + innerW - pill.width - 18, panelY + 54, 15, UI_THEME.dim, false, 'right');
-                    drawPill(innerX + innerW, panelY + 48);
+                    txt(loadHdr + '  \u00b7  0.5s refresh', innerX + innerW - 2, panelY + 54, 15, UI_THEME.dim, false, 'right');
 
                     const gridY = panelY + 90;
                     const footH = 28;
@@ -8302,28 +8027,6 @@ if (mgu && typeof mgu.run === 'function') {
                     txt('Kill switch: relay controlled',
                         innerX + innerW - 4, footY, 13, UI_THEME.muted, false, 'right');
 
-                } else if (state.activeView === 'dashboard') {
-                    if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    const dashFaultFresh = !!(state.dtcScan && state.dtcScan.ts && (Date.now() - state.dtcScan.ts) < 7 * 24 * 3600 * 1000);
-                    const dashHelpers = {
-                        txt: txt, rr: rr,
-                        cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
-                        cardEdge: SOFT_THEME.cardEdge
-                    };
-                    const dashData = {
-                        snap: snap, stats: stats, dashboard: state.dashboard || null,
-                        nowMs: Date.now(),
-                        faultFresh: dashFaultFresh, faultCount: dashFaultFresh ? state.dtcScan.dtcCount : null
-                    };
-                    try {
-                        dashboardUi.render(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, dashData, dashHelpers);
-                    } catch (dashErr) {
-                        log.error('x7ai dashboard render failed: ' + String(dashErr && dashErr.message || dashErr));
-                        if (typeof dashboardUi.renderFallback === 'function') {
-                            dashboardUi.renderFallback(cv, { left: left, right: right, panelY: panelY, panelH: panelH }, dashData, dashHelpers, dashErr);
-                        }
-                    }
-
                 } else if (state.activeView === 'signals') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     const sigAct = getCurrentSignalsActive(Date.now());
@@ -8338,7 +8041,6 @@ if (mgu && typeof mgu.run === 'function') {
                     }, {
                         txt: txt,
                         rr: rr,
-                        drawPill: drawPill,
                         pillWidth: pill.width,
                         barColors: M_BAR_COLORS,
                         cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
@@ -8393,7 +8095,6 @@ if (mgu && typeof mgu.run === 'function') {
                         txt: txt,
                         rr: rr,
                         btn: navBtn,
-                        drawPill: drawPill,
                         pillWidth: pill.width,
                         barColors: M_BAR_COLORS,
                         cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
@@ -8419,7 +8120,7 @@ if (mgu && typeof mgu.run === 'function') {
                         scrollY: state.faultsScrollY,
                         onCopySummary: function (summary) {
                             sysLine(summary);
-                            setNote('Fault summary copied to Feed');
+                            setNote('Fault summary copied to Terminal');
                             requestRender();
                         },
                         onScanFaults: function () {
@@ -8474,7 +8175,6 @@ if (mgu && typeof mgu.run === 'function') {
                         txt: txt,
                         rr: rr,
                         btn: navBtn,
-                        drawPill: drawPill,
                         pillWidth: pill.width,
                         barColors: M_BAR_COLORS,
                         cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
@@ -8524,7 +8224,6 @@ if (mgu && typeof mgu.run === 'function') {
                         txt: txt,
                         rr: rr,
                         btn: navBtn,
-                        drawPill: drawPill,
                         pillWidth: pill.width,
                         barColors: M_BAR_COLORS,
                         cardBg: hasBg ? ST.settingsGlass : SOFT_THEME.cardBg,
@@ -8715,10 +8414,11 @@ if (mgu && typeof mgu.run === 'function') {
                     cv.strokeRoundRect(clearX, btnY, clearW, btnH, 18, 1, SOFT_THEME.cardEdge);
                     txt('Clear Log', clearX + clearW / 2, btnY + 24, 14, '#d6dce8', true, 'center');
                     navBtn('setClearLog', clearX, btnY, clearW, btnH, function () {
-                        state.lines = appendLines([], { id: null, role: 'sys', text: 'Feed cleared', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
+                        state.lines = appendLines([], { id: null, role: 'sys', text: 'Terminal cleared', ts: Math.floor(Date.now() / 1000) }, MAX_LINES);
                         state.scrollY = 0;
+                        state.termOpenedOnce = false;
                         saveState(ctx.settings, state);
-                        setNote('Feed cleared.');
+                        setNote('Terminal cleared.');
                         requestRender();
                     }, 18);
 
@@ -9036,10 +8736,6 @@ if (mgu && typeof mgu.run === 'function') {
                     state.firstPollDone ? 1 : 0,
                     state.lastPollErrorKind || '',
                     state.lastPollOkTs || 0,
-                    state.briefingTs || 0,
-                    state.dashboardTs || 0,
-                    state.mapImageId || '',
-                    state.mapImageDest || '',
                     state.statusText || '',
                     state.lastId || 0,
                     state.lines.length,
@@ -9068,14 +8764,7 @@ if (mgu && typeof mgu.run === 'function') {
                     let lastErr = null;
                     for (let i = 0; i < order.length; i++) {
                         try {
-                            const pollSnap = buildSnapshot(state.rawSignals, Date.now(), { fieldStore: state.fieldStore, fieldTs: state.fieldTs, v12: state.v12State, lowPower: state.lowPower });
-                            const pollDest = state.mapDestOverride || briefingUi.predictDestination({ nowMs: Date.now(), snap: pollSnap, briefing: state.briefing || null, calendar: briefingUi.calendarInfo(state.briefing || null, Date.now()) }).key;
-                            const pollLoc = briefingUi.currentLocation(pollSnap);
-                            const path = '/x7poll?since=' + encodeURIComponent(String(state.lastId)) +
-                                '&v=' + encodeURIComponent(APP_VERSION) +
-                                '&mapDest=' + encodeURIComponent(pollDest) +
-                                '&mapId=' + encodeURIComponent(state.mapImageDest === pollDest ? state.mapImageId : '') +
-                                (pollLoc ? '&lat=' + pollLoc.lat.toFixed(3) + '&lon=' + pollLoc.lon.toFixed(3) : '');
+                            const path = buildPollPath({ since: state.lastId, version: APP_VERSION });
                             const res = await httpJson('GET', order[i].url, path, {
                                 token: state.token,
                                 timeoutMs: POLL_TIMEOUT_MS
@@ -9118,18 +8807,7 @@ if (mgu && typeof mgu.run === 'function') {
                     state.lastPollOkTs = Date.now();
                     state.lastPollErrorKind = '';
                     state.lastPollErrorText = '';
-                    let cacheChanged = false;
-                    if (got.briefing && typeof got.briefing === 'object') {
-                        state.briefing = got.briefing;
-                        state.briefingTs = state.lastPollOkTs;
-                        cacheChanged = true;
-                    }
-                    if (got.dashboard && typeof got.dashboard === 'object') {
-                        state.dashboard = got.dashboard;
-                        state.dashboardTs = state.lastPollOkTs;
-                        cacheChanged = true;
-                    }
-                    if (cacheChanged) saveState(ctx.settings, state);
+                    // Lean terminal ignores briefing/dashboard/map payloads for relay v48 compatibility.
                     const wasConnected = state.connected;
                     state.connected = true;
                     state.disabled = false;
@@ -9159,7 +8837,7 @@ if (mgu && typeof mgu.run === 'function') {
                         if (pageVisible) requestRender();
                         if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
-                        // Preserve expandedFeedKey and user scroll position on Feed; computeFeedScroll auto-scrolls only if at bottom.
+                        // Preserve user scroll position on Terminal; computeFeedScroll auto-scrolls only if at bottom.
                         const sayList = Array.isArray(applied.says) ? applied.says : [];
                         for (let syi = 0; syi < sayList.length; syi++) {
                             const sy = sayList[syi];
@@ -9508,7 +9186,7 @@ if (mgu && typeof mgu.run === 'function') {
                         return false;
                     }
 
-                    if (state.activeView !== 'feed' || x < NAV_RAIL_W) {
+                    if (state.activeView !== 'terminal' || x < NAV_RAIL_W) {
                         return false;
                     }
                     if (phase === 1) {
@@ -9563,7 +9241,7 @@ if (mgu && typeof mgu.run === 'function') {
                         requestRender();
                         return true;
                     }
-                    if (state.activeView !== 'feed') return false;
+                    if (state.activeView !== 'terminal') return false;
                     const next = Math.min(state.maxScrollY, Math.max(0, state.scrollY - dy));
                     state.scrollY = next;
                     state.autoScroll = next >= (state.maxScrollY - 28);
@@ -9599,12 +9277,16 @@ if (mgu && typeof mgu.run === 'function') {
                     pageVisible = !!on;
                     if (msgHandlers) msgHandlers.setVisible(pageVisible);
                     if (pageVisible) {
+                        if (state.activeView === 'terminal' || state.activeView === 'status') {
+                            refreshDiskCache(false);
+                            sampleCurrentStats(false);
+                        }
                         syncStatsTimer();
                         requestRender();
                         stopPolling();
                         pollOnce();
                         flushAnomalyPending().catch(function () {});
-                        if (state.activeView === 'feed') maybeAnomalySnapshot('feed');
+                        // Near idle: no heavy anomaly snapshot on view switch.
                     } else {
                         stopStatsTimer();
                         scheduleNextPoll();
@@ -9620,6 +9302,10 @@ if (mgu && typeof mgu.run === 'function') {
                 }));
             }
 
+            if (state.activeView === 'terminal' || state.activeView === 'status') {
+                refreshDiskCache(false);
+                sampleCurrentStats(false);
+            }
             requestRender();
             syncStatsTimer();
             pollOnce();
@@ -9644,7 +9330,6 @@ if (typeof module !== 'undefined') {
         POLL_INTERVAL_MS,
         POLL_TIMEOUT_MS,
         PERSIST_CACHE_MAX_BYTES,
-        DASH_REFRESH_MS,
         MINIMAL_SIGNAL_THROTTLE_MS,
         SIGNALS_ACTIVE_MAX_MS,
         SIGNALS_UNKNOWN_PARKED_MAX_MS,
@@ -9661,7 +9346,18 @@ if (typeof module !== 'undefined') {
         computeStatsIntervalMs,
         shouldRenderAfterPoll,
         classifyPollError,
-        stripMapBytes,
+        formatAgeShort,
+        buildPollPath,
+        drawNavIconShared,
+        renderPrimaryRail,
+        computeTerminalLayout,
+        buildTerminalEntries,
+        terminalStatusBanner,
+        terminalStatsSignature,
+        formatCompactRate,
+        renderTerminalStatsPanel,
+        renderTerminalView,
+        renderMoreView,
         serializeCapped,
         loadState,
         saveState,
@@ -9692,7 +9388,6 @@ if (typeof module !== 'undefined') {
         bgTheme,
         feedUi,
         anomalyEngine,
-        dashboardUi,
         messagesApp,
         parseWifiSignal,
         sampleTopProcesses,

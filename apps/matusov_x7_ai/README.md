@@ -1,13 +1,12 @@
-# X7 AI (`matusov_x7_ai`) v0.6.9
+# X7 AI (`matusov_x7_ai`) v0.6.10
 
-Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **Feed**, **Dash**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
+Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
 
-## What's New in 0.6.9
-- **Daylight car-scale Home rework**: briefing expanded to **~70-73%** of `panelH` (**71.5%** at `1600x520`, **70.0%** at `1600x600`) with Muse terminal underneath (**~27-30%**) using larger **21-22px** transcript rows (`41-44px` tall).
-- **Duplicate header removed**: BMW status bar already shows `X7 AI` + clock; Home now uses a single **44px** (`46px` at 600) header with BMW roundel, **32-34px** greeting, **16-17px** movement/date, and honest **15px** status pill only.
-- **Daylight-readable type & palette**: `padX` 24 -> 14, destination **38-42px**, route **22-24px**, route button **46-50px** (`18px` bold), weather temp **56-60px** with larger sun/cloud icon on brighter blue gradient (`#2a5d96` -> `#1d4470`), hourly **15px / 19-20px bold**, strip chips **38px** (`16px` bold), fuel range **22-24px** (`11px` bar), folded `SYSTEM HEALTH` inside fuel card (no separate 16px row), `14px` rail labels (`#b9cadd` inactive, `#2c5a8f` active).
-- **Brighter absent states**: unavailable map uses a steel-navy gradient with grid lines and **22px** honest reason text (never empty black) plus **5px** schematic polyline when points exist; unavailable weather uses **30px** title + **17px** reason/retry.
-- **Preserved**: five-item rail, no Music, no header clock, honest OSM/OSRM attribution, setup-needed labels (`Type to Muse: setup needed`, `Call Muse · setup needed`), Feed newest-bottom, Dash, read-only Messages (no Tapback), stale/offline states, near-idle cadence.
+## What's New in 0.6.10
+- **Lean terminal**: Home briefing, Feed duplicate, and Dash removed (legacy view names redirect to Terminal). Default view is the full-screen Muse terminal transcript, newest at bottom, with a live CPU stats panel on the left (CPU total/per-core, RAM, load/uptime, top processes, Wi-Fi/IP/rates, disk, thermal; honest warming/n/a states).
+- **Lean relay poll**: requests `lean=1&include=lines&briefing=0&dashboard=0&map=0`; relay v49 strips briefing/dashboard/map/destination coordinates on the wire. Queue, heartbeat, and Messages behavior unchanged; non-lean clients keep the full payload.
+- **Near-idle**: stats tick `500ms` foreground on Terminal/Stats only, `0ms` on Messages/More/tools/hidden; zero `/proc` reads in draw.
+- **Preserved**: read-only embedded Messages (no Tapback reply, reaction badges/who-reacted), Stats/Signals/Capture/Faults/Coding/Settings under More, root helper, anomaly/fault safety, setup-needed footer, no Music, no header clock.
 
 ## What's New in 0.6.8
 - **Approved closer Home + Muse terminal**: briefing about 64% of panel height with Muse terminal underneath about 36%; reference-matched rail/map/weather/bottom cards, **no Music**, **no header clock**, honest OSM/OSRM attribution, real Feed transcript newest at bottom. Typed chat and automatic Call Muse remain clearly setup-needed; no fake send/call controls.
@@ -89,28 +88,23 @@ Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.6.9)
+## Views (v0.6.10)
 | Nav | View | Purpose |
 |---|---|---|
-| **Home** | `home` | Daylight car-scale Home briefing (**70-73%**) + Muse terminal (**27-30%**): single 44px header (roundel, 32-34px greeting, movement/date, status pill), Likely Next (38-42px) + map/schematic, bright blue Weather (56-60px + hourly), 3 bottom cards with folded `SYSTEM HEALTH` and version `0.6.9`, 21-22px Muse terminal rows, setup-needed labels, 14px rail labels. No clock, no Music, no 500ms tick. |
-| **Feed** | `feed` | Full-height activity feed, newest at bottom, 12-hour Eastern times, tap to expand details/raw, preserves user scroll & expand state, honest empty/offline/pair/error states. |
-| **Dash** | `dashboard` | Fuel/range hero, recent trips (with last sample date/age or honest snapshot explanation), two-column Trip Computer + Head Unit, TPMS readout, fallback card on render error. Foreground `2s` cadence. |
-| **Messages** | `messages` | Embedded read-only BMW Messages with reaction badges/who reacted, direct link taps, no Tapback reply, shared 5-item rail, back to Home, status-aware empty state. |
-| **More** | `more` | Clean 3x2 tools grid for **Stats**, **Signals**, **Capture**, **Faults**, **Coding**, and **Settings**. Keeps same 5-item rail with **More** active. |
-| **Stats** (under More) | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). `500ms` foreground only; no signal decode in stats tick. |
-| **Signals** (under More) | `signals` | Scrollable grouped live cards: Electrical (12V V/SoC), Powertrain (speed fixed, RPM, torque, pedal, gear, drive mode, boost/g), Temps, Fuel/Trip, TPMS 4 corners, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). |
-| **Capture** (under More) | `capture` | Preset buttons (`seat`, `wifi`, `faults`, `battery`, `trip`, `all`), start/stop button, running state, event/dropped counts, last events, and **Offline Spool** status below. |
-| **Faults** (under More) | `faults` | Manual **Scan Faults** button (`uds-dtc.js`, read-only functional `0xDF` UDS `19 02 0C`), cached scrollable DTC list, stale age, answered/total ECUs, Copy to Feed, **no clear button** (`0x14` excluded). |
-| **Coding** (under More) | `coding` | Selectable G07 coding catalog (`unknown/not read`), preview detail pane, **Prepare Request** (local record only). Zero write buttons, zero UDS writes. |
-| **Settings** (under More) | `settings` | Background Default/Color wheel, darkness/blur sliders, LAN host selector, 8-digit pairing keypad, spool status, **Root helper**, **Alerts: ON/OFF**, **Low Power: ON/OFF**, version `0.6.9`. |
+| **Terminal** | `terminal` | Default. Live CPU stats column (328px at 1600w) plus dominant transcript (newest bottom, 24-25px, scroll preservation, honest connecting/empty/offline/timeout/pair/paused/oversize states, one Live pill in rail, quiet setup-needed footer). |
+| **Messages** | `messages` | Embedded read-only BMW Messages with reaction badges/who reacted, direct link taps, no Tapback reply, shared 3-item rail, back to Terminal. |
+| **More** | `more` | Clean 3x2 tools grid for **Stats**, **Signals**, **Capture**, **Faults**, **Coding**, and **Settings**. |
+| **Stats** (under More) | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). `500ms` foreground only. |
+| **Signals** (under More) | `signals` | Scrollable grouped live cards: Electrical, Powertrain, Temps, Fuel/Trip, TPMS, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). |
+| **Capture** (under More) | `capture` | Preset buttons, start/stop, running state, event/dropped counts, last events, Offline Spool status. |
+| **Faults** (under More) | `faults` | Manual **Scan Faults** (read-only UDS `19 02 0C`), cached DTC list, stale age, answered/total ECUs, Copy to Terminal, no clear button (`0x14` excluded). |
+| **Coding** (under More) | `coding` | Selectable G07 coding catalog (`unknown/not read`), preview detail, **Prepare Request** (local only). Zero writes. |
+| **Settings** (under More) | `settings` | Background, darkness/blur, LAN host, pairing keypad, spool status, Root helper, Alerts/Low Power toggles, version `0.6.10`. |
 
-## Offline, Loading, Stale & Refresh Cadence (v0.6.9)
-- **Home**: static weather icon, **no 500ms redraw or stats sampling**, clock updates at most once per minute.
-- **Feed / Messages / More / Signals / Capture / Faults / Coding / Settings**: no stats sampling timer (`0ms`).
-- **Dash**: bounded `2s` foreground stats cadence.
-- **Stats**: `500ms` foreground stats cadence (disk `df` cache `120s`).
-- **Relay polling**: Low Power ON defaults to `15s` foreground / `60s` background with exponential backoff up to `120s`; bounded `6s` request timeout; `256 KB` response cap rejecting oversize with distinct error (`Too big` / `relay data too large`).
-- **Persistence**: last good briefing (map image bytes stripped) and dashboard are persisted capped at `32 KB` each; startup renders stale data labeled with age until a fresh poll succeeds.
+## Offline, Loading, Stale & Refresh Cadence (v0.6.10)
+- **Terminal / Stats**: `500ms` foreground stats cadence (slow data cached `5s`, disk `df` cached `120s`); render coalesced by stats signature.
+- **Messages / More / Signals / Capture / Faults / Coding / Settings / hidden**: no stats sampling timer (`0ms`).
+- **Relay polling**: lean poll (lines/queue/status only, relay v49); Low Power ON defaults to `15s` foreground / `60s` background with backoff to `120s`; `6s` timeout; `256 KB` cap with distinct `Too big` state. Saved transcript stays visible offline with last-ok age.
 
 ## 12V Battery Voltage Method (Read-Only UDS)
 - Transport: `com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu` (`SystemFunctionsInternalTasuInst1`), `sendTasuRequest` / `sendTasuResponse`.
@@ -190,15 +184,10 @@ Read-only BMW iDrive 7 assistant with consistent 5-item navigation (**Home**, **
 ## Coding Catalog Note
 `~/workspace/bmw-ai/x7-coding-guidelines.md` was not present during this build, so `CODING_CATALOG` uses a predetermined generic BMW X7 (G07) read-only reference list (all `unknown/not read`).
 
-## Car Test Steps (v0.6.9)
-1. Verify app installs cleanly and opens directly to **Home** showing version `0.6.9` in Home & Family card.
-2. Confirm the **same 5-item left rail** (**Home**, **Feed**, **Dash**, **Messages**, **More**) appears identically on every view including **Messages** and every tool under **More** (with **More** active). Confirm no old 9-icon rail appears after tapping **Dash**.
-3. On **Home** at `1600x520` / `1600x600`: verify no Feed sliver, no fake LTE/signal/Wi-Fi icons, no fake Call Muse button, static weather icon, readable fonts, no `0%` destination chips, route/leave/range shown once (not repeated in bottom cards), ETA pill shows actual arrival time, and offline/oversize/stale states are labeled honestly with age.
-4. On **Feed**: verify full-height layout, newest at bottom, 12-hour Eastern times, scrolling up stays where left across redraws, expand/collapse stays open, and empty/offline states are honest.
-5. On **Dash**: verify never blank, no tank-hidden row, no duplicated fault scan text, clean two-column Trip Computer + Head Unit, trip history shows last sample date/age, and empty trips explain snapshots with last known range/odometer.
-6. On **Messages**: verify read-only behavior, reaction badges/who reacted, direct link taps, no Tapback reply, 5-item rail, Back returns to **Home**.
-7. On **More**: verify 3x2 grid opens **Stats**, **Signals**, **Capture**, **Faults**, **Coding**, and **Settings**; Back from any tool returns to **More**; Back from **More**/**Feed**/**Dash**/**Messages** returns to **Home**.
-8. On **Faults** and **Coding**: verify no clear button (`0x14` excluded), no write buttons, Coding prepare-only.
+## Car Test Steps (v0.6.10)
+1. Store Settings Check now, update X7 AI to `0.6.10`, open it: Terminal is the default view with live CPU stats on the left and transcript newest at bottom. One daylight photo.
+2. Confirm the 3-item rail (**Terminal**, **Messages**, **More**) with one Live pill; no Home/Feed/Dash, no Music, no header clock.
+3. Messages stays read-only with reaction badges; More opens Stats/Signals/Capture/Faults/Coding/Settings; Back from tools returns to More, Back from More/Messages returns to Terminal.
 
 ## Local Tests
 ```sh

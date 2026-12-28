@@ -17,9 +17,9 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.6.9');
-    assert.strictEqual(x7.APP_VERSION, '0.6.9');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.9');
+    assert.strictEqual(spec.version, '0.6.10');
+    assert.strictEqual(x7.APP_VERSION, '0.6.10');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.10');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, {
         'mgu-render-id7-touch': '1.4.0',
@@ -137,33 +137,33 @@ test('BMW Messages palette, Inter font registration, and rail geometry', functio
     assert.strictEqual(x7.relayPillState(false, false, true).label, 'Paused');
 });
 
-// 3. View navigation state machine (Sensors removed -> redirects to Status)
-test('navView and backAction manage 5-item primary rail, More tools, back transitions, sensors redirect, and keypad overlay', function () {
-    assert.deepStrictEqual(x7.PRIMARY_NAV, ['home', 'feed', 'dashboard', 'messages', 'more']);
+// 3. View navigation state machine (lean 3-item primary rail: Terminal, Messages, More)
+test('navView and backAction manage lean 3-item primary rail, More tools, back transitions, legacy redirects, and keypad overlay', function () {
+    assert.deepStrictEqual(x7.PRIMARY_NAV, ['terminal', 'messages', 'more']);
     assert.deepStrictEqual(x7.TOOL_VIEWS, ['status', 'signals', 'capture', 'faults', 'coding', 'settings']);
     assert.strictEqual(x7.MORE_TOOLS.length, 6);
-    assert.deepStrictEqual(x7.VIEWS, ['home', 'feed', 'dashboard', 'messages', 'more', 'status', 'signals', 'capture', 'faults', 'coding', 'settings']);
+    assert.deepStrictEqual(x7.VIEWS, ['terminal', 'messages', 'more', 'status', 'signals', 'capture', 'faults', 'coding', 'settings']);
     assert.strictEqual(x7.buildSensorCards, undefined, 'buildSensorCards must be removed');
     assert.strictEqual(x7.formatSensorValue, undefined, 'formatSensorValue must be removed');
     assert.strictEqual(x7.validView('sensors'), 'status');
     assert.strictEqual(x7.validView('SENSORS'), 'status');
-    assert.strictEqual(x7.validView('terminal'), 'home');
+    assert.strictEqual(x7.validView('terminal'), 'terminal');
+    assert.strictEqual(x7.validView('home'), 'terminal');
+    assert.strictEqual(x7.validView('feed'), 'terminal');
+    assert.strictEqual(x7.validView('dashboard'), 'terminal');
+    assert.strictEqual(x7.validView('dash'), 'terminal');
     assert.strictEqual(x7.validView('signals'), 'signals');
     assert.strictEqual(x7.validView('capture'), 'capture');
     assert.strictEqual(x7.validView('faults'), 'faults');
     assert.strictEqual(x7.validView('coding'), 'coding');
-    assert.strictEqual(x7.validView('unknown'), 'home');
+    assert.strictEqual(x7.validView('unknown'), 'terminal');
 
-    const st = { activeView: 'home' };
+    const st = { activeView: 'terminal' };
     assert.strictEqual(x7.backAction(st), 'exit');
-    assert.strictEqual(x7.navView(st, 'feed'), 'feed');
-    assert.strictEqual(x7.backAction(st), 'home');
-    assert.strictEqual(x7.navView(st, 'dashboard'), 'dashboard');
-    assert.strictEqual(x7.backAction(st), 'home');
     assert.strictEqual(x7.navView(st, 'messages'), 'messages');
-    assert.strictEqual(x7.backAction(st), 'home');
+    assert.strictEqual(x7.backAction(st), 'terminal');
     assert.strictEqual(x7.navView(st, 'more'), 'more');
-    assert.strictEqual(x7.backAction(st), 'home');
+    assert.strictEqual(x7.backAction(st), 'terminal');
     assert.strictEqual(x7.navView(st, 'status'), 'status');
     assert.strictEqual(st.activeView, 'status');
     assert.strictEqual(x7.backAction(st), 'more');
@@ -181,16 +181,22 @@ test('navView and backAction manage 5-item primary rail, More tools, back transi
     assert.strictEqual(st.activeView, 'settings');
     assert.strictEqual(x7.backAction(st), 'more');
     assert.strictEqual(x7.navView(st, 'invalid_view'), 'settings');
-    assert.strictEqual(x7.navView(st, 'TERMINAL'), 'home');
-    assert.strictEqual(st.activeView, 'home');
+    assert.strictEqual(x7.navView(st, 'HOME'), 'terminal');
+    assert.strictEqual(st.activeView, 'terminal');
+    assert.strictEqual(x7.navView(st, 'FEED'), 'terminal');
+    assert.strictEqual(st.activeView, 'terminal');
+    assert.strictEqual(x7.navView(st, 'DASHBOARD'), 'terminal');
+    assert.strictEqual(st.activeView, 'terminal');
     assert.strictEqual(x7.backAction({ activeView: 'settings', keypad: { open: true } }), 'closeKeypad');
 
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(mainSrc.indexOf('navSensors'), -1, 'navSensors must be removed');
     assert.strictEqual(mainSrc.indexOf('sideSensors'), -1, 'sideSensors must be removed');
     assert.strictEqual(mainSrc.indexOf("state.activeView === 'sensors'"), -1, 'sensors view branch must be removed');
-    assert.ok(mainSrc.indexOf("state.activeView === 'home'") >= 0, 'home view branch must exist');
-    assert.ok(mainSrc.indexOf("state.activeView === 'feed'") >= 0, 'feed view branch must exist');
+    assert.strictEqual(mainSrc.indexOf("state.activeView === 'home'"), -1, 'home briefing view branch must be removed');
+    assert.strictEqual(mainSrc.indexOf("state.activeView === 'feed'"), -1, 'duplicate feed view branch must be removed');
+    assert.strictEqual(mainSrc.indexOf("state.activeView === 'dashboard'"), -1, 'dashboard view branch must be removed');
+    assert.ok(mainSrc.indexOf("state.activeView === 'terminal'") >= 0, 'terminal view branch must exist');
     assert.ok(mainSrc.indexOf("state.activeView === 'more'") >= 0, 'more view branch must exist');
     assert.ok(mainSrc.indexOf("state.activeView === 'status'") >= 0, 'status view branch must exist');
     assert.ok(mainSrc.indexOf("state.activeView === 'signals'") >= 0, 'signals view branch must exist');
@@ -344,7 +350,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.6.9');
+    assert.strictEqual(byKey.version, 'X7 AI 0.6.10');
     assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
     assert.strictEqual(byKey.rootHelper, 'on-demand');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
@@ -394,7 +400,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.6.9');
+    assert.strictEqual(snap.version, '0.6.10');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -738,7 +744,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.6.9');
+        assert.strictEqual(report.version, '0.6.10');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -849,7 +855,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.6.9');
+        assert.strictEqual(full.version, '0.6.10');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -884,7 +890,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.6.9');
+        assert.strictEqual(basic.version, '0.6.10');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -975,7 +981,7 @@ test('truncateScanReport preserves keywordHits and services over generic filesys
     ];
     const report = {
         kind: 'scan',
-        version: '0.6.9',
+        version: '0.6.10',
         truncated: false,
         identity: { envKeys: [] },
         filesystem: { entries: fsEntries, contents: [], truncated: false },
@@ -1165,7 +1171,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.9');
+    assert.strictEqual(x7.APP_VERSION, '0.6.10');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1221,7 +1227,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.6.9');
+        assert.strictEqual(rep.version, '0.6.10');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1587,7 +1593,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.6.9');
+        assert.strictEqual(rep.version, '0.6.10');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1621,7 +1627,7 @@ test('activity action log ring caps at 100 and truncateDiscoverReport enforces 2
     for (let j = 0; j < 2000; j++) entries.push({ path: '/var/opt/f_' + j + '_' + new Array(160).join('x') });
     const huge = {
         kind: 'discover',
-        version: '0.6.9',
+        version: '0.6.10',
         op: 'list',
         params: bigParams,
         ok: true,
@@ -1843,7 +1849,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.6.9');
+    assert.strictEqual(s1.system.version, '0.6.10');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1918,7 +1924,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.6.9');
+    assert.strictEqual(empty.system.version, '0.6.10');
 
     // UI wiring checks for Stats nav label and live refresh constants
     assert.strictEqual(x7.STATS_REFRESH_MS, 500);
@@ -2317,7 +2323,7 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
 
 // 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
 test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.9');
+    assert.strictEqual(x7.APP_VERSION, '0.6.10');
     assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
     assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
     assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
@@ -2420,17 +2426,24 @@ test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and 
     assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 0 }), 3000);
     assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 2 }), 12000);
 
-    // Stats tick interval & gating (Stats 500ms / Dash 2s fg only; Home/Feed/More/Settings/Signals/hidden paused)
+    // Stats tick interval & gating (Terminal + Stats 500ms fg only; More/Messages/Settings/Signals/hidden paused)
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 500);
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'dashboard' }), 2000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 500);
+    assert.strictEqual(x7.shouldRunStatsTick({ pageVisible: true, activeView: 'terminal' }), true);
+    assert.strictEqual(x7.shouldRunStatsTick({ pageVisible: true, activeView: 'status' }), true);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'dashboard' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'home' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'feed' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'more' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'messages' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'settings' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'signals' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'capture' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'faults' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'coding' }), 0);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: false, activeView: 'status' }), 0);
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: false, activeView: 'dashboard' }), 0);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: false, activeView: 'terminal' }), 0);
+    assert.strictEqual(x7.shouldRunStatsTick({ pageVisible: false, activeView: 'terminal' }), false);
 
     // Render coalescing
     assert.strictEqual(x7.shouldRenderAfterPoll('a', 'a', true), false);
@@ -2672,7 +2685,7 @@ test('Faults panel states and Coding selectable Prepare Request with persistence
 
     // Faults: no auto-scan on navView('faults') in main.js
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    const navMatch = mainSrc.indexOf("if (state.activeView === 'status' || state.activeView === 'dashboard' || state.activeView === 'faults')");
+    const navMatch = mainSrc.indexOf("if (state.activeView === 'status' || state.activeView === 'terminal' || state.activeView === 'faults')");
     assert.ok(navMatch > 0);
     const navSnippet = mainSrc.slice(navMatch, navMatch + 260);
     assert.strictEqual(navSnippet.indexOf('dtcScanner.scan'), -1, 'must never auto-scan DTCs on opening Faults');
@@ -2748,7 +2761,7 @@ test('0.4.5 root discover ops validate strictly and route only when explicitly r
     return x7.runDiscover({ op: 'root_fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name' }, rootClient: mockRoot })
         .then(function (rep) {
             assert.strictEqual(rep.ok, true);
-            assert.strictEqual(rep.version, '0.6.9');
+            assert.strictEqual(rep.version, '0.6.10');
             assert.deepStrictEqual(calls, [{ helperOp: 'fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name', depth: 4, visitedCap: 8000, limit: 100, maxFileBytes: 65536 } }]);
             assert.ok(x7.formatDiscoverSummary(rep).indexOf('0 matches') >= 0);
             return x7.runDiscover({ op: 'root_fs_read', params: { path: '/etc/shadow' }, rootClient: mockRoot });
@@ -2817,7 +2830,7 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     assert.strictEqual(ae.parseAvailMB('104M'), 104);
     assert.strictEqual(ae.parseAvailMB('7.6G'), 7782.4);
     const snap = ae.buildSnapshot({
-        reason: 'park', version: '0.6.9', nowMs: t0, faultCount: 3, prevFaultCount: 3, faultScanTs: Math.floor(t0/1000),
+        reason: 'park', version: '0.6.10', nowMs: t0, faultCount: 3, prevFaultCount: 3, faultScanTs: Math.floor(t0/1000),
         snapshot: { speedKmh: 0, gear: 'P', decoded: {
             electrical: { soc12Pct: 62, v12: 12.4 },
             temps: { coolantC: 102, oilC: 108, ambientC: 8, cabinC: 20 },
@@ -2833,7 +2846,7 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     assert.ok(ae.evaluate(hist, snap).some(function (a) { return a.key === 'tpms_fl'; }));
     assert.strictEqual(ae.evaluate(hist.slice(0, 3), { soc: 40 }).length, 0);
     assert.deepStrictEqual(snap.missing, []);
-    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.9', nowMs: t0, snapshot: {}, stats: {} });
+    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.10', nowMs: t0, snapshot: {}, stats: {} });
     assert.ok(sparse.missing.indexOf('soc') >= 0 && sparse.missing.indexOf('tpms_fl') >= 0 && sparse.missing.indexOf('diskFreeMB') >= 0);
     const mainSrc2 = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc2.indexOf("'cds.statusBattery2': true") >= 0);
@@ -2847,7 +2860,7 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc.indexOf("maybeAnomalySnapshot('wake')") >= 0);
     assert.ok(mainSrc.indexOf("maybeAnomalySnapshot('park')") >= 0);
-    assert.ok(mainSrc.indexOf("maybeAnomalySnapshot('feed')") >= 0);
+    assert.strictEqual(mainSrc.indexOf("maybeAnomalySnapshot('feed')"), -1);
     assert.ok(mainSrc.indexOf("'/x7anomaly'") >= 0);
     assert.strictEqual(mainSrc.indexOf('pollMs: 2000'), -1);
 });
@@ -2880,373 +2893,28 @@ test('0.5.7 Feed newest bottom, Eastern time, stale heavy skipped, say deduped',
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(mainSrc.indexOf('Feed left panel and Stats both show live computer stats'), -1);
     assert.ok(mainSrc.indexOf('feedUi.computeFeedScroll') >= 0);
-    assert.ok(mainSrc.indexOf('Preserves user scroll') >= 0);
+    assert.ok(mainSrc.indexOf('Preserve user scroll position on Terminal') >= 0);
     assert.strictEqual(mainSrc.indexOf('state.autoScroll = true;\n                    state.scrollY = state.maxScrollY;'), -1);
 });
 
 
-test('welcome briefing v2 smart graphical no computer stats', function () {
-    const briefing = require('../briefing');
-    // Thu Dec 24 2026 8:45 AM EST = 13:45 UTC, weekday morning
-    const b = briefing.build({
-        nowMs: Date.UTC(2026, 11, 24, 13, 45),
-        snap: { gear: 'D', speedKmh: 0, decoded: { temps: { ambientC: 16 }, fuelTrip: { rangeKm: 265, odoKm: 121280 }, electrical: { soc12Pct: 83 } } },
-        briefing: { ts: Math.floor(Date.UTC(2026, 11, 24, 13, 0) / 1000),
-            lines: ['Evesham 63F rain now', 'Flood Watch until Fri 7 AM'],
-            weather: { tempF: 63, code: 61, label: 'Rain', precip: 0.4, windMph: 12, feelsF: 61 },
-            routes: { gym: { minutes: 14, miles: 6.2 }, plymouth: { minutes: 58, miles: 42.5 } } },
-        faultFresh: true, faultCount: 0
-    });
-    assert.ok(/Good morning, Alex/.test(b.title));
-    assert.strictEqual(b.time, '8:45 AM');
-    assert.ok(!/CPU|load|RAM/.test(b.car), 'no computer stats in welcome: ' + b.car);
-    assert.ok(/Range 165 mi/.test(b.car));
-    assert.strictEqual(b.destination.key, 'work');
-    assert.ok(/Likely|if heading/.test(b.destination.headline + b.destination.sub));
-    assert.strictEqual(b.weather.icon, 'rain');
-    assert.strictEqual(b.route.minutes, 58);
-    assert.ok(/not live traffic/.test(b.route.label));
-    assert.strictEqual(b.home.length, 1);
-    // weekday 5:30 PM EST -> gym likely; Sat 9 AM EST -> Plymouth if
-    assert.strictEqual(briefing.destination(Date.UTC(2026, 11, 24, 22, 30)).key, 'gym');
-    const sat = briefing.destination(Date.UTC(2026, 11, 26, 14, 0));
-    assert.strictEqual(sat.key, 'work');
-    assert.ok(/If heading to work/.test(sat.headline));
-    const empty = briefing.build({ nowMs: Date.now(), snap: {}, briefing: null });
-    assert.ok(empty.missing.indexOf('range') >= 0);
-    assert.strictEqual(empty.route, null);
+test('0.6.10 lean terminal default, 3-item neutral rail, single Live indicator, no dashboard/Music/clock/avatar', function () {
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('briefingUi.homeTerminalLayout(') >= 0, 'Home uses compressed briefing+terminal layout');
-    assert.ok(mainSrc.indexOf('Muse terminal') >= 0, 'Home includes Muse terminal card');
-    assert.strictEqual(mainSrc.indexOf('sampleSystemStats({') >= 0 && mainSrc.indexOf('activeView === \'home\'') >= 0 && mainSrc.indexOf('sideW = 324'), -1, 'no computer side panel in Home');
-});
+    const codeOnly = mainSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const appDir = path.join(__dirname, '..');
 
-test('0.5.7 dashboard fuel trips honest missing', function () {
-    const dash = require('../dashboard');
-    const t0 = Math.floor(Date.UTC(2026, 11, 24, 14, 0) / 1000);
-    const samples = [
-        { ts: t0, reason: 'wake', odoKm: 121241, rangeKm: 292 },
-        { ts: t0 + 1800, reason: 'park', odoKm: 121261, rangeKm: 268 },
-        { ts: t0 + 90000, reason: 'wake', odoKm: 121261, rangeKm: 268 }
-    ];
-    const trips = dash.deriveTrips(samples);
-    assert.strictEqual(trips.length, 1);
-    assert.ok(Math.abs(trips[0].distMi - 12.43) < 0.1);
-    assert.strictEqual(trips[0].durationMin, 30);
-    assert.ok(trips[0].avgMph > 20 && trips[0].avgMph < 30);
-    assert.ok(dash.fmtTime12(t0).indexOf('9:00 AM') >= 0);
-    const b = dash.build({ snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 265, odoKm: 121280, fuelLevelRaw: 30, avgFuelL100: 12.0 }, electrical: {}, temps: {}, tpms: {} } }, stats: {}, dashboard: { samples: samples } });
-    assert.strictEqual(b.fuelLevelRaw, 30);
-    assert.ok(b.mpg > 19 && b.mpg < 20);
-    assert.strictEqual(b.trips.length, 1);
-    const empty = dash.build({ snap: {}, stats: {}, dashboard: null });
-    assert.ok(empty.missing.indexOf('range') >= 0);
-    assert.ok(empty.missing.join(' ').indexOf('trip history') >= 0);
-    const dec = x7.signalsEngine.decodeKombiRange({ range: 292, mileageKilometre: 121241, fluidLevelFuelTank: 30 });
-    assert.strictEqual(dec.fuelLevelRaw, 30);
-    assert.strictEqual(x7.validView('dashboard'), 'dashboard');
-});
+    // Dead briefing/dashboard/avatar files removed
+    assert.strictEqual(fs.existsSync(path.join(appDir, 'briefing.js')), false, 'briefing.js removed');
+    assert.strictEqual(fs.existsSync(path.join(appDir, 'dashboard.js')), false, 'dashboard.js removed');
+    assert.strictEqual(fs.existsSync(path.join(appDir, 'feed-avatar.js')), false, 'feed-avatar.js removed');
+    assert.strictEqual(x7.APP_VERSION, '0.6.10');
 
-function runAll(idx) {
-    if (idx >= tests.length) {
-        console.log('ALL ' + passed + ' x7ai tests passed');
-        return;
-    }
-    const t = tests[idx];
-    let ret;
-    try {
-        ret = t.fn();
-    } catch (err) {
-        console.error('FAIL ' + t.name);
-        console.error(err);
-        process.exit(1);
-    }
-    if (ret && typeof ret.then === 'function') {
-        ret.then(function () {
-            passed++;
-            console.log('PASS ' + t.name);
-            runAll(idx + 1);
-        }, function (err) {
-            console.error('FAIL ' + t.name);
-            console.error(err);
-            process.exit(1);
-        });
-    } else {
-        passed++;
-        console.log('PASS ' + t.name);
-        runAll(idx + 1);
-    }
-}
-runAll(0);
-
-test('welcome briefing v3 richer valuable mini-cards', function () {
-    const briefing = require('../briefing');
-    const now = Date.UTC(2026, 11, 24, 22, 30); // Thu 5:30 PM EST gym
-    const b = briefing.build({
-        nowMs: now,
-        snap: { gear: 'P', decoded: { temps: { ambientC: 16 },
-            fuelTrip: { rangeKm: 265, odoKm: 121280, avgFuelL100: 11 },
-            electrical: { soc12Pct: 83 },
-            tpms: { FL: { pressurePsi: 34 }, FR: { pressurePsi: 34 }, RL: { pressurePsi: 29 }, RR: { pressurePsi: 34 } } } },
-        dashboard: { samples: [
-            { ts: Math.floor(Date.UTC(2026, 11, 24, 20, 0) / 1000), odoKm: 121260 },
-            { ts: Math.floor(Date.UTC(2026, 11, 24, 21, 0) / 1000), odoKm: 121280, reason: 'park' }] },
-        briefing: { ts: Math.floor(now / 1000),
-            calendar: [{ title: 'Family dinner', startTs: Math.floor(Date.UTC(2026, 11, 25, 0, 0) / 1000) }],
-            package: 'Floating Restaurant LEGO out for delivery',
-            grades: 'No grade change', home: 'Schools closed Dec 24-Jan 3',
-            reminders: 'Trash Thu, recycling Sat Dec 26', alert: 'Flood Watch until Fri 7 AM',
-            weather: { tempF: 63, code: 61, label: 'Rain', windMph: 20, feelsF: 58,
-                sunrise: '7:18 AM', sunset: '4:42 PM',
-                hourly: [{ time: '6 PM', tempF: 62, rainPct: 90 }, { time: '7 PM', tempF: 61, rainPct: 80 }] },
-            routes: { gym: { minutes: 8, miles: 4.3 }, work: { minutes: 50, miles: 31.7 }, calendar: { minutes: 12, miles: 5.1 } } },
-        faultFresh: true, faultCount: 0
-    });
-    assert.strictEqual(b.destination.key, 'calendar'); // calendar primary (Family dinner soon)
-    assert.strictEqual(b.miniCards.length, 5);
-    assert.ok(!/CPU|RAM|load/.test(JSON.stringify(b.miniCards)));
-    assert.ok(/Family dinner/.test(b.miniCards[0].title));
-    assert.ok(/6 PM 62° 90%/.test(b.miniCards[1].title));
-    assert.ok(/Flood Watch/.test(b.miniCards[1].body));
-    assert.ok(/Leave by/.test(b.miniCards[2].title));
-    assert.ok(/Range enough round trip/.test(b.miniCards[2].body));
-    assert.ok(/TPMS low/.test(b.miniCards[3].title));
-    assert.ok(/Last trip 12 mi/.test(b.miniCards[3].body));
-    assert.ok(/Package:/.test(b.miniCards[4].title));
-    assert.ok(/Bat Mitzvah in 289 days/.test(b.miniCards[4].body));
-    const stale = briefing.build({ nowMs: now, snap: {}, briefing: { ts: 1, package: 'old' } });
-    assert.ok(/stale/.test(stale.miniCards[4].title));
-});
-
-test('0.6.3 destination prediction Home Gym Work Calendar dynamic map', function () {
-    const briefing = require('../briefing');
-    const fs2 = require('fs'), path2 = require('path');
-    // Calendar primary: Maya dance soon -> Drop Maya at dance / ZZ Dance
-    const dance = briefing.predictDestination({ nowMs: Date.UTC(2026, 11, 24, 21, 30),
-        calendar: { next: { title: '5:30-9:15 Maya dance', location: 'ZZ Dance', startTs: Date.UTC(2026, 11, 24, 22, 30) / 1000 } } });
-    assert.strictEqual(dance.key, 'calendar');
-    assert.ok(/Drop Maya at dance/.test(dance.headline));
-    assert.strictEqual(dance.ranked.length, 4);
-    assert.deepStrictEqual(dance.ranked.map(function (r) { return r.key; }).sort(), ['calendar', 'gym', 'home', 'work']);
-    // At gym -> home next
-    const atGym = briefing.predictDestination({ nowMs: Date.UTC(2026, 11, 24, 22, 30),
-        snap: { gear: 'P', gps: { lat: 39.9277, lon: -74.9649, source: 'positioning' } } });
-    assert.strictEqual(atGym.key, 'home');
-    assert.ok(/currently at Life Time/.test(atGym.reason));
-    // Heading NW moving boosts work
-    const heading = briefing.predictDestination({ nowMs: Date.UTC(2026, 11, 24, 13, 45),
-        snap: { gear: 'D', speedKmh: 60, gps: { lat: 39.95, lon: -75.05, headingDeg: 305, source: 'positioning' } } });
-    assert.strictEqual(heading.key, 'work');
-    const mainSrc = fs2.readFileSync(path2.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('Full-bleed Map Hero Card') >= 0, 'Home renders wide full-bleed map hero card');
-    assert.ok(mainSrc.indexOf('mapDest-') >= 0);
-    assert.ok(mainSrc.indexOf('\\u00a9 OpenStreetMap \\u00b7 OSRM') >= 0 || mainSrc.indexOf('© OpenStreetMap · OSRM') >= 0);
-    assert.ok(mainSrc.indexOf('Map style preview \\u00b7 OSM/OSRM fallback') >= 0, 'style preview uses honest non-Google attribution');
-});
-
-test('0.6.3 sample HTML grid geometry 1.95fr hero, map inset 38%', function () {
-    const briefing = require('../briefing');
-    const fs2 = require('fs'), path2 = require('path');
-    [474, 554].forEach(function (panelH) {
-        const G = briefing.welcomeGridLayout(88, 1600, 46, panelH);
-        // Main row: Likely ~2/3, Weather ~1/3, same y/h, gap between
-        assert.strictEqual(G.likely.y, G.weather.y);
-        assert.strictEqual(G.likely.h, G.weather.h);
-        assert.ok(G.likely.w > G.weather.w * 1.8 && G.likely.w < G.weather.w * 2.2, 'likely/weather ratio');
-        assert.strictEqual(G.weather.x, G.likely.x + G.likely.w + G.gap);
-        // Bottom row: 3 equal mini cards, same y/h
-        assert.strictEqual(G.next.y, G.car.y); assert.strictEqual(G.car.y, G.home.y);
-        assert.ok(G.car.w > G.next.w && Math.abs(G.home.w - G.car.w) <= 2, 'sample bottom 1/1.1/1.1');
-        assert.strictEqual(G.next.x, G.likely.x);
-        assert.strictEqual(G.home.x + G.home.w, G.weather.x + G.weather.w);
-        // Header above main, footer below bottom, NO feed sliver on Home, fits inside panelH
-        assert.ok(G.header.y + G.header.h <= G.likely.y);
-        assert.ok(G.footer.y >= G.next.y + G.next.h);
-        assert.strictEqual(G.feedTop, null, 'no Feed sliver on Home');
-        assert.ok(G.gridH >= panelH - 20, 'full-bleed grid fills height');
-        assert.ok(G.footer.y + G.footer.h <= 46 + panelH, 'fits cleanly inside panelH');
-    });
-    assert.strictEqual(briefing.dateLabel(Date.UTC(2026, 11, 24, 13, 55)), 'Christmas Eve');
-    const mainSrc = fs2.readFileSync(path2.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('homeTerminalLayout') >= 0, 'Home uses homeTerminalLayout');
-    assert.strictEqual(mainSrc.indexOf('Feed newest below'), -1, 'no Feed newest below on Home');
-    assert.ok(mainSrc.indexOf("'LIKELY NEXT'") >= 0, 'Home map overlay displays LIKELY NEXT');
-    assert.ok(mainSrc.indexOf('hourly5.forEach') >= 0, 'Home weather card renders compact 5-hour strip');
-    assert.strictEqual(mainSrc.indexOf('sideW = 324'), -1, 'no computer side panel in Home');
-});
-
-test('0.6.3 dynamic insightful cards + static weather', function () {
-    const briefing = require('../briefing');
-    const now = Date.UTC(2026, 11, 24, 14, 15);
-    const b = briefing.build({ nowMs: now, snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 60, odoKm: 121280, avgFuelL100: 11 }, tpms: { FL: { pressurePsi: 28 } } } },
-        briefing: { ts: now / 1000, calendar: [{ title: 'Maya dance', location: 'ZZ Dance', startTs: now / 1000 + 3600 }], package: 'LEGO out', alert: 'Flood Watch',
-            weather: { tempF: 64, code: 95, label: 'Storm', hourly: [{ time: '10 AM', tempF: 65, rainPct: 90, code: 95 }] },
-            routes: { calendar: { minutes: 7, miles: 3.5 }, work: { minutes: 50, miles: 31.7 } } }, faultFresh: true, faultCount: 2 });
-    assert.strictEqual(b.bottomCards.length, 3);
-    assert.ok(b.bottomCards[0].score >= 92, 'warning priority first: ' + JSON.stringify(b.bottomCards));
-    assert.ok(!/CPU|RAM/.test(JSON.stringify(b.bottomCards)));
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('drawWeatherIconStatic') >= 0);
-    assert.strictEqual(mainSrc.indexOf('wxAnim'), -1, 'no 500ms weather animation on Home');
-    assert.ok(mainSrc.indexOf('bottomCards') >= 0);
-});
-
-test('0.6.8 embedded BMW Messages view', function () {
-    assert.strictEqual(x7.validView('messages'), 'messages');
-    const st = { activeView: 'home' };
-    assert.strictEqual(x7.navView(st, 'messages'), 'messages');
-    assert.strictEqual(x7.backAction(st), 'home');
-    assert.ok(x7.messagesApp, 'messages-app module loads');
-    assert.strictEqual(typeof x7.messagesApp.startMessages, 'function');
-    assert.strictEqual(typeof x7.messagesApp.normalize, 'function');
-    assert.strictEqual(typeof x7.messagesApp.reactionBadge, 'function');
-    assert.deepStrictEqual(x7.messagesApp.normalize({ conversations: [] }), []);
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf("id: 'navMessages', view: 'messages', label: 'Messages'") >= 0, 'Messages nav button in shared rail');
-    assert.ok(mainSrc.indexOf('drawMessagesRail') >= 0);
-    assert.ok(mainSrc.indexOf('msgHandlers.onTouch') >= 0);
-    const msgSrc = fs.readFileSync(path.join(__dirname, '..', 'messages-app.js'), 'utf8');
-    assert.strictEqual(msgSrc.indexOf('mgu.run'), -1, 'embedded module must not register its own app');
-    assert.strictEqual(msgSrc.indexOf('ctx.onTouch('), -1, 'host owns touch handler');
-    assert.ok(msgSrc.indexOf('hostActive()') >= 0, 'gated by active view');
-    assert.ok(msgSrc.indexOf('drawReactionBadge') >= 0, 'tapback badges');
-    assert.ok(msgSrc.indexOf('expandedReactions') >= 0, 'who reacted');
-});
-
-test('0.6.8 no tapback reply, fault polish, anomaly fields, welcome/dash polish', function () {
-    const msgSrc = fs.readFileSync(path.join(__dirname, '..', 'messages-app.js'), 'utf8');
-    assert.strictEqual(msgSrc.indexOf("'/tapback'"), -1, 'no tapback POST');
-    assert.strictEqual(msgSrc.indexOf('relayPost'), -1, 'no relay POST helper');
-    assert.strictEqual(msgSrc.indexOf('openTapbackPicker'), -1, 'no picker');
-    assert.strictEqual(msgSrc.indexOf('tapbackPicker'), -1);
-    assert.ok(!fs.existsSync(path.join(__dirname, '..', 'tapback.js')), 'tapback.js removed');
-    assert.ok(msgSrc.indexOf("openViewer('link', null, urls[0])") >= 0, 'direct link tap restored');
-    assert.ok(msgSrc.indexOf('drawReactionBadge') >= 0, 'reaction badges kept');
-    assert.ok(msgSrc.indexOf('expandedReactions') >= 0, 'who reacted kept');
-    const mainSrc0 = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.strictEqual(mainSrc0.indexOf('tapbackUi'), -1);
-    assert.ok(mainSrc0.indexOf('dashboardUi') >= 0, 'Dash included');
-
-    // Fault polish helpers
-    const panels = x7.panelsUi;
-    const nowMs = Date.UTC(2026, 11, 24, 14, 15);
-    const dtc = { ok: true, ts: nowMs - 2 * 3600000, ecuCount: 12, answeredEcuCount: 8,
-        dtcCount: 1, ecus: [], entries: [{ ecuHex: '0x12', ecuName: 'DME engine',
-            code: '123456', label: 'ACTIVE', status: 0x01, statusHex: '0x01', sev: 'crit' }] };
-    assert.ok(/scanned 2h ago, may be stale/.test(panels.faultAgeLabel(dtc, nowMs)));
-    assert.strictEqual(panels.ecuAnsweredTotal(dtc).label, '8/12 ECUs answered');
-    assert.strictEqual(panels.statusMeaning(dtc.entries[0]), 'fault present now (0x01)');
-    const summary = panels.buildFaultSummary(dtc, nowMs);
-    assert.ok(/Fault summary: DTC scan 1 DTCs, 8\/12 ECUs answered, scanned 2h ago, may be stale/.test(summary), summary);
-    assert.ok(/123456 ACTIVE fault present now/.test(summary));
-    // Fault panel renders stale + answered/total + meaning + copy button
-    const texts = [], btns = [], handlers = {};
-    const cv2 = { fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {},
-        circle: function () {}, clip: function () {}, noclip: function () {} };
-    panels.renderFaultsPanel(cv2, { left: 88, right: 1600, panelY: 46, panelH: 554 }, {
-        activeAlerts: [], faultLogLines: [], stats: {}, snap: {}, alertsEnabled: true,
-        dtcScan: dtc, dtcScanning: false, nowMs: nowMs, scrollY: 0,
-        onCopySummary: function (s2) { handlers.copied = s2; }
-    }, { txt: function (t) { texts.push(String(t)); }, rr: function () {},
-        btn: function (id, _x, _y, _w, _h, fn) { btns.push(id); handlers[id] = fn; },
-        drawPill: function () {}, pillWidth: 78, barColors: ['#22a2e8', '#1f44b8', '#d41f3a'],
-        cardBg: '#191d26', cardEdge: '#2d3342', divCol: '#2d3342' });
-    assert.ok(texts.some(function (t) { return t.indexOf('8/12 ECUs answered') >= 0; }), texts.join(' | '));
-    assert.ok(texts.some(function (t) { return t.indexOf('may be stale') >= 0; }));
-    assert.ok(texts.some(function (t) { return t.indexOf('fault present now (0x01)') >= 0; }));
-    assert.ok(btns.indexOf('faultsCopyFeed') >= 0);
-    handlers.faultsCopyFeed();
-    assert.strictEqual(handlers.copied, summary);
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    assert.ok(mainSrc.indexOf('onCopySummary') >= 0 && mainSrc.indexOf('Fault summary copied to Feed') >= 0);
-
-    // Anomaly missing covers every emitted field; prevFaultCount wiring; caps unchanged
-    const ae = x7.anomalyEngine;
-    assert.strictEqual(ae.MIN_INTERVAL_MS, 30 * 60 * 1000);
-    assert.strictEqual(ae.MAX_PER_DAY, 6);
-    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.9', nowMs: nowMs, snapshot: {}, stats: {} });
-    ae.EMITTED_FIELDS.forEach(function (k) {
-        if (k === 'version') return;
-        assert.ok(sparse.missing.indexOf(k) >= 0, 'missing must include ' + k + ': ' + sparse.missing.join(','));
-    });
-    ['fuelLevelRaw', 'tripDistKm', 'tripMinutes', 'avgFuelL100', 'avgSpeedKmh',
-     'speedKmh', 'gear', 'wifi', 'faultScanTs', 'prevFaultCount'].forEach(function (k) {
-        assert.ok(sparse.missing.indexOf(k) >= 0, k);
-    });
-    const wired = ae.buildSnapshot({ reason: 'park', version: '0.6.9', nowMs: nowMs,
-        faultCount: 5, previousSnapshot: { faultCount: 2 }, snapshot: {}, stats: {} });
-    assert.strictEqual(wired.prevFaultCount, 2);
-    assert.ok(ae.evaluate([], wired).some(function (a) { return a.key === 'faults'; }));
-    assert.ok(ae.evaluate([{ faultCount: 1 }], { faultCount: 4 }).some(function (a) { return a.key === 'faults'; }),
-        'history fallback prevFaultCount');
-    assert.ok(mainSrc.indexOf('prevFaultCount: prevFaultCount') >= 0);
-    assert.ok(mainSrc.indexOf('anomalyPrevFaultCount') >= 0);
-
-    // Welcome dedupe + 6h weather two rows + map inset + icons/roundel + footer version
-    const briefing = require('../briefing');
-    const deduped = briefing.dedupeCards([
-        { key: 'car', label: 'CAR CHECK', title: 'TPMS ok', body: '', level: 'ok', score: 55 },
-        { key: 'fuel', label: 'FUEL', title: '165 mi range', body: '', level: 'ok', score: 48 },
-        { key: 'next', label: 'NEXT', title: 'Christmas Eve', body: '', level: 'ok', score: 78 },
-        { key: 'leave', label: 'LEAVE BY', title: 'Leave now', body: '', level: 'ok', score: 72 },
-        { key: 'package', label: 'PACKAGE', title: 'LEGO out', body: '', level: 'ok', score: 74 }
-    ], 3);
-    assert.deepStrictEqual(deduped.map(function (c) { return c.key; }), ['car', 'next', 'package']);
-    const b = briefing.build({ nowMs: Date.UTC(2026, 11, 24, 14, 15),
-        snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 265, odoKm: 121280, avgFuelL100: 11 },
-            tpms: { FL: { pressurePsi: 34 }, FR: { pressurePsi: 34 }, RL: { pressurePsi: 33 }, RR: { pressurePsi: 34 } } } },
-        briefing: { ts: Date.UTC(2026, 11, 24, 14, 0) / 1000, package: 'LEGO out', alert: 'Flood Watch',
-            weather: { tempF: 64, code: 95, label: 'Heavy rain', hourly: [9, 10, 11, 12, 13, 14].map(function (h) {
-                return { time: h + ' AM', tempF: 64, rainPct: 90, code: 95 }; }) },
-            routes: { work: { minutes: 50, miles: 31.7 } } }, faultFresh: true, faultCount: 0 });
-    assert.strictEqual(b.bottomCards.length, 3);
-    assert.strictEqual(new Set(b.bottomCards.map(function (c) { return c.key; })).size, 3);
-    assert.ok(!b.bottomCards.some(function (c) { return c.key === 'alert' || c.key === 'weather'; }),
-        'no duplicate weather bottom card');
-    assert.strictEqual(b.weather.hourly.length, 6);
-    assert.ok(mainSrc.indexOf('hourly5.forEach') >= 0, 'Home weather card renders 5-hour strip');
-    assert.ok(mainSrc.indexOf('Full-bleed Map Hero Card') >= 0, 'Home renders wide map hero card');
-    // 0.6.9 daylight car-scale rework: thicker 5px brighter cyan/green schematic route
-    // and single-row header BMW roundel (duplicate X7 AI row removed).
-    assert.ok(mainSrc.indexOf("cv.polyline(pts, 5, '#42b8ff')") >= 0, 'daylight 5px cyan route');
-    assert.ok(mainSrc.indexOf('roundelR = tallHome ? 18 : 17') >= 0, 'car-scale BMW roundel');
-    assert.strictEqual(mainSrc.indexOf('Real status icons'), -1, 'no fake phone LTE/signal status icons');
-    assert.strictEqual(mainSrc.indexOf('feedCallMuse'), -1, 'no fake Call Muse button on Home');
-    assert.ok(mainSrc.indexOf('termCallMuse') >= 0 && mainSrc.indexOf('Call Muse \\u00b7 setup needed') >= 0, 'honest Call Muse request button');
-    assert.ok(mainSrc.indexOf('drawMiniIcon') >= 0);
-    assert.ok(mainSrc.indexOf("'X7 AI ' + APP_VERSION") >= 0, 'version footer');
-
-    // Dashboard: tank-hidden row removed, raw tank value hidden, empty trips honest, no duplicate fault text
-    const dash = require('../dashboard');
-    const dTexts = [];
-    const dCv = { fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {} };
-    const dRes = dash.render(dCv, { left: 88, right: 1600, panelY: 46, panelH: 466 }, {
-        snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 265, odoKm: 121280, fuelLevelRaw: 30, avgFuelL100: 12 },
-            electrical: {}, temps: {}, tpms: {} } },
-        stats: {}, dashboard: null, faultFresh: false, faultCount: null
-    }, { txt: function (t) { dTexts.push(String(t)); }, rr: function () {},
-        cardBg: '#191d26', cardEdge: '#2d3342' });
-    assert.ok(!dTexts.some(function (t) { return /hidden raw|Tank level/i.test(t); }), 'tank-hidden row removed');
-    assert.ok(!dTexts.some(function (t) { return /(^| )30( |$)/.test(t) && t.indexOf('Tank') >= 0; }),
-        'raw tank value must not render: ' + dTexts.join(' | '));
-    assert.ok(dTexts.some(function (t) { return t === 'No trip segments yet'; }));
-    assert.ok(dTexts.some(function (t) { return /park\/wake snapshots/.test(t); }));
-    assert.ok(dTexts.some(function (t) { return /Last known:/.test(t); }));
-    assert.strictEqual(dTexts.filter(function (t) { return /scan not fresh/i.test(t); }).length, 1, 'fault scan status not duplicated');
-    assert.ok(dRes.built.missing.join(' ').indexOf('tank') < 0);
-});
-
-test('0.6.8 rework: consistent 5-item rail, Home dedupe/chips, Feed scroll, Dash fallback, oversize HTTP, persistence, idle cadence', function () {
-    const briefing = require('../briefing');
-    const feedUi = require('../feed-ui');
-    const dash = require('../dashboard');
-    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-
-    // 1. Nav model identical across Home, Feed, Dash, Messages, More, and all 6 tool views
-    const expectedIds = ['navHome', 'navFeed', 'navDashboard', 'navMessages', 'navMore'];
-    ['home', 'feed', 'dashboard', 'messages', 'more'].forEach(function (v) {
+    // Nav model: strictly Terminal, Messages, More across primary + all 6 tool views
+    const expectedIds = ['navTerminal', 'navMessages', 'navMore'];
+    ['terminal', 'messages', 'more'].forEach(function (v) {
         const items = x7.primaryRailItems(v);
         assert.deepStrictEqual(items.map(function (i) { return i.id; }), expectedIds);
+        assert.deepStrictEqual(items.map(function (i) { return i.label; }), ['Terminal', 'Messages', 'More']);
         assert.strictEqual(items.filter(function (i) { return i.active; }).length, 1);
         assert.strictEqual(items.filter(function (i) { return i.active; })[0].view, v);
     });
@@ -3257,62 +2925,28 @@ test('0.6.8 rework: consistent 5-item rail, Home dedupe/chips, Feed scroll, Dash
         assert.strictEqual(x7.backAction({ activeView: tv }), 'more');
     });
     assert.deepStrictEqual(x7.MORE_TOOLS.map(function (t) { return t.view; }), ['status', 'signals', 'capture', 'faults', 'coding', 'settings']);
-    assert.ok(mainSrc.indexOf('drawPrimaryRail(cv, g') >= 0, 'Messages rail uses shared drawPrimaryRail');
-    assert.strictEqual(mainSrc.indexOf("['navCoding', 'coding', 'Coding'"), -1, 'old 9-icon rail removed');
+    assert.strictEqual(mainSrc.indexOf("id: 'navHome'"), -1, 'no Home nav');
+    assert.strictEqual(mainSrc.indexOf("id: 'navFeed'"), -1, 'no Feed duplicate nav');
+    assert.strictEqual(mainSrc.indexOf("id: 'navDashboard'"), -1, 'no Dash nav');
+    assert.strictEqual(mainSrc.indexOf("require('./briefing')"), -1, 'no briefing require');
+    assert.strictEqual(mainSrc.indexOf("require('./dashboard')"), -1, 'no dashboard require');
+    assert.strictEqual(mainSrc.indexOf("require('./feed-avatar')"), -1, 'no feed-avatar require');
+    assert.strictEqual(/navMusic|view:\s*'music'/i.test(codeOnly), false, 'no Music nav/view');
+    assert.strictEqual(/Q102 HD1|\bLTE\b|Now Playing/i.test(codeOnly), false, 'no fake Q102/LTE/Now Playing');
+    assert.strictEqual(/clockTimer|syncClockTimer|stopClockTimer|lastClockKey/.test(codeOnly), false, 'no header clock timer/state');
+    assert.strictEqual(/brief\.time|11:36\s*AM/.test(codeOnly), false, 'no header clock time');
+    assert.strictEqual(/drawPill|termCallMuse|feedCallMuse|sendCallRequest/.test(codeOnly), false, 'no duplicate pill or fake call button');
+    assert.strictEqual(mainSrc.indexOf("activeView: 'terminal'") >= 0, true, 'runtime starts on terminal');
 
-    // 2. Ranked chips omit 0% and cap at 3; route dedupe in bottom cards
-    const chips = briefing.visibleRankedChips([
-        { key: 'work', name: 'Work', confidence: 67 },
-        { key: 'gym', name: 'Gym', confidence: 33 },
-        { key: 'home', name: 'Home', confidence: 0 },
-        { key: 'calendar', name: 'Calendar', confidence: 0 }
-    ], 'work');
-    assert.deepStrictEqual(chips.map(function (c) { return c.key; }), ['work', 'gym']);
-    const bDedup = briefing.build({
-        nowMs: Date.UTC(2026, 11, 27, 16, 40),
-        snap: { gear: 'P', decoded: { fuelTrip: { rangeKm: 140, odoKm: 80000, avgFuelL100: 11 } } },
-        briefing: {
-            ts: Date.UTC(2026, 11, 27, 16, 30) / 1000,
-            package: 'UPS package arriving today',
-            weather: { tempF: 44, code: 2, label: 'Partly cloudy', hourly: [{ time: '12 PM', tempF: 45, rainPct: 10, code: 2 }] },
-            routes: { work: { minutes: 48, miles: 31.7, points: [[0, 1], [1, 0]] } }
-        }
-    });
-    assert.ok(!bDedup.bottomCards.some(function (c) { return c.key === 'leave' || c.key === 'fuel'; }),
-        'bottom cards must not duplicate leave/fuel shown in hero: ' + JSON.stringify(bDedup.bottomCards));
-    assert.ok(bDedup.rangeVerdict.indexOf('87 mi') >= 0, bDedup.rangeVerdict);
-    assert.ok(bDedup.rankedChips.every(function (c) { return c.key === bDedup.mapKey || c.confidence >= 10; }));
+    // Lean poll payload/request flags (relay v48 compatible)
+    assert.strictEqual(x7.buildPollPath({ since: 42, version: '0.6.10' }),
+        '/x7poll?since=42&v=0.6.10&lean=1&include=lines&briefing=0&dashboard=0&map=0');
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('mapDest='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('mapId='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('lat='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('lon='), -1);
 
-    // 3. Honest absent-data labels
-    assert.ok(/oversize|too large/i.test(briefing.absentDataLabel('weather', { errorKind: 'oversize' })));
-    assert.ok(/timeout/i.test(briefing.absentDataLabel('route', { errorKind: 'timeout' })));
-    assert.ok(/pair/i.test(briefing.absentDataLabel('map', { pairNeeded: true })));
-    assert.ok(/offline/i.test(briefing.absentDataLabel('weather', { offline: true, retryText: 'retrying 15s' })));
-
-    // 4. Feed scroll preservation & auto-scroll rule
-    assert.deepStrictEqual(feedUi.computeFeedScroll({ prevMaxScrollY: 400, prevScrollY: 0, nextMaxScrollY: 400, firstOpen: true, hasNewItems: false }), { scrollY: 400, autoScroll: true });
-    assert.deepStrictEqual(feedUi.computeFeedScroll({ prevMaxScrollY: 400, prevScrollY: 120, nextMaxScrollY: 500, firstOpen: false, hasNewItems: true, autoScroll: false }), { scrollY: 120, autoScroll: false });
-    assert.deepStrictEqual(feedUi.computeFeedScroll({ prevMaxScrollY: 400, prevScrollY: 390, nextMaxScrollY: 500, firstOpen: false, hasNewItems: true, autoScroll: true }), { scrollY: 500, autoScroll: true });
-    assert.deepStrictEqual(feedUi.computeFeedScroll({ prevMaxScrollY: 400, prevScrollY: 200, nextMaxScrollY: 400, firstOpen: false, hasNewItems: false, autoScroll: false }), { scrollY: 200, autoScroll: false });
-
-    // 5. Dash fallback on render exception + stale trip age label
-    const fbTexts = [];
-    const fbRes = dash.renderFallback({ strokeRoundRect: function () {} }, { left: 88, right: 1600, panelY: 46, panelH: 474 },
-        { snap: { decoded: { fuelTrip: { rangeKm: 160, odoKm: 80000 } } } },
-        { txt: function (t) { fbTexts.push(String(t)); }, rr: function () {}, cardBg: '#191d26' },
-        new Error('boom'));
-    assert.strictEqual(fbRes.fallback, true);
-    assert.ok(fbTexts.some(function (t) { return /boom/.test(t); }));
-    assert.ok(fbTexts.some(function (t) { return /99 mi/.test(t); }));
-    const staleNow = Date.UTC(2026, 11, 27, 16, 40);
-    const staleBuilt = dash.build({
-        nowMs: staleNow,
-        dashboard: { samples: [{ ts: staleNow / 1000 - 3 * 86400, odoKm: 80000 }, { ts: staleNow / 1000 - 3 * 86400 + 600, odoKm: 80010, reason: 'park' }] }
-    });
-    assert.strictEqual(staleBuilt.tripsStale, true);
-    assert.ok(/stale/.test(staleBuilt.sampleAgeText), staleBuilt.sampleAgeText);
-
-    // 6. Oversize HTTP error classification & poll status pill
+    // Oversize / timeout / pair / disabled poll error classification
     const ov = x7.classifyPollError({ code: 'OVERSIZE', bytes: 645619, maxBytes: 262144 });
     assert.strictEqual(ov.kind, 'oversize');
     assert.ok(/too large/i.test(ov.statusText));
@@ -3324,107 +2958,400 @@ test('0.6.8 rework: consistent 5-item rail, Home dedupe/chips, Feed scroll, Dash
     assert.strictEqual(x7.classifyPollError({ status: 503 }).kind, 'disabled');
     assert.strictEqual(x7.POLL_TIMEOUT_MS, 6000);
 
-    // 7. Stale briefing/dashboard persistence strips map bytes
-    const rawBrief = { ts: 123, weather: { tempF: 44 }, routes: { work: { minutes: 48, map: { id: 'm1', w: 480, h: 224, imageGzipB64: 'H4sIAAAA==' } } } };
-    const stripped = x7.stripMapBytes(rawBrief);
-    assert.strictEqual(stripped.routes.work.map.imageGzipB64, undefined);
-    assert.strictEqual(stripped.routes.work.map.id, 'm1');
+    // saveState / loadState no longer persist briefing/dashboard blobs
     const store = {};
     const fakeSettings = { get: function (k) { return store[k]; }, set: function (k, v) { store[k] = v; } };
-    x7.saveState(fakeSettings, { lines: [], lastId: 5, briefing: rawBrief, briefingTs: 5000, dashboard: { samples: [{ ts: 1, odoKm: 100 }] }, dashboardTs: 6000, lastPollOkTs: 7000 });
-    assert.strictEqual(String(store[x7.SETTINGS_KEYS.lastBriefing]).indexOf('H4sIAAAA=='), -1);
-    const reloaded = x7.loadState(fakeSettings);
-    assert.strictEqual(reloaded.lastBriefingTs, 5000);
-    assert.strictEqual(reloaded.lastDashboardTs, 6000);
-    assert.strictEqual(reloaded.lastPollOkTs, 7000);
-    assert.strictEqual(reloaded.lastBriefing.routes.work.map.id, 'm1');
+    x7.saveState(fakeSettings, { lines: [{ id: 1, role: 'x7', text: 'hi', ts: 100 }], lastId: 1, lastPollOkTs: 7000 });
+    assert.strictEqual(store.x7_last_briefing, undefined);
+    assert.strictEqual(store.x7_last_dashboard, undefined);
+    assert.strictEqual(x7.loadState(fakeSettings).lastPollOkTs, 7000);
 
-    // 8. Messages empty state distinguishes connection states
+    // Real-draw smoke check: Terminal + Left Rail at 1600x520 & 1600x600
+    function makeSpyCanvas() {
+        const calls = { texts: [], fills: [], rounds: [], btns: [] };
+        return {
+            calls: calls,
+            fillRect: function (x, y, w, h, c) { calls.fills.push({ x: x, y: y, w: w, h: h, c: c }); },
+            roundRect: function (x, y, w, h, r, c) { calls.rounds.push({ x: x, y: y, w: w, h: h, r: r, c: c }); },
+            strokeRoundRect: function () {},
+            line: function () {},
+            polyline: function () {},
+            arc: function () {},
+            circle: function () {},
+            clip: function () {},
+            noclip: function () {}
+        };
+    }
+
+    const baseTs = Math.floor(Date.UTC(2026, 11, 28, 13, 20) / 1000);
+    const outOfOrderLines = [
+        { id: 3, role: 'x7', text: 'Newest reply from Muse at bottom.', ts: baseTs + 120 },
+        { id: 1, role: 'you', text: 'First message from Alex.', ts: baseTs },
+        { id: 2, role: 'sys', text: 'Relay connected via Home Wi-Fi with very long diagnostic token ' + 'ABCDEFGH'.repeat(16), ts: baseTs + 60 }
+    ];
+    [474, 554].forEach(function (panelH) {
+        const cv = makeSpyCanvas();
+        const railTexts = [];
+        x7.renderPrimaryRail(cv, {
+            railX: 0, railW: x7.NAV_RAIL_W, panelY: 46, panelH: panelH, fullH: 46 + panelH,
+            rr: function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); },
+            disc: function () {},
+            txt: function (t, x, y, sz, c, b, a) { railTexts.push(String(t)); cv.calls.texts.push({ t: String(t), x: x, y: y, sz: sz, c: c, b: b, a: a }); },
+            measureW: function (s, sz) { return String(s || '').length * sz * 0.56; },
+            navBtn: function (id) { cv.calls.btns.push(id); }
+        }, { activeView: 'terminal', connected: true });
+
+        const res = x7.renderTerminalView(cv, {
+            left: x7.NAV_RAIL_W, right: 1600, panelY: 46, panelH: panelH
+        }, {
+            fullH: 46 + panelH,
+            lines: outOfOrderLines,
+            pollStatus: { connected: true, offline: false, stale: false, okAgeText: 'now' },
+            scrollY: 0, prevMaxScrollY: 0, autoScroll: true, openedOnce: false
+        }, {
+            txt: function (t, x, y, sz, c, b, a) { cv.calls.texts.push({ t: String(t), x: x, y: y, sz: sz, c: c, b: b, a: a }); },
+            measureW: function (s, sz) { return String(s || '').length * sz * 0.56; },
+            rr: function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); },
+            btn: function (id) { cv.calls.btns.push(id); }
+        });
+
+        const allTexts = cv.calls.texts.map(function (item) { return item.t; });
+        const joined = allTexts.join(' | ');
+        assert.strictEqual(allTexts.filter(function (t) { return t === 'Live'; }).length, 1, 'strictly ONE Live indicator at bottom of nav');
+        assert.strictEqual(railTexts.filter(function (t) { return t === 'Live'; }).length, 1, 'Live indicator is in rail');
+        assert.ok(!/LIKELY NEXT|WEATHER|FUEL|SYSTEM HEALTH|HOME & FAMILY|Call Muse|OpenStreetMap|Q102|LTE|Music/i.test(joined),
+            'no dashboard/briefing/map/weather/fuel/family/Music in default draw: ' + joined);
+        assert.ok(joined.indexOf('Type / call setup needed') >= 0, 'quiet honest setup-needed line');
+        assert.ok(cv.calls.texts.every(function (item) { return item.sz >= 13; }), 'no tiny text (<13px)');
+        assert.ok(!cv.calls.rounds.some(function (r) { return r.c === '#2c5a8f' || r.c === '#62bcff' || r.c === '#1c8fff'; }), 'no blue active highlight');
+        assert.ok(cv.calls.rounds.some(function (r) { return r.c === x7.UI_THEME.activePill; }), 'neutral active fill used');
+
+        // Verify chronological newest-bottom order (First < diagnostic < Newest)
+        const yFirst = cv.calls.texts.filter(function (i) { return i.t.indexOf('First message') >= 0; })[0].y;
+        const yMid = cv.calls.texts.filter(function (i) { return i.t.indexOf('Relay connected') >= 0; })[0].y;
+        const yNewest = cv.calls.texts.filter(function (i) { return i.t.indexOf('Newest reply') >= 0; })[0].y;
+        assert.ok(yFirst < yMid && yMid < yNewest, 'newest at bottom ordering');
+        assert.strictEqual(res.entryCount, 3);
+        assert.strictEqual(res.hasBanner, false);
+        assert.ok(res.layout.body.h >= 380, 'generous full-screen terminal body height');
+    });
+
+    // Audit empty, offline, timeout, pair, paused, oversize, and scrolled-up jump states
+    [
+        [{ pairNeeded: true, offline: true }, /Pairing code needed/],
+        [{ disabled: true, offline: true }, /Relay paused/],
+        [{ errorKind: 'oversize', errorText: 'Relay data too large (630KB > 256KB)', offline: true }, /too large/i],
+        [{ errorKind: 'timeout', retryText: 'retrying 30s', offline: true }, /timed out/i],
+        [{ offline: true, loadingInitial: false, retryText: 'retrying 15s' }, /offline/i],
+        [{ offline: false, loadingInitial: true }, /Connecting to relay/],
+        [{ connected: true, offline: false }, /Waiting for Muse/]
+    ].forEach(function (pair) {
+        const cvE = makeSpyCanvas();
+        x7.renderTerminalView(cvE, { left: x7.NAV_RAIL_W, right: 1600, panelY: 46, panelH: 474 }, {
+            lines: [], pollStatus: pair[0]
+        }, {
+            txt: function (t) { cvE.calls.texts.push({ t: String(t) }); },
+            rr: function () {}
+        });
+        assert.ok(pair[1].test(cvE.calls.texts.map(function (x) { return x.t; }).join(' ')), 'empty state ' + pair[1]);
+    });
+
+    // Offline banner keeps saved transcript visible
+    const cvOff = makeSpyCanvas();
+    const offRes = x7.renderTerminalView(cvOff, { left: x7.NAV_RAIL_W, right: 1600, panelY: 46, panelH: 474 }, {
+        lines: outOfOrderLines,
+        pollStatus: { offline: true, stale: true, okAgeText: '12m', retryText: 'retrying 30s' }
+    }, {
+        txt: function (t) { cvOff.calls.texts.push({ t: String(t) }); },
+        rr: function () {}
+    });
+    assert.strictEqual(offRes.hasBanner, true);
+    assert.ok(cvOff.calls.texts.some(function (x) { return /Offline.*12m.*retrying 30s/.test(x.t); }));
+    assert.ok(cvOff.calls.texts.some(function (x) { return /Newest reply/.test(x.t); }), 'saved transcript preserved when offline');
+
+    // Long transcript scroll preservation + Latest jump button when scrolled up
+    const many = [];
+    for (let mi = 1; mi <= 30; mi++) {
+        many.push({ id: mi, role: mi % 2 === 0 ? 'x7' : 'you', text: 'Entry ' + mi + ' message text for scroll verification.', ts: baseTs + mi * 30 });
+    }
+    const cvTop = makeSpyCanvas();
+    const topRes = x7.renderTerminalView(cvTop, { left: x7.NAV_RAIL_W, right: 1600, panelY: 46, panelH: 474 }, {
+        lines: many,
+        pollStatus: { connected: true },
+        scrollY: 0, prevMaxScrollY: 1200, autoScroll: false, openedOnce: true, lastLineCount: 30, lastEntryId: 30
+    }, {
+        txt: function (t) { cvTop.calls.texts.push({ t: String(t) }); },
+        rr: function () {},
+        btn: function (id) { cvTop.calls.btns.push(id); },
+        onJumpBottom: function () {}
+    });
+    assert.ok(topRes.maxScrollY > 0);
+    assert.strictEqual(topRes.scrollY, 0, 'preserves user scroll at top');
+    assert.ok(cvTop.calls.btns.indexOf('termJumpBottom') >= 0, 'shows Latest jump button when scrolled up');
+});
+
+test('terminal live computer stats panel layout, rendering, honest states, and no dashboard chrome', function () {
+    function makeSpyCanvas() {
+        const calls = { texts: [], rects: [], rounds: [], btns: [] };
+        return {
+            calls: calls,
+            fillRect: function (x, y, w, h, c) { calls.rects.push({ x: x, y: y, w: w, h: h, c: c }); },
+            roundRect: function (x, y, w, h, r, c) { calls.rounds.push({ x: x, y: y, w: w, h: h, r: r, c: c }); },
+            strokeRoundRect: function () {},
+            line: function () {},
+            polyline: function () {},
+            arc: function () {},
+            circle: function () {},
+            clip: function () {},
+            noclip: function () {}
+        };
+    }
+
+    // Layout split targets: ~300-340px stats, >=1050px transcript at 1600 width
+    const L520 = x7.computeTerminalLayout(x7.NAV_RAIL_W, 1600, 46, 474, false);
+    assert.ok(L520.statsPanel, 'stats panel present at 1600 width');
+    assert.ok(L520.statsPanel.w >= 300 && L520.statsPanel.w <= 340, 'stats width in 300-340px: ' + L520.statsPanel.w);
+    assert.ok(L520.contentW >= 1050, 'transcript width >= 1050px: ' + L520.contentW);
+    assert.strictEqual(L520.statsPanel.x + L520.statsPanel.w, L520.left, 'stats sits immediately left of transcript');
+
+    // Narrow viewport collapses stats panel cleanly
+    const Lnarrow = x7.computeTerminalLayout(122, 700, 46, 474, false);
+    assert.strictEqual(Lnarrow.statsPanel, null);
+
+    const richStats = {
+        ts: 1000,
+        cpu: {
+            available: true,
+            warming: false,
+            coreCount: 4,
+            loadAvg: [1.42, 1.18, 0.94],
+            overallPct: 36.4,
+            coresPct: [
+                { name: 'cpu0', pct: 48.2 },
+                { name: 'cpu1', pct: 31.0 },
+                { name: 'cpu2', pct: 29.4 },
+                { name: 'cpu3', pct: 37.1 }
+            ]
+        },
+        memory: {
+            available: true,
+            source: 'meminfo',
+            totalBytes: 4 * 1024 * 1024 * 1024,
+            usedBytes: Math.round(2.3 * 1024 * 1024 * 1024),
+            usedPct: 57.5
+        },
+        system: { uptimeSec: 3 * 3600 + 24 * 60, procCount: 184 },
+        topProcesses: [
+            { name: 'mgu-media', cpuPct: 14.2, pid: 101 },
+            { name: 'node', cpuPct: 6.8, pid: 202 },
+            { name: 'systemd-journald', cpuPct: 3.1, pid: 303 },
+            { name: 'wpa_supplicant', cpuPct: 1.4, pid: 404 },
+            { name: 'kworker/0:1', cpuPct: 0.9, pid: 505 }
+        ],
+        network: {
+            available: true,
+            wlan0Ip: '192.168.1.42',
+            wifiSignalDbm: -58,
+            ifaces: [{ name: 'wlan0', ipv4: '192.168.1.42', rxPerSec: 18400, txPerSec: 4200 }]
+        },
+        disk: {
+            available: true,
+            root: { usePct: 44 },
+            varOpt: { usePct: 62 }
+        },
+        thermal: { available: true, maxC: 61.3, zones: [{ label: 'cpu', tempC: 61.3 }] }
+    };
+
+    // Full stats render at 1600x520 (4 procs) and 1600x600 (5 procs)
+    [474, 554].forEach(function (panelH) {
+        const cv = makeSpyCanvas();
+        const L = x7.computeTerminalLayout(x7.NAV_RAIL_W, 1600, 46, panelH, false);
+        const sRes = x7.renderTerminalStatsPanel(cv, L.statsPanel, richStats, {
+            txt: function (t, x, y, sz, c, b, a) { cv.calls.texts.push({ t: String(t), x: x, y: y, sz: sz, c: c, b: b, a: a }); },
+            measureW: function (s, sz) { return String(s || '').length * sz * 0.56; },
+            rr: function (x, y, w, h, r, c) { cv.roundRect(x, y, w, h, r, c); }
+        });
+        const joined = cv.calls.texts.map(function (i) { return i.t; }).join(' | ');
+        assert.ok(joined.indexOf('36%') >= 0, 'CPU total percent shown');
+        assert.ok(joined.indexOf('C0') >= 0 && joined.indexOf('48%') >= 0, 'per-core percent shown');
+        assert.ok(joined.indexOf('58%') >= 0 && joined.indexOf('2.3 GB') >= 0, 'RAM used/total and percent shown');
+        assert.ok(joined.indexOf('1.42 / 1.18 / 0.94') >= 0, 'load 1/5/15 shown');
+        assert.ok(joined.indexOf('Up 3h 24m') >= 0, 'uptime shown');
+        assert.ok(joined.indexOf('184 procs') >= 0, 'process count shown');
+        assert.ok(joined.indexOf('mgu-media') >= 0 && joined.indexOf('14.2%') >= 0, 'top proc shown');
+        assert.strictEqual(sRes.shownProcs, panelH >= 510 ? 5 : 4, 'shows 4 procs at 520, 5 at 600');
+        assert.ok(joined.indexOf('192.168.1.42') >= 0, 'wlan0 IP shown');
+        assert.ok(joined.indexOf('-58 dBm') >= 0, 'WiFi dBm shown');
+        assert.ok(joined.indexOf('rx 18K/s') >= 0 && joined.indexOf('tx 4.1K/s') >= 0, 'rx/tx rates shown');
+        assert.ok(joined.indexOf('/ 44% \u00b7 /var/opt 62%') >= 0, 'disk percents shown');
+        assert.ok(joined.indexOf('61\u00b0C') >= 0, 'thermal max shown');
+        assert.strictEqual(sRes.hasDisk, true);
+        assert.strictEqual(sRes.hasThermal, true);
+        assert.ok(cv.calls.texts.every(function (i) { return i.sz >= 13; }), 'all 4-core stats text >= 13px');
+        assert.ok(!/LIKELY NEXT|WEATHER|FUEL|HOME & FAMILY|Music|Q102|Call Muse|12:30/i.test(joined), 'no dashboard/Music/clock');
+        assert.ok(!cv.calls.rounds.some(function (r) { return r.c === '#2c5a8f' || r.c === '#62bcff' || r.c === '#1c8fff'; }), 'no blue dashboard chrome');
+        // No text outside stats panel bounds
+        assert.ok(cv.calls.texts.every(function (i) { return i.y >= L.statsPanel.y && i.y <= L.statsPanel.y + L.statsPanel.h; }), 'no vertical clipping');
+    });
+
+    // Warming state (first sample) and missing disk/temp/wifi omitted honestly
+    const cvWarm = makeSpyCanvas();
+    const Lwarm = x7.computeTerminalLayout(x7.NAV_RAIL_W, 1600, 46, 474, false);
+    const wRes = x7.renderTerminalStatsPanel(cvWarm, Lwarm.statsPanel, {
+        cpu: { warming: true, overallPct: null, coresPct: [], loadAvg: null },
+        memory: { available: false, usedPct: null },
+        system: { uptimeSec: null, procCount: null },
+        network: { wlan0Ip: null, wifiSignalDbm: null, ifaces: [] },
+        disk: { available: false, root: null, varOpt: null },
+        thermal: { available: false, maxC: null },
+        topProcesses: []
+    }, {
+        txt: function (t, x, y, sz) { cvWarm.calls.texts.push({ t: String(t), sz: sz }); },
+        rr: function () {}
+    });
+    const wJoined = cvWarm.calls.texts.map(function (i) { return i.t; }).join(' | ');
+    assert.ok(wJoined.indexOf('warming') >= 0, 'warming state honest');
+    assert.ok(wJoined.indexOf('n/a') >= 0, 'n/a shown for missing values');
+    assert.strictEqual(wRes.hasDisk, false, 'disk omitted when unavailable');
+    assert.strictEqual(wRes.hasThermal, false, 'thermal omitted when unavailable');
+    assert.strictEqual(wJoined.indexOf('Disk'), -1, 'no Disk row when unavailable');
+    assert.strictEqual(wJoined.indexOf('Temp'), -1, 'no Temp row when unavailable');
+    assert.strictEqual(wJoined.indexOf('Wi-Fi'), -1, 'no Wi-Fi dBm row when unavailable');
+
+    // Disk varOpt sameAs '/' is not duplicated
+    const cvDedup = makeSpyCanvas();
+    x7.renderTerminalStatsPanel(cvDedup, Lwarm.statsPanel, {
+        disk: { available: true, root: { usePct: 40 }, varOpt: { usePct: 40, sameAs: '/' } }
+    }, {
+        txt: function (t) { cvDedup.calls.texts.push({ t: String(t) }); },
+        rr: function () {}
+    });
+    const dJoined = cvDedup.calls.texts.map(function (i) { return i.t; }).join(' | ');
+    assert.ok(dJoined.indexOf('/ 40%') >= 0 && dJoined.indexOf('/var/opt') === -1, 'dedupes /var/opt sameAs /');
+
+    // 8-core cap display works without overflow
+    const eightCores = [];
+    for (let ci = 0; ci < 12; ci++) eightCores.push({ name: 'cpu' + ci, pct: 10 + ci * 5 });
+    const cv8 = makeSpyCanvas();
+    x7.renderTerminalStatsPanel(cv8, Lwarm.statsPanel, {
+        cpu: { overallPct: 42, coresPct: eightCores }
+    }, {
+        txt: function (t, x, y, sz) { cv8.calls.texts.push({ t: String(t), sz: sz }); },
+        rr: function () {}
+    });
+    const c8Joined = cv8.calls.texts.map(function (i) { return i.t; }).join(' | ');
+    assert.ok(c8Joined.indexOf('C7') >= 0 && c8Joined.indexOf('C8') === -1, 'caps per-core display at 8 cores');
+
+    // terminalStatsSignature changes only when displayed values change
+    const sig1 = x7.terminalStatsSignature(richStats);
+    const sigSame = x7.terminalStatsSignature(Object.assign({}, richStats, { ts: 9999, sampleMs: 4 }));
+    assert.strictEqual(sig1, sigSame, 'signature ignores ts/sampleMs metadata');
+    const changed = Object.assign({}, richStats, { cpu: Object.assign({}, richStats.cpu, { overallPct: 51.0 }) });
+    assert.notStrictEqual(sig1, x7.terminalStatsSignature(changed), 'signature detects CPU change');
+
+    // main.js source guarantees foreground-only timer, immediate sample on Terminal, no /proc in draw for non-stats views
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainSrc.indexOf("return o.activeView === 'status' || o.activeView === 'terminal';") >= 0);
+    assert.ok(mainSrc.indexOf("const needsStats = state.activeView === 'status' || state.activeView === 'faults';") >= 0, 'draw does not call sampleSystemStats on Terminal/Messages/More');
+});
+
+test('0.6.8 embedded BMW Messages view preserved (read-only, reaction badges, no tapback reply)', function () {
+    assert.strictEqual(x7.validView('messages'), 'messages');
+    const st = { activeView: 'terminal' };
+    assert.strictEqual(x7.navView(st, 'messages'), 'messages');
+    assert.strictEqual(x7.backAction(st), 'terminal');
+    assert.ok(x7.messagesApp, 'messages-app module loads');
+    assert.strictEqual(typeof x7.messagesApp.startMessages, 'function');
+    assert.strictEqual(typeof x7.messagesApp.normalize, 'function');
+    assert.strictEqual(typeof x7.messagesApp.reactionBadge, 'function');
+    assert.deepStrictEqual(x7.messagesApp.normalize({ conversations: [] }), []);
     assert.ok(/Pairing needed/.test(x7.messagesApp.emptyStateText({ pairNeeded: true }).text));
     assert.ok(/Offline/.test(x7.messagesApp.emptyStateText({ offline: true, loadingInitial: false }).text));
     assert.ok(/too large/i.test(x7.messagesApp.emptyStateText({ errorKind: 'oversize', errorText: 'Relay data too large' }).text));
     assert.ok(/Loading/.test(x7.messagesApp.emptyStateText({ loadingInitial: true }).text));
 
-    // 9. Visual polish regressions: Feed header backing/clip, honest route/terminal labels, Dash trip totals
-    assert.ok(mainSrc.indexOf('const bodyTop = panelY + 92') >= 0, 'Feed header clearance');
-    assert.ok(mainSrc.indexOf('cv.fillRect(left, 0, right - left, bodyTop, feedBg);') >= 0, 'Feed opaque header strip');
-    assert.ok(mainSrc.indexOf('Typical route \\u00b7 not live traffic') >= 0, 'honest route label');
-    assert.ok(mainSrc.indexOf('Type to Muse: setup needed') >= 0, 'honest terminal input affordance');
-    assert.strictEqual(staleBuilt.tripTotals.count, 1);
-    assert.ok(staleBuilt.tripTotals.totalMi > 6 && staleBuilt.tripTotals.totalMi < 6.5);
-});
-
-test('Home briefing + Muse terminal layout proportions and transcript ordering', function () {
-    const briefing = require('../briefing');
-    const feedUi = require('../feed-ui');
-    assert.ok(x7.NAV_RAIL_W >= 118 && x7.NAV_RAIL_W <= 126, 'rail width 118-126px got ' + x7.NAV_RAIL_W);
-    [474, 554].forEach(function (panelH) {
-        const G = briefing.homeTerminalLayout(x7.NAV_RAIL_W, 1600, 46, panelH);
-        // 0.6.9 daylight car-scale rework: briefing expanded from 63-66% to 70-73%,
-        // terminal tightened to 27-30% with larger 21-22px rows; duplicate header &
-        // separate 16px health row removed (health folded into stripFuel).
-        assert.ok(G.briefPct >= 70 && G.briefPct <= 73, 'briefing 70-73% got ' + G.briefPct + ' at panelH=' + panelH);
-        assert.ok(G.terminalPct >= 27 && G.terminalPct <= 30, 'terminal 27-30% got ' + G.terminalPct + ' at panelH=' + panelH);
-        assert.ok(G.header.h <= 46, 'single header <=46px got ' + G.header.h);
-        if (panelH === 474) {
-            assert.ok(G.map.h >= 190, 'main/map >=190px at 474 got ' + G.map.h);
-        } else {
-            assert.ok(G.map.h >= 230, 'main/map >=230px at 554 got ' + G.map.h);
-        }
-        assert.ok(G.header.y + G.header.h <= G.map.y, 'header above main');
-        assert.ok(G.map.y + G.map.h <= G.strip.y, 'main above strip');
-        assert.ok(G.strip.y + G.strip.h <= G.terminal.y, 'strip above terminal');
-        assert.strictEqual(G.health.foldedInStrip, true, 'health folded into strip');
-        assert.ok(G.health.y >= G.stripFuel.y && G.health.y + G.health.h <= G.stripFuel.y + G.stripFuel.h, 'health inside fuel card');
-        assert.ok(G.terminal.y + G.terminal.h <= 46 + panelH, 'terminal fits inside panel');
-        assert.strictEqual(G.terminal.x, G.header.x);
-        assert.strictEqual(G.terminal.w, G.header.w);
-        assert.strictEqual(G.stripDest.x, G.map.x);
-        assert.strictEqual(G.stripHome.x, G.weather.x);
-        assert.strictEqual(G.stripHome.x + G.stripHome.w, G.weather.x + G.weather.w);
-        const mapPct = G.map.w / 1600 * 100;
-        const wxPct = G.weather.w / 1600 * 100;
-        assert.ok(mapPct >= 59.5 && mapPct <= 62, 'map ~60-62% got ' + mapPct.toFixed(2));
-        assert.ok(wxPct >= 27.5 && wxPct <= 30.5, 'weather ~28-30% got ' + wxPct.toFixed(2));
-        assert.strictEqual(G.map.y, G.weather.y);
-        assert.strictEqual(G.map.h, G.weather.h);
-    });
-    // 0.6.9 type-scale constants: nothing below 14px except attribution (>=11) and version stamp (>=12)
-    const HT = briefing.HOME_TYPE;
-    assert.ok(HT && typeof HT === 'object', 'HOME_TYPE exported');
-    Object.keys(HT).forEach(function (k) {
-        const entry = HT[k];
-        const minAllowed = k === 'mapAttr' ? 11 : (k === 'versionStamp' ? 12 : 14);
-        assert.ok(entry.s520 >= minAllowed, k + '.s520 >= ' + minAllowed + ' got ' + entry.s520);
-        assert.ok(entry.s600 >= minAllowed, k + '.s600 >= ' + minAllowed + ' got ' + entry.s600);
-    });
-    assert.ok(HT.greeting.s520 >= 32 && HT.greeting.s520 <= 34);
-    assert.ok(HT.destination.s520 >= 38 && HT.destination.s600 >= 42);
-    assert.ok(HT.weatherTemp.s520 >= 54 && HT.weatherTemp.s600 >= 60);
-    assert.ok(HT.termBody.s520 >= 21 && HT.termBody.s600 >= 22);
-    assert.ok(HT.railLabel.s520 >= 14);
-
-    const tx = feedUi.buildTerminalTranscript([
-        { id: 1, role: 'sys', text: 'Wi-Fi reconnected', ts: 100 },
-        { id: 2, role: 'you', text: 'How is traffic?', ts: 200 },
-        { id: 3, role: 'x7', text: 'Typical route 48 min.', ts: 210 },
-        { id: 4, role: 'sys', text: 'Call request sent to relay.', ts: 220 }
-    ], { maxItems: 3, includeSysCalls: true });
-    assert.strictEqual(tx.items.length, 3);
-    assert.deepStrictEqual(tx.items.map(function (m) { return m.role; }), ['alex', 'muse', 'sys']);
-    assert.strictEqual(tx.items[2].text, 'Call request sent to relay.');
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    const codeOnly = mainSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    assert.strictEqual(/navMusic|view:\s*'music'/i.test(codeOnly), false, 'no Music nav/view');
-    assert.strictEqual(/Q102 HD1|\bLTE\b/.test(codeOnly), false, 'no fake Q102/LTE rendered');
-    assert.strictEqual(/clockTimer|syncClockTimer|stopClockTimer|lastClockKey/.test(codeOnly), false, 'no header clock timer/state');
-    assert.strictEqual(/brief\.time/.test(codeOnly), false, 'no header clock time drawn');
-    assert.strictEqual(/11:36\s*AM/.test(codeOnly), false, 'no hardcoded 11:36 AM clock');
-    // No duplicate 'X7 AI' header row inside Home view
-    assert.strictEqual(/txt\('X7 AI',\s*H\.x/.test(codeOnly), false, 'no duplicate X7 AI header text in Home');
-    // Health label still present inside Home
-    assert.ok(mainSrc.indexOf('SYSTEM HEALTH:') >= 0, 'SYSTEM HEALTH still present on Home');
-    // Five rail labels preserved
-    const railItems = x7.primaryRailItems('home');
-    assert.deepStrictEqual(railItems.map(function (i) { return i.label; }), ['Home', 'Feed', 'Dash', 'Messages', 'More']);
+    assert.ok(mainSrc.indexOf("id: 'navMessages', view: 'messages', label: 'Messages'") >= 0, 'Messages nav button in shared rail');
+    assert.ok(mainSrc.indexOf('drawMessagesRail') >= 0);
+    assert.ok(mainSrc.indexOf('msgHandlers.onTouch') >= 0);
+    const msgSrc = fs.readFileSync(path.join(__dirname, '..', 'messages-app.js'), 'utf8');
+    assert.strictEqual(msgSrc.indexOf('mgu.run'), -1, 'embedded module must not register its own app');
+    assert.strictEqual(msgSrc.indexOf('ctx.onTouch('), -1, 'host owns touch handler');
+    assert.ok(msgSrc.indexOf('hostActive()') >= 0, 'gated by active view');
+    assert.strictEqual(msgSrc.indexOf("'/tapback'"), -1, 'no tapback POST');
+    assert.strictEqual(msgSrc.indexOf('relayPost'), -1, 'no relay POST helper');
+    assert.strictEqual(msgSrc.indexOf('openTapbackPicker'), -1, 'no picker');
+    assert.strictEqual(msgSrc.indexOf('tapbackPicker'), -1);
+    assert.ok(!fs.existsSync(path.join(__dirname, '..', 'tapback.js')), 'tapback.js removed');
+    assert.ok(msgSrc.indexOf("openViewer('link', null, urls[0])") >= 0, 'direct link tap restored');
+    assert.ok(msgSrc.indexOf('drawReactionBadge') >= 0, 'reaction badges kept');
+    assert.ok(msgSrc.indexOf('expandedReactions') >= 0, 'who reacted kept');
 });
+
+test('fault polish and anomaly fields preserved after lean terminal rework', function () {
+    const panels = x7.panelsUi;
+    const nowMs = Date.UTC(2026, 11, 28, 13, 20);
+    const dtc = { ok: true, ts: nowMs - 2 * 3600000, ecuCount: 12, answeredEcuCount: 8,
+        dtcCount: 1, ecus: [], entries: [{ ecuHex: '0x12', ecuName: 'DME engine',
+            code: '123456', label: 'ACTIVE', status: 0x01, statusHex: '0x01', sev: 'crit' }] };
+    assert.ok(/scanned 2h ago, may be stale/.test(panels.faultAgeLabel(dtc, nowMs)));
+    assert.strictEqual(panels.ecuAnsweredTotal(dtc).label, '8/12 ECUs answered');
+    assert.strictEqual(panels.statusMeaning(dtc.entries[0]), 'fault present now (0x01)');
+    const summary = panels.buildFaultSummary(dtc, nowMs);
+    assert.ok(/Fault summary: DTC scan 1 DTCs, 8\/12 ECUs answered, scanned 2h ago, may be stale/.test(summary), summary);
+    assert.ok(/123456 ACTIVE fault present now/.test(summary));
+    const texts = [], btns = [], handlers = {};
+    const cv2 = { fillRect: function () {}, roundRect: function () {}, strokeRoundRect: function () {},
+        circle: function () {}, clip: function () {}, noclip: function () {} };
+    panels.renderFaultsPanel(cv2, { left: 122, right: 1600, panelY: 46, panelH: 554 }, {
+        activeAlerts: [], faultLogLines: [], stats: {}, snap: {}, alertsEnabled: true,
+        dtcScan: dtc, dtcScanning: false, nowMs: nowMs, scrollY: 0,
+        onCopySummary: function (s2) { handlers.copied = s2; }
+    }, { txt: function (t) { texts.push(String(t)); }, rr: function () {},
+        btn: function (id, _x, _y, _w, _h, fn) { btns.push(id); handlers[id] = fn; },
+        barColors: ['#22a2e8', '#1f44b8', '#d41f3a'],
+        cardBg: '#191d26', cardEdge: '#2d3342', divCol: '#2d3342' });
+    assert.ok(texts.some(function (t) { return t.indexOf('8/12 ECUs answered') >= 0; }));
+    assert.ok(texts.some(function (t) { return t.indexOf('may be stale') >= 0; }));
+    assert.ok(texts.some(function (t) { return t.indexOf('fault present now (0x01)') >= 0; }));
+    assert.ok(texts.some(function (t) { return t.indexOf('Copy to Terminal') >= 0; }));
+    assert.ok(btns.indexOf('faultsCopyFeed') >= 0);
+    handlers.faultsCopyFeed();
+    assert.strictEqual(handlers.copied, summary);
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainSrc.indexOf('onCopySummary') >= 0 && mainSrc.indexOf('Fault summary copied to Terminal') >= 0);
+
+    const ae = x7.anomalyEngine;
+    assert.strictEqual(ae.MIN_INTERVAL_MS, 30 * 60 * 1000);
+    assert.strictEqual(ae.MAX_PER_DAY, 6);
+    const sparse = ae.buildSnapshot({ reason: 'park', version: '0.6.10', nowMs: nowMs, snapshot: {}, stats: {} });
+    ae.EMITTED_FIELDS.forEach(function (k) {
+        if (k === 'version') return;
+        assert.ok(sparse.missing.indexOf(k) >= 0, 'missing must include ' + k);
+    });
+    const wired = ae.buildSnapshot({ reason: 'park', version: '0.6.10', nowMs: nowMs,
+        faultCount: 5, previousSnapshot: { faultCount: 2 }, snapshot: {}, stats: {} });
+    assert.strictEqual(wired.prevFaultCount, 2);
+    assert.ok(ae.evaluate([], wired).some(function (a) { return a.key === 'faults'; }));
+    assert.ok(ae.evaluate([{ faultCount: 1 }], { faultCount: 4 }).some(function (a) { return a.key === 'faults'; }));
+    assert.ok(mainSrc.indexOf('prevFaultCount: prevFaultCount') >= 0);
+    assert.ok(mainSrc.indexOf('anomalyPrevFaultCount') >= 0);
+});
+
+function runAll(idx) {
+    if (idx >= tests.length) {
+        console.log('ALL ' + passed + ' x7ai tests passed');
+        return;
+    }
+    const t = tests[idx];
+    Promise.resolve().then(t.fn).then(function () {
+        passed++;
+        console.log('PASS ' + t.name);
+        runAll(idx + 1);
+    }).catch(function (err) {
+        console.error('FAIL ' + t.name);
+        console.error(err && err.stack || err);
+        process.exit(1);
+    });
+}
+runAll(0);

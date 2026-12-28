@@ -523,11 +523,11 @@ function renderFaultsPanel(cv, rect, data, helpers) {
             if (typeof data.onScanFaults === 'function') data.onScanFaults();
         }, 14);
     }
-    // Copy summary to Feed: local Feed card only, nothing sent anywhere.
+    // Copy summary to Terminal: local Terminal line only, nothing sent anywhere.
     var canCopy = !!(dtc && !scanning);
     rr(copyBtnX, scanBtnY, copyBtnW, scanBtnH, 14, canCopy ? '#1b2230' : '#141922');
     cv.strokeRoundRect(copyBtnX, scanBtnY, copyBtnW, scanBtnH, 14, 1.2, canCopy ? '#64d2ff88' : cardEdge);
-    txt('Copy to Feed', copyBtnX + copyBtnW / 2, scanBtnY + 27, 15, canCopy ? '#ffffff' : '#6e7681', true, 'center');
+    txt('Copy to Terminal', copyBtnX + copyBtnW / 2, scanBtnY + 27, 15, canCopy ? '#ffffff' : '#6e7681', true, 'center');
     if (typeof btn === 'function' && canCopy) {
         btn('faultsCopyFeed', copyBtnX, scanBtnY, copyBtnW, scanBtnH, function () {
             if (typeof data.onCopySummary === 'function') data.onCopySummary(buildFaultSummary(dtc, data.nowMs));
