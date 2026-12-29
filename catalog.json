@@ -808,12 +808,12 @@
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "2.9.12",
+      "version": "2.9.13",
       "artifact": {
-        "name": "cluster-render@2.9.12.tgz",
-        "size": 1172873,
-        "sha256": "654852993e8ed02279b84d686120e866073a3a8ba5f2876bf577ddfa9bc31b95",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/cluster-render@2.9.12.tgz"
+        "name": "cluster-render@2.9.13.tgz",
+        "size": 1172693,
+        "sha256": "c441927f3fd885e24cafe42177b122bb585f51fe2fe450da08c923eba60b3034",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/966157497"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -901,9 +901,9 @@
       "version": "1.2.24",
       "artifact": {
         "name": "cockpit-fullview@1.2.24.tgz",
-        "size": 6480281,
-        "sha256": "bd09d3212daf66d45cdc4623820c90e89445357d4f478b6c51008b6cdfba1409",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/cockpit-fullview@1.2.24.tgz"
+        "size": 6480538,
+        "sha256": "0beddf58c786da1fdb372b1f56029eec5142d0948977f5d92a20a187a68c9f6d",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/966157522"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -1136,25 +1136,25 @@
       "id": "id7_cockpit_plus",
       "kind": "app",
       "title": "AlexCluster+",
-      "description": "AlexCluster+ (private Cockpit+ fork for BMW iDrive 7): Messages BC card & popup, Hybrid/Native/Always Keep call modes, compass strip, and custom layout defaults.",
+      "description": "AlexCluster+ (private Cockpit+ fork for BMW iDrive 7, KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, camera-clearance turn card & ETA pill, bold HUD navigation, Messages 3-person BC card & popup, Hybrid/Native/Always Keep call modes, compass strip, and custom layout defaults.",
       "author": "Matusov (private Cockpit+ fork, GPL-3.0)",
-      "version": "0.10.8",
+      "version": "0.10.11",
       "artifact": {
-        "name": "id7_cockpit_plus@0.10.8.tgz",
-        "size": 9776481,
-        "sha256": "5c6fbe8e81db405608379c6cbb537905a4edb9e5ed60e1afcecbc6eae83801bf",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/953305235"
+        "name": "id7_cockpit_plus@0.10.11.tgz",
+        "size": 9835294,
+        "sha256": "c58ab6c0383f0f47e8ca70716c22a7fa181b71eb2dedd3766664ca4dc2320225",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/966157498"
       },
       "mguHmi": [
         "ID7"
       ],
       "requires": {
-        "cluster-render": "2.9.12",
-        "waze-on-cluster": "2.9.15",
+        "cluster-render": "2.9.13",
+        "waze-on-cluster": "2.9.19",
         "cockpit-fullview": "1.2.24"
       },
       "uninstallable": true,
-      "icon": "https://raw.githubusercontent.com/Hyperionism/idrive7-cockpit-plus/490712ec2450aa985e317c1595baf2d244ce3d83/apps/id7_cockpit_plus/icon.png",
+      "icon": "id7_cockpit_plus.png",
       "iconSha256": "86f776718f7ac82e6c6732f4a4c2a4cb3c7bc35af8db55645ed32400b5356e8a"
     },
     {
@@ -2119,11 +2119,11 @@
         "name": "robertn_waze_cluster@0.7.1.tgz",
         "size": 110505,
         "sha256": "aa6109349fd8666bcb2913b83d503858b5bd8000f47b6c97e64a214ae9e3b417",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/robertn_waze_cluster@0.7.1.tgz"
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/966157486"
       },
       "build": "unit",
       "requires": {
-        "waze-on-cluster": "2.9.15"
+        "waze-on-cluster": "2.9.19"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -2259,7 +2259,7 @@
           "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
         }
       },
-      "icon": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/catalog/robertn_waze_cluster.png",
+      "icon": "robertn_waze_cluster.png",
       "iconSha256": "d12bfc8fdbf591b938ba602c802f2829673345fca665e03cb629cd22daf9d087"
     },
     {
@@ -2543,16 +2543,16 @@
       "kind": "tool",
       "title": "Maps on cluster",
       "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
-      "version": "2.9.15",
+      "version": "2.9.19",
       "artifact": {
-        "name": "waze-on-cluster@2.9.15.tgz",
-        "size": 4268402,
-        "sha256": "d9b7199ae5ae19c178bb72313e3b38a2bd74dda4db537ed5793221713ff7ac4b",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.6/waze-on-cluster@2.9.15.tgz"
+        "name": "waze-on-cluster@2.9.19.tgz",
+        "size": 4299689,
+        "sha256": "414fcb9d4288677dfd84cdb93d82faf2e710afd67369b3a856436e5630aeb7eb",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/966157485"
       },
       "requires": {
         "mgu-deploy": "0.8.35",
-        "cluster-render": "2.9.12"
+        "cluster-render": "2.9.13"
       },
       "uninstallable": true,
       "mguHmi": [

@@ -1,5 +1,5 @@
 diff --git a/apps/id7_cockpit_plus/app.json b/apps/id7_cockpit_plus/app.json
-index 6e3ecc0..7fa28b7 100644
+index da6ed2b..66b9a4d 100644
 --- a/apps/id7_cockpit_plus/app.json
 +++ b/apps/id7_cockpit_plus/app.json
 @@ -1,8 +1,8 @@
@@ -7,10 +7,10 @@ index 6e3ecc0..7fa28b7 100644
    "id": "id7_cockpit_plus",
 -  "title": "Cockpit+",
 -  "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, camera-clearance turn card & ETA pill, and bold HUD navigation",
--  "version": "0.10.6",
+-  "version": "0.10.10",
 +  "title": "AlexCluster+",
-+  "description": "AlexCluster+ (private Cockpit+ fork for BMW iDrive 7): Messages BC card & popup, Hybrid/Native/Always Keep call modes, compass strip, and custom layout defaults.",
-+  "version": "0.10.8",
++  "description": "AlexCluster+ (private Cockpit+ fork for BMW iDrive 7, KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, camera-clearance turn card & ETA pill, bold HUD navigation, Messages 3-person BC card & popup, Hybrid/Native/Always Keep call modes, compass strip, and custom layout defaults.",
++  "version": "0.10.11",
    "autostart": true,
    "license": "GPL-3.0-only",
    "vendor": "idrive7-cockpit-plus",
@@ -23,8 +23,8 @@ index 6e3ecc0..7fa28b7 100644
 +    "ID7"
 +  ],
    "requires": {
-     "cluster-render": "2.9.12",
-     "waze-on-cluster": "2.9.15",
+     "cluster-render": "2.9.13",
+     "waze-on-cluster": "2.9.19",
 @@ -265,6 +267,15 @@
        "finalDestinationInfo": "rs",
        "nextDestinationInfo": "rs"
@@ -104,9 +104,9 @@ index 6e3ecc0..7fa28b7 100644
          [
            "button",
            "BTN_SUPPORT",
-@@ -627,6 +640,9 @@
-         "tripArcTheme",
+@@ -628,6 +641,9 @@
          "widgetTpms",
+         "bcDefaultPage",
          "cidJunctionCluster",
 +        "widgetMessages",
 +        "messagesPreview",
@@ -114,7 +114,7 @@ index 6e3ecc0..7fa28b7 100644
          "belowSpeedLine1",
          "belowSpeedLine2",
          "belowSpeedPlate",
-@@ -652,8 +668,16 @@
+@@ -655,8 +671,16 @@
          "mapBezelFeather",
          "mapBezelFeatherCustomPx",
          "clusterTurnCard",
@@ -133,7 +133,7 @@ index 6e3ecc0..7fa28b7 100644
          "turnCardTriggerM",
          "turnCardAlign",
          "turnCardScale",
-@@ -678,8 +702,16 @@
+@@ -681,8 +705,16 @@
        "settings": [
          "posTarget",
          "posStep",
@@ -152,7 +152,7 @@ index 6e3ecc0..7fa28b7 100644
          [
            "tworow",
            "POS_STATUS",
-@@ -840,6 +872,11 @@
+@@ -848,6 +880,11 @@
            "DIAG_MEDIA",
            "Right Widget (Media & BC Button)"
          ],
@@ -164,7 +164,7 @@ index 6e3ecc0..7fa28b7 100644
          [
            "tworow",
            "DIAG_CHARGING",
-@@ -884,7 +921,7 @@
+@@ -892,7 +929,7 @@
    "settings": [
      {
        "key": "enabled",
@@ -173,9 +173,9 @@ index 6e3ecc0..7fa28b7 100644
        "type": "bool",
        "default": true
      },
-@@ -996,6 +1033,72 @@
-       "type": "bool",
-       "default": true
+@@ -1028,6 +1065,72 @@
+         ]
+       ]
      },
 +    {
 +      "key": "widgetMessages",
@@ -245,8 +245,8 @@ index 6e3ecc0..7fa28b7 100644
 +    },
      {
        "key": "hudNavMode",
-       "label": "HUD navigation style",
-@@ -2710,5 +2813,6 @@
+       "label": "HUD display mode",
+@@ -2880,5 +2983,6 @@
          ]
        }
      }
@@ -492,7 +492,7 @@ index 0000000..44c651e
 +
 +module.exports = { COMPASS_STRIP_BASE, COMPASS_FOV_DEG, COMPASS_CARDINALS, compassAngleDiff, paintCompassStrip, CompassStrip };
 diff --git a/apps/id7_cockpit_plus/image_decode.js b/apps/id7_cockpit_plus/image_decode.js
-index 12b5d10..cc676a9 100644
+index 31fcccb..0512cb2 100644
 --- a/apps/id7_cockpit_plus/image_decode.js
 +++ b/apps/id7_cockpit_plus/image_decode.js
 @@ -403,6 +403,119 @@ function decodeCoverThumb(buf, side, backendTag) {
@@ -615,7 +615,7 @@ index 12b5d10..cc676a9 100644
  function resetNativeCoverBackoff() {
      _nativeBackoffUntil = 0;
  }
-@@ -982,7 +1095,10 @@ module.exports = {
+@@ -1093,7 +1206,10 @@ module.exports = {
      imageSize,
      decodeImage,
      shrinkSquare,
@@ -627,7 +627,7 @@ index 12b5d10..cc676a9 100644
      resetNativeCoverBackoff,
      DEFAULT_COVER_SOCK,
 diff --git a/apps/id7_cockpit_plus/layout_config.js b/apps/id7_cockpit_plus/layout_config.js
-index 0d00e5b..d8116c0 100644
+index e83ea3c..865da9b 100644
 --- a/apps/id7_cockpit_plus/layout_config.js
 +++ b/apps/id7_cockpit_plus/layout_config.js
 @@ -42,17 +42,17 @@ const DEFAULT_LAYOUT = {
@@ -656,26 +656,26 @@ index 0d00e5b..d8116c0 100644
      },
      below_speed: {
 diff --git a/apps/id7_cockpit_plus/main.js b/apps/id7_cockpit_plus/main.js
-index 89d21cb..90f507c 100644
+index d1adf15..546c38d 100644
 --- a/apps/id7_cockpit_plus/main.js
 +++ b/apps/id7_cockpit_plus/main.js
-@@ -21,6 +21,7 @@ const { CidVisionClient } = require('./cid_vision_client');
- const { DriverProfileStore, migrateLaneSettings } = require('./driver_profile');
+@@ -23,6 +23,7 @@ const { DriverProfileStore, migrateBootSettings } = require('./driver_profile');
+ const { BcStateStore } = require('./bc_state_store');
  const { DiagRecorder } = require('./diag_recorder');
  const { renderQrPng } = require('./qr_gen');
 +const { MessagesTracker } = require('./messages_tracker');
  const { formatTemp, formatSpeed } = require('./units');
  const DONATE_URL = 'https://hyperionism.github.io/cockpit-plus-donate/';
  
-@@ -187,6 +188,7 @@ function createBackgroundRuntime(bg) {
-     const profileEval = new VehicleProfile();
-     const renderer = new OverlayRenderer({ log, dataDir });
+@@ -431,6 +432,7 @@ function createBackgroundRuntime(bg) {
+         }
+     };
      const visionClient = new CidVisionClient();
 +    const messagesTracker = new MessagesTracker({ settings, log });
      const visiblePages = Object.create(null);
      if (hub && hub.navTracker) {
          hub.navTracker.isSelfInjectingLanes = () => {
-@@ -430,34 +432,70 @@ function isStationaryForDemo(tel) {
+@@ -695,39 +697,77 @@ function isStationaryForDemo(tel) {
                  hudCalibActive,
                  hudReplayActive,
                  cidVision,
@@ -692,6 +692,7 @@ index 89d21cb..90f507c 100644
 -            if (huOff) {
 -                if (!state._huPowerOffSent) {
 -                    state._huPowerOffSent = true;
+-                    bcStateStore.flushSync();
 -                    renderer.render(model, Object.assign({}, settings.values, { enabled: false }), now);
 +            if (inTick) {
 +                if (forceUi) pendingForceUi = true;
@@ -713,11 +714,13 @@ index 89d21cb..90f507c 100644
 +                if (huOff) {
 +                    if (!state._huPowerOffSent) {
 +                        state._huPowerOffSent = true;
++                        bcStateStore.flushSync();
 +                        renderer.render(model, Object.assign({}, settings.values, { enabled: false }), now);
 +                    }
 +                    syncLaneAnimTimer(false);
 +                    syncMediaMarqueeTimer(false, false);
 +                    compassAnimActive = false;
++                    pillAnimActive = false;
 +                    marqueeAnimActive = false;
 +                    syncAnimTimer();
 +                    return model;
@@ -728,6 +731,7 @@ index 89d21cb..90f507c 100644
 +                    syncLaneAnimTimer(false);
 +                    syncMediaMarqueeTimer(false, false);
 +                    compassAnimActive = false;
++                    pillAnimActive = false;
 +                    marqueeAnimActive = false;
 +                    syncAnimTimer();
 +                    return model;
@@ -735,7 +739,11 @@ index 89d21cb..90f507c 100644
 +                renderer.render(model, settings.values, now);
 +                prevRenderEnabled = isEnabled;
 +                try { diagRecorder.tick(model, renderer.lastSummary, now); } catch (e) { /* non-fatal */ }
-+                const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
++                const animating = Boolean(
++                    model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating &&
++                    !(renderer.lastSummary && renderer.lastSummary.wocHudCoexist) &&
++                    settings.get('hudNavMode') !== 'map_projection'
++                );
 +                syncLaneAnimTimer(animating);
 +                syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive), Boolean(renderer.mediaMarqueeGpuActive));
 +                compassAnimActive = Boolean(renderer.compassAnimating);
@@ -757,7 +765,11 @@ index 89d21cb..90f507c 100644
 -            state._huPowerOffSent = false;
 -            renderer.render(model, settings.values, now);
 -            try { diagRecorder.tick(model, renderer.lastSummary, now); } catch (e) { /* non-fatal */ }
--            const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
+-            const animating = Boolean(
+-                model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating &&
+-                !(renderer.lastSummary && renderer.lastSummary.wocHudCoexist) &&
+-                settings.get('hudNavMode') !== 'map_projection'
+-            );
 -            syncLaneAnimTimer(animating);
 -            syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive), Boolean(renderer.mediaMarqueeGpuActive));
 -            if (typeof state.onUiTick === 'function') {
@@ -767,24 +779,26 @@ index 89d21cb..90f507c 100644
          },
          cleanup() {
              clearInterval(timer);
-@@ -472,12 +510,16 @@ function isStationaryForDemo(tel) {
+@@ -742,6 +782,10 @@ function isStationaryForDemo(tel) {
              }
              syncLaneAnimTimer(false);
              syncMediaMarqueeTimer(false, false);
 +            compassAnimActive = false;
++            pillAnimActive = false;
 +            marqueeAnimActive = false;
 +            syncAnimTimer();
-             flushOnShutdown();
+             flushOnShutdown('cleanup');
              if (bg && bg.app && typeof bg.app.removeListener === 'function') {
                  bg.app.removeListener('shutdown', flushOnShutdown);
-             }
+@@ -750,6 +794,7 @@ function isStationaryForDemo(tel) {
+             bcStateStore.stop();
              diagRecorder.shutdown();
              visionClient.shutdown();
 +            messagesTracker.stop();
              hub.stop();
              renderer.close();
          },
-@@ -544,6 +586,59 @@ function isStationaryForDemo(tel) {
+@@ -816,6 +861,59 @@ function isStationaryForDemo(tel) {
          }
      }
  
@@ -844,7 +858,7 @@ index 89d21cb..90f507c 100644
      let lastSpeedFastAt = 0;
      let speedFastTimer = null;
      let pendingSpeedKmh = null;
-@@ -554,7 +649,7 @@ function isStationaryForDemo(tel) {
+@@ -826,7 +924,7 @@ function isStationaryForDemo(tel) {
          pendingSpeedKmh = null;
          lastSpeedFastAt = Date.now();
          try {
@@ -853,7 +867,7 @@ index 89d21cb..90f507c 100644
                  renderer.renderSpeedFast(spd, hub.resolvedUnits(), settings.values, lastSpeedFastAt);
              }
          } catch (e) { log.warn('speed fast: ' + (e.message || e)); }
-@@ -578,7 +673,14 @@ function isStationaryForDemo(tel) {
+@@ -850,7 +948,14 @@ function isStationaryForDemo(tel) {
          mediaFastTimer = null;
          const now = Date.now();
          try {
@@ -869,7 +883,7 @@ index 89d21cb..90f507c 100644
              if (hub.mediaTracker && typeof renderer.renderMediaFast === 'function') {
                  const snap = hub.mediaTracker.snapshot(now, Boolean(settings.get('demoMode')));
                  if (snap && snap.coverRev !== undefined && snap.coverRev !== null && snap.coverRev !== lastTrimCoverRev) {
-@@ -588,6 +690,8 @@ function isStationaryForDemo(tel) {
+@@ -860,6 +965,8 @@ function isStationaryForDemo(tel) {
                  }
                  const handled = renderer.renderMediaFast(snap, settings.values, now);
                  syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive), Boolean(renderer.mediaMarqueeGpuActive));
@@ -878,7 +892,7 @@ index 89d21cb..90f507c 100644
                  if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
                      renderer._lastMediaCtx.page === 'media') {
                      return;
-@@ -611,10 +715,15 @@ function isStationaryForDemo(tel) {
+@@ -883,10 +990,15 @@ function isStationaryForDemo(tel) {
              if (callRecoverTimer && typeof callRecoverTimer.unref === 'function') callRecoverTimer.unref();
          }
      };
@@ -895,7 +909,7 @@ index 89d21cb..90f507c 100644
          };
          hub.mediaTracker.onMediaChange = () => {
              if (!mediaFastTimer) {
-@@ -627,6 +736,8 @@ function isStationaryForDemo(tel) {
+@@ -899,6 +1011,8 @@ function isStationaryForDemo(tel) {
          try { state.tick(Date.now(), false); } catch (e) { log.warn('host tick: ' + (e.message || e)); }
      };
      renderer.connect();
@@ -903,8 +917,8 @@ index 89d21cb..90f507c 100644
 +    messagesTracker.start();
      hub.syncDemand(settings.values, { diagVisible: false });
  
-     settings.onChange(() => {
-@@ -640,6 +751,10 @@ function isStationaryForDemo(tel) {
+     settings.onChange((key) => {
+@@ -913,6 +1027,10 @@ function isStationaryForDemo(tel) {
              hub.pollNow().then(() => state.tick(Date.now(), true)).catch(() => {});
          }
          prevEnabled = nowEnabled;
@@ -915,7 +929,7 @@ index 89d21cb..90f507c 100644
          state.tick(Date.now(), true);
      });
      if (bg && typeof bg.onSystemLanguageChange === 'function') {
-@@ -652,7 +767,13 @@ function isStationaryForDemo(tel) {
+@@ -925,7 +1043,13 @@ function isStationaryForDemo(tel) {
      }
  
      const timer = setInterval(() => {
@@ -930,7 +944,7 @@ index 89d21cb..90f507c 100644
      }, 250);
      state.tick(Date.now(), false);
  
-@@ -854,6 +975,7 @@ mgu.run({
+@@ -1139,6 +1263,7 @@ mgu.run({
  
              const rwParts = [];
              if (settings.get('widgetMedia') !== false) rwParts.push(tr('Media'));
@@ -938,7 +952,7 @@ index 89d21cb..90f507c 100644
              if (settings.get('widgetTrip') !== false) rwParts.push(tr('Trip'));
              if (settings.get('widgetTpms') !== false) rwParts.push(tr('Tires'));
              if (sum.isCharging) rwParts.push(tr('Charging'));
-@@ -1041,13 +1163,26 @@ mgu.run({
+@@ -1326,13 +1451,26 @@ mgu.run({
                  (md.lastBcSource ? ' via ' + md.lastBcSource : '') +
                  ', meta=' + (md.rawShape || '--') +
                  ', stalk=' + (md.rawStalk !== null && md.rawStalk !== undefined ? md.rawStalk : '--') +
@@ -967,7 +981,7 @@ index 89d21cb..90f507c 100644
              const chgKw = (typeof chg.chargeKw === 'number' && isFinite(chg.chargeKw)) ? (chg.chargeKw.toFixed(1) + ' kW') : '-- kW';
              const chgAmps = chg.maxAmps ? (' (' + Math.round(chg.maxAmps) + 'A)') : '';
 diff --git a/apps/id7_cockpit_plus/media_tracker.js b/apps/id7_cockpit_plus/media_tracker.js
-index d185c79..68cf9d8 100644
+index 5773598..537bac2 100644
 --- a/apps/id7_cockpit_plus/media_tracker.js
 +++ b/apps/id7_cockpit_plus/media_tracker.js
 @@ -7,11 +7,29 @@
@@ -1453,7 +1467,7 @@ index d185c79..68cf9d8 100644
  function discoverMediaPlayerInstances(signalsApi) {
      const list = [];
      if (signalsApi && typeof signalsApi.loadConfig === 'function') {
-@@ -648,6 +1107,25 @@ class MediaTracker {
+@@ -663,6 +1122,25 @@ class MediaTracker {
          this._tunerCoverBuf = null;
          this._tunerCoverKey = '';
          this._tunerStationName = '';
@@ -1479,7 +1493,7 @@ index d185c79..68cf9d8 100644
  
          // Right-wing BC page cycling state (checkbox-driven; isolated per-channel stalk tracking)
          this.bcStep = 0;
-@@ -667,6 +1145,7 @@ class MediaTracker {
+@@ -685,6 +1163,7 @@ class MediaTracker {
          this.rawKombiSel = null;
  
          this._subs = [];
@@ -1487,60 +1501,63 @@ index d185c79..68cf9d8 100644
          this._stopped = false;
      }
  
-@@ -782,6 +1261,7 @@ class MediaTracker {
+@@ -812,6 +1291,7 @@ class MediaTracker {
  
      _isDecodeJobCurrent(job) {
          if (!job || this._stopped || job.cancelled || job.seq !== this._decodeSeq) return false;
 +        if (typeof job.isStillCurrent === 'function' && !job.isStillCurrent()) return false;
          if (job.owner) {
-             return job.reqGen === (this._trackGen || 0) && this._canMpOwnCover(job.owner, null);
-         }
-@@ -1165,7 +1645,7 @@ class MediaTracker {
+             const curSlot = this._mpInstances && this._mpInstances[job.owner];
+             const curMeta = curSlot && curSlot.meta;
+@@ -1687,7 +2167,7 @@ class MediaTracker {
              this.trackGenReasons[rk]++;
          }
          const wallNow = Date.now();
--        const coverJustArrived = (reason === 'track_id') ? false : Boolean(
-+        const coverJustArrived = (reason === 'track_id' || this._coverKind === 'station' || this._coverKind === 'web') ? false : Boolean(
+-        const coverJustArrived = (reason === 'track_id' || (reason === 'mp_meta' && Boolean(this._coverOwnerInst))) ? false : Boolean(
++        const coverJustArrived = (reason === 'track_id' || (reason === 'mp_meta' && Boolean(this._coverOwnerInst)) || this._coverKind === 'station' || this._coverKind === 'web') ? false : Boolean(
              this.cover &&
              this._coverUpdatedAt > 0 &&
              (wallNow - this._coverUpdatedAt) <= 1200 &&
-@@ -1296,9 +1776,17 @@ class MediaTracker {
+@@ -1774,9 +2254,17 @@ class MediaTracker {
+         const o = opts || {};
+         const owner = o.owner || '';
+         const key = o.key || thumb.id || '';
+-        const changed = this.cover !== thumb || this._coverOwnerInst !== owner;
++        const changed = this.cover !== thumb || this._coverOwnerInst !== owner || this._coverKind !== 'native';
+         this.cover = thumb;
+         this._coverOwnerInst = owner;
++        this._coverKind = 'native';
++        this._coverWebKey = '';
++        this._coverStationKey = '';
++        if (o.hintKey !== undefined) this._coverSource = String(o.hintKey || '');
++        if (!owner && this._station) {
++            this._cancelRadioTimers();
++            this.radioArtState = 'native';
++        }
+         if (owner && key && this._mpInstances && this._mpInstances[owner] && this._mpInstances[owner].meta) {
+             const curMeta = this._mpInstances[owner].meta;
+             if (!o.slotMeta || curMeta === o.slotMeta || (o.expectedCoverFile && curMeta.coverFile === o.expectedCoverFile)) {
+@@ -1906,7 +2394,7 @@ class MediaTracker {
              this._decodeSeq++;
              this._clearNextDecode('stale_gen');
              this._cancelActiveDecode('stale_gen');
--            const changed = this.cover !== cached || this._coverOwnerInst !== owner;
-+            const changed = this.cover !== cached || this._coverOwnerInst !== owner || this._coverKind !== 'native';
-             this.cover = cached;
-             this._coverOwnerInst = owner;
-+            this._coverKind = 'native';
-+            this._coverWebKey = '';
-+            this._coverStationKey = '';
-+            this._coverSource = String(_hintKey || '');
-+            if (!owner && this._station) {
-+                this._cancelRadioTimers();
-+                this.radioArtState = 'native';
-+            }
-             const slotMeta = owner && this._mpInstances && this._mpInstances[owner] ? this._mpInstances[owner].meta : null;
-             if (slotMeta) slotMeta.coverKey = key;
-             const fwCached = this._coverFileWatch;
-@@ -1335,6 +1823,14 @@ class MediaTracker {
+-            const res = this._commitCoverThumb(cached, { key, owner });
++            const res = this._commitCoverThumb(cached, { key, owner, hintKey: _hintKey });
+             if (typeof doneCb === 'function') doneCb(res.ok, res.reason);
+             return res.ok;
+         }
+@@ -1951,7 +2439,7 @@ class MediaTracker {
+             this._cachePut(key, thumb);
              this._clearRawCoverForKey(key);
-             this.cover = thumb;
-             this._coverOwnerInst = owner;
-+            this._coverKind = 'native';
-+            this._coverWebKey = '';
-+            this._coverStationKey = '';
-+            this._coverSource = String(_hintKey || '');
-+            if (!owner && this._station) {
-+                this._cancelRadioTimers();
-+                this.radioArtState = 'native';
-+            }
-             if (owner && this._mpInstances && this._mpInstances[owner] && this._mpInstances[owner].meta) {
-                 const curMeta = this._mpInstances[owner].meta;
-                 if (curMeta === slotMeta || (expectedCoverFile && curMeta.coverFile === expectedCoverFile && reqGen === (this._trackGen || 0))) {
-@@ -1972,14 +2468,548 @@ class MediaTracker {
-         this._cancelActiveDecode('stale_gen', true);
-         this._clearCoverFileWatch();
+             const res = this._commitCoverThumb(thumb, {
+-                key, owner, slotMeta, expectedCoverFile, forceRev: true,
++                key, owner, slotMeta, expectedCoverFile, forceRev: true, hintKey: _hintKey,
+             });
+             return res.ok;
+         };
+@@ -2744,14 +3232,548 @@ class MediaTracker {
+         this._sleepResumeGuard = null;
+         this._sleepDeferredCover = null;
          this._cancelCoverTimers();
 +        this._resetRadioFallback(true);
          if (this.cover) {
@@ -2087,7 +2104,7 @@ index d185c79..68cf9d8 100644
      feedHmiMenu(v) {
          if (!isObj(v)) return;
          const sel = normId(v.selectedEntryId);
-@@ -2005,6 +3035,9 @@ class MediaTracker {
+@@ -2778,6 +3800,9 @@ class MediaTracker {
              this._lastReliableTrackId = null;
              this._lastReliableTrackEpoch = -1;
              this._chunkState = null;
@@ -2097,7 +2114,7 @@ index d185c79..68cf9d8 100644
              // Only cancel ownerless file reads or reads whose owner lost cover rights;
              // preserve valid MediaPlayer-owned coverFile reads that arrived ahead of HMI menu!
              if (this._coverFileInFlight && (!this._coverFileOwner || !this._canMpOwnCover(this._coverFileOwner, null))) {
-@@ -2027,7 +3060,8 @@ class MediaTracker {
+@@ -2800,7 +3825,8 @@ class MediaTracker {
  
      _isTunerSource() {
          const k = this._hmiSourceKind || '';
@@ -2107,7 +2124,7 @@ index d185c79..68cf9d8 100644
          if (this._tunerStationName && this.hmiMeta && !this.mpPlaying) {
              const t = (this.hmiMeta.title || '').toLowerCase();
              const a = (this.hmiMeta.artist || '').toLowerCase();
-@@ -2049,7 +3083,8 @@ class MediaTracker {
+@@ -2822,7 +3848,8 @@ class MediaTracker {
          };
          const entry = isObj(v.stationListEntry) ? v.stationListEntry : v;
          const stName = pickStr(entry, ['stationLongName', 'stationShortName', 'stationName', 'name']);
@@ -2117,7 +2134,7 @@ index d185c79..68cf9d8 100644
  
          const picCandidates = [
              entry.albumCoverPicture,
-@@ -2081,18 +3116,33 @@ class MediaTracker {
+@@ -2854,18 +3881,33 @@ class MediaTracker {
              }
          }
  
@@ -2155,7 +2172,7 @@ index d185c79..68cf9d8 100644
              this._loadCoverFile(uriStr, true);
              return true;
          }
-@@ -2200,9 +3250,13 @@ class MediaTracker {
+@@ -2982,9 +4024,13 @@ class MediaTracker {
              prevMeta && curRelId !== null && prevRelId !== null && curRelId === prevRelId &&
              !albumChanged && prevArtist && parsed.artist === prevArtist && parsed.explicitTitle
          );
@@ -2170,7 +2187,7 @@ index d185c79..68cf9d8 100644
              (hasTrustedMp && isMetaOnlyShape)
          );
          if (!prevKey || authoritativeBoundary || (prevKey !== nextKey && !isLyricOnlyUpdate)) {
-@@ -2328,7 +3382,7 @@ class MediaTracker {
+@@ -3119,7 +4165,7 @@ class MediaTracker {
                  this._chunkState = null;
                  const wallNow = Date.now();
                  this._lastEmptyCoverAt = wallNow;
@@ -2179,17 +2196,17 @@ index d185c79..68cf9d8 100644
                      if (!this._coverClearAt) {
                          this._coverClearAt = wallNow + 5000;
                      }
-@@ -2435,6 +3489,9 @@ class MediaTracker {
-         this.mpPlaying = Boolean(activeMp && activeMp.playing === true);
- 
-         if (playing === true) {
+@@ -3231,6 +4277,9 @@ class MediaTracker {
+                 this._slotMatchesHmiSourceKind(slot) === false && slot.stateAt <= this._hmiMenuAt) {
+                 return;
+             }
 +            if (!isTunerInstance(slot.inst) && (this._station || this._radioArtKey || this._stationLogoTimer || this._radioArtTimer || this._coverKind === 'station' || this._coverKind === 'web')) {
 +                this._resetRadioFallback(false);
 +            }
              if (this._pendingDecode && this._pendingDecode.inst && this._pendingDecode.inst !== slot.inst) {
                  this._flushAndCancelPendingDecode(slot.inst);
                  this._decodeSeq++;
-@@ -3004,6 +4061,32 @@ class MediaTracker {
+@@ -3904,6 +4953,32 @@ class MediaTracker {
          );
          const resolvedCover = !active ? null : (((this._coverOwnerInst && !mpOwnsTrack) || foreignHmiCoverOnMp) ? null : this.cover);
  
@@ -2222,7 +2239,7 @@ index d185c79..68cf9d8 100644
          return {
              active,
              coverCacheBytes: this.coverCache.reduce((n, c) => n + (c.cover && c.cover.d ? c.cover.d.byteLength : 0), 0),
-@@ -3018,8 +4101,12 @@ class MediaTracker {
+@@ -3918,8 +4993,12 @@ class MediaTracker {
              totalSec: prog ? prog.totalSec : null,
              remainSec: prog ? prog.remainSec : null,
              frac: prog ? prog.frac : null,
@@ -2235,8 +2252,8 @@ index d185c79..68cf9d8 100644
 +            radioArtState: this.radioArtState || '',
              trackSinceMs: this.trackSinceMs || now,
              titleSinceMs: this.titleSinceMs || this.trackSinceMs || now,
-             rawShape: h ? h.shape : (m ? (activeMp ? activeMp.source : 'CarPlayMeta') : '--'),
-@@ -3034,6 +4121,7 @@ class MediaTracker {
+             trackBoundaryKey: [this._trackGen || 0, resolvedSource, activeMp ? activeMp.inst : '', artist, (m && m.explicitAlbum) ? m.album : ((h && h.explicitAlbum) ? h.album : ''), prog ? Math.floor(prog.totalSec) : -1].join('|'),
+@@ -3937,6 +5016,7 @@ class MediaTracker {
  
      start(ctx, log, opts) {
          this._stopped = false;
@@ -2244,7 +2261,7 @@ index d185c79..68cf9d8 100644
          const o = opts || {};
          if (!ctx || !ctx.signals || typeof ctx.signals.watch !== 'function') return;
  
-@@ -3132,6 +4220,7 @@ class MediaTracker {
+@@ -4035,6 +5115,7 @@ class MediaTracker {
  
      stop() {
          this._stopped = true;
@@ -2252,9 +2269,9 @@ index d185c79..68cf9d8 100644
          this._sourceEpoch = (this._sourceEpoch || 0) + 1;
          this._refreshBatchSeq++;
          this._boundToken = null;
-@@ -3152,6 +4241,9 @@ class MediaTracker {
-         }
-         this._clearCoverFileWatch();
+@@ -4063,6 +5144,9 @@ class MediaTracker {
+         this._sleepResumeGuard = null;
+         this._sleepDeferredCover = null;
          this._cancelCoverTimers();
 +        this._resetRadioFallback(true);
 +        this._stationLogoCache = Object.create(null);
@@ -2262,7 +2279,7 @@ index d185c79..68cf9d8 100644
          for (let i = 0; i < this._subs.length; i++) {
              const s = this._subs[i];
              try {
-@@ -3215,4 +4307,21 @@ module.exports = {
+@@ -4135,4 +5219,21 @@ module.exports = {
      discoverMediaPlayerInstances,
      sourceLabelForInstance,
      setCoverDiagProbe,
@@ -2286,10 +2303,10 @@ index d185c79..68cf9d8 100644
  };
 diff --git a/apps/id7_cockpit_plus/messages_tracker.js b/apps/id7_cockpit_plus/messages_tracker.js
 new file mode 100644
-index 0000000..95ee34f
+index 0000000..28c3744
 --- /dev/null
 +++ b/apps/id7_cockpit_plus/messages_tracker.js
-@@ -0,0 +1,946 @@
+@@ -0,0 +1,955 @@
 +'use strict';
 +/* Private Cockpit+ Messages widget (Alex only, GPL-3.0, modified from
 + * Hyperionism/idrive7-cockpit-plus 0.9.29). Polls Mac mini relay /summary.
@@ -3165,7 +3182,7 @@ index 0000000..95ee34f
 +}
 +
 +
-+function resolveRightWidgetPageWithMessages(settingsObj, media, isCharging, bcBase) {
++function resolveRightWidgetPageWithMessages(settingsObj, media, isCharging, bcBase, initPage) {
 +    const s = settingsObj || {};
 +    if (!isCharging && s.rightWidgetMode && s.widgetMedia === undefined && s.widgetTrip === undefined && s.widgetTpms === undefined && s.widgetMessages === undefined) {
 +        const legacyMode = s.rightWidgetMode;
@@ -3190,12 +3207,21 @@ index 0000000..95ee34f
 +        ? enabled.filter((p) => p !== 'media')
 +        : enabled;
 +    const cycle = activeEnabled.concat(['off']);
++    let startOffset = 0;
++    if (!isCharging) {
++        const pref = s.bcDefaultPage || 'last';
++        const wantPage = initPage !== undefined ? initPage : (pref === 'last' ? s.bcLastPage : pref);
++        if (wantPage === 'media' || wantPage === 'messages' || wantPage === 'trip' || wantPage === 'tpms') {
++            const wi = cycle.indexOf(wantPage);
++            if (wi >= 0) startOffset = wi;
++        }
++    }
 +    const PAGES = ['media', 'messages', 'trip', 'tpms', 'off'];
 +    const stepRaw = (media && typeof media.bcStep === 'number') ? media.bcStep
 +        : (media && typeof media.bcClicks === 'number' ? media.bcClicks
 +            : (media && media.page ? Math.max(0, PAGES.indexOf(media.page)) : 0));
 +    const base = (typeof bcBase === 'number' && isFinite(bcBase)) ? bcBase : 0;
-+    const relStep = stepRaw - base;
++    const relStep = stepRaw - base + startOffset;
 +    const idx = ((relStep % cycle.length) + cycle.length) % cycle.length;
 +    return cycle[idx];
 +}
@@ -3237,24 +3263,26 @@ index 0000000..95ee34f
 +
 +module.exports = { MessagesTracker, NotificationQueue, resolveRightWidgetPageWithMessages, computeMessagesMarquee, normalizeSummary, normalizeNotifItem, normalizeNotifKind, notifPriority, isRawHandle, fixSpelling, sanitizeDisplayName, summaryKey, clean, trunc, fmtTime, easternParts, POLL_MS, NOTIF_POLL_MS, NOTIF_STALE_MS, NOTIF_PRIORITY, PILL_MS, PILL_HOLD_MS, PILL_QUEUE_MAX, PILL_COOLDOWN_MS, PILL_PER_SENDER_MS, PILL_STALE_MS, messageKey, hashKey, POPUP_MS, POPUP_HOLD_MS, POPUP_COOLDOWN_MS, POPUP_PER_SENDER_MS, POPUP_STALE_MS };
 diff --git a/apps/id7_cockpit_plus/overlay_renderer.js b/apps/id7_cockpit_plus/overlay_renderer.js
-index 4a0b0c8..73e825c 100644
+index c14a1bf..e0250e2 100644
 --- a/apps/id7_cockpit_plus/overlay_renderer.js
 +++ b/apps/id7_cockpit_plus/overlay_renderer.js
-@@ -38,10 +38,12 @@ const {
+@@ -38,6 +38,7 @@ const {
      drawHudNav, drawHudRoadBanner, drawExitBadge, measureExitBadge, canDrawCidRow, drawHudLaneLayer, hudNavKey, hudRoadKey,
  } = require('./hud_nav_renderer');
  const { drawArrow } = require('./redline_hud_nav');
 +const { COMPASS_STRIP_BASE, COMPASS_FOV_DEG, CompassStrip } = require('./compass_strip');
  const { metres } = require('./redline_nav');
- const { buildStockBackdrop } = require('./image_decode');
+ const {
+     buildStockBackdrop, buildSolidWingBacking, clearBackdropModuleCache,
+@@ -45,6 +46,7 @@ const {
+ } = require('./image_decode');
  const { getCarTopSchematic } = require('./car_schematic');
--const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
-+const { COVER_SIDE, computeTitleMarquee } = require('./media_tracker');
+ const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
 +const { resolveRightWidgetPageWithMessages, computeMessagesMarquee, NotificationQueue, PILL_MS, normalizeNotifKind } = require('./messages_tracker');
- const { computeIceBatteryCharge } = require('./signals');
+ const { computeIceBatteryCharge, isComfortPlusDriveMode } = require('./signals');
  const { LayoutStore, resolveWidgetRect } = require('./layout_config');
  
-@@ -248,14 +250,122 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
+@@ -408,14 +410,122 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
  // Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
  // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
  const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
@@ -3381,7 +3409,7 @@ index 4a0b0c8..73e825c 100644
  
  // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
  const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
-@@ -280,13 +390,35 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
+@@ -517,15 +627,36 @@ const MAP_RIGHT_RECT = { x: 680, y: 374, w: 228, h: 74 };
  const MAP_TURN_CARD_BASE = { x: 354, y: 12, w: 380, h: 90 };
  const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
  
@@ -3409,18 +3437,19 @@ index 4a0b0c8..73e825c 100644
 +
  const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
  const PANEL_ALL_LAYERS = [
--    'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
--    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'cluster_cid_lane',
-+    'host_anchor', 'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
-+    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill', 'call_pill',
-+    'cluster_compass', 'cluster_cid_lane', 'notif_pill',
+     'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
+     'hv_soc_gauge', 'rw_backdrop', 'rw_media', 'rw_trip', 'rw_tpms', 'rw_aux',
+-    'speed', 'guidance_turn_card', 'eta_pill', 'cluster_cid_lane',
+-    'fullview_anchor',
++    'speed', 'guidance_turn_card', 'eta_pill', 'call_pill',
++    'cluster_compass', 'cluster_cid_lane', 'notif_pill', 'fullview_anchor',
  ];
  const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
 -const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
  
  const COL = {
      clear: [0, 0, 0, 0],
-@@ -1148,6 +1280,35 @@ class OverlayRenderer {
+@@ -1643,6 +1774,35 @@ class OverlayRenderer {
          this._writtenNativeZoom = null;
          this.mediaMarqueeActive = false;
          this.mediaMarqueeGpuActive = false;
@@ -3456,7 +3485,7 @@ index 4a0b0c8..73e825c 100644
          this._marqueeCv = null;
          this._marqueeGpu = null;
          this._marqueeGpuFailed = false;
-@@ -1163,6 +1324,10 @@ class OverlayRenderer {
+@@ -1698,6 +1858,10 @@ class OverlayRenderer {
          this.ready = false;
          this.targets = '';
          this.layers = {}; // name -> { ref, target, rect, cv, prevBuf, visible }
@@ -3467,7 +3496,7 @@ index 4a0b0c8..73e825c 100644
          this.refused = [];
          this.wazeShowing = false;
          this.lastWazeCheck = 0;
-@@ -1176,12 +1341,13 @@ class OverlayRenderer {
+@@ -1711,12 +1875,13 @@ class OverlayRenderer {
          this._lastMediaFooterKey = '';
          this._lastMediaOffKey = '';
          this.bytesSent = 0;
@@ -3484,7 +3513,7 @@ index 4a0b0c8..73e825c 100644
          this._turnCardHold = null;
          this._wasCharging = false;
          this._bcBase = 0;
-@@ -1344,6 +1510,215 @@ class OverlayRenderer {
+@@ -1879,6 +2044,215 @@ class OverlayRenderer {
          return this.isBench || this.slotStatus.safe;
      }
  
@@ -3700,19 +3729,7 @@ index 4a0b0c8..73e825c 100644
      pixelBytesTotal() {
          let sum = 0;
          const keys = Object.keys(this.layers);
-@@ -1426,18 +1801,22 @@ class OverlayRenderer {
-     }
- 
-     _ensureLayer(name, opts) {
-+        const iw = opts.iw || opts.w;
-+        const ih = opts.ih || opts.h;
-         const existing = this.layers[name];
-         if (existing) {
--            if (existing.rect.w !== opts.w || existing.rect.h !== opts.h) {
-+            if (existing.rect.w !== opts.w || existing.rect.h !== opts.h ||
-+                existing.cv.w !== iw || existing.cv.h !== ih) {
-                 if (this.cr && typeof this.cr.drop === 'function') {
-                     this.cr.drop(existing.ref);
+@@ -2190,10 +2564,11 @@ class OverlayRenderer {
                  }
                  delete this.layers[name];
              } else {
@@ -3724,16 +3741,12 @@ index 4a0b0c8..73e825c 100644
 +                    existing.z = opts.z;
 +                    if (this.cr) this.cr.set(existing.ref, { x: opts.x, y: opts.y, z: opts.z });
                  }
-                 return existing;
-             }
-@@ -1452,17 +1831,19 @@ class OverlayRenderer {
-             y: opts.y,
-             w: opts.w,
+                 if (useShared) {
+                     existing.sharedCanvas = true;
+@@ -2216,12 +2591,14 @@ class OverlayRenderer {
              h: opts.h,
--            iw: opts.w,
--            ih: opts.h,
-+            iw: iw,
-+            ih: ih,
+             iw,
+             ih,
 +            sampling: opts.sampling || undefined,
              visible: opts.visible !== false,
              contend: opts.contend !== undefined ? opts.contend : false,
@@ -3744,37 +3757,16 @@ index 4a0b0c8..73e825c 100644
 +            z: opts.z || 10,
              target: opts.target,
              rect: { x: opts.x, y: opts.y, w: opts.w, h: opts.h },
--            cv: new Canvas(opts.w, opts.h),
-+            cv: new Canvas(iw, ih),
-             prevBuf: null,
-             visible: opts.visible !== false,
-         };
-@@ -1729,7 +2110,7 @@ class OverlayRenderer {
-         if (l.prevBuf.equals(nowBuf)) return;
-         const rect = changes(l.prevBuf, nowBuf, l.rect.w, l.rect.h);
-         if (!rect) return;
--        const areaFrac = (rect.w * rect.h) / (l.rect.w * l.rect.h);
-+        const areaFrac = (rect.w * rect.h) / (l.cv.w * l.cv.h);
-         if (areaFrac > 0.72) {
-             this.cr.pixels(l.ref, null, nowBuf);
-             this._recordLayerBytes(name, nowBuf.length);
-@@ -1830,6 +2211,7 @@ class OverlayRenderer {
-             const keys = Object.keys(this.layers);
-             for (let i = 0; i < keys.length; i++) {
-                 this.layers[keys[i]].prevBuf = null;
-+                this.layers[keys[i]]._renderedKey = undefined;
-             }
-             this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', texts=' + this.crTexts + ')');
-         });
-@@ -1910,6 +2292,7 @@ class OverlayRenderer {
-      * Safe to invoke headlessly in unit tests (when connect() hasn't been called).
-      */
-     render(model, settingsObj, nowMs) {
-+        const renderStartHr = (typeof process !== 'undefined' && process.hrtime) ? process.hrtime() : null;
-         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
-         const s = settingsObj || {};
-         if (this._lastSlotCheck === 0 || (now - this._lastSlotCheck >= 15000)) {
-@@ -1929,6 +2312,7 @@ class OverlayRenderer {
+             texW: iw,
+@@ -3506,6 +3883,7 @@ class OverlayRenderer {
+                     l._connEpoch = this._crConnEpoch;
+                 } else {
+                     l.prevBuf = null;
++                    l._renderedKey = undefined;
+                     if (RW_LAYER_SET[k]) {
+                         l._hasPixels = false;
+                         l._connEpoch = 0;
+@@ -3673,6 +4051,7 @@ class OverlayRenderer {
          const profile = model.profile;
          const t = model.telemetry || {};
          const eff = model.efficiency || {};
@@ -3782,7 +3774,7 @@ index 4a0b0c8..73e825c 100644
  
          // Consistent Cluster Map Display Modes:
          //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-@@ -1959,19 +2343,22 @@ class OverlayRenderer {
+@@ -3704,19 +4083,22 @@ class OverlayRenderer {
          this._standbyRescueActive = false;
          this.standbyRescue = false;
          const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
@@ -3797,7 +3789,7 @@ index 4a0b0c8..73e825c 100644
          let panelAllowed = false;
          let showMapOverlay = false;
          if (wantCluster) {
-             panelAllowed = canPanel && !nativePanelReleased && !phoneCallYield;
+             panelAllowed = canPanel && !nativePanelReleased && !phoneCallYield && !mPanelYield;
 -            showMapOverlay = !canPanel && s.fallbackMapBar !== false && wazeOn && !phoneCallYield;
 +            // The fallback map-slot overlay must not cover BMW's caller
 +            // card while ringing or during the brief ended status.
@@ -3811,7 +3803,7 @@ index 4a0b0c8..73e825c 100644
          this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx, now, sleeping);
          this._syncNativeMapZoom(s.nativeMapZoom);
  
-@@ -2120,7 +2507,9 @@ class OverlayRenderer {
+@@ -3933,7 +4315,9 @@ class OverlayRenderer {
          const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
          const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
          const speedScale = scaleFactorOf(s.speedScale);
@@ -3822,16 +3814,16 @@ index 4a0b0c8..73e825c 100644
          const showMediaBackdrop = s.mediaBackdrop !== false;
          const showMediaAlbum = s.mediaShowAlbum === true;
          const tempThresh = resolveTempThresholds(s);
-@@ -2189,10 +2578,17 @@ class OverlayRenderer {
-             this._bcBase = curBcStep;
+@@ -4013,10 +4397,17 @@ class OverlayRenderer {
+             this._lastBcDefaultPref = bcPref;
+             this._bcInitPage = (bcPref === 'last') ? (s.bcLastPage || '') : bcPref;
          }
-         const showRightBcJunction = Boolean(juncKey && !this._junctionDismissed && !activeAlert);
 -        const rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
 +        let rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
              : (activeAlert ? 'tpms'
                  : (showRightBcJunction ? 'junction3d'
--                    : resolveRightWidgetPage(s, media, isCharging, this._bcBase)));
-+                    : resolveRightWidgetPageWithMessages(s, media, isCharging, this._bcBase)));
+-                    : resolveRightWidgetPage(s, media, isCharging, this._bcBase, this._bcInitPage)));
++                    : resolveRightWidgetPageWithMessages(s, media, isCharging, this._bcBase, this._bcInitPage)));
 +        const rightWidgetBasePage = rightWidgetPage;
 +        if (call.rightWidgetHiddenForCall) rightWidgetPage = 'off';
 +        if (rightWidgetPage !== 'messages') {
@@ -3840,9 +3832,18 @@ index 4a0b0c8..73e825c 100644
 +            this._lastMessagesCtx = null;
 +        }
  
-         let hero;
-         let heroCol;
-@@ -2363,7 +2759,7 @@ class OverlayRenderer {
+         // Persist ONLY stable user-selected BC pages when the user explicitly steps BC (never temporary alert/charging/junction3d/off).
+         // Deferred until AFTER right-widget rendering so any downstream listener can never re-enter render() before the switch commits.
+@@ -4026,7 +4417,7 @@ class OverlayRenderer {
+         } else if (curBcStep !== this._lastStableBcStep) {
+             this._lastStableBcStep = curBcStep;
+             if (!activeAlert && !showRightBcJunction && !isCharging &&
+-                (rightWidgetPage === 'media' || rightWidgetPage === 'trip' || rightWidgetPage === 'tpms')) {
++                (rightWidgetPage === 'media' || rightWidgetPage === 'messages' || rightWidgetPage === 'trip' || rightWidgetPage === 'tpms')) {
+                 stableBcPageToNotify = rightWidgetPage;
+             }
+         }
+@@ -4200,7 +4591,7 @@ class OverlayRenderer {
              wazeStatusPresent && this.wazeStatus.state === 'starting' && this.wazeStatus.target === 'map' &&
              /slot locked/i.test(this.wazeStatus.reason));
          const allowPanelNav = panelAllowed && (mapVisible || independentPanel);
@@ -3851,7 +3852,7 @@ index 4a0b0c8..73e825c 100644
          const allowClusterNavCards = Boolean(allowPanelNav || allowNativeMapNav);
          let turnCardGuide = null;
          if (!routeOn || !clusterTurnCardEnabled || !allowClusterNavCards) {
-@@ -2385,6 +2781,21 @@ class OverlayRenderer {
+@@ -4222,6 +4613,21 @@ class OverlayRenderer {
          const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
          const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
          const showClusterEtaPill = Boolean(showPanelEtaPill || showNativeMapEtaPill);
@@ -3873,7 +3874,7 @@ index 4a0b0c8..73e825c 100644
          const showHudMain = Boolean(
              showHud && hudShowVitals && (
                  hudLine1 !== 'off' ||
-@@ -2405,6 +2816,16 @@ class OverlayRenderer {
+@@ -4245,6 +4651,16 @@ class OverlayRenderer {
              marqueeStats: Object.assign({}, this.marqueeStats, { gpu: Boolean(this.mediaMarqueeGpuActive) }),
              imageStats: this.cr && this.cr.imageStats,
              laneGrid,
@@ -3890,7 +3891,7 @@ index 4a0b0c8..73e825c 100644
              showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
              showHvSocGauge, showCabinTemp,
              showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,
-@@ -2444,6 +2865,12 @@ class OverlayRenderer {
+@@ -4286,6 +4702,12 @@ class OverlayRenderer {
              hudCalibActive,
              hudReplayActive,
              hudPauseInSport,
@@ -3903,46 +3904,7 @@ index 4a0b0c8..73e825c 100644
              activeAlert, alertDismissed: this._alertDismissed, fontSource: getFontSource(),
              brakeMode, brakeLit, frictionG: fg, brakeBar: t.brakeBar,
              cornerLeftMode, cornerRightMode,
-@@ -2465,15 +2892,36 @@ class OverlayRenderer {
- 
-         // 1. CLUSTER PANEL LAYERS (slot 0x203)
-         if (panelAllowed) {
-+            // 1.0 Transparent FullView host anchor. cluster-render needs a
-+            // visible client layer overlapping the hosted map rect; this
-+            // keeps hosting eligible with all widgets off / after calls.
-+            if (this.hostModeActive === 'fullview_dials') {
-+                const lHa = this._ensureOrLocal('host_anchor', Object.assign({
-+                    target: 'panel', klass: 'overlay', visible: true, z: 1, contend: false,
-+                }, HOST_ANCHOR_RECT));
-+                const needHa = !lHa.prevBuf;
-+                if (needHa) lHa.cv.clear(COL.clear);
-+                this._setVisible('host_anchor', true);
-+                if (needHa) this._upload('host_anchor');
-+            } else {
-+                this._setVisible('host_anchor', false);
-+            }
-+
-             // 1a. Zone 1: Below Speed Indicator (392..606, 445..529; clear gap under speed & above traffic light sign)
-             if (showBelowSpeed) {
-                 const bsRect = resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
-                     minX: 387, maxX: 412, minY: 433, maxY: 452,
-                 });
-                 const lBs = this._ensureOrLocal('below_speed', Object.assign({ target: 'panel', visible: true, z: 12 }, bsRect));
--                this._paintBelowSpeed(lBs.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, gearDisplay === 'below_speed' && !useStandaloneGearBadge, 108, showBsLine1, showBsLine2, belowSpeedPlate);
-+                const bsReserve = gearDisplay === 'below_speed' && !useStandaloneGearBadge;
-+                const bsKey = [hero.value, hero.unit, hero.bolt ? 1 : 0, heroCol, heroUnitCol, subText, subCol, subBolt ? 1 : 0, bsGearStr, bsReserve ? 1 : 0, showBsLine1 ? 1 : 0, showBsLine2 ? 1 : 0, belowSpeedPlate, bsRect.w, bsRect.h, getLanguage()].join('|');
-+                const needBs = bsKey !== lBs._renderedKey || !lBs.prevBuf;
-+                if (needBs) {
-+                    this._paintBelowSpeed(lBs.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, bsReserve, 108, showBsLine1, showBsLine2, belowSpeedPlate);
-+                    lBs._renderedKey = bsKey;
-+                }
-                 this._setVisible('below_speed', true);
--                this._upload('below_speed');
-+                if (needBs) this._upload('below_speed');
-             } else {
-                 this._setVisible('below_speed', false);
-             }
-@@ -2555,6 +3003,96 @@ class OverlayRenderer {
+@@ -4475,6 +4897,96 @@ class OverlayRenderer {
              }
              this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
  
@@ -4039,9 +4001,9 @@ index 4a0b0c8..73e825c 100644
              // 1a3. Turn card (760..1160, 118..214 by default; scalable & alignable above GEAR_WIN)
              if (showPanelTurnCard || previewTurn) {
                  const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-@@ -2710,9 +3248,15 @@ class OverlayRenderer {
-                         h: CABIN_TEMP_BASE.h,
+@@ -4730,9 +5242,15 @@ class OverlayRenderer {
                      };
+                 if (mClusterMode) clampPanelM(ctRect, 40);
                  const lCt = this._ensureOrLocal('cabin_temp', Object.assign({ target: 'panel', visible: true, z: 14 }, ctRect));
 -                this._paintCabinTemp(lCt.cv, t.cabinTempC, units, t.cabinHvacMode);
 +                const ctTf = formatTemp(t.cabinTempC, units);
@@ -4057,36 +4019,8 @@ index 4a0b0c8..73e825c 100644
              } else {
                  this._setVisible('cabin_temp', false);
              }
-@@ -2723,13 +3267,21 @@ class OverlayRenderer {
-             });
-             const lBr = this._ensureOrLocal('brake_rail', Object.assign({ target: 'panel', visible: showBrakeRail, z: 13 }, brRect));
-             if (showBrakeRail) {
--                this._paintBrakeRail(
--                    lBr.cv, fg, brakeLit, Boolean(t.absActive),
--                    brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold),
--                    t.brakeBar, iceChargeKw, iceChargeLit
--                );
-+                const brShowNum = brakeMode === 'bar_num' && (brakeLit === 0 || !brakeHold);
-+                const brBarKey = (typeof t.brakeBar === 'number' && isFinite(t.brakeBar)) ? Math.round(t.brakeBar) : -1;
-+                const brFgKey = brakeLit > 0 ? fg.toFixed(2) : '0';
-+                const brKwKey = (typeof iceChargeKw === 'number' && isFinite(iceChargeKw)) ? iceChargeKw.toFixed(1) : '-';
-+                const brKey = [brFgKey, brakeLit, t.absActive ? 1 : 0, brShowNum ? 1 : 0, brBarKey, brKwKey, iceChargeLit || 0, brRect.w, brRect.h].join('|');
-+                const needBr = brKey !== lBr._renderedKey || !lBr.prevBuf;
-+                if (needBr) {
-+                    this._paintBrakeRail(
-+                        lBr.cv, fg, brakeLit, Boolean(t.absActive),
-+                        brShowNum, t.brakeBar, iceChargeKw, iceChargeLit
-+                    );
-+                    lBr._renderedKey = brKey;
-+                }
-                 this._setVisible('brake_rail', true);
--                this._upload('brake_rail');
-+                if (needBr) this._upload('brake_rail');
-             } else {
-                 this._setVisible('brake_rail', false);
-             }
-@@ -2740,9 +3292,23 @@ class OverlayRenderer {
-             });
+@@ -4785,9 +5303,23 @@ class OverlayRenderer {
+             }), 40);
              const lCl = this._ensureOrLocal('corner_left', Object.assign({ target: 'panel', visible: cornerLeftMode !== 'off', z: 12 }, clRect));
              if (cornerLeftMode !== 'off') {
 -                this._paintCornerLeft(lCl.cv, t, units, cornerLeftMode, tempThresh, isBevCar);
@@ -4111,25 +4045,7 @@ index 4a0b0c8..73e825c 100644
              } else {
                  this._setVisible('corner_left', false);
              }
-@@ -2753,9 +3319,15 @@ class OverlayRenderer {
-             });
-             const lCr = this._ensureOrLocal('corner_right', Object.assign({ target: 'panel', visible: cornerRightMode !== 'off', z: 12 }, crRect));
-             if (cornerRightMode !== 'off') {
--                this._paintCornerRight(lCr.cv, t, units, cornerRightMode, tempThresh);
-+                const crMetric = formatCornerRightMetric(t, units, cornerRightMode, tempThresh);
-+                const crKey = [crMetric.tag, crMetric.valText, crMetric.col, crRect.w, crRect.h, getLanguage()].join('|');
-+                const needCr = crKey !== lCr._renderedKey || !lCr.prevBuf;
-+                if (needCr) {
-+                    this._paintCornerRight(lCr.cv, t, units, cornerRightMode, tempThresh);
-+                    lCr._renderedKey = crKey;
-+                }
-                 this._setVisible('corner_right', true);
--                this._upload('corner_right');
-+                if (needCr) this._upload('corner_right');
-             } else {
-                 this._setVisible('corner_right', false);
-             }
-@@ -2766,14 +3338,42 @@ class OverlayRenderer {
+@@ -4851,18 +5383,46 @@ class OverlayRenderer {
                      minX: 1788, maxX: 1804, minY: 446, maxY: 458,
                  });
                  const lHg = this._ensureOrLocal('hv_soc_gauge', Object.assign({ target: 'panel', visible: true, z: 15 }, hgRect));
@@ -4148,6 +4064,7 @@ index 4a0b0c8..73e825c 100644
                  this._setVisible('hv_soc_gauge', false);
              }
  
+-            // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget
 +            // 1e2. Hybrid / Always phone-call pill (795..1125, 568..614).
 +            if (call.pillText) {
 +                const lCall = this._ensureOrLocal('call_pill', Object.assign({
@@ -4165,31 +4082,59 @@ index 4a0b0c8..73e825c 100644
 +                this._setVisible('call_pill', false);
 +            }
 +
-             // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
++            // 1f. Zone 6: Right-Wing Charging / Media / Messages / Trip / TPMS Widget
+             // Layer split (C058-R1): rw_backdrop (z=10, 134x130 = 68 KB, GPU-upscaled to 536x520)
+             // + per-page foreground layers rw_media / rw_trip / rw_tpms (z=11, 432x408 sharing 1 Canvas)
+-            // + rw_aux (z=11, 536x520 for charging / junction3d / alert views).
++            // + rw_aux (z=11, 536x520 for charging / junction3d / alert / messages views).
+             // Hot BC switches become pure `visible_flip` (0 B pixels uploaded).
 +            if (rightWidgetPage !== 'messages') {
 +                this.messagesMarqueeActive = false;
 +                this._messagesPageActive = false;
 +                this._lastMessagesCtx = null;
 +            }
              if (rightWidgetPage !== 'off') {
-                 const rwRect = {
-                     x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-@@ -2853,6 +3453,23 @@ class OverlayRenderer {
-                         this._hideMarqueeGpu();
-                     }
-                     this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
+                 const mOv = (layoutState && layoutState.mCluster) || null;
+                 const mBracketDx = (mOv && typeof mOv.mBracketOffsetX === 'number') ? mOv.mBracketOffsetX : M_BRACKET_DEFAULT_OFFSET.dx;
+@@ -4916,7 +5476,7 @@ class OverlayRenderer {
+                     this._marqueeDeferred = null;
+                 }
+                 const isRealPageSwitch = rightWidgetPage !== this._rwDeliveredPage;
+-                if (this.cr && this.cr.blocked && (isRealPageSwitch || this._rwBlockedPending)) {
++                if (this.cr && this.cr.blocked && (this._rwBlockedPending || (isRealPageSwitch && Boolean(this._rwDeliveredPage)))) {
+                     // Coalesce rapid page switches before drawing while socket is backpressured;
+                     // existing main-loop render() will deliver only the latest page once unblocked.
+                     this._attachCrSockDrain();
+@@ -5171,6 +5731,37 @@ class OverlayRenderer {
+                         page: rightWidgetPage, panelAllowed: true,
+                         mLayoutMode, wingGeom, wingGeomId, wingSolidAlpha, wingArtCx, wantSolidBracketBg,
+                     };
 +                } else if (rightWidgetPage === 'messages') {
 +                    this.mediaMarqueeActive = false;
++                    this._marqueeDeferred = null;
 +                    this._hideMarqueeGpu();
++                    this._hideGpuText('media_remain');
 +                    this._clearMediaCaches(false);
 +                    const previewMode = s.messagesPreview || 'preview';
 +                    const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messages, previewMode, now);
 +                    const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
 +                    const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + messagesPaintKey(messages);
-+                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
++                    const canHotFlip = Boolean(rwKey === this._rwPageKeys[targetLayerName] && fgHasResidentPixels);
++                    if (canHotFlip) {
++                        rwUploaded = true;
++                        switchMode = 'visible_flip';
++                    } else {
 +                        this._paintRightMessages(lRw.cv, messages, previewMode, marqueeInfo, { popup: false });
-+                        this.lastRightWidgetKey = rwKey;
++                        upRes = this._upload(targetLayerName, Boolean(!lRw.visible || isRealPageSwitch || !lRw.prevBuf));
++                        rwUploaded = true;
++                        if (!this.cr || !upRes || upRes.ok !== false) {
++                            this._rwPageKeys[targetLayerName] = rwKey;
++                            this.lastRightWidgetKey = rwKey;
++                        }
 +                    }
++                    const bgRes = this._syncRwBackdrop(false, null, rwRect);
++                    bgBytes = bgRes.bytes;
++                    bgCommitOk = bgRes.ok;
 +                    this._lastMessagesCtx = {
 +                        rwRect, page: rightWidgetPage, panelAllowed: true, previewMode,
 +                        popupKey: '',
@@ -4197,8 +4142,8 @@ index 4a0b0c8..73e825c 100644
 +                    };
                  } else if (rightWidgetPage === 'tpms') {
                      this.mediaMarqueeActive = false;
-                     this._hideMarqueeGpu();
-@@ -3071,12 +3688,13 @@ class OverlayRenderer {
+                     this._marqueeDeferred = null;
+@@ -5601,12 +6192,13 @@ class OverlayRenderer {
                  target: 'hud', klass: 'overlay', x: roadX, y: roadY, w: HUD_ROAD_W, h: HUD_ROAD_H, visible: true, z: 14,
              });
              const rk = hudRoadKey(hn.show);
@@ -4214,7 +4159,7 @@ index 4a0b0c8..73e825c 100644
          } else {
              this._setVisible('hud_road', false);
          }
-@@ -3087,19 +3705,43 @@ class OverlayRenderer {
+@@ -5617,19 +6209,43 @@ class OverlayRenderer {
              const lHud = this._ensureOrLocal('hud_main', {
                  target: 'hud', klass: 'overlay', x: hudX, y: hudTopY, w: HUD_BASE.w, h: HUD_BASE.h, visible: true, z: 12,
              });
@@ -4268,7 +4213,7 @@ index 4a0b0c8..73e825c 100644
              }
              this._setVisible('hud_main', false);
          }
-@@ -3112,9 +3754,17 @@ class OverlayRenderer {
+@@ -5642,9 +6258,17 @@ class OverlayRenderer {
              const lHudHw = this._ensureOrLocal('hud_headway', {
                  target: 'hud', klass: 'overlay', x: hwX, y: hwY, w: HUD_HEADWAY_BASE.w, h: HUD_HEADWAY_BASE.h, visible: true, z: 13,
              });
@@ -4288,7 +4233,7 @@ index 4a0b0c8..73e825c 100644
          } else {
              this._setVisible('hud_headway', false);
          }
-@@ -3229,9 +3879,15 @@ class OverlayRenderer {
+@@ -5784,9 +6408,15 @@ class OverlayRenderer {
                      x: msRect.x, y: msRect.y, w: msRect.w, h: msRect.h,
                      visible: true, z: 20,
                  });
@@ -4306,7 +4251,7 @@ index 4a0b0c8..73e825c 100644
              } else {
                  this._setVisible('map_speed', false);
              }
-@@ -3248,9 +3904,21 @@ class OverlayRenderer {
+@@ -5803,9 +6433,21 @@ class OverlayRenderer {
                  visible: cornerLeftMode !== 'off', z: 20,
              });
              if (cornerLeftMode !== 'off') {
@@ -4330,7 +4275,7 @@ index 4a0b0c8..73e825c 100644
              } else {
                  this._setVisible('map_left', false);
              }
-@@ -3270,13 +3938,27 @@ class OverlayRenderer {
+@@ -5825,13 +6467,27 @@ class OverlayRenderer {
                  visible: showMapRight, z: 20,
              });
              if (showMapRight) {
@@ -4364,46 +4309,34 @@ index 4a0b0c8..73e825c 100644
              } else {
                  this._setVisible('map_right', false);
              }
-@@ -3416,19 +4098,24 @@ class OverlayRenderer {
- 
-     _ensureOrLocal(name, opts) {
-         if (this.cr) return this._ensureLayer(name, opts);
-+        const iw = opts.iw || opts.w;
-+        const ih = opts.ih || opts.h;
-         const existing = this.layers[name];
--        if (!existing || existing.rect.w !== opts.w || existing.rect.h !== opts.h) {
-+        if (!existing || existing.rect.w !== opts.w || existing.rect.h !== opts.h ||
-+            existing.cv.w !== iw || existing.cv.h !== ih) {
+@@ -5983,6 +6639,7 @@ class OverlayRenderer {
+             (existing.texW || existing.rect.w) !== iw || (existing.texH || existing.rect.h) !== ih) {
              this.layers[name] = {
                  ref: existing ? existing.ref : (Object.keys(this.layers).length + 1),
-+                z: opts.z,
-                 target: opts.target,
-                 rect: { x: opts.x, y: opts.y, w: opts.w, h: opts.h },
--                cv: new Canvas(opts.w, opts.h),
-+                cv: new Canvas(iw, ih),
-                 prevBuf: null,
-                 visible: opts.visible !== false,
-             };
++                z: finalOpts.z,
+                 target: finalOpts.target,
+                 rect: { x: finalOpts.x, y: finalOpts.y, w: finalOpts.w, h: finalOpts.h },
+                 texW: iw,
+@@ -5999,6 +6656,7 @@ class OverlayRenderer {
          } else {
-             existing.rect.x = opts.x;
-             existing.rect.y = opts.y;
-+            existing.z = opts.z;
+             existing.rect.x = finalOpts.x;
+             existing.rect.y = finalOpts.y;
++            existing.z = finalOpts.z;
+             if (useShared) {
+                 existing.sharedCanvas = true;
+                 existing.cv = this._getRwSharedCanvas();
+@@ -6793,6 +7451,7 @@ class OverlayRenderer {
          }
-         return this.layers[name];
-     }
-@@ -3993,6 +4680,7 @@ class OverlayRenderer {
-             return false;
-         }
+         this._ensureLayerCanvas(lRw);
          const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
 +        if (this._shouldSkipFastFrame(now)) return false;
-         const media = mediaSnap || null;
+         const media = this._resolveMediaDisplayTitle(mediaSnap || null, now);
          const showMediaBackdrop = s.mediaBackdrop !== false;
          const showMediaAlbum = s.mediaShowAlbum === true;
-@@ -4124,6 +4812,602 @@ class OverlayRenderer {
+@@ -7045,6 +7704,605 @@ class OverlayRenderer {
      /**
       * Right-Wing Curved BMW Boomerang Efficiency Widget (chyiz-aligned + BEV/PHEV/ICE adaptive):
       */
-+
 +    // Notification queue driver (replaces old right-widget takeover popup).
 +    // Feeds incoming messages.popup, relay messages.notifications, and
 +    // existing car anomaly alerts (TPMS/12V/gearbox via profile.alert) into
@@ -4784,20 +4717,24 @@ index 4a0b0c8..73e825c 100644
 +        if (this.lastSummary.rightWidgetPage !== 'messages') return false;
 +        const s = settingsObj || {};
 +        if (s.enabled === false) return false;
-+        const lRw = this.layers.right_widget;
++        const lRw = this.layers.rw_aux;
 +        if (!lRw || !lRw.visible) return false;
 +        const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
 +        if (this._shouldSkipFastFrame(now)) return false;
 +        // Popup expiry / yield / BC return are owned by the full render tick.
 +        if (ctx.popupKey && ctx.popupDisplayUntilMs && now >= ctx.popupDisplayUntilMs) return false;
 +        const previewMode = ctx.previewMode || s.messagesPreview || 'preview';
++        this._ensureLayerCanvas(lRw);
 +        const marqueeInfo = this._messagesMarqueeInfo(lRw.cv, messagesSnap, previewMode, now);
 +        const offKey = marqueeInfo && marqueeInfo.scrolling ? ((marqueeInfo.activeIndex || 0) + ':' + Math.round(marqueeInfo.offsetPx / 2)) : 0;
 +        const rwKey = 'MSG|' + getLanguage() + '|' + previewMode + '|' + offKey + '|' + (ctx.popupKey || '') + '|' + messagesPaintKey(messagesSnap);
 +        if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
 +        this._paintRightMessages(lRw.cv, messagesSnap, previewMode, marqueeInfo, { popup: Boolean(ctx.popupKey) });
-+        this.lastRightWidgetKey = rwKey;
-+        this._upload('right_widget');
++        const upRes = this._upload('rw_aux');
++        if (!this.cr || !upRes || upRes.ok !== false) {
++            this._rwPageKeys.rw_aux = rwKey;
++            this.lastRightWidgetKey = rwKey;
++        }
 +        return true;
 +    }
 +
@@ -4999,10 +4936,10 @@ index 4a0b0c8..73e825c 100644
 +        }
 +    }
 +
-     _paintRightTrip(cv, t, hero, profile, units, eff, tripArcTheme) {
+     _paintRightTrip(cv, t, hero, profile, units, eff, tripArcTheme, opts) {
          cv.clear(COL.clear);
-         const tel = t || {};
-@@ -5080,7 +6364,7 @@ class OverlayRenderer {
+         const o = opts || {};
+@@ -8040,7 +9298,7 @@ class OverlayRenderer {
              typeof this.cr.setText !== 'function') {
              return false;
          }
@@ -5011,7 +4948,7 @@ index 4a0b0c8..73e825c 100644
          const alignMode = alignOpt === 'right' ? 'right' : 'center';
          const fontKey = fKey + '|' + effFontSz + '|' + alignMode;
          const txt = String(valStr !== undefined ? valStr : '--');
-@@ -5200,12 +6484,28 @@ class OverlayRenderer {
+@@ -8164,12 +9422,28 @@ class OverlayRenderer {
          if (s.enabled === false) return false;
          const spdFmt = formatSpeed(speedKmh, units, s.speedDisplayOffset);
          if (spdFmt.value === ctx.valStr) return false;
@@ -5040,7 +4977,7 @@ index 4a0b0c8..73e825c 100644
              return true;
          }
  
-@@ -5230,10 +6530,102 @@ class OverlayRenderer {
+@@ -8194,10 +9468,102 @@ class OverlayRenderer {
              paintNaturalGlassPlate(cv, 18, { style: plateStyle });
          }
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
@@ -5144,7 +5081,7 @@ index 4a0b0c8..73e825c 100644
          const sz = clamp(Number(fontSizeOpt) || 84, 48, 112);
          const unitSz = clamp(Math.round(sz * 0.29), 18, 30);
          const digitY = Math.round(cv.h * 0.77);
-@@ -5253,6 +6645,69 @@ class OverlayRenderer {
+@@ -8217,6 +9583,69 @@ class OverlayRenderer {
          }
      }
  
@@ -5214,7 +5151,7 @@ index 4a0b0c8..73e825c 100644
      _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
          cv.clear(COL.clear);
          if (!guide) return false;
-@@ -5351,9 +6806,24 @@ class OverlayRenderer {
+@@ -8315,9 +9744,24 @@ class OverlayRenderer {
          return true;
      }
  
@@ -5240,7 +5177,7 @@ index 4a0b0c8..73e825c 100644
  
          const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
          const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
-@@ -5364,6 +6834,17 @@ class OverlayRenderer {
+@@ -8328,6 +9772,17 @@ class OverlayRenderer {
          const drawTxt = plateOn ? drawTextClean : drawTextOutline;
          const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
  
@@ -5258,7 +5195,7 @@ index 4a0b0c8..73e825c 100644
          const lang = getLanguage();
          const isTw = lang === 'zh-TW';
          const isZh = lang === 'zh-CN' || isTw;
-@@ -5397,7 +6878,7 @@ class OverlayRenderer {
+@@ -8361,7 +9816,7 @@ class OverlayRenderer {
          const rawFull = etaPrefix + tailStr;
          if (!rawFull) return false;
  
@@ -5267,15 +5204,15 @@ index 4a0b0c8..73e825c 100644
          const fit = fitTextLine(cv, rawFull, Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
          const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
          if (etaPrefix && fit.text.indexOf(etaPrefix) === 0) {
-@@ -5414,6 +6895,7 @@ class OverlayRenderer {
- 
-     close() {
-         this._syncSportPause(false, Date.now());
+@@ -8389,6 +9844,7 @@ class OverlayRenderer {
+         this._rwBlockedPending = false;
+         this._lastMediaCtx = null;
+         this._wocLaneHold = null;
 +        this._cancelCallRestore();
          if (this.cr) {
              this.cr.close();
              this.cr = null;
-@@ -5445,12 +6927,24 @@ class OverlayRenderer {
+@@ -8422,12 +9878,24 @@ class OverlayRenderer {
          this.lastHudNavKey = '';
          this.lastHudRoadKey = '';
          this.lastRightWidgetKey = '';
@@ -5303,7 +5240,7 @@ index 4a0b0c8..73e825c 100644
          this.layers = {};
      }
  
-@@ -5812,6 +7306,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
+@@ -8789,6 +10257,8 @@ function formatEfficiencyStatus(t, eff, profile, units) {
  
  module.exports = {
      OverlayRenderer,
@@ -5312,7 +5249,7 @@ index 4a0b0c8..73e825c 100644
      inspectClusterSlotConfig,
      changes,
      resolveCornerRightMode,
-@@ -5828,10 +7324,21 @@ module.exports = {
+@@ -8805,10 +10275,21 @@ module.exports = {
      CORNER_RIGHT_BASE,
      HV_SOC_GAUGE_BASE,
      RIGHT_WIDGET_BASE,
@@ -5332,13 +5269,13 @@ index 4a0b0c8..73e825c 100644
 +    resolvePhoneCallMode,
 +    formatCallDuration,
      HUD_BASE,
-     HUD_HEADWAY_BASE,
-     HUD_ROAD_BASE,
+     resolveWocHudPreset,
+     normalizeHudMapZoom,
 diff --git a/apps/id7_cockpit_plus/signals.js b/apps/id7_cockpit_plus/signals.js
-index 584ca0a..a4d39c1 100644
+index 87bad7a..1f297ff 100644
 --- a/apps/id7_cockpit_plus/signals.js
 +++ b/apps/id7_cockpit_plus/signals.js
-@@ -1973,6 +1973,79 @@ function decodeVehicleLocked(v, prevLocked, rpmNow) {
+@@ -2018,6 +2018,79 @@ function decodeVehicleLocked(v, prevLocked, rpmNow) {
      return null;
  }
  
@@ -5418,7 +5355,7 @@ index 584ca0a..a4d39c1 100644
  class SignalHub {
      constructor(ctx, opts) {
          this.ctx = ctx;
-@@ -1997,7 +2070,19 @@ class SignalHub {
+@@ -2042,7 +2115,19 @@ class SignalHub {
          this._callPollTimer = null;
          this._callPollNulls = 0;
          this._callPollErrs = 0;
@@ -5438,7 +5375,7 @@ index 584ca0a..a4d39c1 100644
          this.live = { tpms: {}, brakeRestVal: null, rawBraking: null };
          this._bdsGbxFirst = null;
          this._bdsGbxMoved = false;
-@@ -2037,6 +2122,57 @@ class SignalHub {
+@@ -2082,6 +2167,57 @@ class SignalHub {
          this._lastWantedWrite = 0;
      }
  
@@ -5496,7 +5433,7 @@ index 584ca0a..a4d39c1 100644
      start() {
          const cfg = (this.ctx.spec && this.ctx.spec.config) || {};
          const S = cfg.scaling || {};
-@@ -2269,6 +2405,59 @@ class SignalHub {
+@@ -2320,6 +2456,59 @@ class SignalHub {
              },
          });
  
@@ -5556,7 +5493,7 @@ index 584ca0a..a4d39c1 100644
          watch('de.bmw.infotainment.lsc.LSCDataSink', {
              statusHighVoltageStorage: (v) => {
                  if (!v || typeof v !== 'object') return;
-@@ -2609,23 +2798,16 @@ class SignalHub {
+@@ -2691,23 +2880,16 @@ class SignalHub {
                  this._callPollNulls = 0;
                  this._callPollErrs = 0;
              }
@@ -5585,7 +5522,7 @@ index 584ca0a..a4d39c1 100644
          };
          this._stopCallPoll = () => {
              if (this._callPollTimer) {
-@@ -2780,6 +2962,7 @@ class SignalHub {
+@@ -2862,6 +3044,7 @@ class SignalHub {
          const ipcTimer = setInterval(() => {
              try { this._scanIpc(); } catch (e) { this.log.warn('ipc: ' + (e.message || e)); }
          }, 500);
@@ -5593,7 +5530,7 @@ index 584ca0a..a4d39c1 100644
          this.timers.push(ipcTimer);
          try { this._scanIpc(); } catch (e) { /* ignore initial */ }
  
-@@ -3018,7 +3201,7 @@ class SignalHub {
+@@ -3100,7 +3283,7 @@ class SignalHub {
  
          if (wantNav && !this._navActive) {
              this._navActive = true;
@@ -5602,14 +5539,15 @@ index 584ca0a..a4d39c1 100644
          } else if (!wantNav && this._navActive) {
              this._navActive = false;
              this.navTracker.stop();
-@@ -3265,10 +3448,13 @@ class SignalHub {
+@@ -3350,11 +3533,13 @@ class SignalHub {
      }
  
      _scanIpc() {
-+        if (this.stopped) return;
+-        if (this.isSleeping()) return;
++        if (this.stopped || this.isSleeping()) return;
 +        const enabled = !this.ctx.settings || this.ctx.settings.get('enabled') !== false;
 +        const demoMode = (this.ctx.settings && this.ctx.settings.get('demo')) || 'auto';
-+        if (!enabled || this.live.carLocked || (demoMode !== 'auto' && this.isDemoActive())) return;
++        if (!enabled || (demoMode !== 'auto' && this.isDemoActive())) return;
          const now = Date.now();
          // Cooperatively signal eDrive (/tmp/mgu-edrive-wanted.json) so if eDrive is installed & running,
          // it shares live HV kW & SoC into /dev/shm/cluster-info instead of both apps competing over UDS.
@@ -5617,7 +5555,7 @@ index 584ca0a..a4d39c1 100644
          if (enabled && !this.isSleeping() && !this.opts.noDiag && now - this._lastWantedWrite >= 1500) {
              this._lastWantedWrite = now;
              try {
-@@ -3648,6 +3834,7 @@ class SignalHub {
+@@ -3734,6 +3919,7 @@ class SignalHub {
                  readDscPressureFast().catch(() => {}).then(() => { dscBusy = false; });
              }
          }, 260);
@@ -5625,7 +5563,7 @@ index 584ca0a..a4d39c1 100644
          this.timers.push(dscTimer);
  
          // Fast SME HV voltage/current loop (~420 ms) + fallback DME fuelRate (~840 ms) when ICE runs without SOME/IP injection counter
-@@ -3680,6 +3867,7 @@ class SignalHub {
+@@ -3766,6 +3952,7 @@ class SignalHub {
                  fastBusy = false;
              }
          }, 420);
@@ -5633,7 +5571,7 @@ index 584ca0a..a4d39c1 100644
          this.timers.push(fastTimer);
  
          // Slow round-robin UDS loop for SoC %, CellTemp, DME fuelRate (calibration / backup), 12V, IAT, Gearbox oil
-@@ -3690,6 +3878,10 @@ class SignalHub {
+@@ -3776,6 +3963,10 @@ class SignalHub {
              slowBusy = true;
              slowTick++;
              try {
@@ -5644,7 +5582,7 @@ index 584ca0a..a4d39c1 100644
                  if (this._demand.hvUds && !(this.ipc.active && typeof this.ipc.soc === 'number') && !checkSmeSilence()) {
                      await readSmeSocAndTemp();
                  }
-@@ -3734,7 +3926,8 @@ class SignalHub {
+@@ -3820,7 +4011,8 @@ class SignalHub {
                          }, false);
                      }
                  }
@@ -5654,7 +5592,7 @@ index 584ca0a..a4d39c1 100644
                      if (link.silent(egsCfg.ecu || 24) && slowTick % 24 === 2 && typeof link.wake === 'function') {
                          link.wake(egsCfg.ecu || 24);
                      }
-@@ -3752,7 +3945,7 @@ class SignalHub {
+@@ -3838,7 +4030,7 @@ class SignalHub {
                          }, false);
                      }
                  }
@@ -5663,7 +5601,7 @@ index 584ca0a..a4d39c1 100644
                      await exclusive(async () => {
                          const iatVal = await this.readers.dme.value('iat', dmeCfg.iat || []);
                          if (typeof iatVal === 'number') this.live.iatC = iatVal;
-@@ -3764,6 +3957,7 @@ class SignalHub {
+@@ -3850,6 +4042,7 @@ class SignalHub {
                  slowBusy = false;
              }
          }, 2500);
@@ -5671,7 +5609,7 @@ index 584ca0a..a4d39c1 100644
          this.timers.push(slowTimer);
      }
  
-@@ -3794,12 +3988,21 @@ class SignalHub {
+@@ -3880,12 +4073,21 @@ class SignalHub {
          const probeRemainingSec = this.probe.untilMs > now ? Math.ceil((this.probe.untilMs - now) / 1000) : 0;
  
          const rawCallState = this.callState || 0;
@@ -5695,7 +5633,7 @@ index 584ca0a..a4d39c1 100644
          const callHoldActive = callActive || (callEndedAt > 0 && now >= callEndedAt && (now - callEndedAt) < 2000);
  
          if (this.isDemoActive()) {
-@@ -3832,7 +4035,17 @@ class SignalHub {
+@@ -3918,7 +4120,17 @@ class SignalHub {
              d.callState = effCallState;
              d.callActive = callActive;
              d.callRinging = callRinging;
@@ -5713,7 +5651,7 @@ index 584ca0a..a4d39c1 100644
              d.callHoldActive = callHoldActive;
              return d;
          }
-@@ -3951,6 +4164,12 @@ class SignalHub {
+@@ -4040,6 +4252,12 @@ class SignalHub {
              frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
              gLong,
              gLat: l.gLat !== undefined ? l.gLat : null,
@@ -5726,7 +5664,7 @@ index 584ca0a..a4d39c1 100644
              pedalPct: l.pedalPct !== undefined ? l.pedalPct : null,
              driverBraking: l.driverBraking !== undefined ? l.driverBraking : null,
              rawBraking: l.rawBraking,
-@@ -4015,7 +4234,17 @@ class SignalHub {
+@@ -4104,7 +4322,17 @@ class SignalHub {
              callState: effCallState,
              callActive,
              callRinging,
@@ -5744,7 +5682,7 @@ index 584ca0a..a4d39c1 100644
              callHoldActive,
              carLocked: Boolean(l.carLocked),
              huPowerOff: Boolean(l.huPowerOff),
-@@ -4025,8 +4254,72 @@ class SignalHub {
+@@ -4114,8 +4342,72 @@ class SignalHub {
          };
      }
  
@@ -5817,18 +5755,18 @@ index 584ca0a..a4d39c1 100644
          if (this.probe.timer) {
              clearInterval(this.probe.timer);
              this.probe.timer = null;
-@@ -4067,5 +4360,5 @@ module.exports = {
+@@ -4156,5 +4448,5 @@ module.exports = {
      calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
      computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
      decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100, bcEvToKmPerKwh, decodeResetOption, decodeResetLogicData,
--    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf,
-+    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
+-    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, isMSportBracketDriveMode, isComfortPlusDriveMode,
++    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, isMSportBracketDriveMode, isComfortPlusDriveMode, parseHeadingDeg, parseCoordinates, bearingDeg, coordDistanceM, parseGpsCanFix,
  };
 diff --git a/mgu-repo.json b/mgu-repo.json
-index 301af3b..c0432f1 100644
+index 9a6e527..d456a19 100644
 --- a/mgu-repo.json
 +++ b/mgu-repo.json
-@@ -7,16 +7,20 @@
+@@ -7,15 +7,17 @@
        "title": "Cockpit+ FullView Companion",
        "description": "Keeps legacy waze-on-cluster 2.x forks in pure FullView mode without overlapping C++ pods cleanly and reversibly",
        "version": "1.2.24",
@@ -5844,16 +5782,12 @@ index 301af3b..c0432f1 100644
 -      "title": "Cockpit+",
 +      "title": "AlexCluster+",
        "description": "Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation",
--      "version": "0.10.6",
--      "mguHmi": ["ID7"],
-+      "version": "0.10.8",
-+      "mguHmi": [
-+        "ID7"
-+      ],
+-      "version": "0.10.10",
++      "version": "0.10.11",
+       "mguHmi": ["ID7"],
        "requires": {
-         "cluster-render": "2.9.12",
-         "waze-on-cluster": "2.9.15",
-@@ -25,7 +29,14 @@
+         "cluster-render": "2.9.13",
+@@ -25,7 +27,14 @@
        "icon": "apps/id7_cockpit_plus/icon.png",
        "build": {
          "python": "vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py",
@@ -5870,22 +5804,22 @@ index 301af3b..c0432f1 100644
        }
      }
 diff --git a/package.json b/package.json
-index a6f7621..1b99e6e 100644
+index 67bc18e..9fee2ed 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "idrive7-cockpit-plus",
--  "version": "0.10.6",
-+  "version": "0.10.8",
+-  "version": "0.10.10",
++  "version": "0.10.11",
    "private": true,
    "description": "Cockpit+ overlay suite for BMW iDrive 7 (MGU): calibrated KOMBI4 SDF FullView with 340/7 halo & custom fade, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC cycling, and bold HUD nav",
    "license": "GPL-3.0-only",
 diff --git a/test/fullview_companion_test.js b/test/fullview_companion_test.js
-index d1dc359..1affa49 100644
+index b065fb9..aef9856 100644
 --- a/test/fullview_companion_test.js
 +++ b/test/fullview_companion_test.js
-@@ -884,7 +884,8 @@ function testClusterWidgetPlateToggles() {
+@@ -910,7 +910,8 @@ function testClusterWidgetPlateToggles() {
    }, 2200);
    for (const name of ['guidance_turn_card', 'eta_pill']) {
      const cv = r.layers[name].cv;
@@ -5897,7 +5831,7 @@ index d1dc359..1affa49 100644
  
 diff --git a/test/messages_widget_test.js b/test/messages_widget_test.js
 new file mode 100644
-index 0000000..7646d28
+index 0000000..0a9af70
 --- /dev/null
 +++ b/test/messages_widget_test.js
 @@ -0,0 +1,678 @@
@@ -6181,7 +6115,7 @@ index 0000000..7646d28
 +// Setting + version wiring.
 +{
 +    const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/id7_cockpit_plus/app.json'), 'utf8'));
-+    assert.strictEqual(app.version, '0.10.8');
++    assert.strictEqual(app.version, '0.10.11');
 +    assert.strictEqual(app.title, 'AlexCluster+');
 +    assert.strictEqual(app.internet, true);
 +    const phoneSetting = app.settings.filter(function (x) { return x.key === 'phoneCallMode'; })[0];
@@ -6580,7 +6514,7 @@ index 0000000..7646d28
 +}
 +
 diff --git a/test/run_tests.js b/test/run_tests.js
-index 2cee38d..89782c4 100644
+index 5653bf7..36d434b 100644
 --- a/test/run_tests.js
 +++ b/test/run_tests.js
 @@ -812,7 +812,7 @@ function inBox(x, y, box) {
@@ -6599,7 +6533,7 @@ index 2cee38d..89782c4 100644
 -        r.render(model, { enabled: true, rightWidgetMode: 'cycle', hudLine1: 'efficiency_gear', hudLine2: 'power', hudLine3: 'brake' }, 12000);
 +        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false, hudLine1: 'efficiency_gear', hudLine2: 'power', hudLine3: 'brake' }, 12000);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'media');
-         assert.strictEqual(r.layers.right_widget.visible, true);
+         assert.strictEqual(r.layers.rw_media.visible, true);
  
 @@ -1738,7 +1738,7 @@ function inBox(x, y, box) {
          mSnap = mt.snapshot(12500, false);
@@ -6608,16 +6542,16 @@ index 2cee38d..89782c4 100644
 -        r.render(model, { enabled: true, rightWidgetMode: 'cycle' }, 12500);
 +        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false }, 12500);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'trip');
-         assert.strictEqual(r.layers.right_widget.visible, true);
+         assert.strictEqual(r.layers.rw_trip.visible, true);
  
 @@ -1749,7 +1749,7 @@ function inBox(x, y, box) {
-         mSnap = mt.snapshot(13220, false);
+         mSnap = mt.snapshot(13820, false);
          assert.strictEqual(mSnap.page, 'tpms');
          model.telemetry.media = mSnap;
 -        r.render(model, { enabled: true, rightWidgetMode: 'cycle' }, 13220);
 +        r.render(model, { enabled: true, rightWidgetMode: 'cycle', widgetMessages: false }, 13220);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'off');
-         assert.strictEqual(r.layers.right_widget.visible, false);
+         assert.strictEqual(r.activeRightWidgetLayer(), null);
  
 @@ -1764,7 +1764,7 @@ function inBox(x, y, box) {
          assert.strictEqual(mt.feedKombiSelection({ statusActivationInstrumentPackContent: 3, statusActivationInstrumentPackBC: 12 }, 15150), true);
@@ -6628,10 +6562,10 @@ index 2cee38d..89782c4 100644
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'media', '3rd genuine BC click must cycle right_widget back to media');
  
          // Fallback rendering when audio source has no cover art or is inactive
-@@ -1774,10 +1774,28 @@ function inBox(x, y, box) {
+@@ -1774,10 +1774,27 @@ function inBox(x, y, box) {
          model.telemetry.media = { active: false, page: 'media', bcStep: 0 };
          r.render(model, { enabled: true, rightWidgetMode: 'media' }, 15300);
-         assert.strictEqual(r.layers.right_widget.visible, true, 'right_widget visible for inactive media standby');
+         assert.strictEqual(r.layers.rw_media.visible, true, 'rw_media visible for inactive media standby');
 +        // 0.9.69 compass heading parser shapes
 +        const { parseHeadingDeg, parseCoordinates, bearingDeg, parseGpsCanFix } = require(path.join(APP_DIR, 'signals'));
 +        assert.strictEqual(parseHeadingDeg({ heading: 90 }), 90);
@@ -6649,7 +6583,6 @@ index 2cee38d..89782c4 100644
 +        assert.ok(gpsFix && Math.abs(gpsFix.lat - 39.9) < 1e-6 && Math.abs(gpsFix.lon + 74.9) < 1e-6, 'GPS CAN fix converts');
 +        assert.strictEqual(parseGpsCanFix({ statusGPSLatitudeCAN: 4294967293, statusGPSLongitudeCAN: gpsRaw(-74.9) }), null, 'GPS no-value raw rejected');
 +        assert.strictEqual(parseGpsCanFix(null), null);
-+
          // Cycle 4: When media is paused/inactive (active: false), resolveRightWidgetPage must exclude 'media'
          // from the cycle (trip -> off -> trip) with ZERO duplicate consecutive pages!
          const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
@@ -6658,25 +6591,25 @@ index 2cee38d..89782c4 100644
          const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
          const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
          const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
-@@ -1860,7 +1878,7 @@ function inBox(x, y, box) {
+@@ -1860,7 +1877,7 @@ function inBox(x, y, box) {
                  charging: { active: false, plugConnected: false },
              },
          };
 -        r.render(model, { enabled: true, widgetMedia: true, widgetTrip: true }, 4100);
-+        r.render(model, { enabled: true, widgetMedia: true, widgetTrip: true , widgetMessages: false }, 4100);
-         assert.strictEqual(r.layers.right_widget.rect.x, 1244, 'right_widget shifted to x=1244 (cover top-left at world 1376,164)');
++        r.render(model, { enabled: true, widgetMedia: true, widgetTrip: true, widgetMessages: false }, 4100);
+         assert.strictEqual(r.layers.rw_backdrop.rect.x, 1244, 'rw_backdrop anchored at x=1244');
+         assert.strictEqual(r.layers.rw_media.rect.x, 1252, 'rw_media anchored at x=1244+8=1252 (cover top-left at world 1376,186)');
          let titleGlyphPixels = 0;
-         let artistGlyphPixels = 0;
-@@ -1881,7 +1899,7 @@ function inBox(x, y, box) {
+@@ -1882,7 +1899,7 @@ function inBox(x, y, box) {
              'Chinese & Japanese glyphs must draw crisp bright pixels (title=' + titleGlyphPixels + ', artist=' + artistGlyphPixels + ')');
  
          // C. Checkbox cycling + Charge detection + Charging widget lock + Charging speed hero meter
 -        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false }, 4200);
 +        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false, widgetMessages: false }, 4200);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'off', 'both checkboxes unchecked -> right_widget off when not charging');
-         assert.strictEqual(r.layers.right_widget.visible, false);
+         assert.strictEqual(r.activeRightWidgetLayer(), null);
  
-@@ -1898,7 +1916,7 @@ function inBox(x, y, box) {
+@@ -1899,7 +1916,7 @@ function inBox(x, y, box) {
          model.telemetry.hvKw = -3.5;
          model.telemetry.charging = chgOn;
          // Even with BOTH widgetMedia=false and widgetTrip=false, charging forces rightWidgetPage='charging'!
@@ -6684,8 +6617,8 @@ index 2cee38d..89782c4 100644
 +        r.render(model, { enabled: true, widgetMedia: false, widgetTrip: false, widgetMessages: false }, 5100);
          assert.strictEqual(r.lastSummary.isCharging, true);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging widget must auto-activate and cannot be turned off while charging');
-         assert.strictEqual(r.layers.right_widget.visible, true);
-@@ -1912,13 +1930,13 @@ function inBox(x, y, box) {
+         assert.strictEqual(r.layers.rw_aux.visible, true);
+@@ -1913,13 +1930,13 @@ function inBox(x, y, box) {
          assert.strictEqual(chgOff.active, false);
          model.telemetry.charging = chgOff;
          model.telemetry.hvKw = 0.2;
@@ -6701,7 +6634,7 @@ index 2cee38d..89782c4 100644
          const p0 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 0 }, false, 0);
          const p1 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 1 }, false, 0);
          const p2 = resolveRightWidgetPage(idleSettings, { active: false, playing: false, bcStep: 2 }, false, 0);
-@@ -2057,6 +2075,7 @@ function inBox(x, y, box) {
+@@ -2058,6 +2075,7 @@ function inBox(x, y, box) {
              cabinTempDisplay: true,
              widgetMedia: true,
              widgetTrip: true,
@@ -6709,7 +6642,7 @@ index 2cee38d..89782c4 100644
          };
          const demandHub = new SignalHub({
              log: { info: () => {}, warn: () => {}, error: () => {} },
-@@ -2379,7 +2398,7 @@ function inBox(x, y, box) {
+@@ -2380,7 +2398,7 @@ function inBox(x, y, box) {
                  charging: tzState,
              },
          };
@@ -6718,7 +6651,7 @@ index 2cee38d..89782c4 100644
          r.render(model, opts, 1000);
          assert.strictEqual(r.lastSummary.rightWidgetPage, 'charging', 'charging must auto-open on charging widget');
          model.telemetry.media.bcStep = 6;
-@@ -2644,7 +2663,7 @@ function inBox(x, y, box) {
+@@ -2645,7 +2663,7 @@ function inBox(x, y, box) {
  
          // Verify normal 4-wheel TPMS widget + alert auto-switch + BC dismiss (even when bcStep starts at 1!)
          const r = new OverlayRenderer({ allowPanel: true });
@@ -6727,7 +6660,7 @@ index 2cee38d..89782c4 100644
          const m = {
              units: unitsMod.US_PRESET,
              profile: { vehicleType: 'phev', engineOn: false, mode: 'ev_drive', isEv: true, isCold: false, coldCeilingRpm: null, alert: null },
-@@ -2895,11 +2914,11 @@ function inBox(x, y, box) {
+@@ -2896,11 +2914,11 @@ function inBox(x, y, box) {
                  return Promise.resolve({ shutdown() { closed = true; }, get closed() { return closed; } });
              },
          };
@@ -6742,7 +6675,7 @@ index 2cee38d..89782c4 100644
          assert.strictEqual(hub.activeWatchers().effReason, false, 'effReason must tear down when both iceChargeBar and widgetTrip are disabled');
          hub.stop();
  
-@@ -3300,10 +3319,10 @@ function inBox(x, y, box) {
+@@ -3301,10 +3319,10 @@ function inBox(x, y, box) {
          assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance must not be created');
          assert.strictEqual(r.layers.eta_pill.visible, true);
          assert.strictEqual(r.layers.eta_pill.rect.x, 760);
@@ -6755,7 +6688,7 @@ index 2cee38d..89782c4 100644
          assert.strictEqual(r.layers.speed.cv.d[3], 0, 'frameless digital speed corners must remain transparent');
  
          // Verify scalable speed / turn card / ETA pill + sporty italic speed + turnCardAlign & turnCardTextOffsetX
-@@ -3405,7 +3424,9 @@ function inBox(x, y, box) {
+@@ -3408,7 +3426,9 @@ function inBox(x, y, box) {
          assert.strictEqual(r.layers.guidance_turn_card.rect.x, 730);
          assert.strictEqual(r.layers.guidance_turn_card.rect.y, 140);
          assert.strictEqual(r.layers.eta_pill.rect.x, 745);
@@ -6766,7 +6699,7 @@ index 2cee38d..89782c4 100644
          assert.strictEqual(r.layers.gear_d.rect.x, 1461, 'gear_d custom override must never breach KOMBI4 GEAR_WIN x>=1461 floor');
  
          // 6. clusterSpeedOverlay=false disables frameless speed overlay cleanly
-@@ -3421,7 +3442,7 @@ function inBox(x, y, box) {
+@@ -3424,7 +3444,7 @@ function inBox(x, y, box) {
      await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
          const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
          assert.strictEqual(appSpec.id, 'id7_cockpit_plus');
@@ -6775,16 +6708,16 @@ index 2cee38d..89782c4 100644
          assert.strictEqual(appSpec.loggingId, 'OA7C');
          const { UPSTREAM_PINS: pinsReq } = require(path.join(ROOT, 'native', 'fullview-patch'));
          const compReq = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'cockpit-fullview', 'component.json'), 'utf8'));
-@@ -3835,7 +3856,7 @@ function inBox(x, y, box) {
+@@ -3838,7 +3858,7 @@ function inBox(x, y, box) {
          assert.strictEqual(sHold.active, true, 'Transient empty HMI metadata must hold previous active media for 5s');
          assert.strictEqual(sHold.everActive, true);
          const { resolveRightWidgetPage } = require(path.join(APP_DIR, 'media_tracker'));
 -        assert.strictEqual(resolveRightWidgetPage({ rightWidget: true, widgetMedia: true, widgetTrip: true, widgetTpms: true }, sHold, false, 0), 'media', 'Must not flash TPMS on transient media packet drop');
 +        assert.strictEqual(resolveRightWidgetPage({ rightWidget: true, widgetMedia: true, widgetTrip: true, widgetTpms: true , widgetMessages: false }, sHold, false, 0), 'media', 'Must not flash TPMS on transient media packet drop');
  
-         // 4. BC cross-channel dedup within 650ms advances page only ONCE, while >= 650ms advances cleanly!
+         // 4. BC cross-channel dedup within 1200ms advances page only ONCE, while >= 1200ms advances cleanly!
          assert.strictEqual(mt.pageIndex, 0);
-@@ -3898,7 +3919,7 @@ function inBox(x, y, box) {
+@@ -3901,7 +3921,7 @@ function inBox(x, y, box) {
              return { w: 176, h: 176, id, d: buf };
          };
          const rBg = new OverlayRenderer({ allowPanel: true });
@@ -6793,7 +6726,7 @@ index 2cee38d..89782c4 100644
          const cov1 = makeSolidCover('blue-cover', 20, 80, 240);
          const cov2 = makeSolidCover('red-cover', 245, 70, 20);
          const makeMediaModel = (title, artist, cov, rev) => ({
-@@ -4176,30 +4197,45 @@ function inBox(x, y, box) {
+@@ -4178,30 +4198,45 @@ function inBox(x, y, box) {
          const effSnap = et.update({ speedKmh: 72, rpm: 2000, engineOn: true, dmeFuelLh: 5.76 }, 21000);
          assert(typeof effSnap.tripAvgFuelL100 === 'number' && Math.abs(effSnap.tripAvgFuelL100 - 8.0) < 0.2, 'Expected ~8.0 L/100km tripAvgFuelL100, got ' + effSnap.tripAvgFuelL100);
  
@@ -6842,7 +6775,7 @@ index 2cee38d..89782c4 100644
                      return Promise.resolve({ shutdown() {} });
                  },
              },
-@@ -4207,60 +4243,282 @@ function inBox(x, y, box) {
+@@ -4209,60 +4244,282 @@ function inBox(x, y, box) {
          const callTransitions = [];
          callHub.onCallStateChange = (st, prev) => callTransitions.push([prev, st]);
          callHub.start();
@@ -7168,7 +7101,7 @@ index 2cee38d..89782c4 100644
          rClean.close();
      });
  
-@@ -4606,6 +4864,7 @@ function inBox(x, y, box) {
+@@ -4608,6 +4865,7 @@ function inBox(x, y, box) {
          assert.strictEqual(mt6._decodeSeq, seqBefore, 'Rejected orphan/garbage packets must not bump _decodeSeq');
          assert.strictEqual(mt6.cover.id, coverIdBefore, 'Existing cover must remain intact after orphan/garbage packets');
          mt6.stop();
@@ -7176,7 +7109,7 @@ index 2cee38d..89782c4 100644
      });
  
      /* 37. v0.9.25 Bluetooth & USB Multi-Instance MediaPlayer Regressions */
-@@ -4617,17 +4876,19 @@ function inBox(x, y, box) {
+@@ -4619,17 +4877,19 @@ function inBox(x, y, box) {
  
          // 1. Instance discovery filters out overlay/chime and prioritizes CarPlay, BT, USB, AA
          const mockSigApi = {
@@ -7207,16 +7140,16 @@ index 2cee38d..89782c4 100644
          };
          const discovered = discoverMediaPlayerInstances(mockSigApi);
          assert(discovered.indexOf('OapGenericOverlay') < 0, 'Overlay sink must be excluded from MediaPlayer discovery');
-@@ -6435,7 +6696,7 @@ function inBox(x, y, box) {
+@@ -6440,7 +6700,7 @@ function inBox(x, y, box) {
  
          // 4. tripArcTheme palettes (gray / orange / blue / red) + regenerated blue bottom slot
          const sampleRightPixel = (theme) => {
 -            rGear.render(iceModel, { enabled: true, rightWidgetMode: 'trip', widgetTrip: true, widgetMedia: false, tripArcTheme: theme }, 1200 + ['gray', 'orange', 'blue', 'red'].indexOf(theme) * 50);
 +            rGear.render(iceModel, { enabled: true, rightWidgetMode: 'trip', widgetTrip: true, widgetMedia: false, widgetMessages: false, tripArcTheme: theme }, 1200 + ['gray', 'orange', 'blue', 'red'].indexOf(theme) * 50);
-             const cv = rGear.layers.right_widget.cv;
+             const cv = rGear.layers.rw_trip.cv;
              const d = cv.d;
              let best = null;
-@@ -6865,7 +7126,7 @@ function inBox(x, y, box) {
+@@ -6870,7 +7130,7 @@ function inBox(x, y, box) {
          const tel = { stage: 'P', speedKmh: 0, driveMode: 'comfort' };
          const model = { telemetry: tel, units: unitsMod.METRIC_PRESET, profile: { vehicleType: 'ice', mode: 'gas_warm' } };
          const settings = Object.assign({}, defaults, { clusterTurnCard: false, clusterEtaPill: false, cidLaneMode: 'off' });
@@ -7225,16 +7158,104 @@ index 2cee38d..89782c4 100644
          let now = 10000;
          for (const target of Object.keys(ys).concat(['gear_d','speed_overlay','hud_all'])) {
              model.layoutTarget = target;
-@@ -8681,7 +8942,7 @@ function inBox(x, y, box) {
-         // 8. app.json must keep default 192 MB budget (no memoryKB override), brakeIndicator default 'off', and synced 0.10.6 / 1.2.24 / 2.9.15 versions
+@@ -8689,7 +8949,7 @@ function inBox(x, y, box) {
+         // 8. app.json must keep default 192 MB budget (no memoryKB override), brakeIndicator default 'off', and synced 0.10.10 / 1.2.24 / 2.9.19 / 2.9.13 versions
          const appSpec2 = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
          assert.strictEqual(appSpec2.memoryKB, undefined, 'app.json must NOT set memoryKB override');
--        assert.strictEqual(appSpec2.version, '0.10.6', 'app.json version must be 0.10.6');
-+        assert.strictEqual(appSpec2.version, '0.10.8', 'app.json version must be 0.10.8');
+-        assert.strictEqual(appSpec2.version, '0.10.10', 'app.json version must be 0.10.10');
++        assert.strictEqual(appSpec2.version, '0.10.11', 'app.json version must be 0.10.11');
          assert.strictEqual(appSpec2.requires['cockpit-fullview'], '1.2.24', 'app.json must require cockpit-fullview 1.2.24');
-         assert.strictEqual(appSpec2.requires['waze-on-cluster'], '2.9.15', 'app.json must require waze-on-cluster 2.9.15');
-         const brakeItem = appSpec2.settings.find((it) => it && it.key === 'brakeIndicator');
-@@ -10354,6 +10615,332 @@ function inBox(x, y, box) {
+         assert.strictEqual(appSpec2.requires['waze-on-cluster'], '2.9.19', 'app.json must require waze-on-cluster 2.9.19');
+         assert.strictEqual(appSpec2.requires['cluster-render'], '2.9.13', 'app.json must require cluster-render 2.9.13');
+@@ -10610,7 +10870,7 @@ function inBox(x, y, box) {
+         };
+         const pureSettings = {
+             enabled: true, displayTarget: 'both', mapHostMode: 'fullview_dials',
+-            widgetMedia: false, widgetTrip: false, widgetTpms: false,
++            widgetMedia: false, widgetMessages: false, widgetTrip: false, widgetTpms: false,
+             belowSpeedLine1: 'off', belowSpeedLine2: 'off', gearDisplay: 'off',
+             cabinTempDisplay: false, brakeIndicator: 'off', cornerLeftDisplay: 'off', cornerRightDisplay: 'off',
+             hvSocGauge: false, clusterSpeedOverlay: 'off', clusterTurnCard: false, clusterEtaPill: false,
+@@ -10759,12 +11019,13 @@ function inBox(x, y, box) {
+         assert.strictEqual(r._brakeGpuFailed, false, 'per-item fallback must NOT disable unrelated brake shader');
+ 
+         // Short-term preload on phoneCallYield activates preload:true and revokes immediately on sleep
++        const callYieldS = Object.assign({}, baseS, { phoneCallMode: 'native' });
+         baseM.telemetry.callActive = true;
+-        r.render(baseM, baseS, 12000);
++        r.render(baseM, callYieldS, 12000);
+         assert.strictEqual(r._panelPreloadActive, true, 'short phoneCallYield must activate preload');
+         assert.ok(setCalls.some((s) => s.opts && s.opts.preload === true), 'cr.set({preload:true}) must be sent');
+         baseM.telemetry.carLocked = true;
+-        r.render(baseM, baseS, 12500);
++        r.render(baseM, callYieldS, 12500);
+         assert.strictEqual(r._panelPreloadActive, false, 'sleep must immediately revoke preload');
+         assert.ok(setCalls.some((s) => s.opts && s.opts.preload === false), 'cr.set({preload:false}) must be sent on sleep');
+         r.close();
+@@ -11211,7 +11472,7 @@ function inBox(x, y, box) {
+                     telemetry: { speedKmh: 20, rpm: 1200, cabinTempC: 22, hvacMode: 'ac' },
+                 }), {
+                     enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials',
+-                    clusterSpeedOverlay: 'off', widgetMedia: false, widgetTrip: false, widgetTpms: false,
++                    clusterSpeedOverlay: 'off', widgetMedia: false, widgetMessages: false, widgetTrip: false, widgetTpms: false,
+                     cornerLeftDisplay: 'off', cornerRightDisplay: 'off', hvSocGauge: false,
+                     cabinTempDisplay: true, clusterTurnCard: false, clusterEtaPill: false, amapLaneOutput: 'off',
+                 }, 45000);
+@@ -11547,7 +11808,7 @@ function inBox(x, y, box) {
+                 media: { active: true, playing: true, title: title || 'Song A', artist: 'Artist', totalSec: 200, elapsedSec: 50, remainSec: 150, frac: 0.25, bcStep },
+             },
+         });
+-        const baseS = { enabled: true, displayTarget: 'both', mapHostMode: 'fullview_dials', widgetMedia: true, widgetTrip: true, widgetTpms: true, brakeIndicator: 'bar_only' };
++        const baseS = { enabled: true, displayTarget: 'both', mapHostMode: 'fullview_dials', widgetMedia: true, widgetMessages: false, widgetTrip: true, widgetTpms: true, brakeIndicator: 'bar_only' };
+ 
+         // 1. Initial media render creates GPU prog & brake effects
+         r.render(mkModel(0, 'Song A'), baseS, 10000);
+@@ -12592,7 +12853,7 @@ function inBox(x, y, box) {
+             efficiency: { fuelLPer100km: 7.2, fuelBarLPer100km: 7.2, isDfco: false },
+             units: { system: 'metric', speedUnit: 'kmh', distUnit: 'km', tempUnit: 'C', pressUnit: 'bar', fuelEffUnit: 'l_100km', evEffUnit: 'kwh_100km' },
+         });
+-        const baseS = { enabled: true, displayTarget: 'both', widgetMedia: true, widgetTrip: true, widgetTpms: true, mediaBackdrop: false, cornerRightDisplay: 'soc12', bcDefaultPage: 'tpms' };
++        const baseS = { enabled: true, displayTarget: 'both', widgetMedia: true, widgetMessages: false, widgetTrip: true, widgetTpms: true, mediaBackdrop: false, cornerRightDisplay: 'soc12', bcDefaultPage: 'tpms' };
+ 
+         // 4a. corner_right GPU zero-canvas bypass + 1-slot font counting
+         r.render(mkModel(0, 'Short Title', 30, 1), baseS, 10000);
+@@ -13292,7 +13553,7 @@ function inBox(x, y, box) {
+                 charging: charging ? { active: true, finishTimeText: '22:00', remainText: '1h', chargeKw: 3.6 } : { active: false },
+             },
+         });
+-        const s = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', widgetMedia: true, widgetTrip: true, widgetTpms: true, mediaBackdrop: true };
++        const s = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', widgetMedia: true, widgetMessages: false, widgetTrip: true, widgetTpms: true, mediaBackdrop: true };
+ 
+         // Cold first paint for media, trip, tpms
+         r.render(mkM(0, false), s, 1000); // media
+@@ -13385,7 +13646,7 @@ function inBox(x, y, box) {
+                     media: { active: true, playing: true, title: 'M Track Song', artist: 'Artist', totalSec: 180, elapsedSec: 30, remainSec: 150, frac: 0.16, bcStep },
+                 },
+             });
+-            const sBase = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: true, mClusterSportPolicy: 'bracket_sport', widgetMedia: true, widgetTrip: true, widgetTpms: true, mediaBackdrop: true };
++            const sBase = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: true, mClusterSportPolicy: 'bracket_sport', widgetMedia: true, widgetMessages: false, widgetTrip: true, widgetTpms: true, mediaBackdrop: true };
+ 
+             // Comfort (4) -> m_normal, no shift
+             r.render(mkM('comfort', 4, 0), sBase, 1000);
+@@ -13485,7 +13746,7 @@ function inBox(x, y, box) {
+                 media: { active: true, playing: true, title: 'Song', artist: 'Art', totalSec: 200, elapsedSec: 20, remainSec: 180, frac: 0.1, bcStep },
+             },
+         });
+-        const sStd = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: false, gearDisplay: 'next_to_d', widgetMedia: true, widgetTrip: true, widgetTpms: true };
++        const sStd = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: false, gearDisplay: 'next_to_d', widgetMedia: true, widgetMessages: false, widgetTrip: true, widgetTpms: true };
+         rG.render(mkStdM(90, 0), sStd, 1000);
+         const gdSlot = rG._gpuTexts && rG._gpuTexts.gear_d;
+         assert(gdSlot && gdSlot.visible, 'GPU gear_d slot must be active in non-M next_to_d mode');
+@@ -13654,7 +13915,7 @@ function inBox(x, y, box) {
+             });
+             fs.writeFileSync(layPath, JSON.stringify({ mCluster: { mBracketWingGeom: mkGeom(580, 0) } }));
+             const rM = new OverlayRenderer({ allowPanel: true, layoutPath: layPath });
+-            const sM = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: true, mClusterSportPolicy: 'bracket_sport', widgetMedia: true, widgetTrip: true, mediaBackdrop: true };
++            const sM = { enabled: true, displayTarget: 'cluster', mapHostMode: 'fullview_dials', mClusterMode: true, mClusterSportPolicy: 'bracket_sport', widgetMedia: true, widgetMessages: false, widgetTrip: true, mediaBackdrop: true };
+             const mSport = mkStdM(90, 1); // trip (solid backing)
+             mSport.telemetry.driveMode = 'sport';
+             mSport.telemetry.driveModeRaw = 1;
+@@ -13674,6 +13935,332 @@ function inBox(x, y, box) {
          }
      });
  
@@ -7568,7 +7589,7 @@ index 2cee38d..89782c4 100644
      process.exit(0);
  })().catch((err) => {
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
-index 7d3a161..0832bbc 100644
+index 9b9aabe..ba2c61d 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-CN.json
 @@ -63,7 +63,7 @@
@@ -7654,12 +7675,12 @@ index 7d3a161..0832bbc 100644
    "Universal lane style": "通用车道样式",
    "Cockpit+ Redrawn (default)": "Cockpit+ 重绘 (默认)",
    "BMW OEM native": "原厂样式",
-@@ -587,5 +583,18 @@
-   "Support the project": "支持项目",
-   "Voluntary donation": "自愿捐赠",
-   "Donations do not affect access to software features.": "捐赠不影响软件功能的使用。",
--  "License & Attribution": "开源协议与署名声明"
-+  "License & Attribution": "开源协议与署名声明",
+@@ -633,5 +629,18 @@
+   "1.2x": "1.2×",
+   "1.33x (Recommended)": "1.33×（推荐）",
+   "1.4x": "1.4×",
+-  "1.5x (Close)": "1.5×（特写放大）"
++  "1.5x (Close)": "1.5×（特写放大）",
 +  "Messages card preview": "消息卡片预览",
 +  "Sender + preview": "发件人 + 预览",
 +  "Sender only": "仅发件人",
@@ -7675,7 +7696,7 @@ index 7d3a161..0832bbc 100644
 +  "Always Keep AlexCluster": "始终保留 AlexCluster"
  }
 diff --git a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
-index def487d..387311b 100644
+index 4b8cf48..303f74f 100644
 --- a/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 +++ b/vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/locales/zh-TW.json
 @@ -63,7 +63,7 @@
@@ -7761,12 +7782,12 @@ index def487d..387311b 100644
    "Universal lane style": "通用車道樣式",
    "Cockpit+ Redrawn (default)": "Cockpit+ 重繪 (預設)",
    "BMW OEM native": "原廠樣式",
-@@ -587,5 +583,18 @@
-   "Support the project": "支持專案",
-   "Voluntary donation": "自願捐贈",
-   "Donations do not affect access to software features.": "捐贈不影響軟體功能的使用。",
--  "License & Attribution": "開源協議與署名聲明"
-+  "License & Attribution": "開源協議與署名聲明",
+@@ -633,5 +629,18 @@
+   "1.2x": "1.2×",
+   "1.33x (Recommended)": "1.33×（推薦）",
+   "1.4x": "1.4×",
+-  "1.5x (Close)": "1.5×（特寫放大）"
++  "1.5x (Close)": "1.5×（特寫放大）",
 +  "Messages card preview": "訊息卡片預覽",
 +  "Sender + preview": "寄件人 + 預覽",
 +  "Sender only": "僅寄件人",
