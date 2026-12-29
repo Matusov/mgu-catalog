@@ -1,6 +1,16 @@
-# X7 AI (`matusov_x7_ai`) v0.6.10
+# X7 AI (`matusov_x7_ai`) v0.6.11
 
-Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.6` + `patches/bmw-messages-kit.patch`).
+Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.7` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.6.11
+- **Tiered Terminal/Stats sampling**: CPU total/per-core, RAM, load, and uptime every `1s`; top processes, network rates, Wi-Fi, and process count every `5s`; thermal every `30s`; disk `df` cached `120s`. Sampling still runs only while Terminal/Stats is foreground (`0ms` on Messages/More/tools/hidden). Network rates now divide by the actual slow-tier interval.
+- **Dirty-region redraw gating**: each sample builds per-region signatures (cpu/memory/processes/network/thermal/disk/system); when none changed, the redraw is skipped entirely and counted in diagnostics. Limitation: the canvas kit uploads full frames (`ctx.ui.image`), so changed regions cannot be repainted separately yet; dirty regions are recorded for a future partial-redraw API instead of faking one.
+- **Lazy modules + staggered startup**: `messages-app.js`, `panels-ui.js`, `anomaly-engine.js`, `uds-dtc.js`, and `root-client.js` load on first use (Messages tap, tool view, anomaly snapshot, Faults scan tap, first relay command/root op). First frame and first poll go immediately; signal watcher registration (`200ms`), first stats sample (`60ms`), disk `df` (`1200ms`), and anomaly wake (`3000ms`) are deferred. `feed-ui.js` is deleted: Feed cards/classification went with the Feed view, and the four helpers Terminal still uses moved to `text-layout.js`. `bg-theme.js` stays (Settings background/theme constants) and `messages-bg-theme.js` stays (required by `messages-app.js`).
+- **Diagnostics (`diagnostics-state.js`, pure Node 8)**: boot timeline, restart count (persisted `x7_restart_count`), event-loop/timer lag (stats + poll scheduling), last poll success age and last failure reason, spool counters, build identifier (`BUILD_HASH`, stamped per release; a file cannot contain its own content hash), helper required/observed version, and process memory high-water marks. Shown in the More footer, Settings Version/Root helper rows, and Stats footer; attached to explicit probe/scan/discover/anomaly reports only, never to the poll (no continuous telemetry).
+- **Signed relay commands (relay v50)**: every polled item is verified with `root-client.verifyRelayCommand(item, state.token)` before acting; the token is the scoped pairing token from settings, the same one the poll authenticated with, so it is present whenever a poll succeeds. Invalid/unsigned/expired items are dropped, the cursor still advances past them, and id dedupe plus a persisted nonce replay cache (`x7_cmd_nonces`, 128 entries) remain in force. Command types are enum-validated (`say`/`probe`/`scan`/`discover`). If the token were somehow unavailable, executable types fail closed and only `say` lines continue.
+- **Root file download**: new `root_file_download` discover op maps to helper `file_download` (helper `0.1.7`, now required in `app.json`). App-side validation mirrors relay v50: allowed roots only (`/var/opt/cockpit-fullview/logs`, `/var/opt/mgu-updater/logs`, `/var/opt/public/oap/oap_<uid>/data`), strict integer offset `0..8388608`, `maxBytes` clamped to `32768`, exact `expectedIdentity {dev,ino,size,mtimeMs}` and lowercase hex `expectedSha256` required when `offset > 0`, unknown params rejected.
+- **Capture diagnostics**: reports now distinguish zero total events from events with no relevant change, and include per-interface subscription status, raw/stored/dropped notification counts, decoded-change counts, signal-window start/expiry/end, preset/settings, and a control-signal checklist. See Capture Diagnostics below. Coding catalog and anomaly engine are kept: both are still wired (Coding view under More; park/wake anomaly snapshots), so neither is unused.
+- **Preserved**: lean Terminal/Messages/More navigation, read-only Messages (no Tapback reply), no driving/parked restrictions added, no continuous telemetry, no seat movement or vehicle writes.
 
 ## What's New in 0.6.10
 - **Lean terminal**: Home briefing, Feed duplicate, and Dash removed (legacy view names redirect to Terminal). Default view is the full-screen Muse terminal transcript, newest at bottom, with a live CPU stats panel on the left (CPU total/per-core, RAM, load/uptime, top processes, Wi-Fi/IP/rates, disk, thermal; honest warming/n/a states).
@@ -88,21 +98,21 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.6.10)
+## Views (v0.6.11)
 | Nav | View | Purpose |
 |---|---|---|
 | **Terminal** | `terminal` | Default. Live CPU stats column (328px at 1600w) plus dominant transcript (newest bottom, 24-25px, scroll preservation, honest connecting/empty/offline/timeout/pair/paused/oversize states, one Live pill in rail, quiet setup-needed footer). |
 | **Messages** | `messages` | Embedded read-only BMW Messages with reaction badges/who reacted, direct link taps, no Tapback reply, shared 3-item rail, back to Terminal. |
-| **More** | `more` | Clean 3x2 tools grid for **Stats**, **Signals**, **Capture**, **Faults**, **Coding**, and **Settings**. |
-| **Stats** (under More) | `status` | Live computer stats (CPU, RAM, disk cached 120s, network rates, uptime, thermal, relay, capture). `500ms` foreground only. |
+| **More** | `more` | Clean 3x2 tools grid for **Stats**, **Signals**, **Capture**, **Faults**, **Coding**, and **Settings**, plus a diagnostics footer line (build, restart, poll age/failure, lag max, spool). |
+| **Stats** (under More) | `status` | Live computer stats (CPU/RAM/load `1s`, network/top processes `5s`, thermal `30s`, disk cached `120s`, uptime, relay, capture, diagnostics footer). Foreground only; redraw skipped when nothing changed. |
 | **Signals** (under More) | `signals` | Scrollable grouped live cards: Electrical, Powertrain, Temps, Fuel/Trip, TPMS, HVAC, Doors/Condition, Media/Nav/Call, Seats (read-only raw). |
 | **Capture** (under More) | `capture` | Preset buttons, start/stop, running state, event/dropped counts, last events, Offline Spool status. |
 | **Faults** (under More) | `faults` | Manual **Scan Faults** (read-only UDS `19 02 0C`), cached DTC list, stale age, answered/total ECUs, Copy to Terminal, no clear button (`0x14` excluded). |
 | **Coding** (under More) | `coding` | Selectable G07 coding catalog (`unknown/not read`), preview detail, **Prepare Request** (local only). Zero writes. |
-| **Settings** (under More) | `settings` | Background, darkness/blur, LAN host, pairing keypad, spool status, Root helper, Alerts/Low Power toggles, version `0.6.10`. |
+| **Settings** (under More) | `settings` | Background, darkness/blur, LAN host, pairing keypad, spool status, Root helper (required/observed version), Alerts/Low Power toggles, version `0.6.11` + build + restart count. |
 
-## Offline, Loading, Stale & Refresh Cadence (v0.6.10)
-- **Terminal / Stats**: `500ms` foreground stats cadence (slow data cached `5s`, disk `df` cached `120s`); render coalesced by stats signature.
+## Offline, Loading, Stale & Refresh Cadence (v0.6.11)
+- **Terminal / Stats**: tiered foreground cadence (fast `1s`, slow `5s`, thermal `30s`, disk `df` cached `120s`); redraw skipped when per-region stats signatures are unchanged.
 - **Messages / More / Signals / Capture / Faults / Coding / Settings / hidden**: no stats sampling timer (`0ms`).
 - **Relay polling**: lean poll (lines/queue/status only, relay v49); Low Power ON defaults to `15s` foreground / `60s` background with backoff to `120s`; `6s` timeout; `256 KB` cap with distinct `Too big` state. Saved transcript stays visible offline with last-ok age.
 
@@ -163,6 +173,31 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 - **`all`**: combines seat + wifi watch paths and up to 8 recent logs.
 - **`custom`**: caller-supplied validated `keywords`, `logPaths`, and `watchPaths`.
 
+## Capture Diagnostics (v0.6.11)
+Every capture report carries `eventSummary` and `captureDiagnostics` so a quiet capture can be interpreted instead of guessed at:
+
+- `eventSummary`: `totalEvents`, `storedEvents`, `lifecycleEvents` (start/stop/timeout), `changeEvents`, `relevantChangeEvents`, `errorEvents`, `logAppendEvents`, `decodedChangeEvents`, `byType`, `zeroTotalEvents`, `eventsButNoRelevantChange`, `outcome` (`no_events_recorded` vs `events_no_relevant_change` vs `relevant_change_recorded`), and `signalOutcome` (`no_raw_notifications` vs `raw_notifications_no_decoded_change` vs `decoded_change_recorded` vs `not_recorded`).
+- `captureDiagnostics.counters`: per-interface delta over the capture (`perInterface.<key>`: `iface`, `instances`, `fields`, `subscription` = `not_registered`/`registering`/`watch_ok`/`watch_error`/`api_unavailable`, `watchCalls`/`watchOk`/`watchErrors`/`lastWatchError`, `rawNotifications`, `nullNotifications`, `storedNotifications`, `droppedLowPower`, `throttledMinimal`, `rawValueChanges`, last raw/stored/value-change timestamps) plus `totals`. Raw counts are taken in the notification handler before the low-power gate, so gate drops are visible instead of silent.
+- `captureDiagnostics.signalWindow`: `startedAt`, `expiresAt`, `reason`, `durationMs`, `endedAt`, `expiredBeforeStop`, `remainingMsAtStop`, `activeAtStop`, `reasonAtStop`.
+- `captureDiagnostics.presetSettings` (preset, duration, interval, keywords, log/watch paths, proc filter) and `captureDiagnostics.settings` (low power, alerts, page visible, active view at start).
+- `captureDiagnostics.controlSignalChecklist`: the control run below, with the same preset/duration/interval/low-power echoed in `sameSettings`.
+- Captures created without a diagnostics context report `captureDiagnostics.recorded: false` and `signalOutcome: not_recorded` rather than inventing zeros.
+
+### Control-signal test (same settings, diagnostic only)
+Run this before concluding a quiet capture means the target signal never changed. Parked, same preset/duration/interval/low-power as the capture under test:
+
+1. Start the capture and note the start time.
+2. Hazard lights ON for about 5 seconds, then OFF; repeat once. Expected control interface: `light` (`de.bmw.body.Light`, `StatusFunctionsIndicators`).
+3. Open and close the driver door once. No door interface is subscribed; expected evidence is comfort-log append and/or `vehicleCondition` change only.
+4. Driver window down then up once, only if safe and dry. No window interface is subscribed; expected evidence is log/condition change only, not a window signal.
+5. Do not move any seat and do not use seat controls during the control run.
+6. Stop the capture and compare `captureDiagnostics.counters.totals.rawNotifications`, `rawValueChanges`, and `eventSummary.decodedChangeEvents` against the quiet capture.
+
+Interpretation: control raw notifications with a decoded change while the quiet capture has zero raw notifications means subscriptions work and the target produced no notifications. Zero raw notifications in the control run too means a subscription/window problem, not evidence about the target. Raw notifications with zero decoded changes in both means notifications arrive but stored/decoded values do not change; check `droppedLowPower`/`throttledMinimal` and decoding.
+
+### Dec 23 seat capture evidence (historical, pre-diagnostics)
+The Dec 23, 2026 seat capture ran `240s` with `81` events and `0` dropped; the comfort log recorded driver-door-closed, the seat signal stayed `null`, speed was `0`, gear was `P`, and processes/ports were unchanged. That capture predates this diagnostics slice: it did **not** record per-interface subscription status or raw notification counts, so it cannot by itself distinguish "seat interface never notified" from "notifications arrived but were gated or decoded to null". The control-signal test above is how that question gets answered now. No seat movement or write is involved in any of this.
+
 ## Offline Spool
 - Location: `ctx.dataDir/x7ai-spool` (atomic-ish write via `.tmp` + rename). If `ctx.dataDir` is unavailable or unwritable, falls back to in-memory spool with a note.
 - Caps: `2 MB` total / `50` reports max; oldest reports dropped with counter incremented (`dropped`).
@@ -184,14 +219,17 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 ## Coding Catalog Note
 `~/workspace/bmw-ai/x7-coding-guidelines.md` was not present during this build, so `CODING_CATALOG` uses a predetermined generic BMW X7 (G07) read-only reference list (all `unknown/not read`).
 
-## Car Test Steps (v0.6.10)
-1. Store Settings Check now, update X7 AI to `0.6.10`, open it: Terminal is the default view with live CPU stats on the left and transcript newest at bottom. One daylight photo.
-2. Confirm the 3-item rail (**Terminal**, **Messages**, **More**) with one Live pill; no Home/Feed/Dash, no Music, no header clock.
-3. Messages stays read-only with reaction badges; More opens Stats/Signals/Capture/Faults/Coding/Settings; Back from tools returns to More, Back from More/Messages returns to Terminal.
+## Car Test Steps (v0.6.11)
+1. Store Settings Check now, update X7 AI to `0.6.11` (root helper `0.1.7` required), open it: Terminal is the default view with live CPU stats on the left and transcript newest at bottom. One daylight photo.
+2. Confirm the 3-item rail (**Terminal**, **Messages**, **More**) with one Live pill; no Home/Feed/Dash, no Music, no header clock. More shows the diagnostics footer line.
+3. Messages stays read-only with reaction badges (first open may take a moment: lazy module load); More opens Stats/Signals/Capture/Faults/Coding/Settings; Back from tools returns to More, Back from More/Messages returns to Terminal.
+4. Relay commands still execute (say/probe/discover) against relay v50 signed queue; an unsigned or tampered item is dropped with a Terminal sys line, not executed.
 
 ## Local Tests
 ```sh
 node --check main.js
+node --check diagnostics-state.js
+node --check text-layout.js
 node --check bg-theme.js
 node --check signals-engine.js
 node --check uds-v12.js

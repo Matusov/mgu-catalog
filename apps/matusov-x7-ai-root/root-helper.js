@@ -1,5 +1,5 @@
 'use strict';
-/* root-helper.js - X7 AI read-only root helper v0.1.6 (Node 8 compatible).
+/* root-helper.js - X7 AI read-only root helper v0.1.7 (Node 8 compatible).
  *
  * Activated per connection by systemd socket activation:
  *   ListenStream=/run/matusov-x7-ai-root/ctl.sock
@@ -17,7 +17,7 @@ var childProcess = require('child_process');
 var crypto = require('crypto');
 var zlib = require('zlib');
 
-var HELPER_VERSION = '0.1.6';
+var HELPER_VERSION = '0.1.7';
 var ALLOWED_CALLER_UID = 12274;
 var SOCKET_PATH = '/run/matusov-x7-ai-root/ctl.sock';
 var MAX_REQUEST_BYTES = 8192;
@@ -42,6 +42,11 @@ var SAVED_LOG_DECOMPRESSED_CAP = 8 * 1024 * 1024;
 var SAVED_LOG_MATCH_CAP = 80;
 var SAVED_LOG_LINE_CAP = 500;
 var SAVED_LOG_DOWNLOAD_CHUNK_CAP = 32768;
+var FILE_DOWNLOAD_MAX_BYTES = 8 * 1024 * 1024;
+var FILE_DOWNLOAD_CHUNK_CAP = 32768;
+var FILE_DOWNLOAD_RATE_MAX_PER_MIN = 30;
+var FILE_DOWNLOAD_LOCK_STALE_MS = 120000;
+var BINARY_STATE_DIR = '/run/matusov-x7-ai-root';
 
 var ALLOWED_OPS = [
     'root_probe',
@@ -51,7 +56,8 @@ var ALLOWED_OPS = [
     'fs_search',
     'log_tail',
     'saved_log_search',
-    'saved_log_download'
+    'saved_log_download',
+    'file_download'
 ];
 
 var EXEC_ALLOWLIST = {
@@ -62,6 +68,15 @@ var EXEC_ALLOWLIST = {
 var DENY_EXACT_SEGMENTS = [
     'shadow',
     'gshadow',
+    'passwd',
+    'htpasswd',
+    '.netrc',
+    '.gnupg',
+    '.aws',
+    '.azure',
+    'keyrings',
+    'connman',
+    'wpa_supplicant.conf',
     '.ssh',
     'id_rsa',
     'id_ed25519',
@@ -83,10 +98,32 @@ var DENY_SUBSTRINGS = [
     'x7_token',
     'authorized_keys',
     'id_rsa',
-    'shadow'
+    'id_ed25519',
+    'id_ecdsa',
+    'shadow',
+    'passwd',
+    'htpasswd',
+    'netrc',
+    'keyring',
+    'gnupg',
+    'wpa_supplicant',
+    'private_key',
+    'privatekey',
+    'api_key',
+    'apikey',
+    'api-key',
+    'authinfo',
+    'login.keychain'
 ];
 
-var DENY_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks'];
+var DENY_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keytab', '.kdbx', '.ovpn'];
+/* Whole subtrees no op may read/list/search/tail/download, even though
+ * root_scan reads /proc internally for its fixed process/port sections. */
+var DENY_PREFIXES = [
+    '/proc', '/sys', '/dev', '/root', '/var/sys/sf',
+    '/etc/ssl/private', '/run/secrets', '/var/run/secrets',
+    '/var/lib/connman', '/etc/connman', '/etc/wpa_supplicant'
+];
 
 var LOG_ROOTS = ['/var/log', '/run', '/var/opt', '/tmp'];
 var SERVICE_ROOTS = ['/etc/systemd/system', '/usr/lib/systemd/system', '/lib/systemd/system'];
@@ -138,9 +175,12 @@ var HELPER_CAPABILITIES = [
     'log_tail',
     'saved_log_search',
     'saved_log_download',
+    'file_download',
     'read_only',
     'no_network',
-    'no_writes',
+    'no_vehicle_writes',
+    'audit_journal',
+    'binary_lock_tmpfs',
     'no_arbitrary_shell'
 ];
 
@@ -157,6 +197,19 @@ function clampInt(val, minVal, maxVal, fallback) {
 
 function isPlainObject(v) {
     return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Open read-only without following a final symlink and without blocking
+ * on a FIFO/device (caller fstats and requires a regular file). Falls back
+ * to plain 'r' only where the platform/fs stub lacks the constants. */
+function openReadOnly(f, filePath) {
+    var c = (f && f.constants) || fs.constants || {};
+    if (typeof c.O_RDONLY === 'number' && typeof c.O_NOFOLLOW === 'number') {
+        var flags = c.O_RDONLY | c.O_NOFOLLOW;
+        if (typeof c.O_NONBLOCK === 'number') flags |= c.O_NONBLOCK;
+        return f.openSync(filePath, flags);
+    }
+    return f.openSync(filePath, 'r');
 }
 
 
@@ -268,7 +321,24 @@ function verifyTokenAuth(authToken, allowedUid, fsApi, rootPrefix) {
         if (st.uid !== allowedUid) return false;
         if ((st.mode & 0o777) !== 0o600) return false;
         if (st.size < 64 || st.size > 65) return false;
-        var stored = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
+        var stored;
+        if (typeof f.openSync === 'function' && typeof f.fstatSync === 'function' &&
+                typeof f.readSync === 'function') {
+            // Re-verify owner/mode/type on the opened inode (no symlink race).
+            var tfd = openReadOnly(f, tokenPath);
+            try {
+                var fst = f.fstatSync(tfd);
+                if (!fst.isFile() || fst.uid !== allowedUid ||
+                        (fst.mode & 0o777) !== 0o600 || fst.size < 64 || fst.size > 65) return false;
+                var tbuf = Buffer.alloc(65);
+                var tgot = f.readSync(tfd, tbuf, 0, 65, 0);
+                stored = tbuf.slice(0, tgot).toString('utf8').replace(/\s+$/, '');
+            } finally {
+                try { f.closeSync(tfd); } catch (ce) {}
+            }
+        } else {
+            stored = f.readFileSync(tokenPath, 'utf8').replace(/\s+$/, '');
+        }
         if (!/^[0-9a-f]{64}$/.test(stored)) return false;
         var a = Buffer.from(stored, 'utf8');
         var b = Buffer.from(authToken, 'utf8');
@@ -326,11 +396,20 @@ function isDeniedSegment(seg) {
     for (i = 0; i < DENY_SUBSTRINGS.length; i++) {
         if (low.indexOf(DENY_SUBSTRINGS[i]) >= 0) return true;
     }
+    if (/(^|[._-])psk([._-]|$)/.test(low)) return true;
     for (i = 0; i < DENY_EXTENSIONS.length; i++) {
         var ext = DENY_EXTENSIONS[i];
         if (low.length > ext.length && low.slice(low.length - ext.length) === ext) {
             return true;
         }
+    }
+    return false;
+}
+
+function isDeniedPrefix(normPath) {
+    var p = String(normPath || '');
+    for (var i = 0; i < DENY_PREFIXES.length; i++) {
+        if (p === DENY_PREFIXES[i] || p.indexOf(DENY_PREFIXES[i] + '/') === 0) return true;
     }
     return false;
 }
@@ -368,7 +447,7 @@ function validatePath(rawPath, fsApi, opts) {
     if (!norm || norm.charAt(0) !== '/') {
         return { ok: false, path: null, realPath: null, error: 'invalid path' };
     }
-    if (hasDeniedPathSegment(norm)) {
+    if (hasDeniedPathSegment(norm) || isDeniedPrefix(norm)) {
         return { ok: false, path: null, realPath: null, error: 'path denied' };
     }
     var real = norm;
@@ -383,7 +462,7 @@ function validatePath(rawPath, fsApi, opts) {
             real = norm;
         }
     }
-    if (hasDeniedPathSegment(real)) {
+    if (hasDeniedPathSegment(real) || isDeniedPrefix(real)) {
         return { ok: false, path: null, realPath: null, error: 'resolved path denied' };
     }
     return { ok: true, path: norm, realPath: real, error: null };
@@ -1186,6 +1265,7 @@ function collectLogs(deps) {
             var name = names[i];
             if (isDeniedSegment(name)) continue;
             var full = pathMod.posix.join(dir, name);
+            if (isDeniedPrefix(full)) continue;
             var st;
             try { st = f.lstatSync(full); } catch (se) { continue; }
             if (st.isSymbolicLink()) continue;
@@ -1502,6 +1582,7 @@ function runFsList(f, params) {
             var name = names[i];
             if (isDeniedSegment(name)) continue;
             var full = pathMod.posix.join(dir, name);
+            if (isDeniedPrefix(full)) continue;
             var st;
             try { st = f.lstatSync(full); } catch (se) { continue; }
             var type = st.isDirectory() ? 'dir' : (st.isSymbolicLink() ? 'symlink' : (st.isFile() ? 'file' : 'other'));
@@ -1532,7 +1613,10 @@ function runFsRead(f, params) {
         var st = f.statSync(vp.realPath);
         if (!st.isFile()) return { ok: false, error: 'not a regular file', truncated: false };
         var probeLen = Math.min(st.size, 4096);
-        fd = f.openSync(vp.realPath, 'r');
+        fd = openReadOnly(f, vp.realPath);
+        var fst = f.fstatSync(fd);
+        if (!fst.isFile()) return { ok: false, error: 'not a regular file', truncated: false };
+        st = fst;
         if (probeLen > 0) {
             var pbuf = Buffer.alloc(probeLen);
             var pgot = f.readSync(fd, pbuf, 0, probeLen, 0);
@@ -1669,7 +1753,9 @@ function runLogTail(f, params) {
         var start = Math.max(0, st.size - maxBytes);
         var toRead = st.size - start;
         var buf = Buffer.alloc(toRead);
-        fd = f.openSync(vp.realPath, 'r');
+        fd = openReadOnly(f, vp.realPath);
+        var fst2 = f.fstatSync(fd);
+        if (!fst2.isFile()) return { ok: false, error: 'not a file', truncated: false };
         var got = toRead > 0 ? f.readSync(fd, buf, 0, toRead, start) : 0;
         var slice = buf.slice(0, got);
         if (isBinaryBuffer(slice)) {
@@ -1730,7 +1816,7 @@ function runSavedLogSearch(f, params, deps) {
         if (st.size > SAVED_LOG_COMPRESSED_CAP) return Promise.resolve({ ok:false, error:'saved log compressed size exceeds cap', truncated:false });
         var real = f.realpathSync(params.path);
         if (!isSavedLogPath(real)) return Promise.resolve({ ok:false, error:'saved log resolved path denied', truncated:false });
-        var fd = f.openSync(real, 'r'); var magic = Buffer.alloc(2); var got = f.readSync(fd, magic, 0, 2, 0); f.closeSync(fd);
+        var fd = openReadOnly(f, real); var magic = Buffer.alloc(2); var got = f.readSync(fd, magic, 0, 2, 0); f.closeSync(fd);
         if (got !== 2 || magic[0] !== 0x1f || magic[1] !== 0x8b) return Promise.resolve({ ok:false, error:'saved log is not gzip', truncated:false });
     } catch (e) { return Promise.resolve({ ok:false, error:redactText(String(e && e.code || e && e.message || e)).slice(0,120), truncated:false }); }
     return new Promise(function(resolve) {
@@ -1793,7 +1879,7 @@ function runSavedLogDownload(f, params) {
         if (lst.size > SAVED_LOG_COMPRESSED_CAP) return { ok:false, error:'saved log compressed size exceeds cap', truncated:false };
         var real = f.realpathSync(params.path);
         if (!isSavedLogPath(real)) return { ok:false, error:'saved log resolved path denied', truncated:false };
-        fd = f.openSync(real, 'r');
+        fd = openReadOnly(f, real);
         var st = f.fstatSync(fd);
         if (!st.isFile() || st.size !== lst.size) return { ok:false, error:'saved log changed during download', truncated:false };
         if (offset > st.size) return { ok:false, error:'saved log download offset exceeds size', truncated:false };
@@ -1822,6 +1908,203 @@ function runSavedLogDownload(f, params) {
     } catch (e) {
         return { ok:false, error:redactText(String(e && e.code || e && e.message || e)).slice(0,120), truncated:false };
     } finally { if (fd >= 0) { try { f.closeSync(fd); } catch (ce) {} } }
+}
+
+/* ---- file_download: constrained binary read (0.1.7) ----
+ * Relay op root_file_download maps to this helper op. Allowed roots only:
+ * Cockpit diagnostic logs, mgu-updater logs, and the caller's own X7 AI
+ * data dir (credential-denied names inside it, e.g. root-helper-token,
+ * stay denied). One chunk per request; identity (dev/ino/size/mtimeMs)
+ * plus whole-file SHA-256 pin the transfer across chunks: offset>0 must
+ * present expectedIdentity + expectedSha256 from chunk 0, and the final
+ * chunk re-hashes the whole file before any bytes are returned. */
+function binaryDownloadRoots(callerUid) {
+    var roots = ['/var/opt/cockpit-fullview/logs', '/var/opt/mgu-updater/logs'];
+    if (typeof callerUid === 'number' && callerUid > 12201 && callerUid <= 60000) {
+        roots.push('/var/opt/public/oap/oap_' + callerUid + '/data');
+    }
+    return roots;
+}
+function isUnderRoot(p, root) {
+    return p === root || p.indexOf(root + '/') === 0;
+}
+function fileIdentity(st) {
+    return {
+        dev: st.dev, ino: st.ino, size: st.size,
+        mtimeMs: Math.round(st.mtimeMs || (st.mtime ? st.mtime.getTime() : 0))
+    };
+}
+function validExpectedIdentity(v) {
+    if (!isPlainObject(v)) return null;
+    var keys = Object.keys(v);
+    if (keys.length !== 4) return null;
+    var out = {};
+    var fields = ['dev', 'ino', 'size', 'mtimeMs'];
+    for (var i = 0; i < fields.length; i++) {
+        var n = v[fields[i]];
+        if (typeof n !== 'number' || !isFinite(n) || Math.floor(n) !== n || n < 0) return null;
+        out[fields[i]] = n;
+    }
+    if (out.size > FILE_DOWNLOAD_MAX_BYTES) return null;
+    return out;
+}
+function identityMatches(a, b) {
+    return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs;
+}
+/* Bounded tmpfs state (socket dir): one active binary transfer + chunk
+ * rate. This is the only helper write besides the journal audit line; it
+ * never touches vehicle storage. Same-path chunks refresh the lock, a
+ * different path is busy until EOF or the stale window passes. */
+function binaryStateAcquire(f, stateDir, realPath, nowMs) {
+    var lockPath = stateDir + '/file-download.lock.json';
+    var ratePath = stateDir + '/file-download.rate.json';
+    try { f.mkdirSync(stateDir); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+    var prior = null;
+    try { prior = JSON.parse(f.readFileSync(lockPath, 'utf8')); } catch (e) { prior = null; }
+    if (prior && typeof prior.path === 'string' && typeof prior.ts === 'number' &&
+            prior.path !== realPath && nowMs - prior.ts < FILE_DOWNLOAD_LOCK_STALE_MS) {
+        return { ok: false, error: 'binary transfer already in progress' };
+    }
+    var stamps = [];
+    try {
+        var parsed = JSON.parse(f.readFileSync(ratePath, 'utf8'));
+        if (Array.isArray(parsed)) stamps = parsed.filter(function (t) {
+            return typeof t === 'number' && nowMs - t < 60000;
+        });
+    } catch (e) { stamps = []; }
+    if (stamps.length >= FILE_DOWNLOAD_RATE_MAX_PER_MIN) {
+        return { ok: false, error: 'binary download rate limited' };
+    }
+    stamps.push(nowMs);
+    writeStateFile(f, ratePath, JSON.stringify(stamps));
+    writeStateFile(f, lockPath, JSON.stringify({ path: realPath, ts: nowMs, pid: process.pid }));
+    return { ok: true, lockPath: lockPath };
+}
+function writeStateFile(f, filePath, content) {
+    var tmp = filePath + '.tmp' + process.pid;
+    var fd = f.openSync(tmp, 'w', 0o600);
+    try { f.writeSync(fd, content); } finally { f.closeSync(fd); }
+    f.renameSync(tmp, filePath);
+}
+function binaryStateRelease(f, lockPath) {
+    if (!lockPath) return;
+    try { f.unlinkSync(lockPath); } catch (e) {}
+}
+function runFileDownload(f, params, deps) {
+    var d = deps || {};
+    var audit = typeof d.audit === 'function' ? d.audit : function () {};
+    var allowedKeys = ['path', 'offset', 'maxBytes', 'expectedIdentity', 'expectedSha256'];
+    var keys = Object.keys(params || {});
+    for (var ki = 0; ki < keys.length; ki++) {
+        if (allowedKeys.indexOf(keys[ki]) < 0) {
+            return { ok: false, error: 'unknown param for file_download: ' + keys[ki].slice(0, 64), truncated: false };
+        }
+    }
+    var offset = params.offset === undefined ? 0 : params.offset;
+    if (typeof offset !== 'number' || !isFinite(offset) || Math.floor(offset) !== offset ||
+            offset < 0 || offset > FILE_DOWNLOAD_MAX_BYTES) {
+        return { ok: false, error: 'file_download offset invalid', truncated: false };
+    }
+    var maxBytes = clampInt(params.maxBytes, 1, FILE_DOWNLOAD_CHUNK_CAP, FILE_DOWNLOAD_CHUNK_CAP);
+    var expectedIdentity = null;
+    if (params.expectedIdentity !== undefined) {
+        expectedIdentity = validExpectedIdentity(params.expectedIdentity);
+        if (!expectedIdentity) return { ok: false, error: 'file_download expectedIdentity invalid', truncated: false };
+    }
+    var expectedSha = null;
+    if (params.expectedSha256 !== undefined) {
+        if (typeof params.expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(params.expectedSha256)) {
+            return { ok: false, error: 'file_download expectedSha256 invalid', truncated: false };
+        }
+        expectedSha = params.expectedSha256;
+    }
+    if (offset > 0 && (!expectedIdentity || !expectedSha)) {
+        return { ok: false, error: 'file_download offset>0 requires expectedIdentity and expectedSha256', truncated: false };
+    }
+    var vp = validatePath(params.path, f, { mustExist: true });
+    if (!vp.ok) {
+        audit({ op: 'file_download', result: 'denied', error: vp.error });
+        return { ok: false, error: vp.error, truncated: false };
+    }
+    var roots = binaryDownloadRoots(d.callerUid);
+    var inRoot = false;
+    for (var ri = 0; ri < roots.length; ri++) {
+        if (vp.realPath !== roots[ri] && isUnderRoot(vp.realPath, roots[ri])) inRoot = true;
+    }
+    if (!inRoot) {
+        audit({ op: 'file_download', result: 'denied', path: vp.realPath, error: 'outside allowed roots' });
+        return { ok: false, error: 'file_download path outside allowed roots', truncated: false };
+    }
+    var lockPath = null;
+    var fd = -1;
+    try {
+        if (d.enforceBinaryState !== false) {
+            var acq = binaryStateAcquire(f, d.binaryStateDir || BINARY_STATE_DIR, vp.realPath, Date.now());
+            if (!acq.ok) {
+                audit({ op: 'file_download', result: 'busy', path: vp.realPath, error: acq.error });
+                return { ok: false, error: acq.error, truncated: false };
+            }
+            lockPath = acq.lockPath;
+        }
+        fd = openReadOnly(f, vp.realPath);
+        var st = f.fstatSync(fd);
+        if (!st.isFile()) throw new Error('not a regular file');
+        if (st.size > FILE_DOWNLOAD_MAX_BYTES) throw new Error('file exceeds download cap');
+        var identity = fileIdentity(st);
+        if (expectedIdentity && !identityMatches(identity, expectedIdentity)) {
+            throw new Error('file identity changed during download');
+        }
+        if (offset > st.size) throw new Error('file_download offset exceeds size');
+        var end = Math.min(st.size, offset + maxBytes);
+        var eof = end >= st.size;
+        var sha256 = expectedSha;
+        var shaVerified = false;
+        if (offset === 0 || eof) {
+            var hash = crypto.createHash('sha256');
+            var pos = 0;
+            while (pos < st.size) {
+                var want = Math.min(65536, st.size - pos);
+                var hbuf = Buffer.alloc(want);
+                var hgot = f.readSync(fd, hbuf, 0, want, pos);
+                if (!hgot) break;
+                hash.update(hbuf.slice(0, hgot));
+                pos += hgot;
+            }
+            if (pos !== st.size) throw new Error('file changed during download');
+            var after = fileIdentity(f.fstatSync(fd));
+            if (!identityMatches(identity, after)) throw new Error('file identity changed during download');
+            sha256 = hash.digest('hex');
+            if (expectedSha && sha256 !== expectedSha) throw new Error('file sha256 changed during download');
+            shaVerified = true;
+        }
+        var chunkLen = end - offset;
+        var chunk = Buffer.alloc(chunkLen);
+        var got = 0;
+        while (got < chunkLen) {
+            var n = f.readSync(fd, chunk, got, chunkLen - got, offset + got);
+            if (!n) break;
+            got += n;
+        }
+        if (got !== chunkLen) throw new Error('file changed during download');
+        if (eof) binaryStateRelease(f, lockPath);
+        audit({ op: 'file_download', result: 'ok', path: vp.realPath, offset: offset,
+                bytes: got, size: st.size, eof: eof, sha256: sha256 ? sha256.slice(0, 16) : null });
+        return { ok: true, truncated: false, data: {
+            path: vp.path, basename: pathMod.posix.basename(vp.realPath), size: st.size,
+            offset: offset, bytesReturned: got, nextOffset: end, eof: eof,
+            encoding: 'base64', identity: identity,
+            sha256: sha256, sha256Verified: shaVerified,
+            chunkSha256: crypto.createHash('sha256').update(chunk).digest('hex'),
+            base64: chunk.toString('base64')
+        } };
+    } catch (e) {
+        binaryStateRelease(f, lockPath);
+        var msg = redactText(String(e && e.code || e && e.message || e)).slice(0, 120);
+        audit({ op: 'file_download', result: 'error', path: vp.realPath, offset: offset, error: msg });
+        return { ok: false, error: msg, truncated: false };
+    } finally {
+        if (fd >= 0) { try { f.closeSync(fd); } catch (ce) {} }
+    }
 }
 
 function handleRequest(req, deps) {
@@ -1867,6 +2150,7 @@ function handleRequest(req, deps) {
     if (op === 'log_tail') return Promise.resolve(wrap(runLogTail(f, params)));
     if (op === 'saved_log_search') return runSavedLogSearch(f, params, d).then(wrap);
     if (op === 'saved_log_download') return Promise.resolve(wrap(runSavedLogDownload(f, params)));
+    if (op === 'file_download') return Promise.resolve(wrap(runFileDownload(f, params, d)));
 
     // root_scan: bounded, section errors are never fatal
     var wanted = SCAN_DEFAULT_SECTIONS;
@@ -2056,7 +2340,16 @@ function main() {
             return;
         }
         finished = true;
-        handleRequest(parsed, { callerUid: auth.uid }).then(function (resp) {
+        function auditLog(ev) {
+            try {
+                process.stderr.write('x7-root-helper audit ' + JSON.stringify(ev).slice(0, 400) + '\n');
+            } catch (e) {}
+        }
+        auditLog({ op: parsed.op, result: 'accepted', callerUid: auth.uid });
+        handleRequest(parsed, { callerUid: auth.uid, audit: auditLog }).then(function (resp) {
+            auditLog({ op: parsed.op, result: resp.ok ? 'ok' : 'error',
+                       error: resp.ok ? null : String(resp.error || '').slice(0, 120),
+                       durationMs: resp.durationMs });
             emitAndExit(resp, resp.ok ? 0 : 1);
         }).catch(function (e) {
             emitAndExit({
@@ -2158,6 +2451,11 @@ module.exports = {
     runLogTail: runLogTail,
     runSavedLogSearch: runSavedLogSearch,
     runSavedLogDownload: runSavedLogDownload,
+    runFileDownload: runFileDownload,
+    binaryDownloadRoots: binaryDownloadRoots,
+    isDeniedPrefix: isDeniedPrefix,
+    FILE_DOWNLOAD_MAX_BYTES: FILE_DOWNLOAD_MAX_BYTES,
+    FILE_DOWNLOAD_CHUNK_CAP: FILE_DOWNLOAD_CHUNK_CAP,
     isSavedLogPath: isSavedLogPath,
     safeReadUtf8: safeReadUtf8,
     collectOapMapping: collectOapMapping,

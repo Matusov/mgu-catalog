@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.6.10 — Lean terminal-first car preview: Terminal, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.6.11 — Lean terminal-first car preview: Terminal, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -7,9 +7,17 @@
  * - Removes continuous kit pollMs re-read entirely (no opts.pollMs).
  * - Drops non-essential signal notifications before store/decode/render unless active.
  * - Relay poll 15s foreground / 60s background, exponential backoff to 120s.
- * - Computer stats 500ms foreground (Feed/Stats only, paused hidden/settings); CPU/RAM live each tick, top processes/network/Wi-Fi/thermal cached 5s, disk cache 120s.
+ * - Computer stats tiered foreground only (Terminal/Stats, paused elsewhere/hidden):
+ *   CPU/RAM/load/per-core 1s, top processes/network/Wi-Fi 5s, thermal 30s, disk df 120s.
+ *   Redraw skipped when the displayed stats signature is unchanged (dirty regions
+ *   recorded; the canvas kit uploads full frames, so no partial redraw is faked).
+ * - Lazy modules: messages-app, panels-ui, anomaly-engine, uds-dtc, root-client load
+ *   on first use; nonessential startup (signal watchers, disk df, anomaly wake) is
+ *   staggered after first render. Relay commands are HMAC-verified per item
+ *   (root-client.verifyRelayCommand, relay v50) before acting; unsigned/invalid
+ *   items are dropped and the cursor still advances so they cannot redeliver-loop.
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
- * - Root helper (matusov-x7-ai-root 0.1.6) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search/root_saved_log_download.
+ * - Root helper (matusov-x7-ai-root 0.1.7) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search/root_saved_log_download/root_file_download.
  *
  * Manifest exact-copied from Cockpit+ 0.9.84 and X7 Seats read-only status fields
  * (no write modes, no seat movement methods, no DTC UDS writes). 12V voltage uses
@@ -22,6 +30,8 @@
  *   no arbitrary relay shell commands.
  */
 
+const BOOT_T0_MS = Date.now();
+const BOOT_MARKS = [{ name: 'moduleLoad', ts: BOOT_T0_MS }];
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
@@ -34,21 +44,43 @@ let osMod = null;
 try { osMod = require('os'); } catch (e) { osMod = null; }
 let childProcessMod = null;
 try { childProcessMod = require('child_process'); } catch (e) { childProcessMod = null; }
+/* Eager: theme constants, signal defs/decoders, sleep guard, spool/alerts,
+ * diagnostics, text layout. Everything else loads on first use. */
 const bgTheme = require('./bg-theme');
 const signalsEngine = require('./signals-engine');
 const udsV12 = require('./uds-v12');
-const udsDtc = require('./uds-dtc');
 const spoolAlerts = require('./spool-alerts');
-const panelsUi = require('./panels-ui');
-const rootClient = require('./root-client');
-const feedUi = require('./feed-ui');
-const anomalyEngine = require('./anomaly-engine');
-let messagesApp = null;
-try { messagesApp = require('./messages-app'); } catch (e) { messagesApp = null; }
+const diagnosticsState = require('./diagnostics-state');
+const textLayout = require('./text-layout');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
+BOOT_MARKS.push({ name: 'eagerRequiresDone', ts: Date.now() });
 
-const APP_VERSION = '0.6.10';
+const _lazyModules = Object.create(null);
+let _lazyDiagnostics = null;
+function setLazyDiagnostics(diag) { _lazyDiagnostics = diag || null; }
+function lazyRequire(name, modulePath) {
+    if (Object.prototype.hasOwnProperty.call(_lazyModules, name)) return _lazyModules[name];
+    let mod = null;
+    try { mod = require(modulePath); } catch (e) { mod = null; }
+    _lazyModules[name] = mod;
+    if (mod && _lazyDiagnostics) _lazyDiagnostics.noteLazyLoaded(name, Date.now());
+    return mod;
+}
+function loadMessagesApp() { return lazyRequire('messages-app', './messages-app'); }
+function loadPanelsUi() { return lazyRequire('panels-ui', './panels-ui'); }
+function loadAnomalyEngine() { return lazyRequire('anomaly-engine', './anomaly-engine'); }
+function loadUdsDtc() { return lazyRequire('uds-dtc', './uds-dtc'); }
+function loadRootClient() { return lazyRequire('root-client', './root-client'); }
+function lazyModuleLoaded(name) {
+    return Object.prototype.hasOwnProperty.call(_lazyModules, name) && !!_lazyModules[name];
+}
+
+const APP_VERSION = '0.6.11';
+/* Source build identifier for this release (stamped per release, not a
+ * content hash: a file cannot contain its own hash). */
+const BUILD_HASH = '0.6.11+perf-diag1';
+const ROOT_HELPER_REQUIRED_VERSION = '0.1.7';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
 const POLL_INTERVAL_NORMAL_MS = 3000;
@@ -58,9 +90,10 @@ const POLL_BACKOFF_MAX_MS = 120000;
 const POLL_INTERVAL_MS = POLL_INTERVAL_LP_FG_MS;
 const POLL_TIMEOUT_MS = 6000;
 const PERSIST_CACHE_MAX_BYTES = 32768;
-const STATS_REFRESH_MS = 500;
-const STATS_SLOW_CACHE_MS = 5000;
-const STATS_DISK_CACHE_MS = 120000;
+const STATS_REFRESH_MS = diagnosticsState.STATS_TIERS_MS.fast;
+const STATS_SLOW_CACHE_MS = diagnosticsState.STATS_TIERS_MS.slow;
+const STATS_THERMAL_CACHE_MS = diagnosticsState.STATS_TIERS_MS.thermal;
+const STATS_DISK_CACHE_MS = diagnosticsState.STATS_TIERS_MS.disk;
 const MINIMAL_SIGNAL_THROTTLE_MS = 5000;
 const SIGNALS_ACTIVE_MAX_MS = 120000;
 const SIGNALS_UNKNOWN_PARKED_MAX_MS = 60000;
@@ -178,7 +211,8 @@ const DISCOVER_OPS = [
     'root_fs_search',
     'root_log_tail',
     'root_saved_log_search',
-    'root_saved_log_download'
+    'root_saved_log_download',
+    'root_file_download'
 ];
 const ROOT_SCAN_SECTIONS = [
     'identity', 'processes', 'oapMapping', 'storeInstalled',
@@ -191,7 +225,8 @@ const ROOT_DISCOVER_HELPER_OPS = {
     root_fs_search: 'fs_search',
     root_log_tail: 'log_tail',
     root_saved_log_search: 'saved_log_search',
-    root_saved_log_download: 'saved_log_download'
+    root_saved_log_download: 'saved_log_download',
+    root_file_download: 'file_download'
 };
 const DISCOVER_PRESETS = ['comfort', 'seat', 'coding', 'wifi', 'carplay', 'store', 'system'];
 const CAPTURE_PRESETS = ['seat', 'wifi', 'wifi474', 'faults', 'battery', 'trip', 'all', 'custom'];
@@ -243,6 +278,8 @@ const SETTINGS_KEYS = {
     anomalyPrevFaultCount: 'x7_anomaly_prev_fault_count',
     dtcScan: 'x7_dtc_scan',
     lastPollOkTs: 'x7_last_poll_ok_ts',
+    restartCount: 'x7_restart_count',
+    cmdNonces: 'x7_cmd_nonces',
     bgMode: bgTheme.BG_SETTING_KEYS.mode,
     bgColor: bgTheme.BG_SETTING_KEYS.color,
     bgDarkness: bgTheme.BG_SETTING_KEYS.darkness,
@@ -991,6 +1028,48 @@ function terminalStatsSignature(stats) {
     ].join(';');
 }
 
+/* Per-region signatures for dirty tracking. The canvas kit uploads a
+ * full frame (ctx.ui.image), so regions cannot be repainted separately;
+ * callers skip the redraw entirely when no region changed and record
+ * which regions moved in diagnostics for a future partial-redraw API. */
+function statsRegionSignatures(stats) {
+    const st = stats && typeof stats === 'object' ? stats : {};
+    const cpu = st.cpu || {};
+    const mem = st.memory || {};
+    const sys = st.system || {};
+    const net = st.network || {};
+    const dk = st.disk || {};
+    const th = st.thermal || {};
+    const cores = Array.isArray(cpu.coresPct) ? cpu.coresPct : [];
+    const procs = Array.isArray(st.topProcesses) ? st.topProcesses : [];
+    const ifaces = Array.isArray(net.ifaces) ? net.ifaces : [];
+    const zones = Array.isArray(th.zones) ? th.zones : [];
+    function r1(v) { return (typeof v === 'number' && isFinite(v)) ? Math.round(v * 10) / 10 : 'x'; }
+    return {
+        cpu: [cpu.warming ? 1 : 0, r1(cpu.overallPct),
+            cores.map(function (c) { return r1(c && c.pct); }).join(','),
+            (Array.isArray(cpu.loadAvg) ? cpu.loadAvg.map(r1).join('/') : 'x')].join(';'),
+        memory: [mem.available ? 1 : 0, r1(mem.usedPct), mem.usedBytes || 0].join(';'),
+        processes: procs.map(function (pr) {
+            return pr ? (String(pr.name || '') + ':' + r1(pr.cpuPct)) : '';
+        }).join('|'),
+        network: [net.wlan0Ip || '', net.wifiSignalDbm === undefined ? 'x' : net.wifiSignalDbm,
+            ifaces.map(function (i) {
+                return i ? (i.name + ':' + formatCompactRate(i.rxPerSec) + '/' + formatCompactRate(i.txPerSec)) : '';
+            }).join('|')].join(';'),
+        thermal: zones.map(function (z) { return z ? (z.label + ':' + r1(z.tempC)) : ''; }).join('|') ||
+            (th.available ? 'avail' : 'none'),
+        disk: [(dk.root && dk.root.usePct) || 'x', (dk.varOpt && dk.varOpt.usePct) || 'x',
+            (dk.varOpt && dk.varOpt.sameAs) || ''].join(';'),
+        system: [formatUptime(sys.uptimeSec), sys.procCount === undefined ? 'x' : sys.procCount].join(';')
+    };
+}
+
+function statsViewSignature(stats) {
+    const parts = statsRegionSignatures(stats);
+    return Object.keys(parts).sort().map(function (k) { return k + '=' + parts[k]; }).join('|');
+}
+
 function renderTerminalStatsPanel(cv, rect, stats, helpers) {
     const h = helpers || {};
     const txt = h.txt;
@@ -1089,7 +1168,7 @@ function renderTerminalStatsPanel(cv, rect, stats, helpers) {
     txt(memPctStr, ix + iw, cy + (tall ? 23 : 20), 14, memPct !== null ? barColorForPercent(memPct) : '#9aa6b6', true, 'right');
     if (mem.available) {
         const pctW = Math.round(measureW(memPctStr, 14, true));
-        txt(feedUi.fitText(memUsedStr, Math.max(40, iw - 44 - pctW - 18), function (line) {
+        txt(textLayout.fitText(memUsedStr, Math.max(40, iw - 44 - pctW - 18), function (line) {
             return measureW(line, 14, false);
         }), ix + iw - pctW - 14, cy + (tall ? 23 : 20), 14, '#e6ecf5', false, 'right');
     }
@@ -1127,7 +1206,7 @@ function renderTerminalStatsPanel(cv, rect, stats, helpers) {
             const py = pStartY + pi * pStep;
             const pctStr = (typeof p.cpuPct === 'number' && isFinite(p.cpuPct)) ? (p.cpuPct.toFixed(1) + '%') : 'n/a';
             const pctW = Math.round(measureW(pctStr, 14, true));
-            const nameText = feedUi.fitText(String(p.name || 'proc'), Math.max(40, iw - pctW - 10), function (line) {
+            const nameText = textLayout.fitText(String(p.name || 'proc'), Math.max(40, iw - pctW - 10), function (line) {
                 return measureW(line, 14, false);
             });
             txt(nameText, ix, py, 14, '#e6ecf5', false, 'left');
@@ -1200,7 +1279,7 @@ function renderTerminalStatsPanel(cv, rect, stats, helpers) {
         if (ry > cy + netH - 6) break;
         txt(row.label, ix, ry, 14, '#9aa6b6', false, 'left');
         const lblW = Math.round(measureW(row.label, 14, false));
-        const valText = feedUi.fitText(String(row.val || 'n/a'), Math.max(40, iw - lblW - 10), function (line) {
+        const valText = textLayout.fitText(String(row.val || 'n/a'), Math.max(40, iw - lblW - 10), function (line) {
             return measureW(line, 14, false);
         });
         txt(valText, ix + iw, ry, 14, row.col, row.label === 'Temp' || row.label === 'Wi-Fi', 'right');
@@ -1276,7 +1355,7 @@ function buildTerminalEntries(lines) {
             speaker: role === 'x7' ? 'Muse' : (role === 'you' ? 'Alex' : 'Sys'),
             text: text,
             ts: Number(e.ts) || 0,
-            time: feedUi.formatTime(e.ts)
+            time: textLayout.formatTime(e.ts)
         });
     }
     indexed.sort(function (a, b) {
@@ -1370,7 +1449,7 @@ function renderTerminalView(cv, rect, data, helpers) {
         }
         rr(innerX + 18, emptyY + 26, 4, emptyH - 52, 2, accentCol);
         txt(emptyHead, innerX + 40, emptyY + Math.round(emptyH * 0.42), T.emptyTitle, '#f5f7fa', true, 'left');
-        const subLines = feedUi.wrapMeasured(emptySub, innerW - 64, function (line) { return measureW(line, T.emptySub, false); }).slice(0, 2);
+        const subLines = textLayout.wrapMeasured(emptySub, innerW - 64, function (line) { return measureW(line, T.emptySub, false); }).slice(0, 2);
         let sy = emptyY + Math.round(emptyH * 0.70);
         for (let si = 0; si < subLines.length; si++) {
             txt(subLines[si], innerX + 40, sy, T.emptySub, '#c6cfdc', false, 'left');
@@ -1390,7 +1469,7 @@ function renderTerminalView(cv, rect, data, helpers) {
             const isMsg = e.role === 'x7' || e.role === 'you';
             const fontSize = isMsg ? T.bodyMsg : T.bodySys;
             const lineH = isMsg ? T.lineHMsg : T.lineHSys;
-            const wrapped = feedUi.wrapMeasured(e.text, textW, function (line) {
+            const wrapped = textLayout.wrapMeasured(e.text, textW, function (line) {
                 return measureW(line, fontSize, false);
             });
             const rowPadY = isMsg ? 12 : 9;
@@ -1410,7 +1489,7 @@ function renderTerminalView(cv, rect, data, helpers) {
         totalContentH += 6;
         maxScrollY = Math.max(0, totalContentH - bodyH);
         const hasNewItems = entries.length > (Number(d.lastLineCount) || 0) || (typeof d.lastEntryId === 'number' && entries[entries.length - 1].id !== d.lastEntryId);
-        const scrollRes = feedUi.computeFeedScroll({
+        const scrollRes = textLayout.computeScroll({
             prevMaxScrollY: Number(d.prevMaxScrollY) || 0,
             prevScrollY: Number(d.scrollY) || 0,
             nextMaxScrollY: maxScrollY,
@@ -1479,7 +1558,7 @@ function renderTerminalView(cv, rect, data, helpers) {
     if (banner) {
         cv.fillRect(L.banner.x, L.banner.y, L.banner.w, L.banner.h, banner.bg);
         cv.fillRect(L.banner.x, L.banner.y, 4, L.banner.h, banner.accent);
-        const bText = feedUi.fitText(banner.text, innerW - 12, function (line) { return measureW(line, T.banner, false); });
+        const bText = textLayout.fitText(banner.text, innerW - 12, function (line) { return measureW(line, T.banner, false); });
         txt(bText, innerX, L.banner.y + Math.round(L.banner.h / 2) + 5, T.banner, banner.fg, false, 'left');
         cv.fillRect(L.banner.x, L.banner.y + L.banner.h - 1, L.banner.w, 1, '#ffffff18');
     }
@@ -1534,7 +1613,12 @@ function renderMoreView(cv, rect, data, helpers) {
     cv.fillRect(innerX, panelY + 68, innerW, 1, '#ffffff18');
 
     const gridTop = panelY + 86;
-    const gridH = Math.max(260, panelH - 110);
+    const diagLine = typeof d.diagLine === 'string' && d.diagLine ? d.diagLine : '';
+    const gridH = Math.max(240, panelH - 110 - (diagLine ? 24 : 0));
+    if (diagLine) {
+        txt(textLayout.fitText(diagLine, innerW - 4, function (line) { return measureW(line, 13, false); }),
+            innerX + 2, panelY + panelH - 14, 13, '#8e9aab', false, 'left');
+    }
     const cols = 3, rows = 2, gapX = 18, gapY = 18;
     const tileW = Math.floor((innerW - gapX * (cols - 1)) / cols);
     const tileH = Math.floor((gridH - gapY * (rows - 1)) / rows);
@@ -1549,7 +1633,7 @@ function renderMoreView(cv, rect, data, helpers) {
         disc(tx + 44, ty + 48, 22, '#ffffff14');
         drawNavIconShared(cv, tool.view, tx + 44, ty + 48, '#e6ecf5', disc);
         txt(tool.title, tx + 82, ty + 56, 23, '#f5f7fa', true, 'left');
-        txt(feedUi.fitText(tool.desc, tileW - 44, function (line) { return measureW(line, 16, false); }), tx + 24, ty + Math.min(tileH - 28, 112), 16, '#b8c2d0', false, 'left');
+        txt(textLayout.fitText(tool.desc, tileW - 44, function (line) { return measureW(line, 16, false); }), tx + 24, ty + Math.min(tileH - 28, 112), 16, '#b8c2d0', false, 'left');
         (function (vId, bId) {
             btn(bId, tx, ty, tileW, tileH, function () { if (typeof h.onSelectTool === 'function') h.onSelectTool(vId); }, 16);
         })(tool.view, tool.id);
@@ -1734,7 +1818,23 @@ function buildStatusRows(state, snap, leaseInfo) {
         { key: 'lastResult', label: 'Last result', value: lastRes, dot: st.lastResult && st.lastResult.indexOf('fail') >= 0 ? UI_THEME.errDot : '#aeb6c4' },
         { key: 'signals', label: 'Signals', value: signalsText, dot: presentList.length ? UI_THEME.liveDot : '#5a6270' },
         { key: 'wifi', label: 'WiFi / lease', value: formatLeaseShort(leaseInfo), dot: (leaseInfo && leaseInfo.available) ? UI_THEME.liveDot : '#5a6270' },
-        { key: 'version', label: 'Version', value: 'X7 AI ' + APP_VERSION, dot: '#aeb6c4' },
+        { key: 'version', label: 'Version', value: 'X7 AI ' + APP_VERSION + ' ' + BUILD_HASH, dot: '#aeb6c4' },
+        { key: 'diagnostics', label: 'Diagnostics', value: (function () {
+            const dg = st.diagnostics && typeof st.diagnostics === 'object' ? st.diagnostics : null;
+            if (!dg) return 'restart #' + (typeof st.restartCount === 'number' ? st.restartCount : 0);
+            const parts = ['restart #' + (dg.restartCount || 0)];
+            if (dg.poll && dg.poll.lastOkAgeMs !== null && dg.poll.lastOkAgeMs !== undefined) {
+                parts.push('poll ok ' + Math.round(dg.poll.lastOkAgeMs / 1000) + 's ago');
+            } else if (dg.poll && dg.poll.lastFailReason) {
+                parts.push('poll fail: ' + dg.poll.lastFailReason);
+            }
+            if (dg.eventLoopLag && dg.eventLoopLag.maxMs !== null && dg.eventLoopLag.maxMs !== undefined) {
+                parts.push('lag max ' + dg.eventLoopLag.maxMs + 'ms');
+            }
+            if (dg.spool) parts.push('spool ' + (dg.spool.count || 0) + (dg.spool.dropped ? (' drop ' + dg.spool.dropped) : ''));
+            if (dg.helper) parts.push('helper ' + (dg.helper.version || ('req ' + (dg.helper.requiredVersion || '?') + ' not probed')));
+            return parts.join(' \u00b7 ');
+        })(), dot: '#aeb6c4' },
         { key: 'lowPower', label: 'Low power', value: st.lowPower !== false ? 'ON (15s/60s poll)' : 'OFF (3s poll)', dot: st.lowPower !== false ? UI_THEME.liveDot : '#ffd60a' },
         { key: 'rootHelper', label: 'Root helper', value: (st.rootHelperStatus && st.rootHelperStatus.label) ? st.rootHelperStatus.label : 'on-demand', dot: (st.rootHelperStatus && st.rootHelperStatus.state === 'ok') ? UI_THEME.liveDot : ((st.rootHelperStatus && st.rootHelperStatus.state === 'error') ? UI_THEME.errDot : '#aeb6c4') },
         { key: 'killSwitch', label: 'Kill switch', value: 'Relay controlled (x7_disabled)', dot: st.disabled ? UI_THEME.errDot : '#5a6270' }
@@ -2180,13 +2280,28 @@ function sampleSystemStats(deps) {
     const elapsedSec = (prev && typeof prev.ts === 'number' && nowMs > prev.ts)
         ? ((nowMs - prev.ts) / 1000)
         : null;
-    // 500ms ticks read only /proc/stat + /proc/meminfo (+loadavg/uptime).
-    // Slow data (proc count, network, Wi-Fi, thermal, mounts) reuses prev
-    // sample for STATS_SLOW_CACHE_MS so live CPU does not add load.
-    const prevSlow = (prev && prev._slow && typeof prev._slow === 'object') ? prev._slow : null;
-    const slowFresh = !!(prevSlow && prevSlow.procRoot === procRoot &&
-        typeof prevSlow.ts === 'number' && nowMs >= prevSlow.ts &&
-        (nowMs - prevSlow.ts) < STATS_SLOW_CACHE_MS);
+    // Tiered sampling: fast 1s ticks read only /proc/stat + /proc/meminfo
+    // (+loadavg/uptime). Slow data (top processes, network, Wi-Fi, proc
+    // count, mounts) reuses the prev sample for 5s; thermal for 30s; disk
+    // df is cached by the caller for 120s. deps.tiersMs may override the
+    // slow/thermal intervals (tests).
+    const tiersMs = {
+        fast: STATS_REFRESH_MS,
+        slow: (d.tiersMs && typeof d.tiersMs.slow === 'number') ? d.tiersMs.slow : STATS_SLOW_CACHE_MS,
+        thermal: (d.tiersMs && typeof d.tiersMs.thermal === 'number') ? d.tiersMs.thermal : STATS_THERMAL_CACHE_MS,
+        disk: STATS_DISK_CACHE_MS
+    };
+    const prevSlow = (prev && prev._slow && typeof prev._slow === 'object' && prev._slow.procRoot === procRoot)
+        ? prev._slow : null;
+    const prevThermal = (prev && prev._thermal && typeof prev._thermal === 'object')
+        ? prev._thermal
+        : (prevSlow && prevSlow.thermal ? { ts: prevSlow.ts, thermal: prevSlow.thermal } : null);
+    const due = diagnosticsState.dueStatsTiers({
+        slow: prevSlow ? prevSlow.ts : null,
+        thermal: prevThermal ? prevThermal.ts : null
+    }, nowMs, tiersMs);
+    const slowFresh = !due.slow;
+    const thermalFresh = !due.thermal;
 
     // 1. CPU: loadavg + core count + /proc/stat diff
     let loadAvg = null;
@@ -2204,12 +2319,17 @@ function sampleSystemStats(deps) {
                 }
             }
         } catch (e) {}
-        try {
-            if (typeof osApi.cpus === 'function') {
-                const c = osApi.cpus();
-                if (Array.isArray(c) && c.length > 0) osCoreCount = c.length;
-            }
-        } catch (e) {}
+        /* os.cpus() allocates per-core objects; only needed until the
+         * core count is known (parsed /proc/stat cores win anyway). */
+        osCoreCount = (prev && prev.cpu && typeof prev.cpu.coreCount === 'number') ? prev.cpu.coreCount : null;
+        if (osCoreCount === null) {
+            try {
+                if (typeof osApi.cpus === 'function') {
+                    const c = osApi.cpus();
+                    if (Array.isArray(c) && c.length > 0) osCoreCount = c.length;
+                }
+            } catch (e) {}
+        }
     }
 
     let parsedStat = null;
@@ -2339,8 +2459,9 @@ function sampleSystemStats(deps) {
         wlan0Ip = prevSlow.wlan0Ip;
         wlanBridgeIp = prevSlow.wlanBridgeIp;
         netDev = prevSlow.netDev || null;
-        if (leaseInfo === null) leaseInfo = readLeaseInfo({ fs: fsApi });
-        thermal = prevSlow.thermal || thermal;
+        if (leaseInfo === null) {
+            leaseInfo = prevSlow.leaseInfo !== undefined ? prevSlow.leaseInfo : readLeaseInfo({ fs: fsApi });
+        }
     } else {
         procCount = null;
         if (fsApi && typeof fsApi.readdirSync === 'function') {
@@ -2397,11 +2518,13 @@ function sampleSystemStats(deps) {
             const prevDev = prevNetDev && prevNetDev[nm] ? prevNetDev[nm] : null;
             let rxPerSec = null;
             let txPerSec = null;
-            if (curDev && prevDev && elapsedSec !== null && elapsedSec > 0) {
+            const netElapsedSec = (prevSlow && typeof prevSlow.ts === 'number' && nowMs > prevSlow.ts)
+                ? ((nowMs - prevSlow.ts) / 1000) : elapsedSec;
+            if (curDev && prevDev && netElapsedSec !== null && netElapsedSec > 0) {
                 const drx = curDev.rxBytes - prevDev.rxBytes;
                 const dtx = curDev.txBytes - prevDev.txBytes;
-                if (drx >= 0 && isFinite(drx)) rxPerSec = drx / elapsedSec;
-                if (dtx >= 0 && isFinite(dtx)) txPerSec = dtx / elapsedSec;
+                if (drx >= 0 && isFinite(drx)) rxPerSec = drx / netElapsedSec;
+                if (dtx >= 0 && isFinite(dtx)) txPerSec = dtx / netElapsedSec;
             }
             ifaces.push({
                 name: redactSecrets(nm).slice(0, 24),
@@ -2413,14 +2536,18 @@ function sampleSystemStats(deps) {
             });
         }
         leaseInfo = d.leaseInfo !== undefined ? d.leaseInfo : readLeaseInfo({ fs: fsApi });
+        netDev = netDev;
+    }
 
-        // 6. Thermal sensors
+    // 6. Thermal sensors: own 30s tier, independent of the 5s slow tier.
+    if (thermalFresh && prevThermal) {
+        thermal = prevThermal.thermal || thermal;
+    } else {
         thermal = readThermalTemps(fsApi, {
             maxZones: STATS_MAX_THERMAL_ZONES,
             thermalRoot: d.thermalRoot || STATS_DEFAULT_THERMAL_ROOT,
             hwmonRoot: d.hwmonRoot || STATS_DEFAULT_HWMON_ROOT
         });
-        netDev = netDev;
     }
 
     // 7. Signals mini row (skipped in low-power computer-stats-only ticks)
@@ -2507,6 +2634,14 @@ function sampleSystemStats(deps) {
         relay: relayState,
         capture: captureInfo,
         topProcesses: topProcesses,
+        tiers: {
+            fastMs: tiersMs.fast,
+            slowMs: tiersMs.slow,
+            thermalMs: tiersMs.thermal,
+            diskMs: tiersMs.disk,
+            slowSampled: !slowFresh,
+            thermalSampled: !thermalFresh
+        },
         _slow: {
             ts: slowFresh ? prevSlow.ts : nowMs,
             procRoot: procRoot,
@@ -2515,9 +2650,13 @@ function sampleSystemStats(deps) {
             wlan0Ip: wlan0Ip,
             wlanBridgeIp: wlanBridgeIp,
             netDev: netDev,
-            thermal: thermal,
             wifiSignalDbm: wifiSignalDbm,
-            mountCount: mountCount
+            mountCount: mountCount,
+            leaseInfo: leaseInfo
+        },
+        _thermal: {
+            ts: thermalFresh && prevThermal ? prevThermal.ts : nowMs,
+            thermal: thermal
         }
     };
 }
@@ -3554,6 +3693,8 @@ async function runSystemScan(options) {
     const report = {
         kind: 'scan',
         version: APP_VERSION,
+        buildHash: BUILD_HASH,
+        diagnostics: opts.diagnostics || null,
         profile: profile,
         readOnly: true,
         ts: startMs,
@@ -4142,6 +4283,45 @@ function validateDiscoverParams(opRaw, rawParams) {
             return { ok:false, op:op, params:{}, error:'root_saved_log_download path must match /var/opt/mgu-updater/logs/*.txt.gz' };
         }
         return { ok:true, op:op, params:{ path:p.path, offset:clampInt(p.offset,0,2097152,0), maxBytes:clampInt(p.maxBytes,1,32768,32768) } };
+    }
+
+    if (op === 'root_file_download') {
+        const badFile = rejectUnknownParams(op, p, ['path', 'offset', 'maxBytes', 'expectedIdentity', 'expectedSha256']);
+        if (badFile) return badFile;
+        const vpFile = validateDiscoverPath(p.path);
+        if (!vpFile.ok) return { ok: false, op: op, params: {}, error: vpFile.error };
+        if (!/^(\/var\/opt\/cockpit-fullview\/logs|\/var\/opt\/mgu-updater\/logs|\/var\/opt\/public\/oap\/oap_\d+\/data)\/.+/.test(vpFile.path)) {
+            return { ok: false, op: op, params: {}, error: 'root_file_download path must be under cockpit-fullview/logs, mgu-updater/logs, or X7 AI data dir' };
+        }
+        const offset = p.offset === undefined ? 0 : p.offset;
+        if (typeof offset !== 'number' || Math.floor(offset) !== offset || offset < 0 || offset > 8388608) {
+            return { ok: false, op: op, params: {}, error: 'root_file_download offset invalid' };
+        }
+        const outFile = {
+            path: vpFile.path,
+            offset: offset,
+            maxBytes: clampInt(p.maxBytes, 1, 32768, 32768)
+        };
+        if (p.expectedIdentity !== undefined) {
+            const ident = p.expectedIdentity;
+            const identKeys = (ident && typeof ident === 'object' && !Array.isArray(ident)) ? Object.keys(ident).sort() : [];
+            const identOk = identKeys.join(',') === 'dev,ino,mtimeMs,size' &&
+                ['dev', 'ino', 'size', 'mtimeMs'].every(function (k) {
+                    return typeof ident[k] === 'number' && Math.floor(ident[k]) === ident[k] && ident[k] >= 0;
+                }) && ident.size <= 8388608;
+            if (!identOk) return { ok: false, op: op, params: {}, error: 'root_file_download expectedIdentity invalid' };
+            outFile.expectedIdentity = { dev: ident.dev, ino: ident.ino, size: ident.size, mtimeMs: ident.mtimeMs };
+        }
+        if (p.expectedSha256 !== undefined) {
+            if (typeof p.expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(p.expectedSha256)) {
+                return { ok: false, op: op, params: {}, error: 'root_file_download expectedSha256 invalid' };
+            }
+            outFile.expectedSha256 = p.expectedSha256;
+        }
+        if (offset > 0 && (!outFile.expectedIdentity || !outFile.expectedSha256)) {
+            return { ok: false, op: op, params: {}, error: 'root_file_download offset>0 requires expectedIdentity and expectedSha256' };
+        }
+        return { ok: true, op: op, params: outFile };
     }
 
     if (op === 'preset') {
@@ -5963,7 +6143,7 @@ function appendCaptureEvent(capState, evt) {
     return capState;
 }
 
-function createCaptureState(config, baselineSnap, nowMs, commandId, fsApi) {
+function createCaptureState(config, baselineSnap, nowMs, commandId, fsApi, diagCtx) {
     const ts = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
     const logOffsets = {};
     const logPaths = (config && Array.isArray(config.logPaths)) ? config.logPaths : [];
@@ -6000,7 +6180,12 @@ function createCaptureState(config, baselineSnap, nowMs, commandId, fsApi) {
         approxBytes: 0,
         maxEvents: CAPTURE_MAX_EVENTS,
         maxBytes: CAPTURE_MAX_BYTES,
-        ticks: 0
+        ticks: 0,
+        /* Capture diagnostics context (subscription counters baseline,
+         * signal window, settings) supplied by the caller; null when a
+         * capture is created without it (report says not_recorded). */
+        diagCtx: (diagCtx && typeof diagCtx === 'object') ? diagCtx : null,
+        decodedChangeEvents: 0
     };
     appendCaptureEvent(state, {
         ts: ts,
@@ -6130,6 +6315,9 @@ function tickCapture(capState, deps, opts) {
         });
         const diffEvts = diffCaptureSnapshots(capState.lastSnapshot, nextSnap, nowMs);
         for (let i = 0; i < diffEvts.length; i++) {
+            if (diffEvts[i].type === 'signal_change') {
+                capState.decodedChangeEvents = (capState.decodedChangeEvents || 0) + 1;
+            }
             appendCaptureEvent(capState, diffEvts[i]);
             added++;
         }
@@ -6173,11 +6361,14 @@ function getCaptureStatus(capState, nowMs) {
         eventCount: capState.eventCount || 0,
         storedEvents: capState.events.length,
         dropped: capState.dropped || 0,
+        decodedChangeEvents: capState.decodedChangeEvents || 0,
+        eventSummary: diagnosticsState.classifyCaptureOutcome(
+            capState.events, capState.eventCount || 0, null, capState.decodedChangeEvents || 0),
         lastEvents: capState.events.slice(-20)
     };
 }
 
-function buildCaptureReport(capState, reason, nowMs, actionLog) {
+function buildCaptureReport(capState, reason, nowMs, actionLog, diagNow) {
     const ts = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
     const stopReason = reason || 'manual';
     capState.running = false;
@@ -6187,9 +6378,47 @@ function buildCaptureReport(capState, reason, nowMs, actionLog) {
         type: stopReason === 'timeout' ? 'capture_timeout' : 'capture_stop',
         detail: { reason: stopReason, ticks: capState.ticks || 0 }
     });
+    const diagCtx = (capState.diagCtx && typeof capState.diagCtx === 'object') ? capState.diagCtx : null;
+    const countersDelta = (diagCtx && diagCtx.countersAtStart && diagNow && diagNow.countersNow)
+        ? diagnosticsState.diffSignalCounters(diagCtx.countersAtStart, diagNow.countersNow)
+        : null;
+    const signalWindow = diagCtx && diagCtx.signalWindow ? Object.assign({}, diagCtx.signalWindow) : null;
+    if (signalWindow) {
+        signalWindow.endedAt = ts;
+        signalWindow.expiredBeforeStop = !!(signalWindow.expiresAt && signalWindow.expiresAt <= ts);
+        signalWindow.remainingMsAtStop = signalWindow.expiresAt
+            ? Math.max(0, signalWindow.expiresAt - ts) : null;
+        if (diagNow && diagNow.signalWindowNow) {
+            signalWindow.activeAtStop = !!diagNow.signalWindowNow.active;
+            signalWindow.reasonAtStop = diagNow.signalWindowNow.reason || null;
+        }
+    }
+    const captureDiagnostics = {
+        recorded: !!diagCtx,
+        note: diagCtx ? null : 'subscription/raw counters not recorded for this capture',
+        presetSettings: {
+            preset: capState.preset,
+            durationSec: capState.durationSec,
+            intervalMs: capState.intervalMs,
+            keywords: (capState.config && capState.config.keywords) || [],
+            logPaths: (capState.config && capState.config.logPaths) || [],
+            watchPaths: (capState.config && capState.config.watchPaths) || [],
+            procFilter: (capState.config && capState.config.procFilter) || []
+        },
+        settings: diagCtx && diagCtx.settings ? diagCtx.settings : null,
+        signalWindow: signalWindow,
+        counters: countersDelta,
+        decodedChangeEvents: capState.decodedChangeEvents || 0,
+        controlSignalChecklist: diagnosticsState.controlSignalChecklist(capState.preset, {
+            durationSec: capState.durationSec,
+            intervalMs: capState.intervalMs,
+            lowPower: diagCtx && diagCtx.settings ? diagCtx.settings.lowPower : null
+        })
+    };
     const report = {
         kind: 'capture',
         version: APP_VERSION,
+        buildHash: BUILD_HASH,
         readOnly: true,
         preset: capState.preset,
         commandId: capState.commandId,
@@ -6202,10 +6431,13 @@ function buildCaptureReport(capState, reason, nowMs, actionLog) {
         ticks: capState.ticks || 0,
         baseline: capState.baseline,
         final: summarizeCaptureSnapshot(capState.lastSnapshot),
+        captureDiagnostics: captureDiagnostics,
         actionLog: Array.isArray(actionLog) ? actionLog.slice(-20) : [],
         events: capState.events.slice(),
         truncated: (capState.dropped || 0) > 0
     };
+    report.eventSummary = diagnosticsState.classifyCaptureOutcome(
+        report.events, report.eventCount, countersDelta, capState.decodedChangeEvents || 0);
     let bytes = jsonByteLength(report);
     while (bytes > DISCOVER_MAX_REPORT_BYTES && report.events.length > 0) {
         report.events.shift();
@@ -6218,15 +6450,26 @@ function buildCaptureReport(capState, reason, nowMs, actionLog) {
         report.truncated = true;
         bytes = jsonByteLength(report);
     }
-    report.approxBytes = bytes;
+    if (report.truncated) {
+        report.eventSummary = diagnosticsState.classifyCaptureOutcome(
+            report.events, report.eventCount, countersDelta, capState.decodedChangeEvents || 0);
+        report.dropped = capState.dropped || report.dropped;
+    }
+    report.approxBytes = jsonByteLength(report);
     return report;
 }
 
 function formatCaptureSummary(report) {
     if (!report || typeof report !== 'object') return 'capture unavailable';
     const kb = typeof report.approxBytes === 'number' ? Math.max(1, Math.round(report.approxBytes / 1024)) : 0;
+    const es = report.eventSummary || {};
+    const outcome = es.outcome === 'no_events_recorded' ? ' no-events'
+        : (es.outcome === 'events_no_relevant_change' ? ' no-relevant-change'
+        : (es.outcome === 'relevant_change_recorded' ? ' relevant=' + (es.relevantChangeEvents || 0) : ''));
+    const sig = es.signalOutcome && es.signalOutcome !== 'not_recorded'
+        ? (' signals=' + es.signalOutcome.replace(/_/g, '-')) : '';
     return 'capture ' + (report.reason || 'done') + ' (' + (report.preset || '?') + '): events=' +
-        (report.eventCount || 0) + (report.dropped ? (' drop=' + report.dropped) : '') +
+        (report.eventCount || 0) + outcome + sig + (report.dropped ? (' drop=' + report.dropped) : '') +
         (kb ? (' ' + kb + 'KB') : '') +
         (report.truncated ? ' [trunc]' : '');
 }
@@ -6337,6 +6580,7 @@ async function runDiscover(options) {
                 data: {
                     identity: summarizeIdentity(osApi, procApi, opts.appCwd || ''),
                     capture: getCaptureStatus(capState, nowFn()),
+                    diagnostics: opts.diagnostics || null,
                     lastCommand: opts.lastCommand || '',
                     lastResult: opts.lastResult || '',
                     actionLog: actLog,
@@ -6359,7 +6603,7 @@ async function runDiscover(options) {
             const capState = captureCtx && typeof captureCtx.getState === 'function' ? captureCtx.getState() : null;
             res = { ok: true, truncated: false, data: getCaptureStatus(capState, nowFn()) };
         } else if (op === 'root_probe') {
-            const rc = opts.rootClient || rootClient;
+            const rc = opts.rootClient || loadRootClient();
             const rp = await rc.probeRootHelper({
                 socketPath: opts.rootSocketPath,
                 dataDir: opts.rootDataDir,
@@ -6372,7 +6616,7 @@ async function runDiscover(options) {
                 data: rp.ok ? rp.data : null
             };
         } else if (op === 'root_scan') {
-            const rc = opts.rootClient || rootClient;
+            const rc = opts.rootClient || loadRootClient();
             const rs = await rc.scanRootHelper(params, {
                 socketPath: opts.rootSocketPath,
                 dataDir: opts.rootDataDir,
@@ -6385,7 +6629,7 @@ async function runDiscover(options) {
                 data: rs.ok ? rs.data : null
             };
         } else if (ROOT_DISCOVER_HELPER_OPS[op]) {
-            const rcRoot = opts.rootClient || rootClient;
+            const rcRoot = opts.rootClient || loadRootClient();
             const rr = await rcRoot.requestRootHelper(ROOT_DISCOVER_HELPER_OPS[op], params, {
                 socketPath: opts.rootSocketPath,
                 dataDir: opts.rootDataDir,
@@ -6405,6 +6649,8 @@ async function runDiscover(options) {
     const report = {
         kind: 'discover',
         version: APP_VERSION,
+        buildHash: BUILD_HASH,
+        diagnostics: opts.diagnostics || null,
         readOnly: true,
         op: op,
         params: redactSecrets(params),
@@ -6453,6 +6699,7 @@ function formatDiscoverSummary(report) {
         else if (op === 'root_log_tail') detail = (d.linesReturned || 0) + ' lines';
         else if (op === 'root_saved_log_search') detail = (d.returned || 0) + ' saved-log hits';
         else if (op === 'root_saved_log_download') detail = (d.bytesReturned || 0) + 'B @' + (d.offset || 0) + '/' + (d.size || 0);
+        else if (op === 'root_file_download') detail = (d.bytesReturned || 0) + 'B @' + (d.offset || 0) + '/' + (d.size || 0) + (d.sha256Verified ? ' sha-ok' : '');
     }
     return 'discover ' + op + ' ok' + (detail ? (': ' + detail) : '') +
         (kb ? (' ' + kb + 'KB') : '') +
@@ -6474,7 +6721,8 @@ function appendLines(lines, entry, maxLines) {
 
 const HEAVY_COMMAND_MAX_AGE_SEC = 600;
 const SAY_MAX_AGE_SEC = 86400;
-function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead) {
+function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead, opts) {
+    const applyOpts = opts && typeof opts === 'object' ? opts : {};
     const cap = (typeof maxLines === 'number' && maxLines > 0) ? maxLines : MAX_LINES;
     let lastId = (state && typeof state.lastId === 'number' && isFinite(state.lastId)) ? state.lastId : 0;
     let lines = (state && Array.isArray(state.lines)) ? state.lines.slice() : [];
@@ -6501,6 +6749,8 @@ function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead) {
     const scans = [];
     const discovers = [];
     const says = [];
+    const rejected = [];
+    const validations = [];
     let lastCommand = (state && state.lastCommand) ? state.lastCommand : '';
     let linesAdded = 0;
     for (let i = 0; i < ordered.length; i++) {
@@ -6508,6 +6758,18 @@ function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead) {
         const ctype = String(it.type || '').trim().toLowerCase();
         if (it.id > lastId) lastId = it.id;
         const nowS = (typeof nowSec === 'number' && isFinite(nowSec)) ? nowSec : Math.floor(Date.now() / 1000);
+        /* Enum + envelope (nonce/expiry/replay when present). HMAC itself
+         * is verified by the poll caller via root-client before items
+         * reach here (opts.sigVerified); rejected items still advance
+         * lastId above so a bad item cannot redeliver-loop. */
+        const validation = diagnosticsState.validateCommandEnvelope(it, nowS, applyOpts.replayCache || null, applyOpts);
+        validations.push(validation);
+        if (!validation.ok) {
+            rejected.push({ id: it.id, type: ctype || null, reason: validation.reason });
+            lines = appendLines(lines, { id: it.id, role: 'sys', text: 'command #' + it.id + ' rejected (' + validation.reason + ')', ts: nowS }, cap);
+            linesAdded++;
+            continue;
+        }
         if (ctype === 'say' && typeof it.ts === 'number' && it.ts > 0 && (nowS - it.ts) > SAY_MAX_AGE_SEC) {
             continue;
         }
@@ -6573,6 +6835,8 @@ function applyQueueItems(state, items, maxLines, nowSec, allowSayAhead) {
         probes: probes,
         scans: scans,
         discovers: discovers,
+        rejected: rejected,
+        validations: validations,
         lastCommand: lastCommand
     };
 }
@@ -6760,6 +7024,19 @@ function loadState(settings) {
     } catch (e) { dtcScan = null; }
     const lastPollOkRaw = Number(get(SETTINGS_KEYS.lastPollOkTs));
     const lastPollOkTs = isFinite(lastPollOkRaw) && lastPollOkRaw > 0 ? Math.floor(lastPollOkRaw) : 0;
+    const restartRaw = Number(get(SETTINGS_KEYS.restartCount));
+    const restartCount = isFinite(restartRaw) && restartRaw > 0 ? Math.floor(restartRaw) : 0;
+    let cmdNonces = [];
+    try {
+        const cnRaw = get(SETTINGS_KEYS.cmdNonces);
+        const cnParsed = typeof cnRaw === 'string' ? JSON.parse(cnRaw) : cnRaw;
+        if (Array.isArray(cnParsed)) {
+            cmdNonces = cnParsed.filter(function (e) {
+                return e && typeof e === 'object' && typeof e.n === 'string';
+            }).slice(-diagnosticsState.REPLAY_CACHE_MAX)
+                .map(function (e) { return { n: e.n.slice(0, 128), exp: Number(e.exp) || 0 }; });
+        }
+    } catch (e) { cmdNonces = []; }
     return {
         lines: lines,
         lastId: lastId,
@@ -6777,6 +7054,8 @@ function loadState(settings) {
         anomalyPrevFaultCount: anomalyPrevFaultCount,
         dtcScan: dtcScan,
         lastPollOkTs: lastPollOkTs,
+        restartCount: restartCount,
+        cmdNonces: cmdNonces,
         bg: bgTheme.loadBgSettings(settings)
     };
 }
@@ -6814,6 +7093,12 @@ function saveState(settings, state) {
         }
         if (typeof state.lastPollOkTs === 'number' && state.lastPollOkTs > 0) {
             set(SETTINGS_KEYS.lastPollOkTs, String(Math.floor(state.lastPollOkTs)));
+        }
+        if (typeof state.restartCount === 'number' && state.restartCount > 0) {
+            set(SETTINGS_KEYS.restartCount, String(Math.floor(state.restartCount)));
+        }
+        if (Array.isArray(state.cmdNonces)) {
+            set(SETTINGS_KEYS.cmdNonces, JSON.stringify(state.cmdNonces.slice(-diagnosticsState.REPLAY_CACHE_MAX)));
         }
         if (state.bg) bgTheme.saveBgSettings(settings, state.bg);
     } catch (e) {}
@@ -6965,6 +7250,20 @@ if (mgu && typeof mgu.run === 'function') {
             } catch (e) {}
 
             const saved = loadState(ctx.settings);
+            const restartCount = (saved.restartCount || 0) + 1;
+            const diagnostics = diagnosticsState.createDiagnostics({
+                version: APP_VERSION,
+                buildHash: BUILD_HASH,
+                restartCount: restartCount,
+                helperRequiredVersion: ROOT_HELPER_REQUIRED_VERSION,
+                lastPollOkTs: saved.lastPollOkTs || 0,
+                bootT0Ms: BOOT_T0_MS,
+                bootMarks: BOOT_MARKS
+            });
+            diagnostics.mark('start');
+            setLazyDiagnostics(diagnostics);
+            const signalCounters = diagnosticsState.createSignalCounters(SIGNAL_DEFS);
+            const replayCache = diagnosticsState.createReplayCache(saved.cmdNonces || []);
             const state = {
                 activeView: 'terminal',
                 lines: saved.lines,
@@ -7037,8 +7336,11 @@ if (mgu && typeof mgu.run === 'function') {
                 anomalyPending: saved.anomalyPending || null,
                 anomalyPrevFaultCount: (typeof saved.anomalyPrevFaultCount === 'number' ? saved.anomalyPrevFaultCount : null),
                 anomalyBusy: false,
-                anomalyParked: null
+                anomalyParked: null,
+                restartCount: restartCount,
+                cmdNonces: saved.cmdNonces || []
             };
+            diagnostics.mark('stateLoaded');
 
             function logAction(entry) {
                 recordAction(state.actionLog, entry, ACTION_LOG_MAX);
@@ -7059,7 +7361,10 @@ if (mgu && typeof mgu.run === 'function') {
                     state.signalActivity.activeUntil = 0;
                     state.signalActivity.reason = null;
                 }
-                const report = buildCaptureReport(cap, reason, Date.now(), state.actionLog);
+                const report = buildCaptureReport(cap, reason, Date.now(), state.actionLog, {
+                    countersNow: diagnosticsState.snapshotSignalCounters(signalCounters),
+                    signalWindowNow: getCurrentSignalsActive(Date.now())
+                });
                 const summary = formatCaptureSummary(report);
                 sysLine(summary);
                 logAction({
@@ -7077,6 +7382,26 @@ if (mgu && typeof mgu.run === 'function') {
             const sleepGuard = udsV12.createSleepGuard();
             const spool = spoolAlerts.createSpool({ fs: fs, dataDir: ctx.dataDir || '' });
             let v12Reader = null;
+
+            /* Diagnostics snapshot for explicit reports / More / Settings.
+             * Never sent on the poll itself (no continuous telemetry). */
+            function diagSnapshot() {
+                try {
+                    if (typeof process !== 'undefined' && process.memoryUsage) {
+                        diagnostics.noteMemory(process.memoryUsage());
+                    }
+                } catch (e) {}
+                diagnostics.setSpool(spool.status());
+                return diagnostics.snapshot(Date.now());
+            }
+            function deferInit(name, delayMs, fn) {
+                const t = setTimeout(safe('defer:' + name, function () {
+                    diagnostics.mark('deferred:' + name);
+                    fn();
+                }), delayMs);
+                if (t && typeof t.unref === 'function') t.unref();
+            }
+            saveState(ctx.settings, state); /* persist restart count immediately */
 
             function getCurrentSignalsActive(nowMs) {
                 const parked = isVehicleParked({ rawSignals: state.rawSignals, sleepGuard: sleepGuard });
@@ -7133,9 +7458,23 @@ if (mgu && typeof mgu.run === 'function') {
                         getFieldStore: function () { return state.fieldStore; },
                         getV12: function () { return state.v12State; }
                     });
-                    const cap = createCaptureState(config, baseline, nowMs, cmdId, fs);
+                    const win = activateSignalsWindow(state.signalActivity, 'capture:' + config.preset, (config.durationSec || 300) * 1000, nowMs);
+                    const cap = createCaptureState(config, baseline, nowMs, cmdId, fs, {
+                        countersAtStart: diagnosticsState.snapshotSignalCounters(signalCounters),
+                        signalWindow: {
+                            startedAt: nowMs,
+                            expiresAt: win.activeUntil,
+                            reason: win.reason,
+                            durationMs: win.durationMs
+                        },
+                        settings: {
+                            lowPower: state.lowPower,
+                            alertsEnabled: state.alertsEnabled,
+                            pageVisible: pageVisible,
+                            activeView: state.activeView
+                        }
+                    });
                     state.captureState = cap;
-                    activateSignalsWindow(state.signalActivity, 'capture:' + config.preset, (config.durationSec || 300) * 1000, nowMs);
                     if (config.preset === 'battery' && v12Reader) {
                         v12Reader.pollIfDue(nowMs, true).then(function (r) {
                             if (r) { state.v12State = r; requestRender(); }
@@ -7185,6 +7524,7 @@ if (mgu && typeof mgu.run === 'function') {
                             intervalMs: config.intervalMs,
                             logPaths: config.logPaths,
                             watchPaths: config.watchPaths,
+                            signalWindow: cap.diagCtx ? cap.diagCtx.signalWindow : null,
                             baseline: cap.baseline
                         }
                     };
@@ -7257,7 +7597,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             function sampleCurrentStats(forceRender) {
                 const prev = state.stats;
-                const prevTermSig = terminalStatsSignature(prev);
+                const prevRegions = statsRegionSignatures(prev);
                 const leaseInfo = getCachedLease();
                 const next = sampleSystemStats({
                     fs: fs,
@@ -7295,14 +7635,13 @@ if (mgu && typeof mgu.run === 'function') {
                     sysLine(alRes.fired[ai].message);
                 }
                 if (!pageVisible) return;
-                if (state.activeView === 'status') {
+                /* Dirty-region gate: full-frame kit, so skip the redraw
+                 * entirely when no displayed region changed. */
+                const dirty = diagnosticsState.diffDirtyRegions(prevRegions, statsRegionSignatures(next));
+                if (state.activeView === 'status' || state.activeView === 'terminal') {
                     refreshDiskCache(false);
-                    requestRender();
-                } else if (state.activeView === 'terminal') {
-                    refreshDiskCache(false);
-                    if (forceRender || terminalStatsSignature(next) !== prevTermSig) {
-                        requestRender();
-                    }
+                    diagnostics.noteDirtyRegions(dirty.changed, !forceRender && !dirty.anyChanged);
+                    if (forceRender || dirty.anyChanged) requestRender();
                 } else if (forceRender) {
                     requestRender();
                 }
@@ -7340,7 +7679,7 @@ if (mgu && typeof mgu.run === 'function') {
                     try {
                         const res = await httpJson('POST', order[i].url, '/x7anomaly', {
                             token: state.token,
-                            body: { snapshot: snapshot, version: APP_VERSION },
+                            body: { snapshot: snapshot, version: APP_VERSION, buildHash: BUILD_HASH, diagnostics: diagSnapshot() },
                             timeoutMs: 8000
                         });
                         state.lastEndpoint = order[i].name;
@@ -7368,7 +7707,9 @@ if (mgu && typeof mgu.run === 'function') {
             function maybeAnomalySnapshot(reason) {
                 if (state.anomalyBusy || !state.token) return;
                 const nowMs = Date.now();
-                const gate = anomalyEngine.gateDecision(state.anomalyGate, nowMs);
+                const ae = loadAnomalyEngine();
+                if (!ae) return;
+                const gate = ae.gateDecision(state.anomalyGate, nowMs);
                 if (!gate.ok) return;
                 state.anomalyGate = gate.gate;
                 state.anomalyBusy = true;
@@ -7396,7 +7737,7 @@ if (mgu && typeof mgu.run === 'function') {
                         const faultCount = faultFresh && typeof state.dtcScan.dtcCount === 'number' ? state.dtcScan.dtcCount : null;
                         const prevFaultCount = (typeof state.anomalyPrevFaultCount === 'number' ? state.anomalyPrevFaultCount
                             : (state.anomalyPending && state.anomalyPending.snapshot ? state.anomalyPending.snapshot.faultCount : null));
-                        const anomalySnap = anomalyEngine.buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount, prevFaultCount: prevFaultCount, faultScanTs: faultFresh ? Math.floor(state.dtcScan.ts / 1000) : null });
+                        const anomalySnap = loadAnomalyEngine().buildSnapshot({ snapshot: snap, stats: stats, diskRoot: diskRoot, reason: reason, version: APP_VERSION, nowMs: Date.now(), faultCount: faultCount, prevFaultCount: prevFaultCount, faultScanTs: faultFresh ? Math.floor(state.dtcScan.ts / 1000) : null });
                         if (typeof anomalySnap.faultCount === 'number') {
                             state.anomalyPrevFaultCount = anomalySnap.faultCount;
                             saveState(ctx.settings, state);
@@ -7474,6 +7815,7 @@ if (mgu && typeof mgu.run === 'function') {
             } else {
                 try { signalsApi = require('./kit/signals'); } catch (e) { signalsApi = null; }
             }
+            function registerSignalWatchers() {
             if (signalsApi && typeof signalsApi.watch === 'function') {
                 // Low-power 0.4.1: NO opts.pollMs (eliminates continuous 29-interface getValue sweep).
                 // Native SOME/IP notifications may still arrive; handlers early-return cheap unless
@@ -7485,7 +7827,6 @@ if (mgu && typeof mgu.run === 'function') {
                         const fieldId = def.key + '.' + fieldName;
                         handlers[fieldName] = function (val) {
                             try {
-                                if (val === undefined || val === null) return;
                                 const tsNow = Date.now();
                                 const activeInfo = getCurrentSignalsActive(tsNow);
                                 const gate = shouldStoreSignal(def.key, fieldName, {
@@ -7495,6 +7836,8 @@ if (mgu && typeof mgu.run === 'function') {
                                     lastMinimalTs: state.signalActivity.lastMinimalTs,
                                     throttleMs: MINIMAL_SIGNAL_THROTTLE_MS
                                 });
+                                diagnosticsState.noteRawNotification(signalCounters, def.key, fieldName, val, gate, tsNow);
+                                if (val === undefined || val === null) return;
                                 if (!gate.store) return;
                                 if (gate.minimal) {
                                     state.signalActivity.lastMinimalTs[fieldId] = tsNow;
@@ -7523,27 +7866,54 @@ if (mgu && typeof mgu.run === 'function') {
                         };
                     });
                     def.instances.forEach(function (inst) {
+                        diagnosticsState.noteSubscription(signalCounters, def.key, 'registering');
                         try {
                             const p = signalsApi.watch(def.iface, inst, handlers, log);
-                            if (p && typeof p.catch === 'function') p.catch(function () {});
-                        } catch (e) {}
+                            if (p && typeof p.then === 'function') {
+                                p.then(function () {
+                                    diagnosticsState.noteSubscription(signalCounters, def.key, 'watch_ok');
+                                }).catch(function (e) {
+                                    diagnosticsState.noteSubscription(signalCounters, def.key, 'watch_error', e && e.message || e);
+                                });
+                            } else {
+                                diagnosticsState.noteSubscription(signalCounters, def.key, 'watch_ok');
+                            }
+                        } catch (e) {
+                            diagnosticsState.noteSubscription(signalCounters, def.key, 'watch_error', e && e.message || e);
+                        }
                     });
                 });
             } else {
+                SIGNAL_DEFS.forEach(function (def) {
+                    diagnosticsState.noteSubscription(signalCounters, def.key, 'api_unavailable');
+                });
                 log.info('x7ai signals API unavailable (read-only probes will report missing)');
             }
+            }
+            /* Staggered startup: first Terminal frame + poll go first;
+             * watcher registration follows 200ms later. Captures started
+             * before that honestly report subscription=not_registered. */
+            deferInit('signalWatchers', 200, registerSignalWatchers);
             v12Reader = new udsV12.V12Reader({
                 signalsApi: signalsApi,
                 log: log,
                 sleepGuard: sleepGuard,
                 pollMs: udsV12.V12_MIN_POLL_MS
             });
-            // Lazy read-only DTC scanner (19 02 0C only; zero idle cost, manual tap only)
-            const dtcScanner = new udsDtc.DtcScanner({
-                signalsApi: signalsApi,
-                log: log,
-                sleepGuard: sleepGuard
-            });
+            // Lazy read-only DTC scanner (19 02 0C only; module + scanner
+            // constructed on first Faults scan tap, zero idle cost).
+            let dtcScanner = null;
+            function ensureDtcScanner() {
+                if (dtcScanner) return dtcScanner;
+                const dtcMod = loadUdsDtc();
+                if (!dtcMod || typeof dtcMod.DtcScanner !== 'function') return null;
+                dtcScanner = new dtcMod.DtcScanner({
+                    signalsApi: signalsApi,
+                    log: log,
+                    sleepGuard: sleepGuard
+                });
+                return dtcScanner;
+            }
 
             let pageVisible = true;
             let pollBusy = false;
@@ -7602,8 +7972,9 @@ if (mgu && typeof mgu.run === 'function') {
             function ensureMessages() {
                 if (msgHandlers) return Promise.resolve(msgHandlers);
                 if (msgStarting) return msgStarting;
-                if (!messagesApp || typeof messagesApp.startMessages !== 'function') return Promise.resolve(null);
-                msgStarting = messagesApp.startMessages(ctx, {
+                const msgApp = loadMessagesApp();
+                if (!msgApp || typeof msgApp.startMessages !== 'function') return Promise.resolve(null);
+                msgStarting = msgApp.startMessages(ctx, {
                     isActive: function () { return state.activeView === 'messages' && pageVisible; },
                     getToken: function () { return state.token || null; },
                     getBases: function () {
@@ -7778,7 +8149,8 @@ if (mgu && typeof mgu.run === 'function') {
                         left: left, right: right, panelY: panelY, panelH: panelH
                     }, {
                         fullH: fullH,
-                        hasBg: hasBg
+                        hasBg: hasBg,
+                        diagLine: diagnosticsState.formatDiagnosticsLine(diagSnapshot())
                     }, {
                         txt: txt,
                         measureW: measureW,
@@ -7807,7 +8179,7 @@ if (mgu && typeof mgu.run === 'function') {
                            (loadArr[1] !== null ? loadArr[1].toFixed(2) : 'n/a') + ' / ' +
                            (loadArr[2] !== null ? loadArr[2].toFixed(2) : 'n/a'))
                         : 'load n/a';
-                    txt(loadHdr + '  \u00b7  0.5s refresh', innerX + innerW - 2, panelY + 54, 15, UI_THEME.dim, false, 'right');
+                    txt(loadHdr + '  \u00b7  CPU 1s \u00b7 net/proc 5s \u00b7 thermal 30s', innerX + innerW - 2, panelY + 54, 15, UI_THEME.dim, false, 'right');
 
                     const gridY = panelY + 90;
                     const footH = 28;
@@ -8022,7 +8394,7 @@ if (mgu && typeof mgu.run === 'function') {
                     }
 
                     const footY = panelY + panelH - 12;
-                    txt('Read-only live stats  \u00b7  sample ' + (stats.sampleMs || 0) + 'ms  \u00b7  df cached 120s  \u00b7  tokens redacted',
+                    txt('Read-only live stats  \u00b7  sample ' + (stats.sampleMs || 0) + 'ms  \u00b7  df cached 120s  \u00b7  ' + diagnosticsState.formatDiagnosticsLine(diagSnapshot()),
                         innerX + 4, footY, 13, UI_THEME.muted, false, 'left');
                     txt('Kill switch: relay controlled',
                         innerX + innerW - 4, footY, 13, UI_THEME.muted, false, 'right');
@@ -8030,7 +8402,7 @@ if (mgu && typeof mgu.run === 'function') {
                 } else if (state.activeView === 'signals') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
                     const sigAct = getCurrentSignalsActive(Date.now());
-                    const sigRes = panelsUi.renderSignalsPanel(cv, {
+                    const sigRes = loadPanelsUi().renderSignalsPanel(cv, {
                         left: left, right: right, panelY: panelY, panelH: panelH
                     }, {
                         snap: snap,
@@ -8052,7 +8424,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                 } else if (state.activeView === 'capture') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    panelsUi.renderCapturePanel(cv, {
+                    loadPanelsUi().renderCapturePanel(cv, {
                         left: left, right: right, panelY: panelY, panelH: panelH
                     }, {
                         captureState: state.captureState,
@@ -8104,7 +8476,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                 } else if (state.activeView === 'faults') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    const fltRes = panelsUi.renderFaultsPanel(cv, {
+                    const fltRes = loadPanelsUi().renderFaultsPanel(cv, {
                         left: left, right: right, panelY: panelY, panelH: panelH
                     }, {
                         activeAlerts: state.alertState.active,
@@ -8124,13 +8496,15 @@ if (mgu && typeof mgu.run === 'function') {
                             requestRender();
                         },
                         onScanFaults: function () {
-                            if (state.dtcScanning || dtcScanner.inFlight) return;
+                            const scanner = ensureDtcScanner();
+                            if (!scanner) { sysLine('DTC scanner unavailable (module failed to load)'); requestRender(); return; }
+                            if (state.dtcScanning || scanner.inFlight) return;
                             const startTs = Date.now();
                             state.dtcScanning = true;
                             state.dtcReplyCount = 0;
                             sysLine('DTC scan started (read-only 19 02 0C)...');
                             requestRender();
-                            dtcScanner.scan({
+                            scanner.scan({
                                 nowMs: startTs,
                                 onReply: function (_ecu, count) {
                                     state.dtcReplyCount = count;
@@ -8188,7 +8562,7 @@ if (mgu && typeof mgu.run === 'function') {
 
                 } else if (state.activeView === 'coding') {
                     if (!hasBg) cv.fillRect(left, 0, 1600 - left, fullH, UI_THEME.chatBg);
-                    const codRes = panelsUi.renderCodingPanel(cv, {
+                    const codRes = loadPanelsUi().renderCodingPanel(cv, {
                         left: left, right: right, panelY: panelY, panelH: panelH
                     }, {
                         catalog: spoolAlerts.CODING_CATALOG,
@@ -8328,8 +8702,8 @@ if (mgu && typeof mgu.run === 'function') {
                         ['Pairing', state.token ? 'Paired (scoped token)' : (state.pairCode ? 'Code set, ready' : 'Code needed'), state.token ? UI_THEME.liveDot : UI_THEME.pairDot],
                         ['Spool', spoolInfo.mode + ': ' + spoolInfo.count + '/' + spoolInfo.maxReports + (spoolInfo.dropped ? ' (drop ' + spoolInfo.dropped + ')' : ''), spoolInfo.count > 0 ? '#ffd60a' : UI_THEME.liveDot],
                         ['Alerts', state.alertsEnabled ? 'Enabled (5m cooldown)' : 'Muted', state.alertsEnabled ? UI_THEME.liveDot : '#8e96a6'],
-                        ['Root helper', rh.label || 'on-demand', rhDot],
-                        ['Version', 'X7 AI ' + APP_VERSION + (state.lowPower ? ' (LP ON)' : ' (LP OFF)'), '#e6edf3']
+                        ['Root helper', (rh.label || 'on-demand') + (rh.version ? (' v' + rh.version) : (' (req ' + ROOT_HELPER_REQUIRED_VERSION + ')')), rhDot],
+                        ['Version', 'X7 AI ' + APP_VERSION + ' ' + BUILD_HASH + ' restart #' + state.restartCount, '#e6edf3']
                     ];
                     const btnH = 36;
                     const btnY = L.cardY + L.cardH - 12 - btnH;
@@ -8616,7 +8990,7 @@ if (mgu && typeof mgu.run === 'function') {
 
             async function sendReportDirect(commandId, snap, summaryLines) {
                 if (!state.token) return false;
-                const body = { commandId: commandId, snapshot: snap, version: APP_VERSION };
+                const body = { commandId: commandId, snapshot: snap, version: APP_VERSION, buildHash: BUILD_HASH, diagnostics: diagSnapshot() };
                 if (Array.isArray(summaryLines) && summaryLines.length) {
                     body.lines = summaryLines;
                 }
@@ -8754,6 +9128,7 @@ if (mgu && typeof mgu.run === 'function') {
                     if (!state.token) {
                         const paired = await tryPair();
                         if (!paired || !paired.ok) {
+                            diagnostics.notePollFail('pair_failed');
                             state.pollFailures = (state.pollFailures || 0) + 1;
                             if (shouldRenderAfterPoll(prevKey, pollRenderKey(), pageVisible)) requestRender();
                             return;
@@ -8782,6 +9157,7 @@ if (mgu && typeof mgu.run === 'function') {
                         state.connected = false;
                         state.pollFailures = (state.pollFailures || 0) + 1;
                         const classified = classifyPollError(lastErr);
+                        diagnostics.notePollFail(classified.kind + ': ' + classified.detail);
                         state.lastPollErrorKind = classified.kind;
                         state.lastPollErrorText = classified.detail;
                         if (classified.kind === 'disabled') {
@@ -8805,6 +9181,8 @@ if (mgu && typeof mgu.run === 'function') {
 
                     state.pollFailures = 0;
                     state.lastPollOkTs = Date.now();
+                    diagnostics.notePollOk(state.lastPollOkTs);
+                    if (!state._diagFirstPollOk) { state._diagFirstPollOk = true; diagnostics.mark('firstPollOk'); }
                     state.lastPollErrorKind = '';
                     state.lastPollErrorText = '';
                     // Lean terminal ignores briefing/dashboard/map payloads for relay v48 compatibility.
@@ -8826,14 +9204,58 @@ if (mgu && typeof mgu.run === 'function') {
                         }).catch(function () {});
                     }
 
-                    const items = Array.isArray(got.items) ? got.items : [];
+                    const rawItems = Array.isArray(got.items) ? got.items : [];
+                    /* Relay v50: every item is HMAC-signed with the scoped
+                     * X7 token (state.token, from pairing/settings; the
+                     * same token this poll authenticated with). Verify
+                     * before acting and drop failures. Token is present
+                     * whenever a poll succeeds; if it somehow is not,
+                     * executable types fail closed and only say lines
+                     * continue (observe mode). Dropped ids still advance
+                     * the cursor so bad items cannot redeliver-loop, and
+                     * id dedupe + nonce replay cache remain in force. */
+                    const items = [];
+                    let droppedSig = 0;
+                    let droppedMaxId = state.lastId || 0;
+                    if (rawItems.length) {
+                        const rcVerify = loadRootClient();
+                        for (let vi = 0; vi < rawItems.length; vi++) {
+                            const item = rawItems[vi];
+                            const verdict = (rcVerify && typeof rcVerify.verifyRelayCommand === 'function')
+                                ? rcVerify.verifyRelayCommand(item, state.token)
+                                : { ok: false, error: 'verifier unavailable' };
+                            if (verdict.ok) {
+                                items.push(item);
+                            } else if (!state.token && item && String(item.type || '').toLowerCase() === 'say') {
+                                diagnostics.noteCommand({ ok: true, unsigned: true, signed: !!item.sig, sigVerified: false });
+                                items.push(item);
+                            } else {
+                                droppedSig++;
+                                if (item && typeof item.id === 'number' && item.id > droppedMaxId) droppedMaxId = item.id;
+                                diagnostics.noteCommand({ ok: false, reason: 'sig_rejected', signed: !!(item && item.sig) });
+                                log.error('x7ai dropped unverified command #' + (item && item.id) + ': ' + (verdict.error || 'bad signature'));
+                            }
+                        }
+                        if (droppedSig) {
+                            sysLine('dropped ' + droppedSig + ' unverified relay command(s)');
+                            if (droppedMaxId > (state.lastId || 0)) state.lastId = droppedMaxId;
+                            saveState(ctx.settings, state);
+                        }
+                    }
                     if (items.length) {
                         state.pollFailures = 0;
                         const prevCursor = state.lastId || 0;
-                        const applied = applyQueueItems(state, items, MAX_LINES, Math.floor(Date.now() / 1000), typeof got.next === "number" && got.next < Math.max.apply(null, items.map(function (it) { return it.id || 0; })));
+                        const nowSec = Math.floor(Date.now() / 1000);
+                        const applied = applyQueueItems(state, items, MAX_LINES, nowSec, typeof got.next === "number" && got.next < Math.max.apply(null, items.map(function (it) { return it.id || 0; })), {
+                            replayCache: replayCache,
+                            sigVerified: !!state.token
+                        });
+                        (applied.validations || []).forEach(function (v) { diagnostics.noteCommand(v); });
+                        state.cmdNonces = replayCache.serialize(nowSec);
                         state.lines = applied.state.lines;
-                        state.lastId = (typeof got.next === 'number' && got.next >= prevCursor)
-                            ? got.next : applied.state.lastId;
+                        state.lastId = Math.max(
+                            (typeof got.next === 'number' && got.next >= prevCursor) ? got.next : applied.state.lastId,
+                            droppedMaxId);
                         if (pageVisible) requestRender();
                         if (applied.lastCommand) state.lastCommand = applied.lastCommand;
                         saveState(ctx.settings, state);
@@ -8913,7 +9335,8 @@ if (mgu && typeof mgu.run === 'function') {
                                     profile: sc.profile,
                                     rawSignals: state.rawSignals,
                                     appCwd: __dirname,
-                                    nowMs: Date.now()
+                                    nowMs: Date.now(),
+                                    diagnostics: diagSnapshot()
                                 });
                                 const summary = formatScanSummary(scanReport);
                                 state.lastScanSummary = summary;
@@ -8992,10 +9415,18 @@ if (mgu && typeof mgu.run === 'function') {
                                         lastCommand: state.lastCommand,
                                         lastResult: state.lastResult,
                                         captureCtx: captureCtx,
+                                        diagnostics: diagSnapshot(),
                                         rootDataDir: ctx.dataDir || ''
                                     });
                                     if (opLbl === 'root_probe') {
-                                        state.rootHelperStatus = rootClient.summarizeRootStatus(discReport, Date.now());
+                                        const rcSummary = loadRootClient();
+                                        if (rcSummary) state.rootHelperStatus = rcSummary.summarizeRootStatus(discReport, Date.now());
+                                        if (discReport && discReport.data && discReport.data.helperVersion) {
+                                            state.rootHelperStatus.version = String(discReport.data.helperVersion);
+                                            diagnostics.setHelper(state.rootHelperStatus.state, state.rootHelperStatus.version);
+                                        } else if (discReport) {
+                                            diagnostics.setHelper(discReport.ok ? 'ok' : 'error', null);
+                                        }
                                     }
                                     const summary = formatDiscoverSummary(discReport);
                                     sysLine(summary);
@@ -9036,6 +9467,7 @@ if (mgu && typeof mgu.run === 'function') {
                     }
                     if (shouldRenderAfterPoll(prevKey, pollRenderKey(), pageVisible)) requestRender();
                 } catch (e) {
+                    diagnostics.notePollFail('exception: ' + String(e && e.message || e).slice(0, 60));
                     state.connected = false;
                     state.pollFailures = (state.pollFailures || 0) + 1;
                     state.statusText = 'offline';
@@ -9047,8 +9479,10 @@ if (mgu && typeof mgu.run === 'function') {
                 }
             }
 
+            let pollExpectedAt = 0;
             function stopPolling() {
                 if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+                pollExpectedAt = 0;
             }
             function scheduleNextPoll() {
                 stopPolling();
@@ -9058,8 +9492,11 @@ if (mgu && typeof mgu.run === 'function') {
                     failures: state.pollFailures
                 });
                 state.lastPollIntervalMs = delayMs;
+                pollExpectedAt = Date.now() + delayMs;
                 pollTimer = setTimeout(safe('poll', function () {
                     pollTimer = null;
+                    if (pollExpectedAt) diagnostics.noteTimerLag('poll', Math.max(0, Date.now() - pollExpectedAt));
+                    pollExpectedAt = 0;
                     pollOnce();
                 }), delayMs);
                 if (pollTimer && typeof pollTimer.unref === 'function') pollTimer.unref();
@@ -9079,7 +9516,16 @@ if (mgu && typeof mgu.run === 'function') {
                 });
                 if (!iv) { stopStatsTimer(); return; }
                 if (statsTimer) return;
+                let statsExpectedAt = Date.now() + iv;
                 statsTimer = setInterval(safe('statsTick', function () {
+                    const nowTick = Date.now();
+                    diagnostics.noteTimerLag('stats', Math.max(0, nowTick - statsExpectedAt));
+                    statsExpectedAt = nowTick + iv;
+                    try {
+                        if (typeof process !== 'undefined' && process.memoryUsage) {
+                            diagnostics.noteMemory(process.memoryUsage());
+                        }
+                    } catch (e) {}
                     if (!shouldRunStatsTick({ pageVisible: pageVisible, activeView: state.activeView, lowPower: state.lowPower })) {
                         stopStatsTimer();
                         return;
@@ -9302,17 +9748,22 @@ if (mgu && typeof mgu.run === 'function') {
                 }));
             }
 
-            if (state.activeView === 'terminal' || state.activeView === 'status') {
-                refreshDiskCache(false);
-                sampleCurrentStats(false);
-            }
+            /* Staggered startup: first frame and first poll immediately;
+             * first stats sample, disk df, and anomaly wake deferred so
+             * they never block the Terminal transcript appearing. */
+            diagnostics.mark('handlersReady');
             requestRender();
+            diagnostics.mark('firstRenderQueued');
             syncStatsTimer();
             pollOnce();
-            setTimeout(safe('anomalyWake', function () {
+            deferInit('firstStatsSample', 60, function () {
+                if (state.activeView === 'terminal' || state.activeView === 'status') sampleCurrentStats(false);
+            });
+            deferInit('diskCache', 1200, function () { refreshDiskCache(false); });
+            deferInit('anomalyWake', 3000, function () {
                 flushAnomalyPending().catch(function () {});
                 maybeAnomalySnapshot('wake');
-            }), 3000);
+            });
         }
     });
 }
@@ -9320,6 +9771,8 @@ if (mgu && typeof mgu.run === 'function') {
 if (typeof module !== 'undefined') {
     module.exports = {
         APP_VERSION,
+        BUILD_HASH,
+        ROOT_HELPER_REQUIRED_VERSION,
         MAX_LINES,
         HEAVY_COMMAND_MAX_AGE_SEC,
         LOW_POWER_DEFAULT,
@@ -9354,6 +9807,8 @@ if (typeof module !== 'undefined') {
         buildTerminalEntries,
         terminalStatusBanner,
         terminalStatsSignature,
+        statsRegionSignatures,
+        statsViewSignature,
         formatCompactRate,
         renderTerminalStatsPanel,
         renderTerminalView,
@@ -9386,9 +9841,8 @@ if (typeof module !== 'undefined') {
         SNAPSHOT_KEYS,
         DASH,
         bgTheme,
-        feedUi,
-        anomalyEngine,
-        messagesApp,
+        textLayout,
+        diagnosticsState,
         parseWifiSignal,
         sampleTopProcesses,
         makeTxtOpts,
@@ -9414,7 +9868,14 @@ if (typeof module !== 'undefined') {
         buildStatusRows,
         STATS_REFRESH_MS,
         STATS_SLOW_CACHE_MS,
+        STATS_THERMAL_CACHE_MS,
         STATS_DISK_CACHE_MS,
+        loadMessagesApp,
+        loadPanelsUi,
+        loadAnomalyEngine,
+        loadUdsDtc,
+        loadRootClient,
+        lazyModuleLoaded,
         STATS_MAX_CORES,
         STATS_MAX_THERMAL_ZONES,
         STATS_MAX_IFACES,
@@ -9505,10 +9966,7 @@ if (typeof module !== 'undefined') {
         searchContentInRootsAsync,
         signalsEngine,
         udsV12,
-        udsDtc,
         spoolAlerts,
-        panelsUi,
-        rootClient,
         buildPreparedCodingRequest,
         discoverLogTail,
         discoverProc,
@@ -9553,4 +10011,13 @@ if (typeof module !== 'undefined') {
         saveState,
         httpJson
     };
+    /* Lazy modules stay reachable for tests/tools without loading them
+     * at app startup: access loads on demand. */
+    Object.defineProperties(module.exports, {
+        messagesApp: { enumerable: true, get: loadMessagesApp },
+        panelsUi: { enumerable: true, get: loadPanelsUi },
+        anomalyEngine: { enumerable: true, get: loadAnomalyEngine },
+        udsDtc: { enumerable: true, get: loadUdsDtc },
+        rootClient: { enumerable: true, get: loadRootClient }
+    });
 }

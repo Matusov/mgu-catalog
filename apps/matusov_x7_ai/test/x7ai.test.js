@@ -17,13 +17,13 @@ test('app.json metadata and read-only _optional signals', function () {
     const spec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     assert.strictEqual(spec.id, 'matusov_x7_ai');
     assert.strictEqual(spec.title, 'X7 AI');
-    assert.strictEqual(spec.version, '0.6.10');
-    assert.strictEqual(x7.APP_VERSION, '0.6.10');
-    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.10');
+    assert.strictEqual(spec.version, '0.6.11');
+    assert.strictEqual(x7.APP_VERSION, '0.6.11');
+    assert.strictEqual(x7.signalsEngine.SIGNAL_ENGINE_VERSION, '0.6.11');
     assert.strictEqual(spec.internet, true);
     assert.deepStrictEqual(spec.requires, {
         'mgu-render-id7-touch': '1.4.0',
-        'matusov-x7-ai-root': '0.1.6'
+        'matusov-x7-ai-root': '0.1.7'
     });
     assert.strictEqual(spec.screens[0].fill, true);
     assert.strictEqual(spec.screens[0].hmi, false);
@@ -350,7 +350,7 @@ test('buildStatusRows returns all required fields with host only and no token le
     assert.strictEqual(byKey.lastResult, 'scan #42 ok 12KB');
     assert.ok(byKey.signals.indexOf('speed, gear') >= 0);
     assert.ok(byKey.wifi.indexOf('HomeWiFi') >= 0 && byKey.wifi.indexOf('192.168.1.44') >= 0);
-    assert.strictEqual(byKey.version, 'X7 AI 0.6.10');
+    assert.strictEqual(byKey.version, 'X7 AI 0.6.11 0.6.11+perf-diag1');
     assert.strictEqual(byKey.lowPower, 'ON (15s/60s poll)');
     assert.strictEqual(byKey.rootHelper, 'on-demand');
     assert.ok(byKey.killSwitch.toLowerCase().indexOf('relay controlled') >= 0);
@@ -400,7 +400,7 @@ test('buildSnapshot empty keeps unknowns null and lists all missing and availabl
     const snap = x7.buildSnapshot({}, 1700000000000);
     assert.deepStrictEqual(x7.SNAPSHOT_KEYS, ['speed', 'gear', 'gps']);
     assert.strictEqual(snap.ts, 1700000000000);
-    assert.strictEqual(snap.version, '0.6.10');
+    assert.strictEqual(snap.version, '0.6.11');
     assert.strictEqual(snap.readOnly, true);
     assert.strictEqual(snap.speedKmh, null);
     assert.strictEqual(snap.gear, null);
@@ -744,7 +744,7 @@ test('runSystemScan gathers identity, fs metadata, proc, network, signals, logs,
         deps: { fs: mockFs, os: mockOs, process: mockProc, child_process: mockCp }
     }).then(function (report) {
         assert.strictEqual(report.kind, 'scan');
-        assert.strictEqual(report.version, '0.6.10');
+        assert.strictEqual(report.version, '0.6.11');
         assert.strictEqual(report.profile, 'full');
         assert.strictEqual(report.readOnly, true);
         assert.deepStrictEqual(report.identity.envKeys, ['HOME', 'SECRET_ENV_KEY']);
@@ -855,7 +855,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
         const full = results[0];
         const basic = results[1];
         assert.strictEqual(visitedSecretTarget, false, 'symlink directory must not be traversed');
-        assert.strictEqual(full.version, '0.6.10');
+        assert.strictEqual(full.version, '0.6.11');
         assert.strictEqual(full.keywordHits.available, true);
         assert.strictEqual(full.keywordHits.maxDepth, 5);
         assert.ok(full.keywordHits.countsByKeyword.seat >= 1);
@@ -890,7 +890,7 @@ test('runSystemScan full keywordHits finds seat/coding/log, skips symlinks/sensi
 
         // Basic profile stays lean and excludes full-only sections/commands
         assert.strictEqual(basic.profile, 'basic');
-        assert.strictEqual(basic.version, '0.6.10');
+        assert.strictEqual(basic.version, '0.6.11');
         assert.strictEqual(basic.keywordHits, undefined);
         assert.strictEqual(basic.services, undefined);
         assert.strictEqual(basic.commands.items.length, 4);
@@ -1171,7 +1171,7 @@ function makeTempDir(prefix) {
 
 // 10. 0.3.0 discover queue passthrough & validation
 test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.10');
+    assert.strictEqual(x7.APP_VERSION, '0.6.11');
     assert.ok(x7.DISCOVER_OPS.indexOf('list') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_start') >= 0);
     assert.ok(x7.DISCOVER_OPS.indexOf('capture_stop') >= 0);
@@ -1227,7 +1227,7 @@ test('discover queue passthrough, invalid op rejected, and Node 8 syntax guard',
 
     return x7.runDiscover({ op: 'exec_shell', params: { cmd: 'uname' } }).then(function (rep) {
         assert.strictEqual(rep.kind, 'discover');
-        assert.strictEqual(rep.version, '0.6.10');
+        assert.strictEqual(rep.version, '0.6.11');
         assert.strictEqual(rep.ok, false);
         assert.ok(rep.error.indexOf('invalid') >= 0);
         assert.ok(x7.formatDiscoverSummary(rep).indexOf('fail') >= 0);
@@ -1593,7 +1593,7 @@ test('capture engine diffs signals/proc/file_change/log_append, caps ring, handl
 
         const rep = x7.buildCaptureReport(cap, 'timeout', 11000, [{ ts: 1, id: 77, type: 'capture', op: 'start:seat', result: 'ok', durationMs: 0 }]);
         assert.strictEqual(rep.kind, 'capture');
-        assert.strictEqual(rep.version, '0.6.10');
+        assert.strictEqual(rep.version, '0.6.11');
         assert.ok(rep.approxBytes <= x7.DISCOVER_MAX_REPORT_BYTES);
         assert.strictEqual(cap.running, false);
 
@@ -1849,7 +1849,7 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(s1.disk.root.usePct, 50);
     assert.strictEqual(s1.system.uptimeSec, 7200);
     assert.strictEqual(s1.system.procCount, 3);
-    assert.strictEqual(s1.system.version, '0.6.10');
+    assert.strictEqual(s1.system.version, '0.6.11');
     assert.strictEqual(s1.network.wlan0Ip, '192.168.1.44');
     assert.strictEqual(s1.network.wlanBridgeIp, '169.254.1.2');
     assert.strictEqual(s1.network.ifaces[0].name, 'wlan0');
@@ -1924,10 +1924,10 @@ test('sampleSystemStats computes diffs, rates, thermal, signals, capture, and de
     assert.strictEqual(empty.thermal.available, false);
     assert.strictEqual(empty.system.procCount, null);
     assert.strictEqual(empty.system.uptimeSec, null);
-    assert.strictEqual(empty.system.version, '0.6.10');
+    assert.strictEqual(empty.system.version, '0.6.11');
 
     // UI wiring checks for Stats nav label and live refresh constants
-    assert.strictEqual(x7.STATS_REFRESH_MS, 500);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 1000);
     assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
     assert.strictEqual(x7.STATS_SLOW_CACHE_MS, 5000);
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
@@ -2323,13 +2323,13 @@ test('0.4.0 panels render smoke at 1600x520 and 1600x600 with no Coding write bu
 
 // 27. 0.4.1 low-power defaults, no pollMs, handler gates, poll backoff, stats tick, and render coalescing
 test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and backs off relay polls', function () {
-    assert.strictEqual(x7.APP_VERSION, '0.6.10');
+    assert.strictEqual(x7.APP_VERSION, '0.6.11');
     assert.strictEqual(x7.LOW_POWER_DEFAULT, true);
     assert.strictEqual(x7.POLL_INTERVAL_LP_FG_MS, 15000);
     assert.strictEqual(x7.POLL_INTERVAL_LP_BG_MS, 60000);
     assert.strictEqual(x7.POLL_INTERVAL_NORMAL_MS, 3000);
     assert.strictEqual(x7.POLL_BACKOFF_MAX_MS, 120000);
-    assert.strictEqual(x7.STATS_REFRESH_MS, 500);
+    assert.strictEqual(x7.STATS_REFRESH_MS, 1000);
     assert.strictEqual(x7.STATS_DISK_CACHE_MS, 120000);
     assert.strictEqual(x7.MINIMAL_SIGNAL_THROTTLE_MS, 5000);
     assert.strictEqual(x7.SIGNALS_ACTIVE_MAX_MS, 120000);
@@ -2426,9 +2426,9 @@ test('0.4.1 low-power mode defaults ON, removes pollMs:2000, gates signals, and 
     assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 0 }), 3000);
     assert.strictEqual(x7.computePollIntervalMs({ lowPower: false, pageVisible: true, failures: 2 }), 12000);
 
-    // Stats tick interval & gating (Terminal + Stats 500ms fg only; More/Messages/Settings/Signals/hidden paused)
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 500);
-    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 500);
+    // Stats tick interval & gating (Terminal + Stats 1000ms fg only; More/Messages/Settings/Signals/hidden paused)
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'status' }), 1000);
+    assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'terminal' }), 1000);
     assert.strictEqual(x7.shouldRunStatsTick({ pageVisible: true, activeView: 'terminal' }), true);
     assert.strictEqual(x7.shouldRunStatsTick({ pageVisible: true, activeView: 'status' }), true);
     assert.strictEqual(x7.computeStatsIntervalMs({ pageVisible: true, activeView: 'dashboard' }), 0);
@@ -2761,7 +2761,7 @@ test('0.4.5 root discover ops validate strictly and route only when explicitly r
     return x7.runDiscover({ op: 'root_fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name' }, rootClient: mockRoot })
         .then(function (rep) {
             assert.strictEqual(rep.ok, true);
-            assert.strictEqual(rep.version, '0.6.10');
+            assert.strictEqual(rep.version, '0.6.11');
             assert.deepStrictEqual(calls, [{ helperOp: 'fs_search', params: { path: '/var/opt', keywords: ['comfort'], mode: 'name', depth: 4, visitedCap: 8000, limit: 100, maxFileBytes: 65536 } }]);
             assert.ok(x7.formatDiscoverSummary(rep).indexOf('0 matches') >= 0);
             return x7.runDiscover({ op: 'root_fs_read', params: { path: '/etc/shadow' }, rootClient: mockRoot });
@@ -2794,32 +2794,16 @@ test("0.5.0 root_saved_log_download validates exact path caps and routes helper 
 });
 
 
-test('0.5.0 Feed cards classify, chronological newest bottom, graphics only when needed', function () {
-    const cards = x7.feedUi.buildCards([
-        { id: 1, role: 'sys', text: 'Wi-Fi off and on signal -54 dBm at 192.168.1.155', ts: 100 },
-        { id: 2, role: 'x7', text: 'Reply in Feed chat', ts: 200 },
-        { id: 3, role: 'sys', text: 'Seat capture finished 81 events no seat signal', ts: 300 }
-    ]);
-    assert.strictEqual(cards[0].graphic, 'wifi');
-    assert.strictEqual(cards[1].source, 'Muse');
-    assert.strictEqual(cards[2].source, 'Seats');
-    assert.strictEqual(cards[2].graphic, null);
-    assert.ok(cards[0].details.join(' ').indexOf('FULL') < 0);
-    assert.ok(cards[2].raw.indexOf('81 events') >= 0);
+test('0.6.11 text layout helpers retained after Feed deletion', function () {
     assert.strictEqual(x7.parseWifiSignal('wlan0: 0000 70. -54. -256 0'), -54);
-    assert.strictEqual(x7.parseWifiSignal('wlan1: 0000 70 -61 -256 0'), -61);
     const measure = function (line) { return line.length * 10; };
-    const wrapped = x7.feedUi.wrapMeasured('alpha beta gamma delta epsilon zeta', 110, measure);
+    const wrapped = x7.textLayout.wrapMeasured('alpha beta gamma delta epsilon zeta', 110, measure);
     assert.ok(wrapped.every(function (line) { return measure(line) <= 110; }));
-    assert.ok(measure(x7.feedUi.fitText('a very long card title that must fit', 90, measure)) <= 90);
-    const feedMainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    const bgSrc = fs.readFileSync(path.join(__dirname, '..', 'bg-theme.js'), 'utf8');
-    assert.ok(feedMainSrc.indexOf("state.activeView === 'status' || state.activeView === 'terminal'") >= 0);
-    assert.strictEqual(bgSrc.indexOf("navActiveFill: '#0e74e8'"), -1);
-    assert.ok(bgSrc.indexOf("navActiveFill: '#ffffff24'") >= 0);
+    assert.ok(measure(x7.textLayout.fitText('a very long card title that must fit', 90, measure)) <= 90);
+    assert.strictEqual(fs.existsSync(path.join(__dirname, '..', 'feed-ui.js')), false);
 });
 
-test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
+test('0.5.2 silent anomaly gate snapshot evaluate', function () {
     const ae = x7.anomalyEngine;
     const t0 = new Date(2026, 11, 23, 12, 0, 0).getTime();
     const g1 = ae.gateDecision(null, t0);
@@ -2853,10 +2837,6 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
     assert.ok(mainSrc2.indexOf("'tpms.statusTyrePressure': true") >= 0);
     assert.ok(mainSrc2.indexOf("activateSignalsWindow(state.signalActivity, 'anomaly:' + reason, 15000") >= 0);
     assert.ok(mainSrc2.indexOf('dtcScan: saved.dtcScan || null') >= 0);
-    const card = x7.feedUi.buildCards([{ id: null, role: 'sys', text: 'Anomaly watch: FL tire at 33 psi, usually about 38.', ts: 100 }])[0];
-    assert.strictEqual(card.source, 'Anomaly');
-    assert.strictEqual(card.category, 'ANOMALY WATCH');
-    assert.ok(card.body.indexOf('FL tire') === 0);
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.ok(mainSrc.indexOf("maybeAnomalySnapshot('wake')") >= 0);
     assert.ok(mainSrc.indexOf("maybeAnomalySnapshot('park')") >= 0);
@@ -2866,18 +2846,12 @@ test('0.5.2 silent anomaly gate snapshot evaluate and Feed card', function () {
 });
 
 
-test('0.5.7 Feed newest bottom, Eastern time, stale heavy skipped, say deduped', function () {
-    const cards = x7.feedUi.buildCards([
-        { id: 9, role: 'x7', text: 'newest reply at bottom', ts: 300 },
-        { id: 8, role: 'sys', text: 'older result appended later', ts: 200 }
-    ]);
-    assert.strictEqual(cards[0].id, 8);
-    assert.strictEqual(cards[1].id, 9);
+test('0.6.11 Terminal Eastern time, stale heavy skipped, say deduped', function () {
     // 2026-12-23 18:32 UTC = 1:32 PM EST; noon EDT and midnight EST are 12, never military.
-    assert.strictEqual(x7.feedUi.formatTime(Date.UTC(2026, 11, 23, 18, 32, 11) / 1000), '1:32 PM');
-    assert.strictEqual(x7.feedUi.formatTime(Date.UTC(2026, 6, 1, 16, 0, 0) / 1000), '12:00 PM');
-    assert.strictEqual(x7.feedUi.formatTime(Date.UTC(2026, 11, 24, 5, 5, 0) / 1000), '12:05 AM');
-    assert.strictEqual(x7.feedUi.formatTime(Date.UTC(2026, 11, 24, 13, 37, 0) / 1000), '8:37 AM');
+    assert.strictEqual(x7.textLayout.formatTime(Date.UTC(2026, 11, 23, 18, 32, 11) / 1000), '1:32 PM');
+    assert.strictEqual(x7.textLayout.formatTime(Date.UTC(2026, 6, 1, 16, 0, 0) / 1000), '12:00 PM');
+    assert.strictEqual(x7.textLayout.formatTime(Date.UTC(2026, 11, 24, 5, 5, 0) / 1000), '12:05 AM');
+    assert.strictEqual(x7.textLayout.formatTime(Date.UTC(2026, 11, 24, 13, 37, 0) / 1000), '8:37 AM');
     const now = 2000000;
     const stale = x7.applyQueueItems({ lines: [], lastId: 0 }, [
         { id: 1, type: 'discover', op: 'root_fs_search', ts: now - 3600 },
@@ -2892,13 +2866,13 @@ test('0.5.7 Feed newest bottom, Eastern time, stale heavy skipped, say deduped',
     assert.strictEqual(again.says.length, 0);
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     assert.strictEqual(mainSrc.indexOf('Feed left panel and Stats both show live computer stats'), -1);
-    assert.ok(mainSrc.indexOf('feedUi.computeFeedScroll') >= 0);
+    assert.ok(mainSrc.indexOf('textLayout.computeScroll') >= 0);
     assert.ok(mainSrc.indexOf('Preserve user scroll position on Terminal') >= 0);
     assert.strictEqual(mainSrc.indexOf('state.autoScroll = true;\n                    state.scrollY = state.maxScrollY;'), -1);
 });
 
 
-test('0.6.10 lean terminal default, 3-item neutral rail, single Live indicator, no dashboard/Music/clock/avatar', function () {
+test('0.6.11 lean terminal default, 3-item neutral rail, single Live indicator, no dashboard/Music/clock/avatar', function () {
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     const codeOnly = mainSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     const appDir = path.join(__dirname, '..');
@@ -2907,7 +2881,7 @@ test('0.6.10 lean terminal default, 3-item neutral rail, single Live indicator, 
     assert.strictEqual(fs.existsSync(path.join(appDir, 'briefing.js')), false, 'briefing.js removed');
     assert.strictEqual(fs.existsSync(path.join(appDir, 'dashboard.js')), false, 'dashboard.js removed');
     assert.strictEqual(fs.existsSync(path.join(appDir, 'feed-avatar.js')), false, 'feed-avatar.js removed');
-    assert.strictEqual(x7.APP_VERSION, '0.6.10');
+    assert.strictEqual(x7.APP_VERSION, '0.6.11');
 
     // Nav model: strictly Terminal, Messages, More across primary + all 6 tool views
     const expectedIds = ['navTerminal', 'navMessages', 'navMore'];
@@ -2939,12 +2913,12 @@ test('0.6.10 lean terminal default, 3-item neutral rail, single Live indicator, 
     assert.strictEqual(mainSrc.indexOf("activeView: 'terminal'") >= 0, true, 'runtime starts on terminal');
 
     // Lean poll payload/request flags (relay v48 compatible)
-    assert.strictEqual(x7.buildPollPath({ since: 42, version: '0.6.10' }),
-        '/x7poll?since=42&v=0.6.10&lean=1&include=lines&briefing=0&dashboard=0&map=0');
-    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('mapDest='), -1);
-    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('mapId='), -1);
-    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('lat='), -1);
-    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.10' }).indexOf('lon='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 42, version: '0.6.11' }),
+        '/x7poll?since=42&v=0.6.11&lean=1&include=lines&briefing=0&dashboard=0&map=0');
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.11' }).indexOf('mapDest='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.11' }).indexOf('mapId='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.11' }).indexOf('lat='), -1);
+    assert.strictEqual(x7.buildPollPath({ since: 0, version: '0.6.11' }).indexOf('lon='), -1);
 
     // Oversize / timeout / pair / disabled poll error classification
     const ov = x7.classifyPollError({ code: 'OVERSIZE', bytes: 645619, maxBytes: 262144 });

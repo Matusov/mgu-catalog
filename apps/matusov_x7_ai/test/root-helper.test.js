@@ -210,7 +210,7 @@ test('root-helper root_probe and root_scan return bounded sections with non-fata
         fs.writeFileSync(path.join(p1, 'cgroup'), '0::/system.slice/test.service\n');
         fs.writeFileSync(path.join(procNet, 'tcp'), '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:20B9 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 55555\n');
         fs.writeFileSync(path.join(oap12242, 'package.json'), JSON.stringify({ name: 'test_app', title: 'Test App', version: '1.2.3' }));
-        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.6', title: 'X7 AI root helper' }));
+        fs.writeFileSync(path.join(appCur, 'component.json'), JSON.stringify({ id: 'matusov-x7-ai-root', kind: 'tool', version: '0.1.7', title: 'X7 AI root helper' }));
         fs.writeFileSync(someipPath, JSON.stringify({ interfaces: { 'de.bmw.Test': {} } }));
 
         const fakeExec = function (bin, args, opts, cb) {
@@ -292,7 +292,7 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
     const comp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
     assert.strictEqual(comp.id, 'matusov-x7-ai-root');
     assert.strictEqual(comp.kind, 'tool');
-    assert.strictEqual(comp.version, '0.1.6');
+    assert.strictEqual(comp.version, '0.1.7');
     assert.deepStrictEqual(comp.requires, { 'mgu-deploy': '0.7.11' });
     assert.deepStrictEqual(comp.mguHmi, ['ID7']);
     assert.strictEqual(comp.uninstallable, true);
@@ -332,10 +332,10 @@ test('matusov-x7-ai-root component.json and systemd units match exact security f
 });
 
 // 9. Static security checks: no write/delete/kill/network/arbitrary shell in helper, Node 8 clean
-test('root-helper.js has no write/delete/kill/network/shell APIs and is Node 8 compatible', function () {
+test('root-helper.js has no vehicle write/delete/kill/network/shell APIs and is Node 8 compatible', function () {
     const src = fs.readFileSync(path.join(TOOL_DIR, 'root-helper.js'), 'utf8');
     [
-        'writeFile', 'appendFile', 'unlink', 'rmdir', 'rmSync', 'mkdirSync', 'renameSync',
+        'writeFile', 'appendFile', 'rmdir', 'rmSync',
         'chmodSync', 'chownSync', 'process.kill', "require('http')", "require('https')",
         "require('net')", "require('dgram')", 'childProcess.exec(', 'childProcess.execSync',
         'childProcess.spawn', 'shell: true', '?.', '??', '.replaceAll(', '.flatMap(',
@@ -343,6 +343,10 @@ test('root-helper.js has no write/delete/kill/network/shell APIs and is Node 8 c
     ].forEach(function (forbidden) {
         assert.strictEqual(src.indexOf(forbidden), -1, 'root-helper.js must not contain: ' + forbidden);
     });
+    assert.ok(src.indexOf('/run/matusov-x7-ai-root') >= 0, 'binary state must stay in helper tmpfs socket dir');
+    assert.strictEqual((src.match(/unlinkSync/g) || []).length, 1, 'only binary lock cleanup may unlink');
+    assert.strictEqual((src.match(/renameSync/g) || []).length, 1, 'only atomic binary state replace may rename');
+    assert.strictEqual((src.match(/mkdirSync/g) || []).length, 1, 'only helper tmpfs state dir may be created');
     assert.strictEqual(/catch\s*\{/.test(src), false, 'optional catch binding not allowed');
 });
 
@@ -420,7 +424,7 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    orig_dist = os.path.join(td, "dist")',
         '    os.makedirs(orig_dist, exist_ok=True)',
         '    comp = json.load(open("apps/matusov-x7-ai-root/component.json"))',
-        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.6.tgz")',
+        '    out = os.path.join(orig_dist, "matusov-x7-ai-root@0.1.7.tgz")',
         '    sz, dig = generate.pack_tool_kit("apps/matusov-x7-ai-root", comp, out)',
         '    assert sz > 0 and len(dig) == 64',
         '    with tarfile.open(out, "r:gz") as tf:',
@@ -437,11 +441,11 @@ test('generate.py add_local_tools packs matusov-x7-ai-root with sha256 and check
         '    generate.add_local_tools(sources, merged, set())',
         '    assert "matusov-x7-ai-root" in merged',
         '    entry = merged["matusov-x7-ai-root"]',
-        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.6"',
+        '    assert entry["kind"] == "tool" and entry["version"] == "0.1.7"',
         '    assert entry["requires"] == {"mgu-deploy": "0.7.11"}',
         '    assert entry["mguHmi"] == ["ID7"]',
         '    # Clean up tarball written to repo dist/ during test',
-        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.6.tgz")',
+        '    repo_tgz = os.path.join(orig_root, "dist", "matusov-x7-ai-root@0.1.7.tgz")',
         '    if os.path.exists(repo_tgz): os.remove(repo_tgz)',
         '    # Collision check',
         '    try:',
