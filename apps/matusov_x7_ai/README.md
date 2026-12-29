@@ -1,6 +1,12 @@
-# X7 AI (`matusov_x7_ai`) v0.6.11
+# X7 AI (`matusov_x7_ai`) v0.6.12
 
 Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Messages**, **More**), low-power live SOME/IP telemetry signals, discovery, event capture, health alerts, offline spool, faults summary, read-only coding catalog, and on-demand read-only root helper client (`mgu-render-id7-touch 1.4.0` + `matusov-x7-ai-root 0.1.7` + `patches/bmw-messages-kit.patch`).
+
+## What's New in 0.6.12
+- **Connectivity failure taxonomy (`connectivity-state.js`, pure Node 8)**: relay poll/pair failures are classified as `dns`, `tcp_connect`, `tls`, `http_status`, `timeout`, `wifi_no_ip`, `wifi_no_dhcp_lease`, `vehicle_asleep`, `oversize`, `pair_needed`, `disabled`, or `unknown`, using socket phase tagging in `httpJson` (lookup/connect/tls/request/response) plus observable context (Wi-Fi IP present, DHCP lease present, DNS server count, Wi-Fi signal bucket, vehicle condition/asleep, page visibility). A bounded 64-event structured ring plus per-category counters, consecutive-failure count, backoff level/next interval, and spool depth are kept in diagnostics and attached only to explicit reports (never the lean poll). Stored/logged fields are allowlisted enums/counts/booleans only: no hostnames, IPs, SSIDs, URLs, tokens, message text, or raw error messages. Logging is transition-only and flap-damped (at most one category-change line per 60s, plus recovery).
+- **Priority guard (`priority-guard.js`, pure Node 8)**: lean poll and `say` messages are handled synchronously and never queued. Heavy `probe`/`scan`/`discover` work (one binary chunk per discover job) runs single-flight in the background with a bounded queue (4), exact-duplicate binary chunk dedupe (same op+path+offset only; a different offset is never coalesced away), stale-job expiry/cancellation at command ts + 600s (monotonic queue-age fallback when the car clock is implausible), and overflow drops reported in the Terminal instead of silently. While the guard is busy the lean poll sends `busy=1`; relay v51 then delivers says only and pins the heavy cursor, so heavy commands stay persisted on the relay instead of backlogging in the car. Relay v51 also delivers at most one binary chunk per poll batch. Spool flush is bounded (2 reports when idle, 1 every 3rd successful poll during a transfer) and never awaited by the poll.
+- **Relay v51 short retention** (relay side, see relay report): bounded retention/rotation for relay-owned caches/copies only; source Messages data and user config are never deleted.
+- **Preserved**: lean Terminal/Messages/More navigation, read-only Messages (no Tapback reply), signed relay commands, root helper `0.1.7` unchanged, no driving/parked restrictions, no continuous telemetry, no seat movement or vehicle writes.
 
 ## What's New in 0.6.11
 - **Tiered Terminal/Stats sampling**: CPU total/per-core, RAM, load, and uptime every `1s`; top processes, network rates, Wi-Fi, and process count every `5s`; thermal every `30s`; disk `df` cached `120s`. Sampling still runs only while Terminal/Stats is foreground (`0ms` on Messages/More/tools/hidden). Network rates now divide by the actual slow-tier interval.
@@ -98,7 +104,7 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 - **Capture presets**: adds `battery`, `trip`, and `wifi474` alias for `wifi`.
 - **Async chunked discovery search**: `searchNameInRootsAsync` / `searchContentInRootsAsync` yield via `setTimeout` slices so UI stays responsive.
 
-## Views (v0.6.11)
+## Views (v0.6.12)
 | Nav | View | Purpose |
 |---|---|---|
 | **Terminal** | `terminal` | Default. Live CPU stats column (328px at 1600w) plus dominant transcript (newest bottom, 24-25px, scroll preservation, honest connecting/empty/offline/timeout/pair/paused/oversize states, one Live pill in rail, quiet setup-needed footer). |
@@ -109,9 +115,9 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 | **Capture** (under More) | `capture` | Preset buttons, start/stop, running state, event/dropped counts, last events, Offline Spool status. |
 | **Faults** (under More) | `faults` | Manual **Scan Faults** (read-only UDS `19 02 0C`), cached DTC list, stale age, answered/total ECUs, Copy to Terminal, no clear button (`0x14` excluded). |
 | **Coding** (under More) | `coding` | Selectable G07 coding catalog (`unknown/not read`), preview detail, **Prepare Request** (local only). Zero writes. |
-| **Settings** (under More) | `settings` | Background, darkness/blur, LAN host, pairing keypad, spool status, Root helper (required/observed version), Alerts/Low Power toggles, version `0.6.11` + build + restart count. |
+| **Settings** (under More) | `settings` | Background, darkness/blur, LAN host, pairing keypad, spool status, Root helper (required/observed version), Alerts/Low Power toggles, version `0.6.12` + build + restart count. |
 
-## Offline, Loading, Stale & Refresh Cadence (v0.6.11)
+## Offline, Loading, Stale & Refresh Cadence (v0.6.12)
 - **Terminal / Stats**: tiered foreground cadence (fast `1s`, slow `5s`, thermal `30s`, disk `df` cached `120s`); redraw skipped when per-region stats signatures are unchanged.
 - **Messages / More / Signals / Capture / Faults / Coding / Settings / hidden**: no stats sampling timer (`0ms`).
 - **Relay polling**: lean poll (lines/queue/status only, relay v49); Low Power ON defaults to `15s` foreground / `60s` background with backoff to `120s`; `6s` timeout; `256 KB` cap with distinct `Too big` state. Saved transcript stays visible offline with last-ok age.
@@ -173,7 +179,7 @@ Read-only BMW iDrive 7 assistant with lean 3-item navigation (**Terminal**, **Me
 - **`all`**: combines seat + wifi watch paths and up to 8 recent logs.
 - **`custom`**: caller-supplied validated `keywords`, `logPaths`, and `watchPaths`.
 
-## Capture Diagnostics (v0.6.11)
+## Capture Diagnostics (v0.6.12)
 Every capture report carries `eventSummary` and `captureDiagnostics` so a quiet capture can be interpreted instead of guessed at:
 
 - `eventSummary`: `totalEvents`, `storedEvents`, `lifecycleEvents` (start/stop/timeout), `changeEvents`, `relevantChangeEvents`, `errorEvents`, `logAppendEvents`, `decodedChangeEvents`, `byType`, `zeroTotalEvents`, `eventsButNoRelevantChange`, `outcome` (`no_events_recorded` vs `events_no_relevant_change` vs `relevant_change_recorded`), and `signalOutcome` (`no_raw_notifications` vs `raw_notifications_no_decoded_change` vs `decoded_change_recorded` vs `not_recorded`).
@@ -219,11 +225,11 @@ The Dec 23, 2026 seat capture ran `240s` with `81` events and `0` dropped; the c
 ## Coding Catalog Note
 `~/workspace/bmw-ai/x7-coding-guidelines.md` was not present during this build, so `CODING_CATALOG` uses a predetermined generic BMW X7 (G07) read-only reference list (all `unknown/not read`).
 
-## Car Test Steps (v0.6.11)
-1. Store Settings Check now, update X7 AI to `0.6.11` (root helper `0.1.7` required), open it: Terminal is the default view with live CPU stats on the left and transcript newest at bottom. One daylight photo.
+## Car Test Steps (v0.6.12)
+1. Store Settings Check now, update X7 AI to `0.6.12` (root helper `0.1.7` required, relay v51), open it: Terminal is the default view with live CPU stats on the left and transcript newest at bottom. One daylight photo.
 2. Confirm the 3-item rail (**Terminal**, **Messages**, **More**) with one Live pill; no Home/Feed/Dash, no Music, no header clock. More shows the diagnostics footer line.
 3. Messages stays read-only with reaction badges (first open may take a moment: lazy module load); More opens Stats/Signals/Capture/Faults/Coding/Settings; Back from tools returns to More, Back from More/Messages returns to Terminal.
-4. Relay commands still execute (say/probe/discover) against relay v50 signed queue; an unsigned or tampered item is dropped with a Terminal sys line, not executed.
+4. Relay commands still execute (say/probe/discover) against relay v51 signed queue; an unsigned or tampered item is dropped with a Terminal sys line, not executed.
 
 ## Local Tests
 ```sh

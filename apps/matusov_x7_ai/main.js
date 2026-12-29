@@ -1,5 +1,5 @@
 'use strict';
-/* X7 AI 0.6.11 — Lean terminal-first car preview: Terminal, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
+/* X7 AI 0.6.12 — Lean terminal-first car preview: Terminal, Messages, More tools grid, low-power read-only bridge, telemetry signals, discovery,
  * capture, health alerts, offline spool, faults summary, read-only coding catalog,
  * and on-demand read-only root helper client for BMW iDrive 7.
  *
@@ -16,6 +16,15 @@
  *   staggered after first render. Relay commands are HMAC-verified per item
  *   (root-client.verifyRelayCommand, relay v50) before acting; unsigned/invalid
  *   items are dropped and the cursor still advances so they cannot redeliver-loop.
+ * - Connectivity taxonomy (0.6.12): relay failures classified dns/tcp_connect/
+ *   tls/http_status/timeout/wifi_no_ip/wifi_no_dhcp_lease/vehicle_asleep/
+ *   oversize/pair_needed/disabled with a bounded structured event ring
+ *   (connectivity-state.js; allowlisted fields only, never host/IP/SSID/token).
+ * - Priority guard (0.6.12): lean poll + say messages first; probe/scan/
+ *   discover (incl. one binary chunk per job) run single-flight in the
+ *   background via priority-guard.js with bounded queue, exact-duplicate
+ *   chunk dedupe and stale-job expiry. While busy the lean poll sends
+ *   busy=1 so relay v51 pins heavy delivery (says still flow).
  * - V12 UDS only on explicit probe, capture battery preset, or active Signals panel.
  * - Root helper (matusov-x7-ai-root 0.1.7) strictly on-demand via discover root_probe/root_scan/root_fs_list/root_fs_read/root_fs_search/root_log_tail/root_saved_log_search/root_saved_log_download/root_file_download.
  *
@@ -51,6 +60,8 @@ const signalsEngine = require('./signals-engine');
 const udsV12 = require('./uds-v12');
 const spoolAlerts = require('./spool-alerts');
 const diagnosticsState = require('./diagnostics-state');
+const connectivityState = require('./connectivity-state');
+const priorityGuard = require('./priority-guard');
 const textLayout = require('./text-layout');
 let zlibMod = null;
 try { zlibMod = require('zlib'); } catch (e) { zlibMod = null; }
@@ -76,10 +87,10 @@ function lazyModuleLoaded(name) {
     return Object.prototype.hasOwnProperty.call(_lazyModules, name) && !!_lazyModules[name];
 }
 
-const APP_VERSION = '0.6.11';
+const APP_VERSION = '0.6.12';
 /* Source build identifier for this release (stamped per release, not a
  * content hash: a file cannot contain its own hash). */
-const BUILD_HASH = '0.6.11+perf-diag1';
+const BUILD_HASH = '0.6.12+conn-priority1';
 const ROOT_HELPER_REQUIRED_VERSION = '0.1.7';
 const MAX_LINES = 50;
 const LOW_POWER_DEFAULT = true;
@@ -790,36 +801,55 @@ function shouldRenderAfterPoll(prevKey, nextKey, pageVisible) {
     return prevKey !== nextKey;
 }
 
-function classifyPollError(err) {
-    if (!err) {
-        return { kind: 'offline', statusText: 'offline', detail: 'Relay unreachable' };
+function classifyPollError(err, ctx) {
+    /* Detailed taxonomy lives in connectivity-state.js; kind keeps the
+     * legacy UI values (timeout/oversize/disabled/pair_needed/offline)
+     * while category carries the detailed failure class. Detail text is
+     * built from allowlisted fields only (never err.message/host). */
+    let e = err && typeof err === 'object' ? err : null;
+    if (!e && err) e = {};
+    if (e && !e.code && /timeout/i.test(String(e.message || ''))) {
+        e = Object.assign({}, e, { code: 'TIMEOUT' });
     }
-    if (err.code === 'OVERSIZE') {
-        const kb = typeof err.bytes === 'number' ? Math.round(err.bytes / 1024) : 0;
-        const maxKb = typeof err.maxBytes === 'number' ? Math.round(err.maxBytes / 1024) : 256;
+    const classified = connectivityState.classifyRelayError(e || {}, ctx || {});
+    const category = classified.category;
+    if (category === 'oversize') {
+        const kb = e && typeof e.bytes === 'number' ? Math.round(e.bytes / 1024) : 0;
+        const maxKb = e && typeof e.maxBytes === 'number' ? Math.round(e.maxBytes / 1024) : 256;
         return {
-            kind: 'oversize',
+            kind: 'oversize', category: category,
             statusText: 'relay data too large',
             detail: 'Relay data too large' + (kb ? ' (' + kb + 'KB > ' + maxKb + 'KB)' : ' (> ' + maxKb + 'KB)')
         };
     }
-    if (err.code === 'TIMEOUT' || /timeout/i.test(String(err.message || ''))) {
-        return {
-            kind: 'timeout',
-            statusText: 'relay timeout',
-            detail: 'Relay request timed out (6s)'
-        };
-    }
-    if (err.status === 503) {
-        return { kind: 'disabled', statusText: 'disabled', detail: 'Relay disabled (kill switch)' };
-    }
-    if (err.status === 401 || err.status === 403) {
-        return { kind: 'pair_needed', statusText: 'pairing code needed', detail: 'Pairing code needed' };
+    const kind = (category === 'timeout' || category === 'disabled' ||
+        category === 'pair_needed') ? category : 'offline';
+    let detail;
+    if (category === 'timeout') detail = 'Relay request timed out (6s)';
+    else if (category === 'disabled') detail = 'Relay disabled (kill switch)';
+    else if (category === 'pair_needed') detail = 'Pairing code needed';
+    else if (category === 'http_status') detail = 'Relay HTTP ' + classified.httpStatus;
+    else if (!err) detail = 'Relay unreachable';
+    else detail = connectivityState.categoryLabel(category);
+    const tags = [];
+    if (classified.code && category !== 'timeout') tags.push(classified.code);
+    if (classified.endpointKind !== 'unknown') tags.push(classified.endpointKind);
+    if (tags.length && category !== 'disabled' && category !== 'pair_needed') {
+        detail += ' (' + tags.join(', ') + ')';
     }
     return {
-        kind: 'offline',
-        statusText: 'offline',
-        detail: err.status ? ('Relay HTTP ' + err.status) : 'Relay offline'
+        kind: kind,
+        category: category,
+        code: classified.code,
+        httpStatus: classified.httpStatus,
+        phase: classified.phase,
+        endpointKind: classified.endpointKind,
+        statusText: kind === 'offline' && category !== 'unknown'
+            ? connectivityState.categoryLabel(category)
+            : (kind === 'timeout' ? 'relay timeout'
+                : kind === 'disabled' ? 'disabled'
+                : kind === 'pair_needed' ? 'pairing code needed' : 'offline'),
+        detail: detail
     };
 }
 
@@ -841,7 +871,8 @@ function buildPollPath(opts) {
     const version = String(o.version || APP_VERSION);
     return '/x7poll?since=' + encodeURIComponent(String(since)) +
         '&v=' + encodeURIComponent(version) +
-        '&lean=1&include=lines&briefing=0&dashboard=0&map=0';
+        '&lean=1&include=lines&briefing=0&dashboard=0&map=0' +
+        (o.busy ? '&busy=1' : '');
 }
 
 function drawNavIconShared(cv, kind, cx, cy, color, disc) {
@@ -7138,9 +7169,13 @@ function httpJson(method, base, path, opts) {
         }
         const maxBytes = o.maxBytes || 262144;
         let settled = false;
+        /* Connectivity taxonomy phase tagging: socket lifecycle events
+         * only; the phase enum is attached to errors, never host/IP. */
+        let phase = 'lookup';
         function failOnce(err) {
             if (settled) return;
             settled = true;
+            if (err && typeof err === 'object' && !err.phase) err.phase = phase;
             reject(err);
         }
         const req = lib.request({
@@ -7151,6 +7186,7 @@ function httpJson(method, base, path, opts) {
             lookup: relayLookup,
             headers: headers
         }, function (res) {
+            phase = 'response';
             let buf = '';
             let byteLen = 0;
             res.setEncoding('utf8');
@@ -7160,6 +7196,7 @@ function httpJson(method, base, path, opts) {
                 if (byteLen > maxBytes) {
                     const overErr = new Error('relay response too large (' + Math.round(byteLen / 1024) + 'KB > ' + Math.round(maxBytes / 1024) + 'KB)');
                     overErr.code = 'OVERSIZE';
+                    overErr.phase = 'response';
                     overErr.bytes = byteLen;
                     overErr.maxBytes = maxBytes;
                     req.abort();
@@ -7183,11 +7220,24 @@ function httpJson(method, base, path, opts) {
                 }
             });
         });
+        req.on('socket', function (socket) {
+            /* Reused keep-alive sockets do not re-emit lookup/connect;
+             * start from request phase for those. */
+            if (socket && socket.connecting === false && phase === 'lookup') {
+                phase = 'request';
+            }
+            if (socket && typeof socket.once === 'function') {
+                socket.once('lookup', function () { if (phase === 'lookup') phase = 'connect'; });
+                socket.once('connect', function () { phase = isHttps ? 'tls' : 'request'; });
+                socket.once('secureConnect', function () { phase = 'request'; });
+            }
+        });
         const tmo = o.timeoutMs || 4000;
         req.setTimeout(tmo, function () {
             const tErr = new Error('timeout');
             tErr.code = 'TIMEOUT';
-            req.abort();
+            tErr.phase = phase;
+            try { req.abort(); } catch (e) {}
             failOnce(tErr);
         });
         req.on('error', failOnce);
@@ -7263,6 +7313,11 @@ if (mgu && typeof mgu.run === 'function') {
             diagnostics.mark('start');
             setLazyDiagnostics(diagnostics);
             const signalCounters = diagnosticsState.createSignalCounters(SIGNAL_DEFS);
+            /* 0.6.12 connectivity taxonomy + priority guard state.
+             * heavyGuard is created below once runHeavyJob exists. */
+            const connectivity = connectivityState.createConnectivityState({});
+            let heavyGuard = null;
+            let pollSuccessCount = 0;
             const replayCache = diagnosticsState.createReplayCache(saved.cmdNonces || []);
             const state = {
                 activeView: 'terminal',
@@ -7392,7 +7447,10 @@ if (mgu && typeof mgu.run === 'function') {
                     }
                 } catch (e) {}
                 diagnostics.setSpool(spool.status());
-                return diagnostics.snapshot(Date.now());
+                const snap = diagnostics.snapshot(Date.now());
+                snap.connectivity = connectivity.snapshot(Date.now());
+                snap.priorityGuard = heavyGuard ? heavyGuard.status() : null;
+                return snap;
             }
             function deferInit(name, delayMs, fn) {
                 const t = setTimeout(safe('defer:' + name, function () {
@@ -7917,7 +7975,6 @@ if (mgu && typeof mgu.run === 'function') {
 
             let pageVisible = true;
             let pollBusy = false;
-            let scanBusy = false;
             let pollTimer = null;
             let statsTimer = null;
             let renderQueued = false;
@@ -9120,6 +9177,267 @@ if (mgu && typeof mgu.run === 'function') {
                 ].join('|');
             }
 
+            /* ---- 0.6.12 connectivity context + priority guard ----
+             * Lean poll and say messages are handled synchronously in
+             * pollOnce and never queued. Heavy jobs (probe/scan/discover,
+             * one binary chunk per discover job) run single-flight in the
+             * background so chunk work cannot delay the next lean poll or
+             * message handling. While the guard is busy the poll sends
+             * busy=1 and relay v51 pins heavy delivery (says still flow),
+             * so no backlog builds in the car. */
+            function connectivityContext(endpointKind) {
+                let leaseInfo = null;
+                try { leaseInfo = getCachedLease(); } catch (e) {}
+                const lease = leaseInfo && leaseInfo.available ? leaseInfo.lease : null;
+                const net = state.stats && state.stats.network ? state.stats.network : null;
+                let wifiIpPresent = null;
+                if (lease && lease.ip) wifiIpPresent = true;
+                else if (net && net.wlan0Ip) wifiIpPresent = true;
+                else if (net) wifiIpPresent = false;
+                let dnsServerCount = null;
+                if (lease && Array.isArray(lease.dns)) dnsServerCount = lease.dns.length;
+                else {
+                    try { dnsServerCount = dns.getServers().length; } catch (e) { dnsServerCount = null; }
+                }
+                let vehicleCondition = null;
+                let vehicleAsleep = false;
+                try {
+                    const code = sleepGuard.getCode();
+                    if (typeof code === 'number') {
+                        const decoded = signalsEngine.decodeVehicleCondition(code);
+                        vehicleCondition = decoded && decoded.label ? decoded.label : null;
+                    }
+                    vehicleAsleep = !!sleepGuard.isLockedOrAsleep();
+                } catch (e) {}
+                return {
+                    endpointKind: endpointKind || 'unknown',
+                    wifiIpPresent: wifiIpPresent,
+                    dhcpLeasePresent: leaseInfo ? !!leaseInfo.available : null,
+                    dnsServerCount: dnsServerCount,
+                    wifiSignalDbm: net && typeof net.wifiSignalDbm === 'number' ? net.wifiSignalDbm : null,
+                    vehicleCondition: vehicleCondition,
+                    vehicleAsleep: vehicleAsleep,
+                    pageVisible: pageVisible
+                };
+            }
+            function connectivityMeta() {
+                const sp = spool.status();
+                return {
+                    backoffLevel: Math.min(6, state.pollFailures || 0),
+                    nextIntervalMs: computePollIntervalMs({
+                        lowPower: state.lowPower,
+                        pageVisible: pageVisible,
+                        failures: state.pollFailures
+                    }),
+                    spoolCount: sp.count,
+                    spoolBytes: sp.bytes
+                };
+            }
+            async function runHeavyJob(job) {
+                if (job.kind === 'probe') {
+                    const pr = job;
+                    const prStart = Date.now();
+                    state.activityText = 'running probe #' + pr.id;
+                    activateSignalsWindow(state.signalActivity, 'probe', SIGNALS_ACTIVE_MAX_MS, prStart);
+                    if (pageVisible) requestRender();
+                    await new Promise(function (resolve) {
+                        const t = setTimeout(resolve, PROBE_SETTLE_MS);
+                        if (t && typeof t.unref === 'function') t.unref();
+                    });
+                    if (v12Reader) {
+                        try { state.v12State = await v12Reader.pollIfDue(Date.now(), true); } catch (ve) {}
+                    }
+                    const snap = buildSnapshot(state.rawSignals, Date.now(), {
+                        fieldStore: state.fieldStore,
+                        fieldTs: state.fieldTs,
+                        v12: state.v12State,
+                        lowPower: state.lowPower
+                    });
+                    const elProbe = (snap.decoded && snap.decoded.electrical) || {};
+                    const probeAlerts = spoolAlerts.evaluateHealthAlerts({
+                        soc12Pct: elProbe.soc12Pct,
+                        v12: elProbe.v12
+                    }, state.alertState, Date.now(), { enabled: state.alertsEnabled });
+                    for (let pai = 0; pai < probeAlerts.fired.length; pai++) {
+                        sysLine(probeAlerts.fired[pai].message);
+                    }
+                    const summary = formatSnapshotSummary(snap);
+                    sysLine(summary);
+                    const ok = await sendReport(pr.id, snap);
+                    state.lastResult = ok
+                        ? ('probe #' + pr.id + ' ok (' + snap.present.length + '/' + SNAPSHOT_KEYS.length + ')')
+                        : ('probe #' + pr.id + ' upload failed');
+                    logAction({
+                        ts: prStart,
+                        id: pr.id,
+                        type: 'probe',
+                        op: null,
+                        result: state.lastResult,
+                        durationMs: Date.now() - prStart
+                    });
+                    state.activityText = 'idle';
+                    if (!ok) sysLine('probe #' + pr.id + ' report upload failed');
+                } else if (job.kind === 'scan') {
+                    const sc = job;
+                    const scStart = Date.now();
+                    try {
+                        activateSignalsWindow(state.signalActivity, 'scan', SIGNALS_ACTIVE_MAX_MS, scStart);
+                        state.activityText = 'running scan #' + sc.id + ' (' + sc.profile + ')';
+                        state.lastCommand = 'scan #' + sc.id + ' (' + sc.profile + ')';
+                        if (pageVisible) requestRender();
+                        const scanReport = await runSystemScan({
+                            profile: sc.profile,
+                            rawSignals: state.rawSignals,
+                            appCwd: __dirname,
+                            nowMs: Date.now(),
+                            diagnostics: diagSnapshot()
+                        });
+                        const summary = formatScanSummary(scanReport);
+                        state.lastScanSummary = summary;
+                        const lines = formatScanLines(scanReport);
+                        state.cachedLease = scanReport.network && scanReport.network.lease ? scanReport.network.lease : state.cachedLease;
+                        state.cachedLeaseTs = Date.now();
+                        sysLine(summary);
+                        state.activityText = 'uploading scan #' + sc.id;
+                        if (pageVisible) requestRender();
+                        const ok = await sendReport(sc.id, scanReport, lines);
+                        const kb = typeof scanReport.approxBytes === 'number' ? Math.max(1, Math.round(scanReport.approxBytes / 1024)) : 0;
+                        state.lastResult = ok
+                            ? ('scan #' + sc.id + ' ok' + (kb ? ' ' + kb + 'KB' : ''))
+                            : ('scan #' + sc.id + ' upload failed');
+                        logAction({
+                            ts: scStart,
+                            id: sc.id,
+                            type: 'scan',
+                            op: sc.profile,
+                            result: state.lastResult,
+                            durationMs: Date.now() - scStart
+                        });
+                        if (!ok) sysLine('scan #' + sc.id + ' report upload failed');
+                    } catch (scanErr) {
+                        const msg = redactSecrets(String(scanErr && scanErr.message || scanErr)).slice(0, 80);
+                        state.lastResult = 'scan #' + sc.id + ' error';
+                        sysLine('scan #' + sc.id + ' error: ' + msg);
+                        logAction({
+                            ts: scStart,
+                            id: sc.id,
+                            type: 'scan',
+                            op: sc.profile,
+                            result: 'error: ' + msg,
+                            durationMs: Date.now() - scStart
+                        });
+                    } finally {
+                        state.activityText = 'idle';
+                    }
+                } else if (job.kind === 'discover') {
+                    const dc = job;
+                    const dcStart = Date.now();
+                    const opLbl = dc.op || 'invalid';
+                    state.activityText = 'discover #' + dc.id + ' ' + opLbl;
+                    state.lastCommand = 'discover #' + dc.id + ' ' + opLbl;
+                    if (opLbl === 'signals' || opLbl === 'preset') {
+                        activateSignalsWindow(state.signalActivity, 'discover_' + opLbl, SIGNALS_ACTIVE_MAX_MS, dcStart);
+                    }
+                    if (pageVisible) requestRender();
+                    try {
+                        if (opLbl === 'capture_stop' && state.captureState && state.captureState.running) {
+                            const fin = finalizeCapture('manual', dc.id);
+                            if (fin) {
+                                const okCap = await sendReport(dc.id, fin.report, [fin.summary]);
+                                state.lastResult = okCap
+                                    ? ('capture stopped (' + fin.report.eventCount + ' events)')
+                                    : ('discover #' + dc.id + ' upload failed');
+                                if (!okCap) sysLine('discover #' + dc.id + ' capture report upload failed');
+                            } else {
+                                state.lastResult = 'discover #' + dc.id + ' no capture';
+                            }
+                        } else {
+                            const discReport = await runDiscover({
+                                op: dc.op,
+                                params: dc.params,
+                                commandId: dc.id,
+                                rawSignals: state.rawSignals,
+                                fieldStore: state.fieldStore,
+                                fieldTs: state.fieldTs,
+                                v12: state.v12State,
+                                lowPower: state.lowPower,
+                                appCwd: __dirname,
+                                actionLog: state.actionLog,
+                                lastCommand: state.lastCommand,
+                                lastResult: state.lastResult,
+                                captureCtx: captureCtx,
+                                diagnostics: diagSnapshot(),
+                                rootDataDir: ctx.dataDir || ''
+                            });
+                            if (opLbl === 'root_probe') {
+                                const rcSummary = loadRootClient();
+                                if (rcSummary) state.rootHelperStatus = rcSummary.summarizeRootStatus(discReport, Date.now());
+                                if (discReport && discReport.data && discReport.data.helperVersion) {
+                                    state.rootHelperStatus.version = String(discReport.data.helperVersion);
+                                    diagnostics.setHelper(state.rootHelperStatus.state, state.rootHelperStatus.version);
+                                } else if (discReport) {
+                                    diagnostics.setHelper(discReport.ok ? 'ok' : 'error', null);
+                                }
+                            }
+                            const summary = formatDiscoverSummary(discReport);
+                            sysLine(summary);
+                            state.activityText = 'uploading discover #' + dc.id;
+                            if (pageVisible) requestRender();
+                            const ok = await sendReport(dc.id, discReport, [summary]);
+                            state.lastResult = ok
+                                ? summary.slice(0, 48)
+                                : ('discover #' + dc.id + ' upload failed');
+                            logAction({
+                                ts: dcStart,
+                                id: dc.id,
+                                type: 'discover',
+                                op: opLbl,
+                                result: state.lastResult,
+                                durationMs: discReport.durationMs
+                            });
+                            if (!ok) sysLine('discover #' + dc.id + ' report upload failed');
+                        }
+                    } catch (dcErr) {
+                        const msg = redactSecrets(String(dcErr && dcErr.message || dcErr)).slice(0, 80);
+                        state.lastResult = 'discover #' + dc.id + ' error';
+                        sysLine('discover #' + dc.id + ' error: ' + msg);
+                        logAction({
+                            ts: dcStart,
+                            id: dc.id,
+                            type: 'discover',
+                            op: opLbl,
+                            result: 'error: ' + msg,
+                            durationMs: Date.now() - dcStart
+                        });
+                    } finally {
+                        state.activityText = 'idle';
+                    }
+                }
+                if (pageVisible) requestRender();
+            }
+            heavyGuard = priorityGuard.createPriorityGuard({
+                queueMax: priorityGuard.QUEUE_MAX,
+                maxQueueAgeMs: HEAVY_COMMAND_MAX_AGE_SEC * 1000,
+                runJob: runHeavyJob,
+                onEvent: function (ev) {
+                    if (ev.type === 'expired') {
+                        sysLine(ev.label + ' cancelled (stale queued command)');
+                        state.lastResult = ev.label + ' cancelled (stale)';
+                        log.info('x7ai priority guard expired ' + ev.label);
+                    } else if (ev.type === 'dropped_overflow') {
+                        sysLine(ev.label + ' dropped (heavy queue full)');
+                        state.lastResult = ev.label + ' dropped (queue full)';
+                        log.info('x7ai priority guard dropped ' + ev.label);
+                    } else if (ev.type === 'deduped') {
+                        log.info('x7ai priority guard deduped ' + ev.label);
+                    } else if (ev.type === 'failed') {
+                        log.error('x7ai heavy job failed ' + ev.label + ': ' + (ev.error || 'error'));
+                    }
+                    if (pageVisible) requestRender();
+                }
+            });
+
+
             async function pollOnce() {
                 if (pollBusy) return;
                 pollBusy = true;
@@ -9129,6 +9447,10 @@ if (mgu && typeof mgu.run === 'function') {
                         const paired = await tryPair();
                         if (!paired || !paired.ok) {
                             diagnostics.notePollFail('pair_failed');
+                            const pairFail = connectivity.noteFailure(
+                                { status: paired && paired.status ? paired.status : 0 },
+                                connectivityContext('lan'), connectivityMeta(), Date.now());
+                            if (pairFail.log) log.error(connectivityState.formatEventLine(pairFail.event));
                             state.pollFailures = (state.pollFailures || 0) + 1;
                             if (shouldRenderAfterPoll(prevKey, pollRenderKey(), pageVisible)) requestRender();
                             return;
@@ -9137,9 +9459,13 @@ if (mgu && typeof mgu.run === 'function') {
                     const order = endpointOrder(state.publicUrl, state.lanUrl || DEFAULT_LAN_URL, state.lastEndpoint);
                     let got = null;
                     let lastErr = null;
+                    let lastErrEndpoint = 'unknown';
                     for (let i = 0; i < order.length; i++) {
                         try {
-                            const path = buildPollPath({ since: state.lastId, version: APP_VERSION });
+                            const path = buildPollPath({
+                                since: state.lastId, version: APP_VERSION,
+                                busy: heavyGuard ? heavyGuard.busy() : false
+                            });
                             const res = await httpJson('GET', order[i].url, path, {
                                 token: state.token,
                                 timeoutMs: POLL_TIMEOUT_MS
@@ -9149,6 +9475,7 @@ if (mgu && typeof mgu.run === 'function') {
                             break;
                         } catch (e) {
                             lastErr = e;
+                            lastErrEndpoint = order[i].name;
                             if (e && (e.status === 401 || e.status === 503)) break;
                         }
                     }
@@ -9156,8 +9483,11 @@ if (mgu && typeof mgu.run === 'function') {
                     if (!got) {
                         state.connected = false;
                         state.pollFailures = (state.pollFailures || 0) + 1;
-                        const classified = classifyPollError(lastErr);
-                        diagnostics.notePollFail(classified.kind + ': ' + classified.detail);
+                        const failCtx = connectivityContext(lastErrEndpoint);
+                        const classified = classifyPollError(lastErr, failCtx);
+                        diagnostics.notePollFail(classified.category + ': ' + classified.detail);
+                        const connFail = connectivity.noteFailure(lastErr, failCtx, connectivityMeta(), Date.now());
+                        if (connFail.log) log.error(connectivityState.formatEventLine(connFail.event));
                         state.lastPollErrorKind = classified.kind;
                         state.lastPollErrorText = classified.detail;
                         if (classified.kind === 'disabled') {
@@ -9180,8 +9510,16 @@ if (mgu && typeof mgu.run === 'function') {
                     }
 
                     state.pollFailures = 0;
+                    pollSuccessCount++;
                     state.lastPollOkTs = Date.now();
                     diagnostics.notePollOk(state.lastPollOkTs);
+                    const connOk = connectivity.noteSuccess(
+                        { endpointKind: state.lastEndpoint, pageVisible: pageVisible },
+                        connectivityMeta(), state.lastPollOkTs);
+                    if (connOk.log) {
+                        log.info(connectivityState.formatEventLine(connOk.event) +
+                            ' recoveredFrom=' + (connOk.previousCategory || 'unknown'));
+                    }
                     if (!state._diagFirstPollOk) { state._diagFirstPollOk = true; diagnostics.mark('firstPollOk'); }
                     state.lastPollErrorKind = '';
                     state.lastPollErrorText = '';
@@ -9194,9 +9532,17 @@ if (mgu && typeof mgu.run === 'function') {
                     if (!wasConnected) {
                         log.info('x7ai connected via ' + state.lastEndpoint);
                     }
-                    // Auto-flush offline spool when relay is reachable (non-blocking)
-                    if (spool.status().count > 0) {
-                        spool.flush(sendReportDirect, 5).then(function (fl) {
+                    /* Auto-flush offline spool when relay is reachable
+                     * (non-blocking, never awaited here). Priority: at
+                     * most 2 reports when the heavy guard is idle, and
+                     * 1 report every 3rd successful poll while a binary
+                     * transfer is active, so spool drain is neither
+                     * starved nor competing with chunk work. */
+                    const guardBusyNow = heavyGuard ? heavyGuard.busy() : false;
+                    const spoolBatch = guardBusyNow
+                        ? (pollSuccessCount % 3 === 0 ? 1 : 0) : 2;
+                    if (spoolBatch > 0 && spool.status().count > 0) {
+                        spool.flush(sendReportDirect, spoolBatch).then(function (fl) {
                             if (fl && fl.flushed > 0) {
                                 sysLine('spool flushed ' + fl.flushed + ' report(s), ' + fl.remaining + ' left');
                                 if (pageVisible) requestRender();
@@ -9272,202 +9618,37 @@ if (mgu && typeof mgu.run === 'function') {
                                 durationMs: 0
                             });
                         }
-                        for (let pi = 0; pi < applied.probes.length; pi++) {
-                            const pr = applied.probes[pi];
-                            const prStart = Date.now();
-                            state.activityText = 'running probe #' + pr.id;
-                            activateSignalsWindow(state.signalActivity, 'probe', SIGNALS_ACTIVE_MAX_MS, prStart);
-                            if (pageVisible) requestRender();
-                            await new Promise(function (resolve) {
-                                const t = setTimeout(resolve, PROBE_SETTLE_MS);
-                                if (t && typeof t.unref === 'function') t.unref();
+                        /* Priority guard: say lines above were applied
+                         * synchronously; heavy work is queued single-flight
+                         * in the background (one binary chunk per job) so
+                         * it cannot delay the next lean poll or messages.
+                         * Expiry = command ts + heavy max age. */
+                        const enqueueHeavy = function (job) {
+                            job.expiresAtSec = (typeof job.ts === 'number' && job.ts > 0)
+                                ? job.ts + HEAVY_COMMAND_MAX_AGE_SEC : null;
+                            if (heavyGuard) heavyGuard.enqueue(job);
+                        };
+                        applied.probes.forEach(function (pr) {
+                            enqueueHeavy({ id: pr.id, kind: 'probe', ts: pr.ts });
+                        });
+                        applied.scans.forEach(function (sc) {
+                            enqueueHeavy({ id: sc.id, kind: 'scan', ts: sc.ts, profile: sc.profile });
+                        });
+                        (Array.isArray(applied.discovers) ? applied.discovers : []).forEach(function (dc) {
+                            enqueueHeavy({
+                                id: dc.id, kind: 'discover', ts: dc.ts,
+                                op: dc.op, params: dc.params
                             });
-                            if (v12Reader) {
-                                try { state.v12State = await v12Reader.pollIfDue(Date.now(), true); } catch (ve) {}
-                            }
-                            const snap = buildSnapshot(state.rawSignals, Date.now(), {
-                                fieldStore: state.fieldStore,
-                                fieldTs: state.fieldTs,
-                                v12: state.v12State,
-                                lowPower: state.lowPower
-                            });
-                            const elProbe = (snap.decoded && snap.decoded.electrical) || {};
-                            const probeAlerts = spoolAlerts.evaluateHealthAlerts({
-                                soc12Pct: elProbe.soc12Pct,
-                                v12: elProbe.v12
-                            }, state.alertState, Date.now(), { enabled: state.alertsEnabled });
-                            for (let pai = 0; pai < probeAlerts.fired.length; pai++) {
-                                sysLine(probeAlerts.fired[pai].message);
-                            }
-                            const summary = formatSnapshotSummary(snap);
-                            sysLine(summary);
-                            const ok = await sendReport(pr.id, snap);
-                            state.lastResult = ok
-                                ? ('probe #' + pr.id + ' ok (' + snap.present.length + '/' + SNAPSHOT_KEYS.length + ')')
-                                : ('probe #' + pr.id + ' upload failed');
-                            logAction({
-                                ts: prStart,
-                                id: pr.id,
-                                type: 'probe',
-                                op: null,
-                                result: state.lastResult,
-                                durationMs: Date.now() - prStart
-                            });
-                            state.activityText = 'idle';
-                            if (!ok) sysLine('probe #' + pr.id + ' report upload failed');
-                        }
-                        for (let si = 0; si < applied.scans.length; si++) {
-                            const sc = applied.scans[si];
-                            const scStart = Date.now();
-                            if (scanBusy) {
-                                sysLine('scan #' + sc.id + ' skipped (scan already running)');
-                                state.lastResult = 'scan #' + sc.id + ' skipped (busy)';
-                                logAction({ ts: scStart, id: sc.id, type: 'scan', op: sc.profile, result: 'skipped (busy)', durationMs: 0 });
-                                continue;
-                            }
-                            scanBusy = true;
-                            try {
-                                activateSignalsWindow(state.signalActivity, 'scan', SIGNALS_ACTIVE_MAX_MS, scStart);
-                                state.activityText = 'running scan #' + sc.id + ' (' + sc.profile + ')';
-                                state.lastCommand = 'scan #' + sc.id + ' (' + sc.profile + ')';
-                                if (pageVisible) requestRender();
-                                const scanReport = await runSystemScan({
-                                    profile: sc.profile,
-                                    rawSignals: state.rawSignals,
-                                    appCwd: __dirname,
-                                    nowMs: Date.now(),
-                                    diagnostics: diagSnapshot()
-                                });
-                                const summary = formatScanSummary(scanReport);
-                                state.lastScanSummary = summary;
-                                const lines = formatScanLines(scanReport);
-                                state.cachedLease = scanReport.network && scanReport.network.lease ? scanReport.network.lease : state.cachedLease;
-                                state.cachedLeaseTs = Date.now();
-                                sysLine(summary);
-                                state.activityText = 'uploading scan #' + sc.id;
-                                if (pageVisible) requestRender();
-                                const ok = await sendReport(sc.id, scanReport, lines);
-                                const kb = typeof scanReport.approxBytes === 'number' ? Math.max(1, Math.round(scanReport.approxBytes / 1024)) : 0;
-                                state.lastResult = ok
-                                    ? ('scan #' + sc.id + ' ok' + (kb ? ' ' + kb + 'KB' : ''))
-                                    : ('scan #' + sc.id + ' upload failed');
-                                logAction({
-                                    ts: scStart,
-                                    id: sc.id,
-                                    type: 'scan',
-                                    op: sc.profile,
-                                    result: state.lastResult,
-                                    durationMs: Date.now() - scStart
-                                });
-                                if (!ok) sysLine('scan #' + sc.id + ' report upload failed');
-                            } catch (scanErr) {
-                                const msg = redactSecrets(String(scanErr && scanErr.message || scanErr)).slice(0, 80);
-                                state.lastResult = 'scan #' + sc.id + ' error';
-                                sysLine('scan #' + sc.id + ' error: ' + msg);
-                                logAction({
-                                    ts: scStart,
-                                    id: sc.id,
-                                    type: 'scan',
-                                    op: sc.profile,
-                                    result: 'error: ' + msg,
-                                    durationMs: Date.now() - scStart
-                                });
-                            } finally {
-                                scanBusy = false;
-                                state.activityText = 'idle';
-                            }
-                        }
-                        const discovers = Array.isArray(applied.discovers) ? applied.discovers : [];
-                        for (let di = 0; di < discovers.length; di++) {
-                            const dc = discovers[di];
-                            const dcStart = Date.now();
-                            const opLbl = dc.op || 'invalid';
-                            state.activityText = 'discover #' + dc.id + ' ' + opLbl;
-                            state.lastCommand = 'discover #' + dc.id + ' ' + opLbl;
-                            if (opLbl === 'signals' || opLbl === 'preset') {
-                                activateSignalsWindow(state.signalActivity, 'discover_' + opLbl, SIGNALS_ACTIVE_MAX_MS, dcStart);
-                            }
-                            if (pageVisible) requestRender();
-                            try {
-                                if (opLbl === 'capture_stop' && state.captureState && state.captureState.running) {
-                                    const fin = finalizeCapture('manual', dc.id);
-                                    if (fin) {
-                                        const okCap = await sendReport(dc.id, fin.report, [fin.summary]);
-                                        state.lastResult = okCap
-                                            ? ('capture stopped (' + fin.report.eventCount + ' events)')
-                                            : ('discover #' + dc.id + ' upload failed');
-                                        if (!okCap) sysLine('discover #' + dc.id + ' capture report upload failed');
-                                    } else {
-                                        state.lastResult = 'discover #' + dc.id + ' no capture';
-                                    }
-                                } else {
-                                    const discReport = await runDiscover({
-                                        op: dc.op,
-                                        params: dc.params,
-                                        commandId: dc.id,
-                                        rawSignals: state.rawSignals,
-                                        fieldStore: state.fieldStore,
-                                        fieldTs: state.fieldTs,
-                                        v12: state.v12State,
-                                        lowPower: state.lowPower,
-                                        appCwd: __dirname,
-                                        actionLog: state.actionLog,
-                                        lastCommand: state.lastCommand,
-                                        lastResult: state.lastResult,
-                                        captureCtx: captureCtx,
-                                        diagnostics: diagSnapshot(),
-                                        rootDataDir: ctx.dataDir || ''
-                                    });
-                                    if (opLbl === 'root_probe') {
-                                        const rcSummary = loadRootClient();
-                                        if (rcSummary) state.rootHelperStatus = rcSummary.summarizeRootStatus(discReport, Date.now());
-                                        if (discReport && discReport.data && discReport.data.helperVersion) {
-                                            state.rootHelperStatus.version = String(discReport.data.helperVersion);
-                                            diagnostics.setHelper(state.rootHelperStatus.state, state.rootHelperStatus.version);
-                                        } else if (discReport) {
-                                            diagnostics.setHelper(discReport.ok ? 'ok' : 'error', null);
-                                        }
-                                    }
-                                    const summary = formatDiscoverSummary(discReport);
-                                    sysLine(summary);
-                                    state.activityText = 'uploading discover #' + dc.id;
-                                    if (pageVisible) requestRender();
-                                    const ok = await sendReport(dc.id, discReport, [summary]);
-                                    state.lastResult = ok
-                                        ? summary.slice(0, 48)
-                                        : ('discover #' + dc.id + ' upload failed');
-                                    logAction({
-                                        ts: dcStart,
-                                        id: dc.id,
-                                        type: 'discover',
-                                        op: opLbl,
-                                        result: state.lastResult,
-                                        durationMs: discReport.durationMs
-                                    });
-                                    if (!ok) sysLine('discover #' + dc.id + ' report upload failed');
-                                }
-                            } catch (dcErr) {
-                                const msg = redactSecrets(String(dcErr && dcErr.message || dcErr)).slice(0, 80);
-                                state.lastResult = 'discover #' + dc.id + ' error';
-                                sysLine('discover #' + dc.id + ' error: ' + msg);
-                                logAction({
-                                    ts: dcStart,
-                                    id: dc.id,
-                                    type: 'discover',
-                                    op: opLbl,
-                                    result: 'error: ' + msg,
-                                    durationMs: Date.now() - dcStart
-                                });
-                            } finally {
-                                state.activityText = 'idle';
-                            }
-                        }
-                    } else if (!scanBusy) {
+                        });
+                    } else if (!heavyGuard || !heavyGuard.busy()) {
                         state.activityText = 'idle';
                     }
                     if (shouldRenderAfterPoll(prevKey, pollRenderKey(), pageVisible)) requestRender();
                 } catch (e) {
-                    diagnostics.notePollFail('exception: ' + String(e && e.message || e).slice(0, 60));
+                    const exClassified = classifyPollError(e, connectivityContext(state.lastEndpoint));
+                    diagnostics.notePollFail('exception/' + exClassified.category + ': ' + exClassified.detail);
+                    const connEx = connectivity.noteFailure(e, connectivityContext(state.lastEndpoint), connectivityMeta(), Date.now());
+                    if (connEx.log) log.error(connectivityState.formatEventLine(connEx.event));
                     state.connected = false;
                     state.pollFailures = (state.pollFailures || 0) + 1;
                     state.statusText = 'offline';
@@ -9843,6 +10024,8 @@ if (typeof module !== 'undefined') {
         bgTheme,
         textLayout,
         diagnosticsState,
+        connectivityState,
+        priorityGuard,
         parseWifiSignal,
         sampleTopProcesses,
         makeTxtOpts,
