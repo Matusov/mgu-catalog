@@ -828,14 +828,14 @@
       "id": "cluster_3d",
       "kind": "app",
       "title": "Cluster 3D",
-      "description": "16 themes for iDrive 7. Optional parked takeover test requires the separate Panel Test tool. Display and takeover off by default.",
+      "description": "16 themes for iDrive 7. Choose the car and BMW paint in Alpine GT and Pacific GT. Black 750i by default. Display and takeover off by default.",
       "author": "Raslin777",
-      "version": "0.19.2",
+      "version": "0.21.1",
       "artifact": {
-        "name": "cluster_3d@0.19.2.tgz",
-        "size": 14931636,
-        "sha256": "d8297f2ab19201974af41b05c8bd10cef03617a457313cc93a3b728de9f97ecd",
-        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.19.2/cluster_3d%400.19.2.tgz"
+        "name": "cluster_3d@0.21.1.tgz",
+        "size": 17822977,
+        "sha256": "672b12b0722df41ba2fd7b13aa0aeea29a3d3ba5ec9d1efc876c95395f69ea84",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.1/cluster_3d%400.21.1.tgz"
       },
       "requires": {
         "cluster-render": "0.9.0",
@@ -845,7 +845,7 @@
       "mguHmi": [
         "ID7"
       ],
-      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.19.2/cluster_3d_icon.png",
+      "icon": "https://github.com/Raslin777/mgu-private-apps/releases/download/cluster-3d-v0.21.1/cluster_3d_icon.png",
       "iconSha256": "f895101479f2427f2435fe6990265df08e7994d7a331a26385e4f8110d6fc75b"
     },
     {
@@ -913,15 +913,15 @@
     {
       "id": "daniel_lanehop",
       "kind": "app",
-      "title": "Lane Hop",
-      "description": "Lane Hop: a lane-crossing arcade game for the centre display, playable while parked. Needs mgu-render.",
+      "title": "Games",
+      "description": "Games for iDrive 7. Browse 12 offline titles including Lane Hop while parked. Requires mgu-render.",
       "author": "DanielZagaynov",
-      "version": "0.2.0",
+      "version": "0.5.0",
       "artifact": {
-        "name": "daniel_lanehop@0.2.0.tgz",
-        "size": 58798,
-        "sha256": "647aca6e93d62fd9eba9ab39db61a27c094af51476fa7e15f7b86ceabc16d82c",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928217773"
+        "name": "daniel_lanehop@0.5.0.tgz",
+        "size": 2152352,
+        "sha256": "d6a69a7dc98e3bbf27680e902e771b686ba48d1040d2dd09661bfb0c3fc658e5",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/974811754"
       },
       "mguHmi": [
         "ID7"
@@ -937,12 +937,12 @@
       "title": "Cluster Themes",
       "description": "Cluster themes: a full-cluster artwork with live needles and readouts (iDrive 7, needs Cluster renderer)",
       "author": "DanielZagaynov",
-      "version": "0.2.7",
+      "version": "0.6.0",
       "artifact": {
-        "name": "daniel_themes@0.2.7.tgz",
-        "size": 15476493,
-        "sha256": "92810f8335eaf1b2e412fba73c0409f69125efbc32c51effc4d80bdc9518a4eb",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/928217765"
+        "name": "daniel_themes@0.6.0.tgz",
+        "size": 25504982,
+        "sha256": "31b6614a8de2bc9c83b5793ecbb003f4580cc7fd7a33023fda8d04060ae5aefe",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/974811757"
       },
       "mguHmi": [
         "ID7"
@@ -1795,12 +1795,12 @@
       "title": "Paget96 Garage renderer",
       "description": "The GPU renderer of Paget96 Garage. Needed for every Garage app to work well: full screen, touch on every button, smooth 60 fps. Installed with any Garage app. It runs beside the Store's renderer and idrive7-renderd and takes nothing of theirs (its own socket, layers and touch). It also holds the rendered car that every Garage app draws (one copy for all apps).",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.3.16",
+      "version": "0.3.17",
       "artifact": {
-        "name": "p96-renderd@0.3.16.tgz",
-        "size": 89681953,
-        "sha256": "97ed048a5acb159ce468e4d7f04ac9cb51dffe90ee76f9082e60897251ea88f5",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.16.tgz"
+        "name": "p96-renderd@0.3.17.tgz",
+        "size": 89682174,
+        "sha256": "544376e5674b825256658ad6949ba7413c86e950205083fd48bc658c4d78d4c0",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd@0.3.17.tgz"
       },
       "requires": {
         "mgu-deploy": "0.6.1"
@@ -1810,24 +1810,24 @@
         "ID7",
         "ID8"
       ],
-      "highest": "0.3.16"
+      "highest": "0.3.17"
     },
     {
       "id": "p96_datalog",
       "kind": "app",
       "title": "Datalog",
-      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare",
+      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare\n\nWhat's new 1.3.275\n\u00b7 Small repairs.\n\u00b7 1.3.274: During a run you see how far you are ahead of or behind your best saved one.\n\u00b7 1.3.274: Pull check no longer says OK when the car did not send a value, and names what was missing.\n\u00b7 1.3.274: Torque can be shown in kgm too.\n\u00b7 1.3.272: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.3.267: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.3.264: A pedal number that jumps while the foot is still is no longer shown as the pedal.\n\u00b7 1.3.256: Brakes, Incline and an opened run are laid out anew, larger and easier to read.\n\u00b7 1.3.247: Engine shows all its values at once and says when the engine is off.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.273",
+      "version": "1.3.275",
       "artifact": {
-        "name": "p96_datalog@1.3.273.tgz",
-        "size": 2101832,
-        "sha256": "c9e4ddd0e2123de5b572dcb0b142a63537aea2b309521d84a51fb75aa69304c2",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.273.tgz"
+        "name": "p96_datalog@1.3.275.tgz",
+        "size": 2110254,
+        "sha256": "d09169735e9b4eb94e2f47782e05991d183b64c3ebbae0d04b39bbaa2a4c7daa",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.275.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1838,10 +1838,10 @@
       "texts": {
         "ru": {
           "title": "Datalog",
-          "description": "Paget96 Garage: \u0437\u0430\u0435\u0437\u0434\u044b \u043d\u0430 402 \u043c \u0441 \u043e\u0442\u0440\u0435\u0437\u043a\u0430\u043c\u0438 \u0438 \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0441 \u043f\u043e\u043f\u0440\u0430\u0432\u043a\u043e\u0439 \u043d\u0430 \u043f\u043e\u0433\u043e\u0434\u0443, \u043a\u0440\u0443\u0433\u043e\u0432\u043e\u0439 \u0442\u0430\u0439\u043c\u0435\u0440, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0437\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u0435\u0442 \u043b\u044e\u0431\u0443\u044e \u0442\u0440\u0430\u0441\u0441\u0443, \u043b\u0438\u0441\u0442 \u0434\u0438\u043d\u043e\u0441\u0442\u0435\u043d\u0434\u0430, \u043d\u0430\u0434\u0434\u0443\u0432 \u0438 \u0432\u0435\u0441\u0442\u0433\u0435\u0439\u0442, \u0432\u043e\u0437\u0434\u0443\u0445, \u0448\u0438\u043d\u044b, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u044b, \u0441\u043e\u0441\u0442\u0430\u0432 \u0442\u043e\u043f\u043b\u0438\u0432\u0430 \u0438 \u0434\u043e\u043b\u044f E85, \u0436\u0443\u0440\u043d\u0430\u043b \u0437\u0430\u0435\u0437\u0434\u043e\u0432 \u0438 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435"
+          "description": "Paget96 Garage: \u0437\u0430\u0435\u0437\u0434\u044b \u043d\u0430 402 \u043c \u0441 \u043e\u0442\u0440\u0435\u0437\u043a\u0430\u043c\u0438 \u0438 \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0441 \u043f\u043e\u043f\u0440\u0430\u0432\u043a\u043e\u0439 \u043d\u0430 \u043f\u043e\u0433\u043e\u0434\u0443, \u043a\u0440\u0443\u0433\u043e\u0432\u043e\u0439 \u0442\u0430\u0439\u043c\u0435\u0440, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0437\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u0435\u0442 \u043b\u044e\u0431\u0443\u044e \u0442\u0440\u0430\u0441\u0441\u0443, \u043b\u0438\u0441\u0442 \u0434\u0438\u043d\u043e\u0441\u0442\u0435\u043d\u0434\u0430, \u043d\u0430\u0434\u0434\u0443\u0432 \u0438 \u0432\u0435\u0441\u0442\u0433\u0435\u0439\u0442, \u0432\u043e\u0437\u0434\u0443\u0445, \u0448\u0438\u043d\u044b, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u044b, \u0441\u043e\u0441\u0442\u0430\u0432 \u0442\u043e\u043f\u043b\u0438\u0432\u0430 \u0438 \u0434\u043e\u043b\u044f E85, \u0436\u0443\u0440\u043d\u0430\u043b \u0437\u0430\u0435\u0437\u0434\u043e\u0432 \u0438 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.3.275\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.3.274: \u0412\u043e \u0432\u0440\u0435\u043c\u044f \u0437\u0430\u0435\u0437\u0434\u0430 \u0432\u0438\u0434\u043d\u043e, \u043d\u0430\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0432\u044b \u0431\u044b\u0441\u0442\u0440\u0435\u0435 \u0438\u043b\u0438 \u043c\u0435\u0434\u043b\u0435\u043d\u043d\u0435\u0435 \u043b\u0443\u0447\u0448\u0435\u0433\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u0433\u043e.\n\u00b7 1.3.274: \u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0440\u0430\u0437\u0433\u043e\u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u043f\u0438\u0448\u0435\u0442 OK, \u0435\u0441\u043b\u0438 \u043c\u0430\u0448\u0438\u043d\u0430 \u043d\u0435 \u043f\u0440\u0438\u0441\u043b\u0430\u043b\u0430 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435, \u0438 \u043d\u0430\u0437\u044b\u0432\u0430\u0435\u0442, \u0447\u0435\u0433\u043e \u043d\u0435 \u0445\u0432\u0430\u0442\u0438\u043b\u043e.\n\u00b7 1.3.274: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 1.3.272: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.3.267: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.3.264: \u0427\u0438\u0441\u043b\u043e \u043f\u0435\u0434\u0430\u043b\u0438, \u043a\u043e\u0442\u043e\u0440\u043e\u0435 \u0441\u043a\u0430\u0447\u0435\u0442 \u043f\u0440\u0438 \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u043e\u0439 \u043d\u043e\u0433\u0435, \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043a\u0430\u043a \u043f\u0435\u0434\u0430\u043b\u044c.\n\u00b7 1.3.256: \u0422\u043e\u0440\u043c\u043e\u0437\u0430, \u041d\u0430\u043a\u043b\u043e\u043d \u0438 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0437\u0430\u0435\u0437\u0434 \u0441\u0434\u0435\u043b\u0430\u043d\u044b \u0437\u0430\u043d\u043e\u0432\u043e: \u043a\u0440\u0443\u043f\u043d\u0435\u0435 \u0438 \u043b\u0435\u0433\u0447\u0435 \u0447\u0438\u0442\u0430\u0442\u044c."
         }
       },
-      "highest": "1.3.273",
+      "highest": "1.3.275",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
     },
@@ -1849,18 +1849,18 @@
       "id": "p96_electric",
       "kind": "app",
       "title": "Electric",
-      "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery",
+      "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery\n\nWhat's new 0.1.190\n\u00b7 Small repairs.\n\u00b7 0.1.188: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 0.1.183: A unit picked in one Garage app shows in the others at once.\n\u00b7 0.1.162: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.\n\u00b7 0.1.156: Plug-in hybrids: how long the engine ran in each drive, and 100 km on electricity against 100 km on petrol.\n\u00b7 0.1.144: Costs in a currency of your choice.",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.188",
+      "version": "0.1.190",
       "artifact": {
-        "name": "p96_electric@0.1.188.tgz",
-        "size": 1793425,
-        "sha256": "61577e389c6937c6ebb9aa44063509be2ee0d6005b6360f2b59e5e13b5604d63",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.188.tgz"
+        "name": "p96_electric@0.1.190.tgz",
+        "size": 1799612,
+        "sha256": "0598581d431fa63cda9ce8033ff563f5df59177af6b342ea0deb3f8f7743fa7e",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.190.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1871,10 +1871,10 @@
       "texts": {
         "ru": {
           "title": "Electric",
-          "description": "\u0412\u044b\u0441\u043e\u043a\u043e\u0432\u043e\u043b\u044c\u0442\u043d\u0430\u044f \u0431\u0430\u0442\u0430\u0440\u0435\u044f \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u043c\u043e\u0433\u043e \u0433\u0438\u0431\u0440\u0438\u0434\u0430 \u0438\u043b\u0438 \u044d\u043b\u0435\u043a\u0442\u0440\u043e\u043c\u043e\u0431\u0438\u043b\u044f: \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430 \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0443\u0447\u0438\u0442\u0441\u044f \u043f\u043e \u0432\u0430\u0448\u0435\u0439 \u0435\u0437\u0434\u0435, \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u0438 \u043d\u0430 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u0435 \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443, \u043a\u0443\u0434\u0430 \u0443\u0445\u043e\u0434\u0438\u0442 \u044d\u043d\u0435\u0440\u0433\u0438\u044f, \u0440\u0435\u043a\u0443\u043f\u0435\u0440\u0430\u0446\u0438\u044f, \u044f\u0447\u0435\u0439\u043a\u0438, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0438 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435, \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0434\u043e \u0432\u0430\u0448\u0435\u0439 \u0446\u0435\u043b\u0438 \u0438 \u043a\u0430\u0436\u0434\u0430\u044f \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441 \u0435\u0451 \u0441\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c\u044e; \u043d\u0430 \u043c\u044f\u0433\u043a\u043e\u043c \u0433\u0438\u0431\u0440\u0438\u0434\u0435 48 \u0412 \u0435\u0433\u043e \u0431\u0430\u0442\u0430\u0440\u0435\u044f 48 \u0412"
+          "description": "\u0412\u044b\u0441\u043e\u043a\u043e\u0432\u043e\u043b\u044c\u0442\u043d\u0430\u044f \u0431\u0430\u0442\u0430\u0440\u0435\u044f \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u043c\u043e\u0433\u043e \u0433\u0438\u0431\u0440\u0438\u0434\u0430 \u0438\u043b\u0438 \u044d\u043b\u0435\u043a\u0442\u0440\u043e\u043c\u043e\u0431\u0438\u043b\u044f: \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430 \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0443\u0447\u0438\u0442\u0441\u044f \u043f\u043e \u0432\u0430\u0448\u0435\u0439 \u0435\u0437\u0434\u0435, \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u0438 \u043d\u0430 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u0435 \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443, \u043a\u0443\u0434\u0430 \u0443\u0445\u043e\u0434\u0438\u0442 \u044d\u043d\u0435\u0440\u0433\u0438\u044f, \u0440\u0435\u043a\u0443\u043f\u0435\u0440\u0430\u0446\u0438\u044f, \u044f\u0447\u0435\u0439\u043a\u0438, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0438 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435, \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0434\u043e \u0432\u0430\u0448\u0435\u0439 \u0446\u0435\u043b\u0438 \u0438 \u043a\u0430\u0436\u0434\u0430\u044f \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441 \u0435\u0451 \u0441\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c\u044e; \u043d\u0430 \u043c\u044f\u0433\u043a\u043e\u043c \u0433\u0438\u0431\u0440\u0438\u0434\u0435 48 \u0412 \u0435\u0433\u043e \u0431\u0430\u0442\u0430\u0440\u0435\u044f 48 \u0412\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 0.1.190\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 0.1.188: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 0.1.183: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 0.1.162: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b.\n\u00b7 0.1.156: \u0413\u0438\u0431\u0440\u0438\u0434\u044b \u0441 \u0437\u0430\u0440\u044f\u0434\u043a\u043e\u0439: \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u043b \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044c \u0432 \u043a\u0430\u0436\u0434\u043e\u0439 \u043f\u043e\u0435\u0437\u0434\u043a\u0435 \u0438 100 \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u043f\u0440\u043e\u0442\u0438\u0432 100 \u043a\u043c \u043d\u0430 \u0431\u0435\u043d\u0437\u0438\u043d\u0435.\n\u00b7 0.1.144: \u0420\u0430\u0441\u0445\u043e\u0434\u044b \u0432 \u0432\u0430\u043b\u044e\u0442\u0435 \u043d\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440."
         }
       },
-      "highest": "0.1.188",
+      "highest": "0.1.190",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric.png",
       "iconSha256": "c0cfa5969b1c9495ed59b92b8f98a93f59ef6b81bcbd51f77446dcc8aeb8e3d2"
     },
@@ -1882,18 +1882,18 @@
       "id": "p96_exhaust",
       "kind": "app",
       "title": "Exhaust",
-      "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything",
+      "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything\n\nWhat's new 1.2.226\n\u00b7 A picked flap position is kept when the engine unit does not answer for a moment.\n\u00b7 1.2.223: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.2.218: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.2.211: The flap by a held key also works while driving. Nothing closes the flap at high revs.\n\u00b7 1.2.201: Hold any button the car announces, not only a wheel key, and pick it for the function you want.\n\u00b7 1.2.200: A flap command the busy head unit turns away is tried again by itself.\n\u00b7 1.2.196: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.224",
+      "version": "1.2.226",
       "artifact": {
-        "name": "p96_exhaust@1.2.224.tgz",
-        "size": 1842178,
-        "sha256": "2d8b7588ecb46ee6bfabbf99ccfc6b780ef3e93b922ad85780d4a0fcdd8296e2",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.224.tgz"
+        "name": "p96_exhaust@1.2.226.tgz",
+        "size": 1847342,
+        "sha256": "11f422c909eab678b9d7f1b34f0300134800255b344a4ed7948f03f45c79a607",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.226.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1904,10 +1904,10 @@
       "texts": {
         "ru": {
           "title": "\u0412\u044b\u043f\u0443\u0441\u043a",
-          "description": "Paget96 Garage: \u0432\u044b\u043f\u0443\u0441\u043a \u043e\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u0434\u043e \u0432\u044b\u0445\u043b\u043e\u043f\u043d\u043e\u0439 \u0442\u0440\u0443\u0431\u044b. \u0417\u0430\u0441\u043b\u043e\u043d\u043a\u0430 \u0432\u044b\u043f\u0443\u0441\u043a\u0430 \u043f\u043e \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c, \u0441\u0430\u0436\u0435\u0432\u044b\u0439 \u0444\u0438\u043b\u044c\u0442\u0440 \u0438 \u0435\u0433\u043e \u0440\u0435\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438, \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0435 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0438 \u0437\u043e\u043b\u0430, \u043f\u0440\u043e\u0433\u0440\u0435\u0432 \u043a\u0430\u0442\u0430\u043b\u0438\u0437\u0430\u0442\u043e\u0440\u0430, \u043a\u0430\u043a \u043f\u043e\u043b\u0443\u0447\u0430\u0435\u0442\u0441\u044f \u0437\u0432\u0443\u043a \u0438 \u043a\u0430\u043a \u0441\u0434\u0435\u043b\u0430\u0442\u044c \u0435\u0433\u043e \u043b\u0443\u0447\u0448\u0435, \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u044f\u044f"
+          "description": "Paget96 Garage: \u0432\u044b\u043f\u0443\u0441\u043a \u043e\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u0434\u043e \u0432\u044b\u0445\u043b\u043e\u043f\u043d\u043e\u0439 \u0442\u0440\u0443\u0431\u044b. \u0417\u0430\u0441\u043b\u043e\u043d\u043a\u0430 \u0432\u044b\u043f\u0443\u0441\u043a\u0430 \u043f\u043e \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c, \u0441\u0430\u0436\u0435\u0432\u044b\u0439 \u0444\u0438\u043b\u044c\u0442\u0440 \u0438 \u0435\u0433\u043e \u0440\u0435\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438, \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0435 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0438 \u0437\u043e\u043b\u0430, \u043f\u0440\u043e\u0433\u0440\u0435\u0432 \u043a\u0430\u0442\u0430\u043b\u0438\u0437\u0430\u0442\u043e\u0440\u0430, \u043a\u0430\u043a \u043f\u043e\u043b\u0443\u0447\u0430\u0435\u0442\u0441\u044f \u0437\u0432\u0443\u043a \u0438 \u043a\u0430\u043a \u0441\u0434\u0435\u043b\u0430\u0442\u044c \u0435\u0433\u043e \u043b\u0443\u0447\u0448\u0435, \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u044f\u044f\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.2.226\n\u00b7 \u0412\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0435 \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u0441\u043b\u043e\u043d\u043a\u0438 \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f, \u0435\u0441\u043b\u0438 \u0431\u043b\u043e\u043a \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u043a\u0430\u043a\u043e\u0435-\u0442\u043e \u0432\u0440\u0435\u043c\u044f \u043d\u0435 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442.\n\u00b7 1.2.223: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.2.218: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.2.211: \u0417\u0430\u0441\u043b\u043e\u043d\u043a\u0430 \u0443\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435\u043c \u043a\u043d\u043e\u043f\u043a\u0438 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0438 \u043d\u0430 \u0445\u043e\u0434\u0443. \u041d\u0430 \u0432\u044b\u0441\u043e\u043a\u0438\u0445 \u043e\u0431\u043e\u0440\u043e\u0442\u0430\u0445 \u0435\u0451 \u043d\u0438\u0447\u0442\u043e \u043d\u0435 \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442.\n\u00b7 1.2.201: \u0423\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0439\u0442\u0435 \u043b\u044e\u0431\u0443\u044e \u043a\u043d\u043e\u043f\u043a\u0443, \u043e \u043a\u043e\u0442\u043e\u0440\u043e\u0439 \u0441\u043e\u043e\u0431\u0449\u0430\u0435\u0442 \u043c\u0430\u0448\u0438\u043d\u0430, \u043d\u0435 \u0442\u043e\u043b\u044c\u043a\u043e \u043d\u0430 \u0440\u0443\u043b\u0435, \u0438 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0451 \u0434\u043b\u044f \u043d\u0443\u0436\u043d\u043e\u0439 \u0444\u0443\u043d\u043a\u0446\u0438\u0438.\n\u00b7 1.2.200: \u041a\u043e\u043c\u0430\u043d\u0434\u0430 \u0437\u0430\u0441\u043b\u043e\u043d\u043a\u0435, \u043a\u043e\u0442\u043e\u0440\u0443\u044e \u043e\u0442\u043a\u043b\u043e\u043d\u0438\u043b\u0430 \u0437\u0430\u043d\u044f\u0442\u0430\u044f \u043c\u0430\u0433\u043d\u0438\u0442\u043e\u043b\u0430, \u043f\u043e\u0432\u0442\u043e\u0440\u044f\u0435\u0442\u0441\u044f \u0441\u0430\u043c\u0430.\n\u00b7 1.2.196: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b."
         }
       },
-      "highest": "1.2.224",
+      "highest": "1.2.226",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
     },
@@ -1915,18 +1915,18 @@
       "id": "p96_health",
       "kind": "app",
       "title": "Health",
-      "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code",
+      "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code\n\nWhat's new 1.5.82\n\u00b7 Debug, test and logging entries of the control units are shown as notes: they are not counted as faults and take nothing off the score.\n\u00b7 1.5.81: Torque can be shown in kgm too.\n\u00b7 1.5.80: Engine shows the knock per cylinder, the short and long fuel trim, and the lowest and highest of every value this drive.\n\u00b7 1.5.78: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.5.77: A service interval says how much you drive in a year, by the car's odometer, once Health has read it over 60 days.\n\u00b7 1.5.71: A unit picked in one Garage app shows in the others at once.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.5.79",
+      "version": "1.5.82",
       "artifact": {
-        "name": "p96_health@1.5.79.tgz",
-        "size": 2043311,
-        "sha256": "dffb8222a61334f1c93d63b78962d51c830f157976580254ddc3805b91bd46dd",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.79.tgz"
+        "name": "p96_health@1.5.82.tgz",
+        "size": 2054361,
+        "sha256": "6c309c53289b8b8cea9c0e55758a73353ad48b3f4ab07c84c6e5475ed4e24e65",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.82.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18"
       },
       "uninstallable": true,
@@ -1937,10 +1937,10 @@
       "texts": {
         "ru": {
           "title": "Health",
-          "description": "Paget96 Garage: \u0432\u0441\u044f \u043c\u0430\u0448\u0438\u043d\u0430 \u043e\u0434\u043d\u0438\u043c \u0432\u0437\u0433\u043b\u044f\u0434\u043e\u043c. \u041e\u0448\u0438\u0431\u043a\u0438 \u043f\u043e \u0431\u043b\u043e\u043a\u0430\u043c \u0441 \u0438\u0445 \u0438\u0441\u0442\u043e\u0440\u0438\u0435\u0439, \u0433\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u0441\u0438\u0441\u0442\u0435\u043c \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f \u0432\u044b\u0431\u0440\u043e\u0441\u043e\u0432 \u0438 \u0441\u0442\u0438\u0440\u0430\u043d\u0438\u0435 \u043e\u0448\u0438\u0431\u043e\u043a, \u0410\u041a\u0411 12 \u0412, \u0441\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0435 \u043f\u0443\u043d\u043a\u0442\u044b \u043c\u0430\u0448\u0438\u043d\u044b \u0441\u043e \u0441\u0431\u0440\u043e\u0441\u043e\u043c, \u0448\u0438\u043d\u044b, \u0436\u0438\u0434\u043a\u043e\u0441\u0442\u0438, \u043e\u0446\u0435\u043d\u043a\u0430 \u043e\u0442 0 \u0434\u043e 100 \u0438 \u043e\u0442\u0447\u0451\u0442, \u043a\u043e\u0442\u043e\u0440\u044b\u043c \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f QR-\u043a\u043e\u0434\u043e\u043c"
+          "description": "Paget96 Garage: \u0432\u0441\u044f \u043c\u0430\u0448\u0438\u043d\u0430 \u043e\u0434\u043d\u0438\u043c \u0432\u0437\u0433\u043b\u044f\u0434\u043e\u043c. \u041e\u0448\u0438\u0431\u043a\u0438 \u043f\u043e \u0431\u043b\u043e\u043a\u0430\u043c \u0441 \u0438\u0445 \u0438\u0441\u0442\u043e\u0440\u0438\u0435\u0439, \u0433\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u0441\u0438\u0441\u0442\u0435\u043c \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f \u0432\u044b\u0431\u0440\u043e\u0441\u043e\u0432 \u0438 \u0441\u0442\u0438\u0440\u0430\u043d\u0438\u0435 \u043e\u0448\u0438\u0431\u043e\u043a, \u0410\u041a\u0411 12 \u0412, \u0441\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0435 \u043f\u0443\u043d\u043a\u0442\u044b \u043c\u0430\u0448\u0438\u043d\u044b \u0441\u043e \u0441\u0431\u0440\u043e\u0441\u043e\u043c, \u0448\u0438\u043d\u044b, \u0436\u0438\u0434\u043a\u043e\u0441\u0442\u0438, \u043e\u0446\u0435\u043d\u043a\u0430 \u043e\u0442 0 \u0434\u043e 100 \u0438 \u043e\u0442\u0447\u0451\u0442, \u043a\u043e\u0442\u043e\u0440\u044b\u043c \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f QR-\u043a\u043e\u0434\u043e\u043c\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.5.82\n\u00b7 \u041e\u0442\u043b\u0430\u0434\u043e\u0447\u043d\u044b\u0435, \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0435 \u0438 \u0441\u043b\u0443\u0436\u0435\u0431\u043d\u044b\u0435 \u0437\u0430\u043f\u0438\u0441\u0438 \u0431\u043b\u043e\u043a\u043e\u0432 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u044e\u0442\u0441\u044f \u043a\u0430\u043a \u0437\u0430\u043c\u0435\u0442\u043a\u0438: \u043e\u043d\u0438 \u043d\u0435 \u0441\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u043e\u0448\u0438\u0431\u043a\u0430\u043c\u0438 \u0438 \u043d\u0435 \u0441\u043d\u0438\u0436\u0430\u044e\u0442 \u043e\u0446\u0435\u043d\u043a\u0443.\n\u00b7 1.5.81: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 1.5.80: \u00ab\u0414\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044c\u00bb \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0434\u0435\u0442\u043e\u043d\u0430\u0446\u0438\u044e \u043f\u043e \u0446\u0438\u043b\u0438\u043d\u0434\u0440\u0430\u043c, \u043a\u0440\u0430\u0442\u043a\u0443\u044e \u0438 \u0434\u043e\u043b\u0433\u0443\u044e \u0442\u043e\u043f\u043b\u0438\u0432\u043d\u0443\u044e \u043a\u043e\u0440\u0440\u0435\u043a\u0446\u0438\u044e, \u0430 \u0442\u0430\u043a\u0436\u0435 \u043c\u0438\u043d\u0438\u043c\u0443\u043c \u0438 \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u043a\u0430\u0436\u0434\u043e\u0433\u043e \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443.\n\u00b7 1.5.78: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.5.77: \u0421\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0432\u0430\u043b \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0432\u044b \u043f\u0440\u043e\u0435\u0437\u0436\u0430\u0435\u0442\u0435 \u0432 \u0433\u043e\u0434, \u043f\u043e \u043e\u0434\u043e\u043c\u0435\u0442\u0440\u0443 \u043c\u0430\u0448\u0438\u043d\u044b, \u043a\u043e\u0433\u0434\u0430 Health \u0447\u0438\u0442\u0430\u0435\u0442 \u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u0435\u0435 60 \u0434\u043d\u0435\u0439.\n\u00b7 1.5.71: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445."
         }
       },
-      "highest": "1.5.79",
+      "highest": "1.5.82",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
       "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
     },
@@ -1948,18 +1948,18 @@
       "id": "p96_hud",
       "kind": "app",
       "title": "HUD",
-      "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it",
+      "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it\n\nWhat's new 0.1.271\n\u00b7 Small repairs.\n\u00b7 0.1.270: Weekday and date as one of the values you pick.\n\u00b7 0.1.270: The blind spot mark has its own size, up to twice as large.\n\u00b7 0.1.270: Torque can be shown in kgm too.\n\u00b7 0.1.269: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 0.1.268: Three layouts with the values you pick, Arc, Horizon and Frame, each with the highest of this drive.\n\u00b7 0.1.267: The phone's map behind the dials or across the whole cluster of iDrive 7, by day and by night. Off until you turn it on.\n\u00b7 0.1.267: An equalizer with the song between the cluster's dials while music plays. Off until you turn it on.\n\u00b7 0.1.265: Pick the values on the cluster yourself, in four sets, with the highest of this drive marked.",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.269",
+      "version": "0.1.271",
       "artifact": {
-        "name": "p96_hud@0.1.269.tgz",
-        "size": 2558013,
-        "sha256": "15f3d7f49574985d1cf1a625ba0392e6f338ca733dc0ae0e7bfc23df615f92dd",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.269.tgz"
+        "name": "p96_hud@0.1.271.tgz",
+        "size": 2564591,
+        "sha256": "58e9aad2ea344c1012b28a303dbd6cee476a74073f86c916448c09ae00629862",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.271.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.3.1",
         "cluster-render": "0.9.14"
@@ -1972,10 +1972,10 @@
       "texts": {
         "ru": {
           "title": "HUD",
-          "description": "\u041f\u0440\u043e\u0435\u043a\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0434\u0438\u0441\u043f\u043b\u0435\u0439 \u0432 \u0441\u0442\u0438\u043b\u0435 OS X: \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430, \u0432\u0430\u0448\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438 \u043e\u0431\u043e\u0440\u043e\u0442\u044b \u0441 \u0442\u043e\u0447\u043a\u043e\u0439 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f, \u043b\u0430\u043c\u043f\u044b \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0442\u0440\u0435\u043a\u0430, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u043e\u0440\u043e\u0442; \u0437\u0434\u0435\u0441\u044c \u043e\u043d \u043f\u043e\u043a\u0430\u0437\u0430\u043d \u0442\u0430\u043a, \u043a\u0430\u043a \u0435\u0433\u043e \u0432\u0438\u0434\u0438\u0442 \u0432\u043e\u0434\u0438\u0442\u0435\u043b\u044c"
+          "description": "\u041f\u0440\u043e\u0435\u043a\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0434\u0438\u0441\u043f\u043b\u0435\u0439 \u0432 \u0441\u0442\u0438\u043b\u0435 OS X: \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430, \u0432\u0430\u0448\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438 \u043e\u0431\u043e\u0440\u043e\u0442\u044b \u0441 \u0442\u043e\u0447\u043a\u043e\u0439 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f, \u043b\u0430\u043c\u043f\u044b \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0442\u0440\u0435\u043a\u0430, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u043e\u0440\u043e\u0442; \u0437\u0434\u0435\u0441\u044c \u043e\u043d \u043f\u043e\u043a\u0430\u0437\u0430\u043d \u0442\u0430\u043a, \u043a\u0430\u043a \u0435\u0433\u043e \u0432\u0438\u0434\u0438\u0442 \u0432\u043e\u0434\u0438\u0442\u0435\u043b\u044c\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 0.1.271\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 0.1.270: \u0414\u0435\u043d\u044c \u043d\u0435\u0434\u0435\u043b\u0438 \u0438 \u0434\u0430\u0442\u0430 \u043a\u0430\u043a \u043e\u0434\u043d\u043e \u0438\u0437 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0439 \u043d\u0430 \u0432\u044b\u0431\u043e\u0440.\n\u00b7 0.1.270: \u0423 \u043c\u0435\u0442\u043a\u0438 \u0441\u043b\u0435\u043f\u043e\u0439 \u0437\u043e\u043d\u044b \u0441\u0432\u043e\u0439 \u0440\u0430\u0437\u043c\u0435\u0440, \u0434\u043e \u0434\u0432\u0443\u0445 \u0440\u0430\u0437 \u0431\u043e\u043b\u044c\u0448\u0435.\n\u00b7 0.1.270: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 0.1.269: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 0.1.268: \u0422\u0440\u0438 \u0432\u0438\u0434\u0430 \u0441 \u0432\u0430\u0448\u0438\u043c\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f\u043c\u0438: \u00ab\u0414\u0443\u0433\u0430\u00bb, \u00ab\u0413\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u00bb \u0438 \u00ab\u0420\u0430\u043c\u043a\u0430\u00bb, \u0440\u044f\u0434\u043e\u043c \u0441 \u043a\u0430\u0436\u0434\u044b\u043c \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443.\n\u00b7 0.1.267: \u041a\u0430\u0440\u0442\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0430 \u0437\u0430 \u0446\u0438\u0444\u0435\u0440\u0431\u043b\u0430\u0442\u0430\u043c\u0438 \u0438\u043b\u0438 \u043d\u0430 \u0432\u0441\u044e \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u0443\u044e \u043f\u0430\u043d\u0435\u043b\u044c iDrive 7, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u043e, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 0.1.267: \u042d\u043a\u0432\u0430\u043b\u0430\u0439\u0437\u0435\u0440 \u0441 \u043f\u0435\u0441\u043d\u0435\u0439 \u043c\u0435\u0436\u0434\u0443 \u0446\u0438\u0444\u0435\u0440\u0431\u043b\u0430\u0442\u0430\u043c\u0438 \u043f\u0440\u0438\u0431\u043e\u0440\u043e\u0432, \u043f\u043e\u043a\u0430 \u0438\u0433\u0440\u0430\u0435\u0442 \u043c\u0443\u0437\u044b\u043a\u0430. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u043e, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 0.1.265: \u0412\u044b\u0431\u0438\u0440\u0430\u0439\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445 \u0441\u0430\u043c\u0438, \u0432 \u0447\u0435\u0442\u044b\u0440\u0451\u0445 \u043d\u0430\u0431\u043e\u0440\u0430\u0445; \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u044d\u0442\u043e\u0439 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u043e\u0442\u043c\u0435\u0447\u0435\u043d."
         }
       },
-      "highest": "0.1.269",
+      "highest": "0.1.271",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
@@ -1983,18 +1983,18 @@
       "id": "p96_roadconditions",
       "kind": "app",
       "title": "Road Conditions",
-      "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only",
+      "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only\n\nWhat's new 1.0.127\n\u00b7 Small repairs.\n\u00b7 1.0.125: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.0.120: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.0.110: Tidier pages, in English and Russian.\n\u00b7 1.0.99: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.125",
+      "version": "1.0.127",
       "artifact": {
-        "name": "p96_roadconditions@1.0.125.tgz",
-        "size": 1736318,
-        "sha256": "6a66925e2d9d700d343ee3f0a71a37c6779bc8508e8e3037cef0c138f666630d",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.125.tgz"
+        "name": "p96_roadconditions@1.0.127.tgz",
+        "size": 1742634,
+        "sha256": "b657c1efc9efdfff0eccbc6a05325c6bfa1e6de88bad05261e6e7bc7a80ec5f4",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.127.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.3.1"
       },
@@ -2006,10 +2006,10 @@
       "texts": {
         "ru": {
           "title": "Road Conditions",
-          "description": "\u0420\u0438\u0441\u043a \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0430 \u043f\u043e \u043d\u0430\u0440\u0443\u0436\u043d\u043e\u0439 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0435 \u0438 \u0435\u0451 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u043c 30 \u043c\u0438\u043d\u0443\u0442\u0430\u043c \u0438 \u043e\u0446\u0435\u043d\u043a\u0430 \u0431\u043e\u043a\u043e\u0432\u043e\u0433\u043e \u0432\u0435\u0442\u0440\u0430 \u043f\u043e \u0432\u0430\u0448\u0435\u043c\u0443 \u0440\u0443\u043b\u0435\u043d\u0438\u044e \u043d\u0430 \u043f\u0440\u044f\u043c\u043e\u0439 \u0434\u043e\u0440\u043e\u0433\u0435. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435"
+          "description": "\u0420\u0438\u0441\u043a \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0430 \u043f\u043e \u043d\u0430\u0440\u0443\u0436\u043d\u043e\u0439 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0435 \u0438 \u0435\u0451 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u043c 30 \u043c\u0438\u043d\u0443\u0442\u0430\u043c \u0438 \u043e\u0446\u0435\u043d\u043a\u0430 \u0431\u043e\u043a\u043e\u0432\u043e\u0433\u043e \u0432\u0435\u0442\u0440\u0430 \u043f\u043e \u0432\u0430\u0448\u0435\u043c\u0443 \u0440\u0443\u043b\u0435\u043d\u0438\u044e \u043d\u0430 \u043f\u0440\u044f\u043c\u043e\u0439 \u0434\u043e\u0440\u043e\u0433\u0435. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.0.127\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.0.125: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.0.120: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.0.110: \u0421\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u0430\u043a\u043a\u0443\u0440\u0430\u0442\u043d\u0435\u0435, \u043d\u0430 \u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u043e\u043c \u0438 \u0440\u0443\u0441\u0441\u043a\u043e\u043c.\n\u00b7 1.0.99: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b."
         }
       },
-      "highest": "1.0.125",
+      "highest": "1.0.127",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions.png",
       "iconSha256": "7f8c1737b4666c568a64c17836c9fa911872bc219fd453f93bf6adefaca334b0"
     },
@@ -2017,18 +2017,18 @@
       "id": "p96_standby",
       "kind": "app",
       "title": "Standby",
-      "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN",
+      "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN\n\nWhat's new 1.1.230\n\u00b7 Small repairs.\n\u00b7 1.1.228: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.1.223: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.1.221: Weather finds the place where the car is by itself, with Datalog installed.\n\u00b7 1.1.213: Glance is laid out anew, its tiles in one even grid.\n\u00b7 1.1.200: Weather: now and the next six days at a place you pick. Off until you turn it on.\n\u00b7 1.1.200: A held wheel key of your choice turns the page or switches the wheel heating.\n\u00b7 1.1.200: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.228",
+      "version": "1.1.230",
       "artifact": {
-        "name": "p96_standby@1.1.228.tgz",
-        "size": 1811775,
-        "sha256": "7170b7baec2797e7a445dfd34f9a5fc6e1ef8e01597fc7c664ed4ff31a644b35",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.228.tgz"
+        "name": "p96_standby@1.1.230.tgz",
+        "size": 1818518,
+        "sha256": "553e15de4958d8910edc81c8aa0180bb8081cf2d32fe272293b1b62e91464364",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.230.tgz"
       },
       "build": "unit",
       "requires": {
-        "p96-renderd": "0.3.16",
+        "p96-renderd": "0.3.17",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.3.1"
       },
@@ -2040,10 +2040,10 @@
       "texts": {
         "ru": {
           "title": "Standby",
-          "description": "\u0421\u043f\u043e\u043a\u043e\u0439\u043d\u044b\u0435 \u0447\u0430\u0441\u044b \u0434\u043b\u044f \u043e\u0436\u0438\u0434\u0430\u043d\u0438\u044f \u0438 \u043d\u043e\u0447\u043d\u044b\u0445 \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u044b\u0435 \u0446\u0438\u0444\u0440\u044b, \u043d\u0430\u0440\u0443\u0436\u043d\u0430\u044f \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0441 \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435\u043c \u043e \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0435, \u0410\u041a\u0411 12 \u0412, \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430, \u0434\u0432\u0435\u0440\u0438, \u043f\u043e\u0434\u043e\u0433\u0440\u0435\u0432 \u0441\u0438\u0434\u0435\u043d\u0438\u0439 \u0438 \u0440\u0443\u043b\u044f, \u043a\u043b\u0438\u043c\u0430\u0442, \u044d\u0442\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0430 \u0438 \u0441\u0435\u0433\u043e\u0434\u043d\u044f\u0448\u043d\u0438\u0439 \u0434\u0435\u043d\u044c, \u0438 \u0436\u0443\u0440\u043d\u0430\u043b \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043a\u0430\u0436\u0434\u0430\u044f \u043f\u043e\u0435\u0437\u0434\u043a\u0430, \u043c\u0435\u0441\u044f\u0446\u044b \u0438 \u0432\u0441\u0451 \u0441 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0437\u0430\u043f\u0440\u0430\u0432\u043a\u0438"
+          "description": "\u0421\u043f\u043e\u043a\u043e\u0439\u043d\u044b\u0435 \u0447\u0430\u0441\u044b \u0434\u043b\u044f \u043e\u0436\u0438\u0434\u0430\u043d\u0438\u044f \u0438 \u043d\u043e\u0447\u043d\u044b\u0445 \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u044b\u0435 \u0446\u0438\u0444\u0440\u044b, \u043d\u0430\u0440\u0443\u0436\u043d\u0430\u044f \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0441 \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435\u043c \u043e \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0435, \u0410\u041a\u0411 12 \u0412, \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430, \u0434\u0432\u0435\u0440\u0438, \u043f\u043e\u0434\u043e\u0433\u0440\u0435\u0432 \u0441\u0438\u0434\u0435\u043d\u0438\u0439 \u0438 \u0440\u0443\u043b\u044f, \u043a\u043b\u0438\u043c\u0430\u0442, \u044d\u0442\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0430 \u0438 \u0441\u0435\u0433\u043e\u0434\u043d\u044f\u0448\u043d\u0438\u0439 \u0434\u0435\u043d\u044c, \u0438 \u0436\u0443\u0440\u043d\u0430\u043b \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043a\u0430\u0436\u0434\u0430\u044f \u043f\u043e\u0435\u0437\u0434\u043a\u0430, \u043c\u0435\u0441\u044f\u0446\u044b \u0438 \u0432\u0441\u0451 \u0441 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0437\u0430\u043f\u0440\u0430\u0432\u043a\u0438\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.1.230\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.1.228: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.1.223: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.1.221: \u00ab\u041f\u043e\u0433\u043e\u0434\u0430\u00bb \u0441\u0430\u043c\u0430 \u043d\u0430\u0445\u043e\u0434\u0438\u0442 \u043c\u0435\u0441\u0442\u043e \u043c\u0430\u0448\u0438\u043d\u044b, \u0435\u0441\u043b\u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d Datalog.\n\u00b7 1.1.213: \u00ab\u0412\u0437\u0433\u043b\u044f\u0434\u00bb \u0441\u0434\u0435\u043b\u0430\u043d \u0437\u0430\u043d\u043e\u0432\u043e: \u043f\u043b\u0438\u0442\u043a\u0438 \u0432 \u043e\u0434\u043d\u043e\u0439 \u0440\u043e\u0432\u043d\u043e\u0439 \u0441\u0435\u0442\u043a\u0435.\n\u00b7 1.1.200: \u041f\u043e\u0433\u043e\u0434\u0430: \u0441\u0435\u0439\u0447\u0430\u0441 \u0438 \u043d\u0430 \u0448\u0435\u0441\u0442\u044c \u0434\u043d\u0435\u0439 \u0432\u043f\u0435\u0440\u0451\u0434 \u0432 \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u043c \u0432\u0430\u043c\u0438 \u043c\u0435\u0441\u0442\u0435. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u0430, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 1.1.200: \u0423\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435 \u043a\u043d\u043e\u043f\u043a\u0438 \u0440\u0443\u043b\u044f \u043d\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440 \u043b\u0438\u0441\u0442\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u043e\u0431\u043e\u0433\u0440\u0435\u0432 \u0440\u0443\u043b\u044f.\n\u00b7 1.1.200: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b."
         }
       },
-      "highest": "1.1.228",
+      "highest": "1.1.230",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
@@ -2311,12 +2311,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render) with the Maps on cluster map (CarPlay or Android Auto): B8, the map on the left 2/3 with the turn card, ETA and lanes, a slanted edge with M stripes, speed, rpm and range on the right; or two circles over a full-width map. Map style (BMW, custom) needs a Cluster renderer with host_look (adivro-hub/idrive-apps).",
       "author": "adivro-hub",
-      "version": "0.36.4",
+      "version": "0.45.0",
       "artifact": {
-        "name": "threeads_cluster@0.36.4.tgz",
-        "size": 14064644,
-        "sha256": "0b74d9c776b32d2b73c8af629f9af9bc462745ea48cc43a92ce81ccb803b3dcd",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/967158884"
+        "name": "threeads_cluster@0.45.0.tgz",
+        "size": 14079098,
+        "sha256": "a83e7e844496f26bd45e64d455a4298ce1d3229f98eb0e2cd083cff89adfb45d",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/974811758"
       },
       "mguHmi": [
         "ID7"
