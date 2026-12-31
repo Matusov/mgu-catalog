@@ -640,7 +640,7 @@
       "id": "bimmervision",
       "kind": "app",
       "title": "BimmerVision",
-      "description": "Continuous four-camera USB recording for iDrive 7 MGU with Surround View. Includes Google Drive Remote Backup over Wi-Fi, horn-triggered clip protection, and phone/computer playback with recorded telemetry. Back up selected recordings using your phone’s internet and view your saved BimmerVision backups at bimmervision.app. Direct capture performs no BMW Drive Recorder subscription check; a car without an entitlement has not yet been physically tested.",
+      "description": "Continuous four-camera USB recording for iDrive 7 MGU with Surround View. Includes Google Drive Remote Backup over Wi-Fi, horn-triggered clip protection, and phone/computer playback with recorded telemetry. Back up selected recordings using your phone\u2019s internet and view your saved BimmerVision backups at bimmervision.app. Direct capture performs no BMW Drive Recorder subscription check; a car without an entitlement has not yet been physically tested.",
       "version": "0.2.78",
       "artifact": {
         "name": "bimmervision@0.2.78.tgz",
@@ -661,7 +661,7 @@
       "id": "bimmervision-recorder",
       "kind": "tool",
       "title": "BimmerVision Recorder",
-      "description": "Required recorder service for BimmerVision. Sets up this car automatically; never includes another car’s credentials.",
+      "description": "Required recorder service for BimmerVision. Sets up this car automatically; never includes another car\u2019s credentials.",
       "version": "0.2.78",
       "artifact": {
         "name": "bimmervision-recorder@0.2.78.tgz",
@@ -813,7 +813,7 @@
         "name": "cluster-render@2.9.14.tgz",
         "size": 1173317,
         "sha256": "f6f3b32669a0df0b2c44429448d4bcdfbc2ee300b184d5224c782cd187152a79",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/978770230"
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.12/cluster-render@2.9.14.tgz"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -903,7 +903,7 @@
         "name": "cockpit-fullview@1.2.25.tgz",
         "size": 6485825,
         "sha256": "0a00a9d5fef1c8e948ea09222b0c9bd51c967c2f15ecdd4f0adb4460cc16a511",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/978770221"
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.12/cockpit-fullview@1.2.25.tgz"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -994,7 +994,7 @@
       "id": "dorin-ambient",
       "kind": "tool",
       "title": "Ambient Drive Service",
-      "description": "Aplică regulile de culoare și păstrează setările Ambient Drive între porniri. Componentă necesară aplicației Ambient Drive. Versiune de test.",
+      "description": "Aplic\u0103 regulile de culoare \u0219i p\u0103streaz\u0103 set\u0103rile Ambient Drive \u00eentre porniri. Component\u0103 necesar\u0103 aplica\u021biei Ambient Drive. Versiune de test.",
       "author": "Dorin Dumitras",
       "version": "0.2.5",
       "artifact": {
@@ -1017,7 +1017,7 @@
       "id": "dorin_ambientdrive",
       "kind": "app",
       "title": "Ambient Drive",
-      "description": "Schimbă automat lumina ambientală după modul de condus. Culori independente pentru Sport, Sport Plus, Sport Individual, Comfort, Adaptive, Eco Pro, Eco Pro Individual și M/S. STANDARD păstrează culoarea curentă; setările sunt memorate. Widget Home cu modul, culoarea setată și starea automatizării. Versiune de test.",
+      "description": "Schimb\u0103 automat lumina ambiental\u0103 dup\u0103 modul de condus. Culori independente pentru Sport, Sport Plus, Sport Individual, Comfort, Adaptive, Eco Pro, Eco Pro Individual \u0219i M/S. STANDARD p\u0103streaz\u0103 culoarea curent\u0103; set\u0103rile sunt memorate. Widget Home cu modul, culoarea setat\u0103 \u0219i starea automatiz\u0103rii. Versiune de test.",
       "author": "Dorin Dumitras",
       "version": "0.2.7",
       "artifact": {
@@ -1154,7 +1154,7 @@
         "cockpit-fullview": "1.2.25"
       },
       "uninstallable": true,
-      "icon": "id7_cockpit_plus.png",
+      "icon": "https://raw.githubusercontent.com/Hyperionism/idrive7-cockpit-plus/13c9cdfd8691ae6760a0cd5e283b46886c098e6c/apps/id7_cockpit_plus/icon.png",
       "iconSha256": "86f776718f7ac82e6c6732f4a4c2a4cb3c7bc35af8db55645ed32400b5356e8a"
     },
     {
@@ -1163,12 +1163,12 @@
       "title": "idv7lol",
       "description": "Your own layout on the whole instrument cluster: themes made with idv7lol Studio, drawn by the cluster itself",
       "author": "ALMSTRA",
-      "version": "0.2.39",
+      "version": "0.2.40",
       "artifact": {
-        "name": "idv7lol@0.2.39.tgz",
-        "size": 2727661,
-        "sha256": "6b266ca4efa5b370d3df4161bf00e7c53c66ef31dfe7a4b590c70fdf7d1bdc1f",
-        "url": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol%400.2.39.tgz"
+        "name": "idv7lol@0.2.40.tgz",
+        "size": 2733600,
+        "sha256": "b949c86cc76d35287d51a4d4603e024ad9c125b9588e38895f30e89b6d34dc5e",
+        "url": "https://github.com/ALMSTRA/idv7lol/releases/download/catalog/idv7lol%400.2.40.tgz"
       },
       "requires": {
         "cluster-render": "0.8.7",
@@ -1295,7 +1295,7 @@
       "id": "jap-wireproxy",
       "kind": "tool",
       "title": "wireproxy",
-      "description": "A client for the WireGuard® protocol to your own server (no account, no relay), with a SOCKS5 server on 127.0.0.1; picks the endpoint, MTU and TCP send buffer for home Wi-Fi or 5G; does nothing until you write its configuration (README)",
+      "description": "A client for the WireGuard\u00ae protocol to your own server (no account, no relay), with a SOCKS5 server on 127.0.0.1; picks the endpoint, MTU and TCP send buffer for home Wi-Fi or 5G; does nothing until you write its configuration (README)",
       "author": "JustAnotherPU",
       "version": "1.1.3",
       "artifact": {
@@ -1621,6 +1621,27 @@
       ]
     },
     {
+      "id": "mgu-autoconnect",
+      "kind": "tool",
+      "title": "MGU AutoConnect",
+      "description": "Experimental: Reconnect to saved MGU Store Wi-Fi and request scans while CarPlay is active, even with the Store closed. Test while parked.",
+      "version": "0.1.0",
+      "artifact": {
+        "name": "mgu-autoconnect@0.1.0.tgz",
+        "size": 765606,
+        "sha256": "5aab23d020ff857d0847daf75328445c48ef7932d4368b2922fea402feea7e8a",
+        "url": "https://github.com/Raslin777/mgu-private-apps/releases/download/mgu-autoconnect-v0.1.0/mgu-autoconnect%400.1.0.tgz"
+      },
+      "requires": {
+        "mgu-uplink": "0.7.14"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ]
+    },
+    {
       "id": "mgu-fscpatch",
       "kind": "tool",
       "title": "FSC patch service",
@@ -1710,7 +1731,7 @@
       "id": "mlurker-hud-signals",
       "kind": "tool",
       "title": "HUD signals",
-      "description": "Car’s turn and blind spot warning signals on the head-up display (HUD).",
+      "description": "Car\u2019s turn and blind spot warning signals on the head-up display (HUD).",
       "version": "0.5.0",
       "artifact": {
         "name": "mlurker-hud-signals@0.5.0.tgz",
@@ -1816,14 +1837,14 @@
       "id": "p96_datalog",
       "kind": "app",
       "title": "Datalog",
-      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare\n\nWhat's new 1.3.275\n· Small repairs.\n· 1.3.274: During a run you see how far you are ahead of or behind your best saved one.\n· 1.3.274: Pull check no longer says OK when the car did not send a value, and names what was missing.\n· 1.3.274: Torque can be shown in kgm too.\n· 1.3.272: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 1.3.267: A unit picked in one Garage app shows in the others at once.\n· 1.3.264: A pedal number that jumps while the foot is still is no longer shown as the pedal.\n· 1.3.256: Brakes, Incline and an opened run are laid out anew, larger and easier to read.\n· 1.3.247: Engine shows all its values at once and says when the engine is off.",
+      "description": "Paget96 Garage: 402 m runs with splits and weather corrected times, lap timer that learns any track, dyno sheet, boost and wastegate, air, tyres, temperatures, fuel mix and E85 blend, run log and compare\n\nWhat's new 1.3.276\n\u00b7 The volume level over our pages also shows on cars that give it without a number. It needs Datalog installed.\n\u00b7 1.3.274: During a run you see how far you are ahead of or behind your best saved one.\n\u00b7 1.3.274: Pull check no longer says OK when the car did not send a value, and names what was missing.\n\u00b7 1.3.274: Torque can be shown in kgm too.\n\u00b7 1.3.272: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.3.267: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.3.264: A pedal number that jumps while the foot is still is no longer shown as the pedal.\n\u00b7 1.3.256: Brakes, Incline and an opened run are laid out anew, larger and easier to read.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.3.275",
+      "version": "1.3.276",
       "artifact": {
-        "name": "p96_datalog@1.3.275.tgz",
-        "size": 2110254,
-        "sha256": "d09169735e9b4eb94e2f47782e05991d183b64c3ebbae0d04b39bbaa2a4c7daa",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.275.tgz"
+        "name": "p96_datalog@1.3.276.tgz",
+        "size": 2112075,
+        "sha256": "7482fe54e194a2a7428d7b9d2375ed6ac4373e6767fe0ae19e0ee33de27b55e1",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog@1.3.276.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1838,10 +1859,10 @@
       "texts": {
         "ru": {
           "title": "Datalog",
-          "description": "Paget96 Garage: заезды на 402 м с отрезками и временем с поправкой на погоду, круговой таймер, который запоминает любую трассу, лист диностенда, наддув и вестгейт, воздух, шины, температуры, состав топлива и доля E85, журнал заездов и сравнение\n\nЧто нового 1.3.275\n· Небольшие исправления.\n· 1.3.274: Во время заезда видно, насколько вы быстрее или медленнее лучшего сохранённого.\n· 1.3.274: Проверка разгона больше не пишет OK, если машина не прислала значение, и называет, чего не хватило.\n· 1.3.274: Крутящий момент можно показывать и в кгс·м.\n· 1.3.272: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 1.3.267: Единица, выбранная в одном приложении Garage, сразу видна и в остальных.\n· 1.3.264: Число педали, которое скачет при неподвижной ноге, больше не показывается как педаль.\n· 1.3.256: Тормоза, Наклон и открытый заезд сделаны заново: крупнее и легче читать."
+          "description": "Paget96 Garage: \u0437\u0430\u0435\u0437\u0434\u044b \u043d\u0430 402 \u043c \u0441 \u043e\u0442\u0440\u0435\u0437\u043a\u0430\u043c\u0438 \u0438 \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0441 \u043f\u043e\u043f\u0440\u0430\u0432\u043a\u043e\u0439 \u043d\u0430 \u043f\u043e\u0433\u043e\u0434\u0443, \u043a\u0440\u0443\u0433\u043e\u0432\u043e\u0439 \u0442\u0430\u0439\u043c\u0435\u0440, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0437\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u0435\u0442 \u043b\u044e\u0431\u0443\u044e \u0442\u0440\u0430\u0441\u0441\u0443, \u043b\u0438\u0441\u0442 \u0434\u0438\u043d\u043e\u0441\u0442\u0435\u043d\u0434\u0430, \u043d\u0430\u0434\u0434\u0443\u0432 \u0438 \u0432\u0435\u0441\u0442\u0433\u0435\u0439\u0442, \u0432\u043e\u0437\u0434\u0443\u0445, \u0448\u0438\u043d\u044b, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u044b, \u0441\u043e\u0441\u0442\u0430\u0432 \u0442\u043e\u043f\u043b\u0438\u0432\u0430 \u0438 \u0434\u043e\u043b\u044f E85, \u0436\u0443\u0440\u043d\u0430\u043b \u0437\u0430\u0435\u0437\u0434\u043e\u0432 \u0438 \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.3.276\n\u00b7 \u0423\u0440\u043e\u0432\u0435\u043d\u044c \u0433\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u0438 \u043f\u043e\u0432\u0435\u0440\u0445 \u043d\u0430\u0448\u0438\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0438 \u0432 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f\u0445, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043f\u0435\u0440\u0435\u0434\u0430\u044e\u0442 \u0435\u0433\u043e \u0431\u0435\u0437 \u0447\u0438\u0441\u043b\u0430. \u041d\u0443\u0436\u0435\u043d \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044b\u0439 Datalog.\n\u00b7 1.3.274: \u0412\u043e \u0432\u0440\u0435\u043c\u044f \u0437\u0430\u0435\u0437\u0434\u0430 \u0432\u0438\u0434\u043d\u043e, \u043d\u0430\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0432\u044b \u0431\u044b\u0441\u0442\u0440\u0435\u0435 \u0438\u043b\u0438 \u043c\u0435\u0434\u043b\u0435\u043d\u043d\u0435\u0435 \u043b\u0443\u0447\u0448\u0435\u0433\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u0433\u043e.\n\u00b7 1.3.274: \u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0440\u0430\u0437\u0433\u043e\u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u043f\u0438\u0448\u0435\u0442 OK, \u0435\u0441\u043b\u0438 \u043c\u0430\u0448\u0438\u043d\u0430 \u043d\u0435 \u043f\u0440\u0438\u0441\u043b\u0430\u043b\u0430 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435, \u0438 \u043d\u0430\u0437\u044b\u0432\u0430\u0435\u0442, \u0447\u0435\u0433\u043e \u043d\u0435 \u0445\u0432\u0430\u0442\u0438\u043b\u043e.\n\u00b7 1.3.274: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 1.3.272: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.3.267: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.3.264: \u0427\u0438\u0441\u043b\u043e \u043f\u0435\u0434\u0430\u043b\u0438, \u043a\u043e\u0442\u043e\u0440\u043e\u0435 \u0441\u043a\u0430\u0447\u0435\u0442 \u043f\u0440\u0438 \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u043e\u0439 \u043d\u043e\u0433\u0435, \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043a\u0430\u043a \u043f\u0435\u0434\u0430\u043b\u044c."
         }
       },
-      "highest": "1.3.275",
+      "highest": "1.3.276",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_datalog.png",
       "iconSha256": "fb3f5a0d578ad1ebb72988f7555cffc379ceb0d8748fb2086ce78a76faec01a9"
     },
@@ -1849,14 +1870,14 @@
       "id": "p96_electric",
       "kind": "app",
       "title": "Electric",
-      "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery\n\nWhat's new 0.1.190\n· Small repairs.\n· 0.1.188: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 0.1.183: A unit picked in one Garage app shows in the others at once.\n· 0.1.162: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.\n· 0.1.156: Plug-in hybrids: how long the engine ran in each drive, and 100 km on electricity against 100 km on petrol.\n· 0.1.144: Costs in a currency of your choice.",
+      "description": "The high-voltage battery of a plug-in hybrid or an electric car: real electric range that learns your driving, electric and engine km per drive, where the power goes, regen, cells, temperature and health, charging with the time to your target, and every charge with its cost; on a 48 V mild hybrid its 48 V battery\n\nWhat's new 0.1.191\n\u00b7 Small repairs.\n\u00b7 0.1.188: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 0.1.183: A unit picked in one Garage app shows in the others at once.\n\u00b7 0.1.162: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.\n\u00b7 0.1.156: Plug-in hybrids: how long the engine ran in each drive, and 100 km on electricity against 100 km on petrol.\n\u00b7 0.1.144: Costs in a currency of your choice.",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.190",
+      "version": "0.1.191",
       "artifact": {
-        "name": "p96_electric@0.1.190.tgz",
-        "size": 1799612,
-        "sha256": "0598581d431fa63cda9ce8033ff563f5df59177af6b342ea0deb3f8f7743fa7e",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.190.tgz"
+        "name": "p96_electric@0.1.191.tgz",
+        "size": 1801490,
+        "sha256": "1e5e00439d7af5a9a836a2cc4fb44d9786f26e447b85da6727bd35fccf34075e",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric@0.1.191.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1871,10 +1892,10 @@
       "texts": {
         "ru": {
           "title": "Electric",
-          "description": "Высоковольтная батарея подключаемого гибрида или электромобиля: запас хода на электричестве, который учится по вашей езде, км на электричестве и на двигателе за поездку, куда уходит энергия, рекуперация, ячейки, температура и состояние, зарядка со временем до вашей цели и каждая зарядка с её стоимостью; на мягком гибриде 48 В его батарея 48 В\n\nЧто нового 0.1.190\n· Небольшие исправления.\n· 0.1.188: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 0.1.183: Единица, выбранная в одном приложении Garage, сразу видна и в остальных.\n· 0.1.162: Настройки, О приложении, Журнал: «На телефон» передаёт весь журнал на телефон в сети Wi-Fi машины.\n· 0.1.156: Гибриды с зарядкой: сколько работал двигатель в каждой поездке и 100 км на электричестве против 100 км на бензине.\n· 0.1.144: Расходы в валюте на ваш выбор."
+          "description": "\u0412\u044b\u0441\u043e\u043a\u043e\u0432\u043e\u043b\u044c\u0442\u043d\u0430\u044f \u0431\u0430\u0442\u0430\u0440\u0435\u044f \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u043c\u043e\u0433\u043e \u0433\u0438\u0431\u0440\u0438\u0434\u0430 \u0438\u043b\u0438 \u044d\u043b\u0435\u043a\u0442\u0440\u043e\u043c\u043e\u0431\u0438\u043b\u044f: \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430 \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0443\u0447\u0438\u0442\u0441\u044f \u043f\u043e \u0432\u0430\u0448\u0435\u0439 \u0435\u0437\u0434\u0435, \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u0438 \u043d\u0430 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u0435 \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443, \u043a\u0443\u0434\u0430 \u0443\u0445\u043e\u0434\u0438\u0442 \u044d\u043d\u0435\u0440\u0433\u0438\u044f, \u0440\u0435\u043a\u0443\u043f\u0435\u0440\u0430\u0446\u0438\u044f, \u044f\u0447\u0435\u0439\u043a\u0438, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0438 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435, \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u0435\u043c \u0434\u043e \u0432\u0430\u0448\u0435\u0439 \u0446\u0435\u043b\u0438 \u0438 \u043a\u0430\u0436\u0434\u0430\u044f \u0437\u0430\u0440\u044f\u0434\u043a\u0430 \u0441 \u0435\u0451 \u0441\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c\u044e; \u043d\u0430 \u043c\u044f\u0433\u043a\u043e\u043c \u0433\u0438\u0431\u0440\u0438\u0434\u0435 48 \u0412 \u0435\u0433\u043e \u0431\u0430\u0442\u0430\u0440\u0435\u044f 48 \u0412\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 0.1.191\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 0.1.188: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 0.1.183: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 0.1.162: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b.\n\u00b7 0.1.156: \u0413\u0438\u0431\u0440\u0438\u0434\u044b \u0441 \u0437\u0430\u0440\u044f\u0434\u043a\u043e\u0439: \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u043b \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044c \u0432 \u043a\u0430\u0436\u0434\u043e\u0439 \u043f\u043e\u0435\u0437\u0434\u043a\u0435 \u0438 100 \u043a\u043c \u043d\u0430 \u044d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u0435 \u043f\u0440\u043e\u0442\u0438\u0432 100 \u043a\u043c \u043d\u0430 \u0431\u0435\u043d\u0437\u0438\u043d\u0435.\n\u00b7 0.1.144: \u0420\u0430\u0441\u0445\u043e\u0434\u044b \u0432 \u0432\u0430\u043b\u044e\u0442\u0435 \u043d\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440."
         }
       },
-      "highest": "0.1.190",
+      "highest": "0.1.191",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_electric.png",
       "iconSha256": "c0cfa5969b1c9495ed59b92b8f98a93f59ef6b81bcbd51f77446dcc8aeb8e3d2"
     },
@@ -1882,14 +1903,14 @@
       "id": "p96_exhaust",
       "kind": "app",
       "title": "Exhaust",
-      "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything\n\nWhat's new 1.2.226\n· A picked flap position is kept when the engine unit does not answer for a moment.\n· 1.2.223: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 1.2.218: A unit picked in one Garage app shows in the others at once.\n· 1.2.211: The flap by a held key also works while driving. Nothing closes the flap at high revs.\n· 1.2.201: Hold any button the car announces, not only a wheel key, and pick it for the function you want.\n· 1.2.200: A flap command the busy head unit turns away is tried again by itself.\n· 1.2.196: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
+      "description": "Paget96 Garage: the exhaust from the engine to the tail pipe. The exhaust flap with your own rules, the particulate filter and its regenerations, short drives and ash, the catalyst warm-up, how the sound is made and a better sound without changing anything\n\nWhat's new 1.2.229\n\u00b7 A picked flap position goes to the car sooner after a start, and again right after the engine starts.\n\u00b7 1.2.228: The volume level over our pages also shows on cars that give it without a number. It needs Datalog installed.\n\u00b7 1.2.227: A picked flap position is sent at every start of the car, also when the app starts before the engine unit answers.\n\u00b7 1.2.226: A picked flap position is kept when the engine unit does not answer for a moment.\n\u00b7 1.2.223: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.2.218: A unit picked in one Garage app shows in the others at once.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.2.226",
+      "version": "1.2.229",
       "artifact": {
-        "name": "p96_exhaust@1.2.226.tgz",
-        "size": 1847342,
-        "sha256": "11f422c909eab678b9d7f1b34f0300134800255b344a4ed7948f03f45c79a607",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.226.tgz"
+        "name": "p96_exhaust@1.2.229.tgz",
+        "size": 1849471,
+        "sha256": "21dddf08046f7cad80c1a4f0284637651bbaf16fd50585252d29d307ac2123eb",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust@1.2.229.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1903,11 +1924,11 @@
       ],
       "texts": {
         "ru": {
-          "title": "Выпуск",
-          "description": "Paget96 Garage: выпуск от двигателя до выхлопной трубы. Заслонка выпуска по вашим правилам, сажевый фильтр и его регенерации, короткие поездки и зола, прогрев катализатора, как получается звук и как сделать его лучше, ничего не меняя\n\nЧто нового 1.2.226\n· Выбранное положение заслонки сохраняется, если блок двигателя какое-то время не отвечает.\n· 1.2.223: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 1.2.218: Единица, выбранная в одном приложении Garage, сразу видна и в остальных.\n· 1.2.211: Заслонка удержанием кнопки работает и на ходу. На высоких оборотах её ничто не закрывает.\n· 1.2.201: Удерживайте любую кнопку, о которой сообщает машина, не только на руле, и выберите её для нужной функции.\n· 1.2.200: Команда заслонке, которую отклонила занятая магнитола, повторяется сама.\n· 1.2.196: Настройки, О приложении, Журнал: «На телефон» передаёт весь журнал на телефон в сети Wi-Fi машины."
+          "title": "\u0412\u044b\u043f\u0443\u0441\u043a",
+          "description": "Paget96 Garage: \u0432\u044b\u043f\u0443\u0441\u043a \u043e\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u0434\u043e \u0432\u044b\u0445\u043b\u043e\u043f\u043d\u043e\u0439 \u0442\u0440\u0443\u0431\u044b. \u0417\u0430\u0441\u043b\u043e\u043d\u043a\u0430 \u0432\u044b\u043f\u0443\u0441\u043a\u0430 \u043f\u043e \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c, \u0441\u0430\u0436\u0435\u0432\u044b\u0439 \u0444\u0438\u043b\u044c\u0442\u0440 \u0438 \u0435\u0433\u043e \u0440\u0435\u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438, \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0435 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0438 \u0437\u043e\u043b\u0430, \u043f\u0440\u043e\u0433\u0440\u0435\u0432 \u043a\u0430\u0442\u0430\u043b\u0438\u0437\u0430\u0442\u043e\u0440\u0430, \u043a\u0430\u043a \u043f\u043e\u043b\u0443\u0447\u0430\u0435\u0442\u0441\u044f \u0437\u0432\u0443\u043a \u0438 \u043a\u0430\u043a \u0441\u0434\u0435\u043b\u0430\u0442\u044c \u0435\u0433\u043e \u043b\u0443\u0447\u0448\u0435, \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u044f\u044f\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.2.229\n\u00b7 \u0412\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0435 \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u0441\u043b\u043e\u043d\u043a\u0438 \u0443\u0445\u043e\u0434\u0438\u0442 \u0432 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044c \u0431\u044b\u0441\u0442\u0440\u0435\u0435 \u043f\u043e\u0441\u043b\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0438 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0441\u0440\u0430\u0437\u0443 \u043f\u043e\u0441\u043b\u0435 \u043f\u0443\u0441\u043a\u0430 \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f.\n\u00b7 1.2.228: \u0423\u0440\u043e\u0432\u0435\u043d\u044c \u0433\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u0438 \u043f\u043e\u0432\u0435\u0440\u0445 \u043d\u0430\u0448\u0438\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0438 \u0432 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f\u0445, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043f\u0435\u0440\u0435\u0434\u0430\u044e\u0442 \u0435\u0433\u043e \u0431\u0435\u0437 \u0447\u0438\u0441\u043b\u0430. \u041d\u0443\u0436\u0435\u043d \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044b\u0439 Datalog.\n\u00b7 1.2.227: \u0412\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0435 \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u0441\u043b\u043e\u043d\u043a\u0438 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442\u0441\u044f \u043f\u0440\u0438 \u043a\u0430\u0436\u0434\u043e\u043c \u0437\u0430\u043f\u0443\u0441\u043a\u0435 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f, \u0434\u0430\u0436\u0435 \u0435\u0441\u043b\u0438 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u043b\u043e\u0441\u044c \u0440\u0430\u043d\u044c\u0448\u0435, \u0447\u0435\u043c \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u0431\u043b\u043e\u043a \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f.\n\u00b7 1.2.226: \u0412\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0435 \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u0441\u043b\u043e\u043d\u043a\u0438 \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442\u0441\u044f, \u0435\u0441\u043b\u0438 \u0431\u043b\u043e\u043a \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044f \u043a\u0430\u043a\u043e\u0435-\u0442\u043e \u0432\u0440\u0435\u043c\u044f \u043d\u0435 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442.\n\u00b7 1.2.223: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.2.218: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445."
         }
       },
-      "highest": "1.2.226",
+      "highest": "1.2.229",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_exhaust.png",
       "iconSha256": "539b0dacc9d20c0f5396983c4c2f62f169991941ae7eb5133e652279a06f9410"
     },
@@ -1915,14 +1936,14 @@
       "id": "p96_health",
       "kind": "app",
       "title": "Health",
-      "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code\n\nWhat's new 1.5.82\n· Debug, test and logging entries of the control units are shown as notes: they are not counted as faults and take nothing off the score.\n· 1.5.81: Torque can be shown in kgm too.\n· 1.5.80: Engine shows the knock per cylinder, the short and long fuel trim, and the lowest and highest of every value this drive.\n· 1.5.78: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 1.5.77: A service interval says how much you drive in a year, by the car's odometer, once Health has read it over 60 days.\n· 1.5.71: A unit picked in one Garage app shows in the others at once.",
+      "description": "Paget96 Garage: one look at the whole car. Faults by unit with their history, the emission readiness and a clear, the 12 V battery, the car's service items with reset, tyres, fluids, a score from 0 to 100 and a report to share as a QR code\n\nWhat's new 1.5.83\n\u00b7 Small repairs.\n\u00b7 1.5.82: Debug, test and logging entries of the control units are shown as notes: they are not counted as faults and take nothing off the score.\n\u00b7 1.5.81: Torque can be shown in kgm too.\n\u00b7 1.5.80: Engine shows the knock per cylinder, the short and long fuel trim, and the lowest and highest of every value this drive.\n\u00b7 1.5.78: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.5.77: A service interval says how much you drive in a year, by the car's odometer, once Health has read it over 60 days.\n\u00b7 1.5.71: A unit picked in one Garage app shows in the others at once.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.5.82",
+      "version": "1.5.83",
       "artifact": {
-        "name": "p96_health@1.5.82.tgz",
-        "size": 2054361,
-        "sha256": "6c309c53289b8b8cea9c0e55758a73353ad48b3f4ab07c84c6e5475ed4e24e65",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.82.tgz"
+        "name": "p96_health@1.5.83.tgz",
+        "size": 2055936,
+        "sha256": "20cd2c26424aab4318e82b2956b6a29484f397bfc1bd64bed841dd38000f9613",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health@1.5.83.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1937,10 +1958,10 @@
       "texts": {
         "ru": {
           "title": "Health",
-          "description": "Paget96 Garage: вся машина одним взглядом. Ошибки по блокам с их историей, готовность систем контроля выбросов и стирание ошибок, АКБ 12 В, сервисные пункты машины со сбросом, шины, жидкости, оценка от 0 до 100 и отчёт, которым можно поделиться QR-кодом\n\nЧто нового 1.5.82\n· Отладочные, тестовые и служебные записи блоков показываются как заметки: они не считаются ошибками и не снижают оценку.\n· 1.5.81: Крутящий момент можно показывать и в кгс·м.\n· 1.5.80: «Двигатель» показывает детонацию по цилиндрам, краткую и долгую топливную коррекцию, а также минимум и максимум каждого значения за поездку.\n· 1.5.78: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 1.5.77: Сервисный интервал показывает, сколько вы проезжаете в год, по одометру машины, когда Health читает его не менее 60 дней.\n· 1.5.71: Единица, выбранная в одном приложении Garage, сразу видна и в остальных."
+          "description": "Paget96 Garage: \u0432\u0441\u044f \u043c\u0430\u0448\u0438\u043d\u0430 \u043e\u0434\u043d\u0438\u043c \u0432\u0437\u0433\u043b\u044f\u0434\u043e\u043c. \u041e\u0448\u0438\u0431\u043a\u0438 \u043f\u043e \u0431\u043b\u043e\u043a\u0430\u043c \u0441 \u0438\u0445 \u0438\u0441\u0442\u043e\u0440\u0438\u0435\u0439, \u0433\u043e\u0442\u043e\u0432\u043d\u043e\u0441\u0442\u044c \u0441\u0438\u0441\u0442\u0435\u043c \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044f \u0432\u044b\u0431\u0440\u043e\u0441\u043e\u0432 \u0438 \u0441\u0442\u0438\u0440\u0430\u043d\u0438\u0435 \u043e\u0448\u0438\u0431\u043e\u043a, \u0410\u041a\u0411 12 \u0412, \u0441\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0435 \u043f\u0443\u043d\u043a\u0442\u044b \u043c\u0430\u0448\u0438\u043d\u044b \u0441\u043e \u0441\u0431\u0440\u043e\u0441\u043e\u043c, \u0448\u0438\u043d\u044b, \u0436\u0438\u0434\u043a\u043e\u0441\u0442\u0438, \u043e\u0446\u0435\u043d\u043a\u0430 \u043e\u0442 0 \u0434\u043e 100 \u0438 \u043e\u0442\u0447\u0451\u0442, \u043a\u043e\u0442\u043e\u0440\u044b\u043c \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f QR-\u043a\u043e\u0434\u043e\u043c\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.5.83\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.5.82: \u041e\u0442\u043b\u0430\u0434\u043e\u0447\u043d\u044b\u0435, \u0442\u0435\u0441\u0442\u043e\u0432\u044b\u0435 \u0438 \u0441\u043b\u0443\u0436\u0435\u0431\u043d\u044b\u0435 \u0437\u0430\u043f\u0438\u0441\u0438 \u0431\u043b\u043e\u043a\u043e\u0432 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u044e\u0442\u0441\u044f \u043a\u0430\u043a \u0437\u0430\u043c\u0435\u0442\u043a\u0438: \u043e\u043d\u0438 \u043d\u0435 \u0441\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u043e\u0448\u0438\u0431\u043a\u0430\u043c\u0438 \u0438 \u043d\u0435 \u0441\u043d\u0438\u0436\u0430\u044e\u0442 \u043e\u0446\u0435\u043d\u043a\u0443.\n\u00b7 1.5.81: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 1.5.80: \u00ab\u0414\u0432\u0438\u0433\u0430\u0442\u0435\u043b\u044c\u00bb \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u0434\u0435\u0442\u043e\u043d\u0430\u0446\u0438\u044e \u043f\u043e \u0446\u0438\u043b\u0438\u043d\u0434\u0440\u0430\u043c, \u043a\u0440\u0430\u0442\u043a\u0443\u044e \u0438 \u0434\u043e\u043b\u0433\u0443\u044e \u0442\u043e\u043f\u043b\u0438\u0432\u043d\u0443\u044e \u043a\u043e\u0440\u0440\u0435\u043a\u0446\u0438\u044e, \u0430 \u0442\u0430\u043a\u0436\u0435 \u043c\u0438\u043d\u0438\u043c\u0443\u043c \u0438 \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u043a\u0430\u0436\u0434\u043e\u0433\u043e \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443.\n\u00b7 1.5.78: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.5.77: \u0421\u0435\u0440\u0432\u0438\u0441\u043d\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0432\u0430\u043b \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0432\u044b \u043f\u0440\u043e\u0435\u0437\u0436\u0430\u0435\u0442\u0435 \u0432 \u0433\u043e\u0434, \u043f\u043e \u043e\u0434\u043e\u043c\u0435\u0442\u0440\u0443 \u043c\u0430\u0448\u0438\u043d\u044b, \u043a\u043e\u0433\u0434\u0430 Health \u0447\u0438\u0442\u0430\u0435\u0442 \u0435\u0433\u043e \u043d\u0435 \u043c\u0435\u043d\u0435\u0435 60 \u0434\u043d\u0435\u0439.\n\u00b7 1.5.71: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445."
         }
       },
-      "highest": "1.5.82",
+      "highest": "1.5.83",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_health.png",
       "iconSha256": "523f2fc36395413c8ed2ea12cf6a5e3103facd920a9dfaabdaa1f8017fdca05f"
     },
@@ -1948,14 +1969,14 @@
       "id": "p96_hud",
       "kind": "app",
       "title": "HUD",
-      "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it\n\nWhat's new 0.1.271\n· Small repairs.\n· 0.1.270: Weekday and date as one of the values you pick.\n· 0.1.270: The blind spot mark has its own size, up to twice as large.\n· 0.1.270: Torque can be shown in kgm too.\n· 0.1.269: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 0.1.268: Three layouts with the values you pick, Arc, Horizon and Frame, each with the highest of this drive.\n· 0.1.267: The phone's map behind the dials or across the whole cluster of iDrive 7, by day and by night. Off until you turn it on.\n· 0.1.267: An equalizer with the song between the cluster's dials while music plays. Off until you turn it on.\n· 0.1.265: Pick the values on the cluster yourself, in four sets, with the highest of this drive marked.",
+      "description": "The head-up display in the OS X look: the gear, your values and the revs with a shift point, shift lights for the track, the next turn; shown here as the driver sees it\n\nWhat's new 0.1.272\n\u00b7 Small repairs.\n\u00b7 0.1.270: Weekday and date as one of the values you pick.\n\u00b7 0.1.270: The blind spot mark has its own size, up to twice as large.\n\u00b7 0.1.270: Torque can be shown in kgm too.\n\u00b7 0.1.269: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 0.1.268: Three layouts with the values you pick, Arc, Horizon and Frame, each with the highest of this drive.\n\u00b7 0.1.267: The phone's map behind the dials or across the whole cluster of iDrive 7, by day and by night. Off until you turn it on.\n\u00b7 0.1.267: An equalizer with the song between the cluster's dials while music plays. Off until you turn it on.\n\u00b7 0.1.265: Pick the values on the cluster yourself, in four sets, with the highest of this drive marked.",
       "author": "Danijel Markov (Paget96)",
-      "version": "0.1.271",
+      "version": "0.1.272",
       "artifact": {
-        "name": "p96_hud@0.1.271.tgz",
-        "size": 2564591,
-        "sha256": "58e9aad2ea344c1012b28a303dbd6cee476a74073f86c916448c09ae00629862",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.271.tgz"
+        "name": "p96_hud@0.1.272.tgz",
+        "size": 2566401,
+        "sha256": "fa0b0abbec3f7b84bf294546c06bd5408383624b8b2602a00182517e780c5537",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud@0.1.272.tgz"
       },
       "build": "unit",
       "requires": {
@@ -1972,10 +1993,10 @@
       "texts": {
         "ru": {
           "title": "HUD",
-          "description": "Проекционный дисплей в стиле OS X: передача, ваши значения и обороты с точкой переключения, лампы переключения для трека, следующий поворот; здесь он показан так, как его видит водитель\n\nЧто нового 0.1.271\n· Небольшие исправления.\n· 0.1.270: День недели и дата как одно из значений на выбор.\n· 0.1.270: У метки слепой зоны свой размер, до двух раз больше.\n· 0.1.270: Крутящий момент можно показывать и в кгс·м.\n· 0.1.269: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 0.1.268: Три вида с вашими значениями: «Дуга», «Горизонт» и «Рамка», рядом с каждым максимум за поездку.\n· 0.1.267: Карта телефона за циферблатами или на всю приборную панель iDrive 7, днём и ночью. Выключено, пока вы не включите.\n· 0.1.267: Эквалайзер с песней между циферблатами приборов, пока играет музыка. Выключено, пока вы не включите.\n· 0.1.265: Выбирайте значения на приборах сами, в четырёх наборах; максимум этой поездки отмечен."
+          "description": "\u041f\u0440\u043e\u0435\u043a\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0434\u0438\u0441\u043f\u043b\u0435\u0439 \u0432 \u0441\u0442\u0438\u043b\u0435 OS X: \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430, \u0432\u0430\u0448\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u0438 \u043e\u0431\u043e\u0440\u043e\u0442\u044b \u0441 \u0442\u043e\u0447\u043a\u043e\u0439 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f, \u043b\u0430\u043c\u043f\u044b \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u0434\u043b\u044f \u0442\u0440\u0435\u043a\u0430, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u043e\u0440\u043e\u0442; \u0437\u0434\u0435\u0441\u044c \u043e\u043d \u043f\u043e\u043a\u0430\u0437\u0430\u043d \u0442\u0430\u043a, \u043a\u0430\u043a \u0435\u0433\u043e \u0432\u0438\u0434\u0438\u0442 \u0432\u043e\u0434\u0438\u0442\u0435\u043b\u044c\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 0.1.272\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 0.1.270: \u0414\u0435\u043d\u044c \u043d\u0435\u0434\u0435\u043b\u0438 \u0438 \u0434\u0430\u0442\u0430 \u043a\u0430\u043a \u043e\u0434\u043d\u043e \u0438\u0437 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0439 \u043d\u0430 \u0432\u044b\u0431\u043e\u0440.\n\u00b7 0.1.270: \u0423 \u043c\u0435\u0442\u043a\u0438 \u0441\u043b\u0435\u043f\u043e\u0439 \u0437\u043e\u043d\u044b \u0441\u0432\u043e\u0439 \u0440\u0430\u0437\u043c\u0435\u0440, \u0434\u043e \u0434\u0432\u0443\u0445 \u0440\u0430\u0437 \u0431\u043e\u043b\u044c\u0448\u0435.\n\u00b7 0.1.270: \u041a\u0440\u0443\u0442\u044f\u0449\u0438\u0439 \u043c\u043e\u043c\u0435\u043d\u0442 \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0442\u044c \u0438 \u0432 \u043a\u0433\u0441\u00b7\u043c.\n\u00b7 0.1.269: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 0.1.268: \u0422\u0440\u0438 \u0432\u0438\u0434\u0430 \u0441 \u0432\u0430\u0448\u0438\u043c\u0438 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f\u043c\u0438: \u00ab\u0414\u0443\u0433\u0430\u00bb, \u00ab\u0413\u043e\u0440\u0438\u0437\u043e\u043d\u0442\u00bb \u0438 \u00ab\u0420\u0430\u043c\u043a\u0430\u00bb, \u0440\u044f\u0434\u043e\u043c \u0441 \u043a\u0430\u0436\u0434\u044b\u043c \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u0437\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0443.\n\u00b7 0.1.267: \u041a\u0430\u0440\u0442\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0430 \u0437\u0430 \u0446\u0438\u0444\u0435\u0440\u0431\u043b\u0430\u0442\u0430\u043c\u0438 \u0438\u043b\u0438 \u043d\u0430 \u0432\u0441\u044e \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u0443\u044e \u043f\u0430\u043d\u0435\u043b\u044c iDrive 7, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u043e, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 0.1.267: \u042d\u043a\u0432\u0430\u043b\u0430\u0439\u0437\u0435\u0440 \u0441 \u043f\u0435\u0441\u043d\u0435\u0439 \u043c\u0435\u0436\u0434\u0443 \u0446\u0438\u0444\u0435\u0440\u0431\u043b\u0430\u0442\u0430\u043c\u0438 \u043f\u0440\u0438\u0431\u043e\u0440\u043e\u0432, \u043f\u043e\u043a\u0430 \u0438\u0433\u0440\u0430\u0435\u0442 \u043c\u0443\u0437\u044b\u043a\u0430. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u043e, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 0.1.265: \u0412\u044b\u0431\u0438\u0440\u0430\u0439\u0442\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445 \u0441\u0430\u043c\u0438, \u0432 \u0447\u0435\u0442\u044b\u0440\u0451\u0445 \u043d\u0430\u0431\u043e\u0440\u0430\u0445; \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c \u044d\u0442\u043e\u0439 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u043e\u0442\u043c\u0435\u0447\u0435\u043d."
         }
       },
-      "highest": "0.1.271",
+      "highest": "0.1.272",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_hud.png",
       "iconSha256": "26c9c7fa243a1e4f20ba23d5d6a91224cd28c4412f538e3b0158be53bab31702"
     },
@@ -1983,14 +2004,14 @@
       "id": "p96_roadconditions",
       "kind": "app",
       "title": "Road Conditions",
-      "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only\n\nWhat's new 1.0.127\n· Small repairs.\n· 1.0.125: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 1.0.120: A unit picked in one Garage app shows in the others at once.\n· 1.0.110: Tidier pages, in English and Russian.\n· 1.0.99: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
+      "description": "Ice risk from the outside temperature and its last 30 minutes, and an estimate of the side wind from your steering on straight roads. Read only\n\nWhat's new 1.0.128\n\u00b7 Small repairs.\n\u00b7 1.0.125: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.0.120: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.0.110: Tidier pages, in English and Russian.\n\u00b7 1.0.99: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.0.127",
+      "version": "1.0.128",
       "artifact": {
-        "name": "p96_roadconditions@1.0.127.tgz",
-        "size": 1742634,
-        "sha256": "b657c1efc9efdfff0eccbc6a05325c6bfa1e6de88bad05261e6e7bc7a80ec5f4",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.127.tgz"
+        "name": "p96_roadconditions@1.0.128.tgz",
+        "size": 1744403,
+        "sha256": "80354312d1cadda6a3609ef05f6c0b40d4937d5d302b21cbc747ff30d96d2291",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions@1.0.128.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2006,10 +2027,10 @@
       "texts": {
         "ru": {
           "title": "Road Conditions",
-          "description": "Риск гололёда по наружной температуре и её последним 30 минутам и оценка бокового ветра по вашему рулению на прямой дороге. Только чтение\n\nЧто нового 1.0.127\n· Небольшие исправления.\n· 1.0.125: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 1.0.120: Единица, выбранная в одном приложении Garage, сразу видна и в остальных.\n· 1.0.110: Страницы аккуратнее, на английском и русском.\n· 1.0.99: Настройки, О приложении, Журнал: «На телефон» передаёт весь журнал на телефон в сети Wi-Fi машины."
+          "description": "\u0420\u0438\u0441\u043a \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0430 \u043f\u043e \u043d\u0430\u0440\u0443\u0436\u043d\u043e\u0439 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0435 \u0438 \u0435\u0451 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u043c 30 \u043c\u0438\u043d\u0443\u0442\u0430\u043c \u0438 \u043e\u0446\u0435\u043d\u043a\u0430 \u0431\u043e\u043a\u043e\u0432\u043e\u0433\u043e \u0432\u0435\u0442\u0440\u0430 \u043f\u043e \u0432\u0430\u0448\u0435\u043c\u0443 \u0440\u0443\u043b\u0435\u043d\u0438\u044e \u043d\u0430 \u043f\u0440\u044f\u043c\u043e\u0439 \u0434\u043e\u0440\u043e\u0433\u0435. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.0.128\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.0.125: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.0.120: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.0.110: \u0421\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u0430\u043a\u043a\u0443\u0440\u0430\u0442\u043d\u0435\u0435, \u043d\u0430 \u0430\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u043e\u043c \u0438 \u0440\u0443\u0441\u0441\u043a\u043e\u043c.\n\u00b7 1.0.99: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b."
         }
       },
-      "highest": "1.0.127",
+      "highest": "1.0.128",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_roadconditions.png",
       "iconSha256": "7f8c1737b4666c568a64c17836c9fa911872bc219fd453f93bf6adefaca334b0"
     },
@@ -2017,14 +2038,14 @@
       "id": "p96_standby",
       "kind": "app",
       "title": "Standby",
-      "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN\n\nWhat's new 1.1.230\n· Small repairs.\n· 1.1.228: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n· 1.1.223: A unit picked in one Garage app shows in the others at once.\n· 1.1.221: Weather finds the place where the car is by itself, with Datalog installed.\n· 1.1.213: Glance is laid out anew, its tiles in one even grid.\n· 1.1.200: Weather: now and the next six days at a place you pick. Off until you turn it on.\n· 1.1.200: A held wheel key of your choice turns the page or switches the wheel heating.\n· 1.1.200: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
+      "description": "A calm clock for waiting and night drives: digits that never move, outside with an ice warning, 12 V battery, range, doors, seat and wheel heating, climate, this drive and today, and a trip book: every drive, the months and since the last refuelling, and a valet log behind a PIN\n\nWhat's new 1.1.231\n\u00b7 Small repairs.\n\u00b7 1.1.228: A new look for every page, by day and by night, with the light of your cabin. Something looks wrong? Settings, Send a report.\n\u00b7 1.1.223: A unit picked in one Garage app shows in the others at once.\n\u00b7 1.1.221: Weather finds the place where the car is by itself, with Datalog installed.\n\u00b7 1.1.213: Glance is laid out anew, its tiles in one even grid.\n\u00b7 1.1.200: Weather: now and the next six days at a place you pick. Off until you turn it on.\n\u00b7 1.1.200: A held wheel key of your choice turns the page or switches the wheel heating.\n\u00b7 1.1.200: Settings, About, Log: To the phone sends the whole log to a phone on the car's own Wi-Fi.",
       "author": "Danijel Markov (Paget96)",
-      "version": "1.1.230",
+      "version": "1.1.231",
       "artifact": {
-        "name": "p96_standby@1.1.230.tgz",
-        "size": 1818518,
-        "sha256": "553e15de4958d8910edc81c8aa0180bb8081cf2d32fe272293b1b62e91464364",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.230.tgz"
+        "name": "p96_standby@1.1.231.tgz",
+        "size": 1820013,
+        "sha256": "f3f900ce1e398eced5566e7c983561590bc79ef609353556505ce419fe93f754",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby@1.1.231.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2040,10 +2061,10 @@
       "texts": {
         "ru": {
           "title": "Standby",
-          "description": "Спокойные часы для ожидания и ночных поездок: неподвижные цифры, наружная температура с предупреждением о гололёде, АКБ 12 В, запас хода, двери, подогрев сидений и руля, климат, эта поездка и сегодняшний день, и журнал поездок: каждая поездка, месяцы и всё с последней заправки\n\nЧто нового 1.1.230\n· Небольшие исправления.\n· 1.1.228: Новый вид всех страниц, днём и ночью, в цвете подсветки салона. Что-то выглядит не так? Настройки, Отправить отчёт.\n· 1.1.223: Единица, выбранная в одном приложении Garage, сразу видна и в остальных.\n· 1.1.221: «Погода» сама находит место машины, если установлен Datalog.\n· 1.1.213: «Взгляд» сделан заново: плитки в одной ровной сетке.\n· 1.1.200: Погода: сейчас и на шесть дней вперёд в выбранном вами месте. Выключена, пока вы не включите.\n· 1.1.200: Удержание кнопки руля на ваш выбор листает страницу или переключает обогрев руля.\n· 1.1.200: Настройки, О приложении, Журнал: «На телефон» передаёт весь журнал на телефон в сети Wi-Fi машины."
+          "description": "\u0421\u043f\u043e\u043a\u043e\u0439\u043d\u044b\u0435 \u0447\u0430\u0441\u044b \u0434\u043b\u044f \u043e\u0436\u0438\u0434\u0430\u043d\u0438\u044f \u0438 \u043d\u043e\u0447\u043d\u044b\u0445 \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043d\u0435\u043f\u043e\u0434\u0432\u0438\u0436\u043d\u044b\u0435 \u0446\u0438\u0444\u0440\u044b, \u043d\u0430\u0440\u0443\u0436\u043d\u0430\u044f \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430 \u0441 \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435\u043c \u043e \u0433\u043e\u043b\u043e\u043b\u0451\u0434\u0435, \u0410\u041a\u0411 12 \u0412, \u0437\u0430\u043f\u0430\u0441 \u0445\u043e\u0434\u0430, \u0434\u0432\u0435\u0440\u0438, \u043f\u043e\u0434\u043e\u0433\u0440\u0435\u0432 \u0441\u0438\u0434\u0435\u043d\u0438\u0439 \u0438 \u0440\u0443\u043b\u044f, \u043a\u043b\u0438\u043c\u0430\u0442, \u044d\u0442\u0430 \u043f\u043e\u0435\u0437\u0434\u043a\u0430 \u0438 \u0441\u0435\u0433\u043e\u0434\u043d\u044f\u0448\u043d\u0438\u0439 \u0434\u0435\u043d\u044c, \u0438 \u0436\u0443\u0440\u043d\u0430\u043b \u043f\u043e\u0435\u0437\u0434\u043e\u043a: \u043a\u0430\u0436\u0434\u0430\u044f \u043f\u043e\u0435\u0437\u0434\u043a\u0430, \u043c\u0435\u0441\u044f\u0446\u044b \u0438 \u0432\u0441\u0451 \u0441 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0437\u0430\u043f\u0440\u0430\u0432\u043a\u0438\n\n\u0427\u0442\u043e \u043d\u043e\u0432\u043e\u0433\u043e 1.1.231\n\u00b7 \u041d\u0435\u0431\u043e\u043b\u044c\u0448\u0438\u0435 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.\n\u00b7 1.1.228: \u041d\u043e\u0432\u044b\u0439 \u0432\u0438\u0434 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446, \u0434\u043d\u0451\u043c \u0438 \u043d\u043e\u0447\u044c\u044e, \u0432 \u0446\u0432\u0435\u0442\u0435 \u043f\u043e\u0434\u0441\u0432\u0435\u0442\u043a\u0438 \u0441\u0430\u043b\u043e\u043d\u0430. \u0427\u0442\u043e-\u0442\u043e \u0432\u044b\u0433\u043b\u044f\u0434\u0438\u0442 \u043d\u0435 \u0442\u0430\u043a? \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u043e\u0442\u0447\u0451\u0442.\n\u00b7 1.1.223: \u0415\u0434\u0438\u043d\u0438\u0446\u0430, \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u0430\u044f \u0432 \u043e\u0434\u043d\u043e\u043c \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Garage, \u0441\u0440\u0430\u0437\u0443 \u0432\u0438\u0434\u043d\u0430 \u0438 \u0432 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445.\n\u00b7 1.1.221: \u00ab\u041f\u043e\u0433\u043e\u0434\u0430\u00bb \u0441\u0430\u043c\u0430 \u043d\u0430\u0445\u043e\u0434\u0438\u0442 \u043c\u0435\u0441\u0442\u043e \u043c\u0430\u0448\u0438\u043d\u044b, \u0435\u0441\u043b\u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d Datalog.\n\u00b7 1.1.213: \u00ab\u0412\u0437\u0433\u043b\u044f\u0434\u00bb \u0441\u0434\u0435\u043b\u0430\u043d \u0437\u0430\u043d\u043e\u0432\u043e: \u043f\u043b\u0438\u0442\u043a\u0438 \u0432 \u043e\u0434\u043d\u043e\u0439 \u0440\u043e\u0432\u043d\u043e\u0439 \u0441\u0435\u0442\u043a\u0435.\n\u00b7 1.1.200: \u041f\u043e\u0433\u043e\u0434\u0430: \u0441\u0435\u0439\u0447\u0430\u0441 \u0438 \u043d\u0430 \u0448\u0435\u0441\u0442\u044c \u0434\u043d\u0435\u0439 \u0432\u043f\u0435\u0440\u0451\u0434 \u0432 \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u043c \u0432\u0430\u043c\u0438 \u043c\u0435\u0441\u0442\u0435. \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u0430, \u043f\u043e\u043a\u0430 \u0432\u044b \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435.\n\u00b7 1.1.200: \u0423\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435 \u043a\u043d\u043e\u043f\u043a\u0438 \u0440\u0443\u043b\u044f \u043d\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440 \u043b\u0438\u0441\u0442\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u043e\u0431\u043e\u0433\u0440\u0435\u0432 \u0440\u0443\u043b\u044f.\n\u00b7 1.1.200: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u041e \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438, \u0416\u0443\u0440\u043d\u0430\u043b: \u00ab\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u00bb \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u0432\u0435\u0441\u044c \u0436\u0443\u0440\u043d\u0430\u043b \u043d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0432 \u0441\u0435\u0442\u0438 Wi-Fi \u043c\u0430\u0448\u0438\u043d\u044b."
         }
       },
-      "highest": "1.1.230",
+      "highest": "1.1.231",
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_standby.png",
       "iconSha256": "5d21a3fdfe83e346115d66d74105ef43f3b1870678da883b839931507d4bb125"
     },
@@ -2119,7 +2140,7 @@
         "name": "robertn_waze_cluster@0.7.1.tgz",
         "size": 110505,
         "sha256": "aa6109349fd8666bcb2913b83d503858b5bd8000f47b6c97e64a214ae9e3b417",
-        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.10/robertn_waze_cluster@0.7.1.tgz"
+        "url": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.10.12/robertn_waze_cluster@0.7.1.tgz"
       },
       "build": "unit",
       "requires": {
@@ -2131,28 +2152,28 @@
       ],
       "texts": {
         "ar": {
-          "title": "الخرائط على لوحة العدادات",
-          "description": "يعرض خريطة CarPlay أو Android Auto على لوحة العدادات، وعلى HUD إذا اخترت ذلك. في السيارات المدعومة يعمل تلقائيًا بعد تثبيته وإعادة تشغيل الوحدة الرئيسية."
+          "title": "\u0627\u0644\u062e\u0631\u0627\u0626\u0637 \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a",
+          "description": "\u064a\u0639\u0631\u0636 \u062e\u0631\u064a\u0637\u0629 CarPlay \u0623\u0648 Android Auto \u0639\u0644\u0649 \u0644\u0648\u062d\u0629 \u0627\u0644\u0639\u062f\u0627\u062f\u0627\u062a\u060c \u0648\u0639\u0644\u0649 HUD \u0625\u0630\u0627 \u0627\u062e\u062a\u0631\u062a \u0630\u0644\u0643. \u0641\u064a \u0627\u0644\u0633\u064a\u0627\u0631\u0627\u062a \u0627\u0644\u0645\u062f\u0639\u0648\u0645\u0629 \u064a\u0639\u0645\u0644 \u062a\u0644\u0642\u0627\u0626\u064a\u064b\u0627 \u0628\u0639\u062f \u062a\u062b\u0628\u064a\u062a\u0647 \u0648\u0625\u0639\u0627\u062f\u0629 \u062a\u0634\u063a\u064a\u0644 \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629."
         },
         "cs": {
-          "title": "Mapy na přístrojovém štítu",
-          "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
+          "title": "Mapy na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu",
+          "description": "Zobraz\u00ed mapu CarPlay nebo Android Auto na p\u0159\u00edstrojov\u00e9m \u0161t\u00edtu a podle volby i na HUD. U podporovan\u00fdch voz\u016f se zapne s\u00e1m po instalaci a restartu hlavn\u00ed jednotky."
         },
         "da": {
           "title": "Kort i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du vælger det, på HUD. På understøttede biler slår det sig selv til, når du har installeret det og genstartet hovedenheden."
+          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du v\u00e6lger det, p\u00e5 HUD. P\u00e5 underst\u00f8ttede biler sl\u00e5r det sig selv til, n\u00e5r du har installeret det og genstartet hovedenheden."
         },
         "de": {
           "title": "Karten im Kombiinstrument",
-          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
+          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterst\u00fctzten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
         },
         "el": {
-          "title": "Χάρτες στα όργανα",
-          "description": "Εμφανίζει τον χάρτη του CarPlay ή του Android Auto στα όργανα και, αν το επιλέξετε, στο HUD. Στα υποστηριζόμενα αυτοκίνητα ενεργοποιείται μόνο του μετά την εγκατάσταση και την επανεκκίνηση της μονάδας."
+          "title": "\u03a7\u03ac\u03c1\u03c4\u03b5\u03c2 \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1",
+          "description": "\u0395\u03bc\u03c6\u03b1\u03bd\u03af\u03b6\u03b5\u03b9 \u03c4\u03bf\u03bd \u03c7\u03ac\u03c1\u03c4\u03b7 \u03c4\u03bf\u03c5 CarPlay \u03ae \u03c4\u03bf\u03c5 Android Auto \u03c3\u03c4\u03b1 \u03cc\u03c1\u03b3\u03b1\u03bd\u03b1 \u03ba\u03b1\u03b9, \u03b1\u03bd \u03c4\u03bf \u03b5\u03c0\u03b9\u03bb\u03ad\u03be\u03b5\u03c4\u03b5, \u03c3\u03c4\u03bf HUD. \u03a3\u03c4\u03b1 \u03c5\u03c0\u03bf\u03c3\u03c4\u03b7\u03c1\u03b9\u03b6\u03cc\u03bc\u03b5\u03bd\u03b1 \u03b1\u03c5\u03c4\u03bf\u03ba\u03af\u03bd\u03b7\u03c4\u03b1 \u03b5\u03bd\u03b5\u03c1\u03b3\u03bf\u03c0\u03bf\u03b9\u03b5\u03af\u03c4\u03b1\u03b9 \u03bc\u03cc\u03bd\u03bf \u03c4\u03bf\u03c5 \u03bc\u03b5\u03c4\u03ac \u03c4\u03b7\u03bd \u03b5\u03b3\u03ba\u03b1\u03c4\u03ac\u03c3\u03c4\u03b1\u03c3\u03b7 \u03ba\u03b1\u03b9 \u03c4\u03b7\u03bd \u03b5\u03c0\u03b1\u03bd\u03b5\u03ba\u03ba\u03af\u03bd\u03b7\u03c3\u03b7 \u03c4\u03b7\u03c2 \u03bc\u03bf\u03bd\u03ac\u03b4\u03b1\u03c2."
         },
         "es-US": {
           "title": "Mapas en el tablero",
-          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
+          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo despu\u00e9s de instalarlo y reiniciar la unidad principal."
         },
         "es": {
           "title": "Mapas en el cuadro",
@@ -2160,23 +2181,23 @@
         },
         "fi": {
           "title": "Kartat mittaristossa",
-          "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
+          "description": "N\u00e4ytt\u00e4\u00e4 CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-n\u00e4yt\u00f6ss\u00e4. Tuetuissa autoissa se kytkeytyy p\u00e4\u00e4lle itsest\u00e4\u00e4n asennuksen ja p\u00e4\u00e4yksik\u00f6n uudelleenk\u00e4ynnistyksen j\u00e4lkeen."
         },
         "fr-CA": {
-          "title": "Cartes au combiné",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
+          "title": "Cartes au combin\u00e9",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combin\u00e9 d'instruments et, si vous le souhaitez, sur le HUD. Sur les v\u00e9hicules pris en charge, elle s'active d'elle-m\u00eame apr\u00e8s l'installation et un red\u00e9marrage du syst\u00e8me."
         },
         "fr": {
-          "title": "Cartes au combiné",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
+          "title": "Cartes au combin\u00e9",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combin\u00e9 d'instruments et, si vous le souhaitez, sur le HUD. Sur les v\u00e9hicules pris en charge, elle s'active d'elle-m\u00eame apr\u00e8s l'installation et un red\u00e9marrage du syst\u00e8me."
         },
         "he": {
-          "title": "מפות בלוח המחוונים",
-          "description": "מציג את המפה של CarPlay או Android Auto בלוח המחוונים, וב-HUD אם תבחרו. ברכבים נתמכים היא מופעלת מעצמה לאחר ההתקנה והפעלה מחדש של המערכת."
+          "title": "\u05de\u05e4\u05d5\u05ea \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd",
+          "description": "\u05de\u05e6\u05d9\u05d2 \u05d0\u05ea \u05d4\u05de\u05e4\u05d4 \u05e9\u05dc CarPlay \u05d0\u05d5 Android Auto \u05d1\u05dc\u05d5\u05d7 \u05d4\u05de\u05d7\u05d5\u05d5\u05e0\u05d9\u05dd, \u05d5\u05d1-HUD \u05d0\u05dd \u05ea\u05d1\u05d7\u05e8\u05d5. \u05d1\u05e8\u05db\u05d1\u05d9\u05dd \u05e0\u05ea\u05de\u05db\u05d9\u05dd \u05d4\u05d9\u05d0 \u05de\u05d5\u05e4\u05e2\u05dc\u05ea \u05de\u05e2\u05e6\u05de\u05d4 \u05dc\u05d0\u05d7\u05e8 \u05d4\u05d4\u05ea\u05e7\u05e0\u05d4 \u05d5\u05d4\u05e4\u05e2\u05dc\u05d4 \u05de\u05d7\u05d3\u05e9 \u05e9\u05dc \u05d4\u05de\u05e2\u05e8\u05db\u05ea."
         },
         "hu": {
-          "title": "Térkép a műszerfalon",
-          "description": "Megjeleníti a CarPlay vagy Android Auto térképet a műszerfalon, és ha kéri, a HUD-on is. Támogatott autókon a telepítés és a fejegység újraindítása után magától bekapcsol."
+          "title": "T\u00e9rk\u00e9p a m\u0171szerfalon",
+          "description": "Megjelen\u00edti a CarPlay vagy Android Auto t\u00e9rk\u00e9pet a m\u0171szerfalon, \u00e9s ha k\u00e9ri, a HUD-on is. T\u00e1mogatott aut\u00f3kon a telep\u00edt\u00e9s \u00e9s a fejegys\u00e9g \u00fajraind\u00edt\u00e1sa ut\u00e1n mag\u00e1t\u00f3l bekapcsol."
         },
         "id": {
           "title": "Peta di panel instrumen",
@@ -2187,16 +2208,16 @@
           "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
         },
         "ja": {
-          "title": "地図 メーター表示",
-          "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
+          "title": "\u5730\u56f3 \u30e1\u30fc\u30bf\u30fc\u8868\u793a",
+          "description": "CarPlay \u307e\u305f\u306f Android Auto \u306e\u5730\u56f3\u3092\u30e1\u30fc\u30bf\u30fc\u306b\u8868\u793a\u3057\u307e\u3059\u3002\u9078\u3079\u3070 HUD \u306b\u3082\u8868\u793a\u3057\u307e\u3059\u3002\u5bfe\u5fdc\u8eca\u4e21\u3067\u306f\u3001\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u30d8\u30c3\u30c9\u30e6\u30cb\u30c3\u30c8\u3092\u518d\u8d77\u52d5\u3059\u308b\u3068\u81ea\u52d5\u3067\u30aa\u30f3\u306b\u306a\u308a\u307e\u3059\u3002"
         },
         "ko": {
-          "title": "지도 계기판 표시",
-          "description": "CarPlay 또는 Android Auto 지도를 계기판에 표시하고, 선택하면 HUD에도 표시합니다. 지원되는 차량에서는 설치 후 헤드 유닛을 재시작하면 자동으로 켜집니다."
+          "title": "\uc9c0\ub3c4 \uacc4\uae30\ud310 \ud45c\uc2dc",
+          "description": "CarPlay \ub610\ub294 Android Auto \uc9c0\ub3c4\ub97c \uacc4\uae30\ud310\uc5d0 \ud45c\uc2dc\ud558\uace0, \uc120\ud0dd\ud558\uba74 HUD\uc5d0\ub3c4 \ud45c\uc2dc\ud569\ub2c8\ub2e4. \uc9c0\uc6d0\ub418\ub294 \ucc28\ub7c9\uc5d0\uc11c\ub294 \uc124\uce58 \ud6c4 \ud5e4\ub4dc \uc720\ub2db\uc744 \uc7ac\uc2dc\uc791\ud558\uba74 \uc790\ub3d9\uc73c\ub85c \ucf1c\uc9d1\ub2c8\ub2e4."
         },
         "nb": {
           "title": "Kart i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, på HUD. På støttede biler slår det seg på av seg selv etter installering og omstart av hovedenheten."
+          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, p\u00e5 HUD. P\u00e5 st\u00f8ttede biler sl\u00e5r det seg p\u00e5 av seg selv etter installering og omstart av hovedenheten."
         },
         "nl": {
           "title": "Kaarten in instrumentpaneel",
@@ -2204,59 +2225,59 @@
         },
         "pl": {
           "title": "Mapy na zegarach",
-          "description": "Wyświetla mapę CarPlay lub Android Auto na zegarach, a jeśli wybierzesz, także na HUD. W obsługiwanych autach włącza się sama po instalacji i ponownym uruchomieniu jednostki głównej."
+          "description": "Wy\u015bwietla map\u0119 CarPlay lub Android Auto na zegarach, a je\u015bli wybierzesz, tak\u017ce na HUD. W obs\u0142ugiwanych autach w\u0142\u0105cza si\u0119 sama po instalacji i ponownym uruchomieniu jednostki g\u0142\u00f3wnej."
         },
         "pt-BR": {
           "title": "Mapas no painel",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se voc\u00ea quiser, no HUD. Em carros compat\u00edveis, liga sozinho depois de instalar e reiniciar a unidade principal."
         },
         "pt": {
           "title": "Mapas no quadrante",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compatíveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compat\u00edveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
         },
         "ro": {
-          "title": "Hărți pe bord",
-          "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
+          "title": "H\u0103r\u021bi pe bord",
+          "description": "Afi\u0219eaz\u0103 harta CarPlay sau Android Auto pe bord \u0219i, dac\u0103 alege\u021bi, pe HUD. Pe ma\u0219inile compatibile porne\u0219te singur\u0103 dup\u0103 instalare \u0219i repornirea unit\u0103\u021bii."
         },
         "ru": {
-          "title": "Карты на приборах",
-          "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
+          "title": "\u041a\u0430\u0440\u0442\u044b \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u0430\u0445",
+          "description": "\u041f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u043a\u0430\u0440\u0442\u0443 CarPlay \u0438\u043b\u0438 Android Auto \u043d\u0430 \u043f\u0440\u0438\u0431\u043e\u0440\u043d\u043e\u0439 \u043f\u0430\u043d\u0435\u043b\u0438, \u0430 \u043f\u043e \u0436\u0435\u043b\u0430\u043d\u0438\u044e \u2014 \u043d\u0430 HUD. \u041d\u0430 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043c\u044b\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f\u0445 \u0432\u043a\u043b\u044e\u0447\u0430\u0435\u0442\u0441\u044f \u0441\u0430\u043c\u0430 \u043f\u043e\u0441\u043b\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 \u0438 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0433\u043e\u043b\u043e\u0432\u043d\u043e\u0433\u043e \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430."
         },
         "sk": {
-          "title": "Mapy na prístrojovke",
-          "description": "Zobrazí mapu CarPlay alebo Android Auto na prístrojovom paneli a podľa voľby aj na HUD. Na podporovaných autách sa zapne sám po inštalácii a reštarte jednotky."
+          "title": "Mapy na pr\u00edstrojovke",
+          "description": "Zobraz\u00ed mapu CarPlay alebo Android Auto na pr\u00edstrojovom paneli a pod\u013ea vo\u013eby aj na HUD. Na podporovan\u00fdch aut\u00e1ch sa zapne s\u00e1m po in\u0161tal\u00e1cii a re\u0161tarte jednotky."
         },
         "sl": {
           "title": "Zemljevidi na armaturi",
-          "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
+          "description": "Prika\u017ee zemljevid CarPlay ali Android Auto na armaturi in po \u017eelji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
         },
         "sv": {
           "title": "Kartor i kombiinstrumentet",
-          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, på HUD. På bilar som stöds slås den på av sig själv efter installationen och en omstart av huvudenheten."
+          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, p\u00e5 HUD. P\u00e5 bilar som st\u00f6ds sl\u00e5s den p\u00e5 av sig sj\u00e4lv efter installationen och en omstart av huvudenheten."
         },
         "th": {
-          "title": "แผนที่บนหน้าปัด",
-          "description": "แสดงแผนที่ CarPlay หรือ Android Auto บนหน้าปัด และบน HUD หากคุณเลือก ในรถที่รองรับ จะเปิดใช้งานเองหลังติดตั้งและรีสตาร์ทเฮดยูนิต"
+          "title": "\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48\u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14",
+          "description": "\u0e41\u0e2a\u0e14\u0e07\u0e41\u0e1c\u0e19\u0e17\u0e35\u0e48 CarPlay \u0e2b\u0e23\u0e37\u0e2d Android Auto \u0e1a\u0e19\u0e2b\u0e19\u0e49\u0e32\u0e1b\u0e31\u0e14 \u0e41\u0e25\u0e30\u0e1a\u0e19 HUD \u0e2b\u0e32\u0e01\u0e04\u0e38\u0e13\u0e40\u0e25\u0e37\u0e2d\u0e01 \u0e43\u0e19\u0e23\u0e16\u0e17\u0e35\u0e48\u0e23\u0e2d\u0e07\u0e23\u0e31\u0e1a \u0e08\u0e30\u0e40\u0e1b\u0e34\u0e14\u0e43\u0e0a\u0e49\u0e07\u0e32\u0e19\u0e40\u0e2d\u0e07\u0e2b\u0e25\u0e31\u0e07\u0e15\u0e34\u0e14\u0e15\u0e31\u0e49\u0e07\u0e41\u0e25\u0e30\u0e23\u0e35\u0e2a\u0e15\u0e32\u0e23\u0e4c\u0e17\u0e40\u0e2e\u0e14\u0e22\u0e39\u0e19\u0e34\u0e15"
         },
         "tr": {
-          "title": "Haritalar göstergede",
-          "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
+          "title": "Haritalar g\u00f6stergede",
+          "description": "CarPlay veya Android Auto haritas\u0131n\u0131 g\u00f6stergede, isterseniz HUD'da da g\u00f6sterir. Desteklenen ara\u00e7larda kurulumdan ve ana \u00fcnitenin yeniden ba\u015flat\u0131lmas\u0131ndan sonra kendili\u011finden a\u00e7\u0131l\u0131r."
         },
         "uk": {
-          "title": "Карти на приладах",
-          "description": "Показує карту CarPlay або Android Auto на приладовій панелі, а за бажанням — на HUD. На підтримуваних автомобілях вмикається сама після встановлення та перезапуску головного пристрою."
+          "title": "\u041a\u0430\u0440\u0442\u0438 \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u0430\u0445",
+          "description": "\u041f\u043e\u043a\u0430\u0437\u0443\u0454 \u043a\u0430\u0440\u0442\u0443 CarPlay \u0430\u0431\u043e Android Auto \u043d\u0430 \u043f\u0440\u0438\u043b\u0430\u0434\u043e\u0432\u0456\u0439 \u043f\u0430\u043d\u0435\u043b\u0456, \u0430 \u0437\u0430 \u0431\u0430\u0436\u0430\u043d\u043d\u044f\u043c \u2014 \u043d\u0430 HUD. \u041d\u0430 \u043f\u0456\u0434\u0442\u0440\u0438\u043c\u0443\u0432\u0430\u043d\u0438\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0456\u043b\u044f\u0445 \u0432\u043c\u0438\u043a\u0430\u0454\u0442\u044c\u0441\u044f \u0441\u0430\u043c\u0430 \u043f\u0456\u0441\u043b\u044f \u0432\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f \u0442\u0430 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u043a\u0443 \u0433\u043e\u043b\u043e\u0432\u043d\u043e\u0433\u043e \u043f\u0440\u0438\u0441\u0442\u0440\u043e\u044e."
         },
         "vi": {
-          "title": "Bản đồ trên bảng đồng hồ",
-          "description": "Hiển thị bản đồ CarPlay hoặc Android Auto trên bảng đồng hồ, và trên HUD nếu bạn chọn. Trên xe được hỗ trợ, tự bật sau khi cài đặt và khởi động lại hệ thống."
+          "title": "B\u1ea3n \u0111\u1ed3 tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3",
+          "description": "Hi\u1ec3n th\u1ecb b\u1ea3n \u0111\u1ed3 CarPlay ho\u1eb7c Android Auto tr\u00ean b\u1ea3ng \u0111\u1ed3ng h\u1ed3, v\u00e0 tr\u00ean HUD n\u1ebfu b\u1ea1n ch\u1ecdn. Tr\u00ean xe \u0111\u01b0\u1ee3c h\u1ed7 tr\u1ee3, t\u1ef1 b\u1eadt sau khi c\u00e0i \u0111\u1eb7t v\u00e0 kh\u1edfi \u0111\u1ed9ng l\u1ea1i h\u1ec7 th\u1ed1ng."
         },
         "zh-CN": {
-          "title": "地图仪表盘显示",
-          "description": "在仪表盘上显示 CarPlay 或 Android Auto 地图，也可选择显示在 HUD 上。在支持的车辆上，安装并重启主机后自动开启。"
+          "title": "\u5730\u56fe\u4eea\u8868\u76d8\u663e\u793a",
+          "description": "\u5728\u4eea\u8868\u76d8\u4e0a\u663e\u793a CarPlay \u6216 Android Auto \u5730\u56fe\uff0c\u4e5f\u53ef\u9009\u62e9\u663e\u793a\u5728 HUD \u4e0a\u3002\u5728\u652f\u6301\u7684\u8f66\u8f86\u4e0a\uff0c\u5b89\u88c5\u5e76\u91cd\u542f\u4e3b\u673a\u540e\u81ea\u52a8\u5f00\u542f\u3002"
         },
         "zh-TW": {
-          "title": "地圖儀表板顯示",
-          "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
+          "title": "\u5730\u5716\u5100\u8868\u677f\u986f\u793a",
+          "description": "\u5728\u5100\u8868\u677f\u4e0a\u986f\u793a CarPlay \u6216 Android Auto \u5730\u5716\uff0c\u4e5f\u53ef\u9078\u64c7\u986f\u793a\u5728 HUD \u4e0a\u3002\u5728\u652f\u63f4\u7684\u8eca\u8f1b\u4e0a\uff0c\u5b89\u88dd\u4e26\u91cd\u65b0\u555f\u52d5\u4e3b\u6a5f\u5f8c\u81ea\u52d5\u958b\u555f\u3002"
         }
       },
       "icon": "https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/catalog/robertn_waze_cluster.png",
@@ -2311,12 +2332,12 @@
       "title": "Cluster Threeads",
       "description": "Cluster theme on the panel (cluster-render) with the Maps on cluster map (CarPlay or Android Auto): B8, the map on the left 2/3 with the turn card, ETA and lanes, a slanted edge with M stripes, speed, rpm and range on the right; or two circles over a full-width map. Map style (BMW, custom) needs a Cluster renderer with host_look (adivro-hub/idrive-apps).",
       "author": "adivro-hub",
-      "version": "0.45.0",
+      "version": "0.47.0",
       "artifact": {
-        "name": "threeads_cluster@0.45.0.tgz",
-        "size": 14079098,
-        "sha256": "a83e7e844496f26bd45e64d455a4298ce1d3229f98eb0e2cd083cff89adfb45d",
-        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/974811758"
+        "name": "threeads_cluster@0.47.0.tgz",
+        "size": 14080529,
+        "sha256": "8977e4c714ce640ea6d68234a216ebf118a542188a51209f78720ddb9f1e882b",
+        "url": "https://api.github.com/repos/Matusov/mgu-catalog/releases/assets/979910904"
       },
       "mguHmi": [
         "ID7"
@@ -2552,7 +2573,7 @@
       },
       "requires": {
         "mgu-deploy": "0.8.35",
-        "cluster-render": "2.9.13"
+        "cluster-render": "2.9.14"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -2563,7 +2584,7 @@
       "id": "xdrive_offroad_pro",
       "kind": "app",
       "title": "Terrain Monitor",
-      "description": "xDrive Offroad Pro — офроуд-монитор: рельеф, сцепление, подвеска, системы, камеры. Только чтение данных автомобиля; неподтверждённые сигналы — «нет данных».",
+      "description": "xDrive Offroad Pro \u2014 \u043e\u0444\u0440\u043e\u0443\u0434-\u043c\u043e\u043d\u0438\u0442\u043e\u0440: \u0440\u0435\u043b\u044c\u0435\u0444, \u0441\u0446\u0435\u043f\u043b\u0435\u043d\u0438\u0435, \u043f\u043e\u0434\u0432\u0435\u0441\u043a\u0430, \u0441\u0438\u0441\u0442\u0435\u043c\u044b, \u043a\u0430\u043c\u0435\u0440\u044b. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435 \u0434\u0430\u043d\u043d\u044b\u0445 \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f; \u043d\u0435\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0435 \u0441\u0438\u0433\u043d\u0430\u043b\u044b \u2014 \u00ab\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445\u00bb.",
       "version": "0.1.3",
       "artifact": {
         "name": "xdrive_offroad_pro@0.1.3.tgz",
@@ -2586,8 +2607,8 @@
     {
       "id": "xop-camera-bridge",
       "kind": "tool",
-      "title": "Terrain Monitor: камеры",
-      "description": "Мост камер Terrain Monitor: по запросу страницы «Камеры» запускает приёмник xop-camrx (передняя, левая, правая) и останавливает его. Только чтение видеопотока.",
+      "title": "Terrain Monitor: \u043a\u0430\u043c\u0435\u0440\u044b",
+      "description": "\u041c\u043e\u0441\u0442 \u043a\u0430\u043c\u0435\u0440 Terrain Monitor: \u043f\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0443 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u00ab\u041a\u0430\u043c\u0435\u0440\u044b\u00bb \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442 \u043f\u0440\u0438\u0451\u043c\u043d\u0438\u043a xop-camrx (\u043f\u0435\u0440\u0435\u0434\u043d\u044f\u044f, \u043b\u0435\u0432\u0430\u044f, \u043f\u0440\u0430\u0432\u0430\u044f) \u0438 \u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442 \u0435\u0433\u043e. \u0422\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435 \u0432\u0438\u0434\u0435\u043e\u043f\u043e\u0442\u043e\u043a\u0430.",
       "version": "0.1.3",
       "artifact": {
         "name": "xop-camera-bridge@0.1.3.tgz",
@@ -2607,8 +2628,8 @@
     {
       "id": "xop-camrx",
       "kind": "tool",
-      "title": "Terrain Monitor: приёмник камер",
-      "description": "Приёмник камер для Terrain Monitor (GPL-3.0-or-later): принимает поток камер как ещё один получатель и отдаёт переднюю, левую и правую в рендерер. Запускается мостом xop-camera-bridge.",
+      "title": "Terrain Monitor: \u043f\u0440\u0438\u0451\u043c\u043d\u0438\u043a \u043a\u0430\u043c\u0435\u0440",
+      "description": "\u041f\u0440\u0438\u0451\u043c\u043d\u0438\u043a \u043a\u0430\u043c\u0435\u0440 \u0434\u043b\u044f Terrain Monitor (GPL-3.0-or-later): \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u043f\u043e\u0442\u043e\u043a \u043a\u0430\u043c\u0435\u0440 \u043a\u0430\u043a \u0435\u0449\u0451 \u043e\u0434\u0438\u043d \u043f\u043e\u043b\u0443\u0447\u0430\u0442\u0435\u043b\u044c \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u0435\u0440\u0435\u0434\u043d\u044e\u044e, \u043b\u0435\u0432\u0443\u044e \u0438 \u043f\u0440\u0430\u0432\u0443\u044e \u0432 \u0440\u0435\u043d\u0434\u0435\u0440\u0435\u0440. \u0417\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442\u0441\u044f \u043c\u043e\u0441\u0442\u043e\u043c xop-camera-bridge.",
       "version": "0.1.3",
       "artifact": {
         "name": "xop-camrx@0.1.3.tgz",
